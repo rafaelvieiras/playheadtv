@@ -2,6 +2,7 @@
 // The cases mirror webui/test/guideDisplay.test.ts one for one.
 import 'package:client/cache/schedule_cache.dart' show cachePastRetention;
 import 'package:client/epg_guide.dart';
+import 'package:client/osd_subject.dart' show osdSubjectFor;
 import 'package:client/playhead_api.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -188,6 +189,41 @@ void main() {
     test('the lookback both views read stays inside what the cache keeps, and covers the cap', () {
       expect(guideContextLookback, lessThanOrEqualTo(cachePastRetention));
       expect(guideContextLookback, greaterThan(defaultTailAttributionCap));
+    });
+
+    test('the split-item reach stays inside what the cache keeps, and covers the filler one', () {
+      expect(splitGuideLookback, lessThanOrEqualTo(cachePastRetention));
+      expect(splitGuideLookback, greaterThanOrEqualTo(guideContextLookback));
+    });
+  });
+
+  group('guideContextReachFor', () {
+    EpgEntry seg(String id, int start, int end) => EpgEntry(
+          id: id,
+          kind: 'program',
+          catalogItemId: 'ci-item',
+          title: 'item',
+          startAt: DateTime.fromMillisecondsSinceEpoch(start * 1000, isUtc: true),
+          endAt: DateTime.fromMillisecondsSinceEpoch(end * 1000, isUtc: true),
+          splitGroup: 'g',
+        );
+
+    test('a filler needs the program before it, a segment its earlier segments', () {
+      expect(guideContextReachFor(e('mid', 'midroll', 0, 60)), guideContextLookback);
+      expect(guideContextReachFor(seg('a2', 0, 600)), splitGuideLookback);
+    });
+
+    test('a program that stands on its own needs nothing before it', () {
+      expect(guideContextReachFor(e('a', 'program', 0, 600)), isNull);
+    });
+
+    test('reading only the last segment describes the tail of the item, not the item', () {
+      // A 24 minute episode cut into 7+7+7+3 minutes, entered on its last
+      // segment: the cell is the leftover plus the break after it.
+      final entries = [seg('a4', 1260, 1466), e('mid', 'midroll', 1466, 1543)];
+      final s = osdSubjectFor(entries, entries.first);
+      expect(s.program.id, 'a4');
+      expect(s.end.difference(s.start), const Duration(seconds: 283));
     });
   });
 

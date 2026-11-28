@@ -47,10 +47,33 @@ Duration tailAttributionCap = defaultTailAttributionCap;
 /// checks.
 const guideContextLookback = Duration(hours: 2);
 
+/// How far before a segment of a split item the OSD reads the cache for the
+/// segments before it. One item can be split across the whole of a long film,
+/// and every segment is announced as the item it belongs to (see
+/// [guideContextReachFor]), so this reaches the cache's retention instead of
+/// the filler lookback. Must stay below `cachePastRetention`
+/// (lib/cache/schedule_cache.dart), which a unit test checks.
+const splitGuideLookback = Duration(hours: 6);
+
 const _hiddenGuideKinds = {'preroll', 'midroll', 'postroll', 'tail'};
 
 /// True for the entry kinds the guide never shows as a cell of their own.
 bool isHiddenGuideKind(String kind) => _hiddenGuideKinds.contains(kind);
+
+/// How far before [entry] a reader must look for the entries it shares a cell
+/// with, or null when the entry stands on its own.
+///
+/// A hidden entry is part of the program next to it (up to
+/// [guideContextLookback] before it), and a segment of a split item is one
+/// program with the segments before it ([splitGuideLookback]): a reader that
+/// skips them describes a 24 minute episode as the 4 minutes left at the end
+/// of its last segment, which is what the OSD showed for a cut item entered
+/// mid-way.
+Duration? guideContextReachFor(EpgEntry entry) {
+  if (isHiddenGuideKind(entry.kind)) return guideContextLookback;
+  if (entry.splitGroup != null) return splitGuideLookback;
+  return null;
+}
 
 /// One visible guide cell: the entry plus the span the guide draws for it,
 /// which is the entry's own span widened by the hidden entries attributed to

@@ -70,7 +70,7 @@ import 'services/pairing_boot.dart' show BootRoute, ServerUrlResolver, decideBoo
 import 'util/controller_lifecycle.dart';
 import 'util/open_retry.dart';
 import 'epg_guide.dart' as guide show defaultTailAttributionCap, tailAttributionCap;
-import 'epg_guide.dart' show buildGuideCells, guideContextLookback, isHiddenGuideKind;
+import 'epg_guide.dart' show buildGuideCells, guideContextLookback, guideContextReachFor;
 import 'osd_subject.dart';
 import 'playback_promotion.dart';
 import 'playback_stall.dart';
@@ -3778,15 +3778,19 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
     return osdSubjectFor([..._osdContext, ..._known], current, now: now.isBefore(current.startAt) ? current.startAt : now);
   }
 
-  // The entries just before `first`, read from the cache (never the backend),
-  // only when `first` is a filler already on air at tune-in, whose program
-  // lies before the window. Best effort: without it the OSD attributes the
-  // filler to the other neighbour.
+  // The entries just before `first` that share its cell, read from the cache
+  // (never the backend), for the two cases a channel entered mid-way has them
+  // behind the window: a filler already on air at tune-in, whose program lies
+  // before it, and a segment of a split item, whose earlier segments are the
+  // rest of the program the OSD describes (without them it would show only the
+  // tail of the item, a "4 minute program" for a 24 minute episode). Best
+  // effort: without it the OSD attributes the entry to the other neighbour.
   List<EpgEntry> _osdContextFromCache(String channelId, EpgEntry first) {
-    if (!isHiddenGuideKind(first.kind)) return <EpgEntry>[];
+    final reach = guideContextReachFor(first);
+    if (reach == null) return <EpgEntry>[];
     try {
       return _cache
-          .entries(channelId, first.startAt.subtract(guideContextLookback), first.startAt)
+          .entries(channelId, first.startAt.subtract(reach), first.startAt)
           .where((e) => e.startAt.isBefore(first.startAt) && e.endAt.isAfter(e.startAt))
           .toList();
     } catch (_) {
