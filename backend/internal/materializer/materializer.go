@@ -980,39 +980,38 @@ func (m *Materializer) healSplitGroups(ctx context.Context, channelID string) {
 	// A break between two segments is minutes long, never hours, and a
 	// continuation's offset is where the previous segment stopped playing.
 	const maxGapMs, maxOffsetSlackMs = 10 * 60000, 2000
-	var airingStart int64 // 0 while the run's start is unknown
-	var item string
+	var key string // the group this run of segments should carry; "" = unknown
 	var ids []string
 	var prev *row
 	flush := func() {
-		if airingStart == 0 || len(ids) == 0 {
-			ids, airingStart = nil, 0
-			return
-		}
-		key := splitGroupFor(domain.EpgEntry{ChannelID: channelID, CatalogItemID: item, StartAt: airingStart})
-		for _, id := range ids {
-			if err := m.db.Exec(ctx, "UPDATE epg_entry SET split_group = ? WHERE channel_id = ? AND id = ?", key, channelID, id); err != nil {
-				logging.Warnf("materializer: restamp split group of entry %s: %v", id, err)
-				break
+		if key != "" {
+			for _, id := range ids {
+				if err := m.db.Exec(ctx, "UPDATE epg_entry SET split_group = ? WHERE channel_id = ? AND id = ?", key, channelID, id); err != nil {
+					logging.Warnf("materializer: restamp split group of entry %s: %v", id, err)
+					break
+				}
 			}
 		}
-		ids, airingStart = nil, 0
+		key, ids = "", nil
 	}
 	for i := range rows {
 		r := &rows[i]
-		continues := prev != nil && prev.CatalogItemID == r.CatalogItemID && r.ItemOffsetMs > 0 &&
+		continues := prev != nil && key != "" && prev.CatalogItemID == r.CatalogItemID && r.ItemOffsetMs > 0 &&
 			r.StartAt >= prev.EndAt && r.StartAt-prev.EndAt <= maxGapMs &&
 			abs64(r.ItemOffsetMs-(prev.ItemOffsetMs+prev.EndAt-prev.StartAt)) <= maxOffsetSlackMs
 		if !continues {
 			flush()
-			// Only a segment at offset 0 names its airing: its start is the
-			// airing's own start, which is what the key is built from. A run
-			// that begins later (its earlier segments are gone) stays as is.
+			// A segment at offset 0 names its airing: its start is the airing's
+			// own start, which is what the key is built from. A run that begins
+			// later (its earlier segments are gone) keeps the group it already
+			// carries, so at least the guide merges the rest of that airing.
 			if r.ItemOffsetMs == 0 {
-				airingStart, item = r.StartAt, r.CatalogItemID
+				key = splitGroupFor(domain.EpgEntry{ChannelID: channelID, CatalogItemID: r.CatalogItemID, StartAt: r.StartAt})
+			} else if r.SplitGroup != nil {
+				key = *r.SplitGroup
 			}
 		}
-		if r.SplitGroup != nil && airingStart != 0 {
+		if key != "" && r.SplitGroup != nil && *r.SplitGroup != key {
 			ids = append(ids, r.ID)
 		}
 		prev = r

@@ -26,7 +26,9 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 ### Added
 
 - `healSplitGroups`: the materializer rewrites the groups of an older grid in
-  place (one read per channel per pass, no write when they already agree).
+  place (one read per channel per pass, no write when they already agree). A
+  fragment whose earlier segments are gone keeps the group of its first
+  surviving segment, so the rest of that airing still merges.
 
 
 ## [0.9.1] - 2026-11-27 (client)

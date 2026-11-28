@@ -384,3 +384,66 @@ func TestHealSplitGroups_RewritesTheGroupsOfAnOlderGrid(t *testing.T) {
 		t.Errorf("got %d groups after the repair, want 1: %v", len(groups), groups)
 	}
 }
+
+// TestHealSplitGroups_MidAiringRunKeepsOneGroup covers the fragments an older
+// grid can still hold: the airing's first segments are gone, so its start (and
+// therefore its key) cannot be derived, but the rest of that airing must still
+// merge in the guide — the group of the run's first segment wins.
+func TestHealSplitGroups_MidAiringRunKeepsOneGroup(t *testing.T) {
+	f := bigMovieSetup(t)
+	f.createCutRuleSet(t, "channel", "chan1", movieEveryHour)
+	mat := newRuleCutsMat(f, 12*time.Hour, 30*time.Minute)
+	ctx := context.Background()
+	if err := mat.Run(ctx); err != nil {
+		t.Fatal(err)
+	}
+	entries := queryEntries(t, f)
+	var segments []domain.EpgEntry
+	for _, e := range entries {
+		if e.Kind == domain.EpgProgram && e.SplitGroup != nil && e.CatalogItemID == "big" {
+			segments = append(segments, e)
+		}
+		if len(segments) == 4 {
+			break
+		}
+	}
+	if len(segments) < 3 {
+		t.Fatalf("the movie was not split in enough segments: %s", segs(entries[:4]))
+	}
+	// Keep the airing in the past, drop its first segments, and give the
+	// survivors one group each — the shape of a fragment left by an old build.
+	shift := int64(-6 * hourMs)
+	for i, seg := range segments {
+		if i < 2 {
+			if err := f.db.Exec(ctx, "DELETE FROM epg_entry WHERE channel_id = ? AND start_at >= ? AND start_at < ?", "chan1", seg.StartAt, segments[i+1].StartAt); err != nil {
+				t.Fatal(err)
+			}
+			continue
+		}
+		if err := f.db.Exec(ctx,
+			"UPDATE epg_entry SET start_at = start_at + ?, end_at = end_at + ?, split_group = ? WHERE id = ?",
+			shift, shift, fmt.Sprintf("group-of-pass-%d", i), seg.ID,
+		); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := mat.Run(ctx); err != nil {
+		t.Fatal(err)
+	}
+	from, to := segments[2].StartAt+shift, segments[len(segments)-1].EndAt+shift
+	var groups []string
+	for _, e := range queryEntries(t, f) {
+		if e.Kind == domain.EpgProgram && e.SplitGroup != nil && e.CatalogItemID == "big" &&
+			e.StartAt >= from-1000 && e.StartAt <= to {
+			groups = append(groups, *e.SplitGroup)
+		}
+	}
+	if len(groups) < 2 {
+		t.Fatalf("the fragment did not survive the pass: %d segments", len(groups))
+	}
+	for _, g := range groups {
+		if g != groups[0] {
+			t.Fatalf("the fragment split into groups %v", groups)
+		}
+	}
+}
