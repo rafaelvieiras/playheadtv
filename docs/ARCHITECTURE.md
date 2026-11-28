@@ -1417,9 +1417,21 @@ Model, in `epg_entry`:
   a segment's own span is its duration and may be shorter than the item's.
   Every entry that is not a later segment has offset 0.
 - `split_group TEXT` (NULL for an entry that is not a segment): the same opaque
-  value on every segment of one airing of an item (the first segment's entry
-  id). The breaks between segments are ordinary `midroll` entries and carry no
-  group; a segment is a `program` entry like any other.
+  value on every segment of one airing of an item, derived from the airing
+  itself — `splitGroupFor` (`internal/materializer/cuts.go`) builds
+  `<channel>|<item>|<airing start ms>`. It must not be the writing pass's entry
+  id: every pass that rewrites part of a grid re-plans the airing from its own
+  start and invents new ids, so an id-derived group changes whenever a pass
+  crosses the airing (a `reset-epg` that keeps the aired head, a head that
+  stops between two segments) and the guide then draws one program twice — the
+  aired segments keep the old group and the rewritten ones carry the new
+  (issue #119, measured on a live grid: 61 such airings in one day, and the
+  future grid always clean, because a pass that writes a whole airing stamps
+  one group on all of it). The breaks between segments are ordinary `midroll`
+  entries and carry no group; a segment is a `program` entry like any other.
+  A group written by an older build is repaired in place by the next pass
+  (`healSplitGroups`, one read per channel per pass, no write when the groups
+  already agree).
 
 Why an explicit group and not "consecutive entries of the same item separated
 only by hidden breaks": the same item can legitimately air twice in a row (a

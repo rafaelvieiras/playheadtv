@@ -216,7 +216,9 @@ type EpgEntry struct {
 	ItemOffsetMs int64 `json:"item_offset_ms,omitempty"`
 	// SplitGroup ties the segments of one airing of a split item together: the
 	// same opaque value on each segment (program entries only, never on the
-	// breaks between them). Nil (omitted) for an entry that is not a segment.
+	// breaks between them), derived from the airing and not from the entry that
+	// happens to carry it, so every pass that rewrites it agrees. Nil (omitted)
+	// for an entry that is not a segment.
 	SplitGroup *string `json:"split_group,omitempty"`
 	// RotationNext is the persisted rotation position of a continuous
 	// schedule item: the block-item index its next program takes. Internal

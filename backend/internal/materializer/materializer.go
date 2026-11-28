@@ -944,7 +944,87 @@ func (m *Materializer) materializeChannel(ctx context.Context, ch domain.Channel
 	if err != nil {
 		return err
 	}
+	// A grid written before split_group was derived from the airing (see
+	// splitGroupFor) carries one group per pass instead of one per airing: a
+	// reset that landed inside an airing left the segments it rewrote with a
+	// new group while the ones already aired kept the old, so the guide drew one
+	// program twice. The insert above can only fix what it writes; this repairs
+	// the rest of the channel in place, once, without touching starts, ids or
+	// cursors.
+	m.healSplitGroups(ctx, ch.ID)
 	return nil
+}
+
+// healSplitGroups rewrites the split_group of every segment of the channel to
+// the one its airing derives, and does nothing when they already agree (the
+// normal case: one read, no write). It is deliberately not part of the
+// transaction above: a failure here leaves a grid that is correct except for
+// the older groups it did not get to, and the next pass retries.
+func (m *Materializer) healSplitGroups(ctx context.Context, channelID string) {
+	type row struct {
+		ID            string
+		CatalogItemID string
+		SplitGroup    *string
+		ItemOffsetMs  int64
+		StartAt       int64
+		EndAt         int64
+	}
+	var rows []row
+	if err := m.db.Query(ctx, &rows,
+		"SELECT id, catalog_item_id, split_group, item_offset_ms, start_at, end_at FROM epg_entry WHERE channel_id = ? AND kind = ? ORDER BY start_at",
+		channelID, string(domain.EpgProgram),
+	); err != nil {
+		logging.Warnf("materializer: read segments of channel %s: %v", channelID, err)
+		return
+	}
+	// A break between two segments is minutes long, never hours, and a
+	// continuation's offset is where the previous segment stopped playing.
+	const maxGapMs, maxOffsetSlackMs = 10 * 60000, 2000
+	var airingStart int64 // 0 while the run's start is unknown
+	var item string
+	var ids []string
+	var prev *row
+	flush := func() {
+		if airingStart == 0 || len(ids) == 0 {
+			ids, airingStart = nil, 0
+			return
+		}
+		key := splitGroupFor(domain.EpgEntry{ChannelID: channelID, CatalogItemID: item, StartAt: airingStart})
+		for _, id := range ids {
+			if err := m.db.Exec(ctx, "UPDATE epg_entry SET split_group = ? WHERE channel_id = ? AND id = ?", key, channelID, id); err != nil {
+				logging.Warnf("materializer: restamp split group of entry %s: %v", id, err)
+				break
+			}
+		}
+		ids, airingStart = nil, 0
+	}
+	for i := range rows {
+		r := &rows[i]
+		continues := prev != nil && prev.CatalogItemID == r.CatalogItemID && r.ItemOffsetMs > 0 &&
+			r.StartAt >= prev.EndAt && r.StartAt-prev.EndAt <= maxGapMs &&
+			abs64(r.ItemOffsetMs-(prev.ItemOffsetMs+prev.EndAt-prev.StartAt)) <= maxOffsetSlackMs
+		if !continues {
+			flush()
+			// Only a segment at offset 0 names its airing: its start is the
+			// airing's own start, which is what the key is built from. A run
+			// that begins later (its earlier segments are gone) stays as is.
+			if r.ItemOffsetMs == 0 {
+				airingStart, item = r.StartAt, r.CatalogItemID
+			}
+		}
+		if r.SplitGroup != nil && airingStart != 0 {
+			ids = append(ids, r.ID)
+		}
+		prev = r
+	}
+	flush()
+}
+
+func abs64(v int64) int64 {
+	if v < 0 {
+		return -v
+	}
+	return v
 }
 
 // PreviewReset returns the entries a ResetChannel call made right now would

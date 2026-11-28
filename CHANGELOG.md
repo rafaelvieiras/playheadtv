@@ -11,6 +11,24 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+## [0.5.5] - 2026-11-28
+
+### Fixed
+
+- A split item keeps one `split_group` per airing, whatever pass writes it. The
+  group was the writing pass's entry id, and a pass that rewrote only part of a
+  grid (a `reset-epg` landing inside an airing, a head that stopped between two
+  segments) gave the segments it wrote a new group while the aired ones kept the
+  old, so the guide drew one program as two cells, back to back. It is now
+  derived from the airing itself (`<channel>|<item>|<airing start ms>`), and a
+  grid written by an older build is repaired in place by the next pass.
+
+### Added
+
+- `healSplitGroups`: the materializer rewrites the groups of an older grid in
+  place (one read per channel per pass, no write when they already agree).
+
+
 ## [0.9.1] - 2026-11-27 (client)
 
 ### Changed

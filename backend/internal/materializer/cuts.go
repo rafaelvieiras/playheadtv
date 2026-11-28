@@ -1,6 +1,7 @@
 package materializer
 
 import (
+	"fmt"
 	"sort"
 	"time"
 
@@ -106,8 +107,12 @@ type segmenter struct {
 // fresh id, its own span and its offset; the midroll break entries between
 // them carry prog's schedule item, generation time and rotation position and
 // none of its series bookkeeping. All segments of one airing share a
-// split_group (prog's id). When there is nothing to cut, prog comes back alone,
-// untouched.
+// split_group derived from the airing itself (channel, item and its start, see
+// splitGroupFor) and not from prog's id: a pass that re-plans an airing from a
+// point inside it (a reset, a head that stopped between two segments) builds a
+// new prog, and deriving the group from it would leave the segments it writes
+// unmergeable with the ones already aired. When there is nothing to cut, prog
+// comes back alone, untouched.
 func (s segmenter) split(prog domain.EpgEntry) []domain.EpgEntry {
 	if s.planner == nil || prog.Kind != domain.EpgProgram || prog.ItemOffsetMs != 0 {
 		return []domain.EpgEntry{prog}
@@ -117,7 +122,7 @@ func (s segmenter) split(prog domain.EpgEntry) []domain.EpgEntry {
 	if len(cuts) == 0 {
 		return []domain.EpgEntry{prog}
 	}
-	group := prog.ID
+	group := splitGroupFor(prog)
 	var out []domain.EpgEntry
 	at := prog.StartAt // wall-clock position of the next entry
 	segFrom := int64(0)
@@ -162,6 +167,14 @@ func (s segmenter) split(prog domain.EpgEntry) []domain.EpgEntry {
 	}
 	closeSegment(durMs)
 	return out
+}
+
+// splitGroupFor is the split_group of one airing: an opaque value every pass
+// that plans that same airing computes identically, whatever entry ids it
+// invents. Two airings of one item (a repeat, a block that lists it twice) have
+// different starts and so different groups.
+func splitGroupFor(prog domain.EpgEntry) string {
+	return fmt.Sprintf("%s|%s|%d", prog.ChannelID, prog.CatalogItemID, prog.StartAt)
 }
 
 // spanEnd is the end instant of the last of entries.

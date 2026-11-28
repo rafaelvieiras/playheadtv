@@ -1269,6 +1269,15 @@ device, driven by scripts that end in a file an agent or a human can read.
   `split_group` into one program in both `buildGuideCells` implementations;
   keep them and their unit cases in step. Only the later segments of an item
   have an offset above 0, which is how the series cursors skip them.
+  **The group identifies the airing, never the pass that wrote it**
+  (`splitGroupFor` = `<channel>|<item>|<airing start ms>`, backend
+  `internal/materializer/cuts.go`): a pass that rewrites part of a grid
+  re-plans the airing and invents new entry ids, so a group derived from them
+  gives the segments it writes a new group while the aired ones keep the old,
+  and the guide shows the program twice (issue #119: one reset landing inside
+  an airing is enough). Don't "fix" this by inheriting the previous row's group
+  on write: the row the reset deletes is the one that held it. `healSplitGroups`
+  repairs grids written by an older build, one read per channel per pass.
 - `ChannelEntry` (`client/lib/main.dart`) carries each item's real,
   materialized `startAt`, and `_crossfadeTo` compares it against wall-clock
   `now` before starting the next item instead of always chaining durations

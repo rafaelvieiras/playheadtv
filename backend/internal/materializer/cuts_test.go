@@ -99,8 +99,48 @@ func TestCuts_ContinuousItemSplitsWithMidrollBetweenSegments(t *testing.T) {
 			t.Errorf("group %s has %d segments, want 3", g, n)
 		}
 	}
-	if *entries[0].SplitGroup != entries[0].ID {
-		t.Errorf("the group is the first segment's id")
+	if want := splitGroupFor(entries[0]); *entries[0].SplitGroup != want {
+		t.Errorf("group is %q, want the airing's own key %q", *entries[0].SplitGroup, want)
+	}
+}
+
+// TestSplitGroup_IdentifiesTheAiringNotThePass is the invariant issue #119
+// needed: two passes that plan the same airing (a reset re-plans it from a
+// point inside it, so it invents new entry ids) must stamp the same group,
+// and two airings of the same item must not share one.
+func TestSplitGroup_IdentifiesTheAiringNotThePass(t *testing.T) {
+	run := func() []domain.EpgEntry {
+		in := endlessInput(domain.FillerMidRoll)
+		in.CutPlanner = FixedCuts(20*minMs, 40*minMs)
+		return runEndless(in, 3*time.Hour)
+	}
+	first, second := run(), run()
+	if len(first) != len(second) || len(first) < 6 {
+		t.Fatalf("the two passes disagree on the layout: %d and %d entries", len(first), len(second))
+	}
+	ids := map[string]bool{}
+	for i := range first {
+		if first[i].ID == second[i].ID {
+			t.Fatalf("entry %d kept its id across passes: the test cannot tell the passes apart", i)
+		}
+		if first[i].Kind != domain.EpgProgram {
+			continue
+		}
+		a, b := first[i].SplitGroup, second[i].SplitGroup
+		if a == nil || b == nil {
+			t.Fatalf("segment %d carries no group", i)
+		}
+		if *a != *b {
+			t.Errorf("segment %d of the same airing: pass 1 stamped %q, pass 2 stamped %q", i, *a, *b)
+		}
+		if *a == first[i].ID {
+			t.Errorf("segment %d: the group is still the pass' entry id", i)
+		}
+		ids[*a] = true
+	}
+	// Two airings in the window, two groups.
+	if len(ids) != 2 {
+		t.Errorf("got %d groups, want 2 (one per airing)", len(ids))
 	}
 }
 
@@ -281,3 +321,66 @@ func (f fixedCuts) PlanCuts(CutItem) []int64 { return f }
 // FixedCuts returns a planner that cuts every item at the given offsets (those
 // outside an item's length are dropped by the normalization).
 func FixedCuts(offsetsMs ...int64) CutPlanner { return fixedCuts(offsetsMs) }
+
+// TestHealSplitGroups_RewritesTheGroupsOfAnOlderGrid covers grids written before
+// split_group was derived from the airing (issue #119): an airing whose segments
+// carry one group per pass is repaired in place by the next pass, without
+// touching starts, ids or cursors. The segments are moved into the past so the
+// pass that repairs them is not the one that writes them.
+func TestHealSplitGroups_RewritesTheGroupsOfAnOlderGrid(t *testing.T) {
+	f := bigMovieSetup(t)
+	f.createCutRuleSet(t, "channel", "chan1", movieEveryHour)
+	mat := newRuleCutsMat(f, 12*time.Hour, 30*time.Minute)
+	ctx := context.Background()
+	if err := mat.Run(ctx); err != nil {
+		t.Fatal(err)
+	}
+	entries := queryEntries(t, f)
+	var segments []domain.EpgEntry
+	for _, e := range entries {
+		if e.Kind == domain.EpgProgram && e.SplitGroup != nil && e.CatalogItemID == "big" {
+			segments = append(segments, e)
+		}
+		if len(segments) == 4 {
+			break
+		}
+	}
+	if len(segments) < 2 {
+		t.Fatalf("the movie was not split: %s", segs(entries[:4]))
+	}
+	// Rebuild the shape an older pass left behind: the whole airing in the
+	// past, and one group per segment.
+	shift := int64(-6 * hourMs)
+	for i, seg := range segments {
+		if err := f.db.Exec(ctx,
+			"UPDATE epg_entry SET start_at = start_at + ?, end_at = end_at + ?, split_group = ? WHERE id = ?",
+			shift, shift, fmt.Sprintf("group-of-pass-%d", i), seg.ID,
+		); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := mat.Run(ctx); err != nil {
+		t.Fatal(err)
+	}
+	healed := queryEntries(t, f)
+	groups := map[string]bool{}
+	var seen int
+	for _, e := range healed {
+		if e.Kind != domain.EpgProgram || e.SplitGroup == nil || e.CatalogItemID != "big" {
+			continue
+		}
+		if e.StartAt >= segments[0].StartAt+shift-1000 && e.StartAt <= segments[0].StartAt+shift+1000 {
+			seen++
+			groups[*e.SplitGroup] = true
+			if want := splitGroupFor(domain.EpgEntry{ChannelID: "chan1", CatalogItemID: "big", StartAt: segments[0].StartAt + shift}); *e.SplitGroup != want {
+				t.Errorf("segment at %d carries %q, want the airing's key %q", e.StartAt, *e.SplitGroup, want)
+			}
+		}
+	}
+	if seen == 0 {
+		t.Fatalf("the airing disappeared: %s", segs(healed[:4]))
+	}
+	if len(groups) != 1 {
+		t.Errorf("got %d groups after the repair, want 1: %v", len(groups), groups)
+	}
+}
