@@ -39,6 +39,13 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [0.9.2] - 2026-11-28 (client)
 
+### Fixed
+
+- The mosaic's featured tile no longer shows a black rectangle where the
+  preview should be: the page paints itself twice after playback starts (the
+  same thing that opening a dialog did, by accident), and the tile keeps the
+  channel's art until the media position has actually moved.
+
 ### Changed
 
 - A channel with an uploaded logo names itself with the logo on the mosaic too:

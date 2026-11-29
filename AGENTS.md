@@ -326,6 +326,13 @@ are what keeps the claim honest (`docs/ARCHITECTURE.md` "Admin shell").
   `mosaicPluginPreviewDwell` before asking — a visit that lasts a second (Back,
   then straight into another channel) starts nothing — and an item that cannot
   be resolved leaves the tile's placeholder instead of blocking the screen.
+  Two guards belong to that preview and neither is cosmetic: the tile keeps the
+  channel's art until the media position has moved past 200 ms (a texture
+  composited before its first picture is a black rectangle, not a video), and
+  `_repaintOnceThePictureIsThere` paints the page twice after `play()` — measured
+  on the desktop client, the tile sat at mean luminance 4.6 (black) and opening
+  the exit dialog, which repaints the route below it, made the picture appear at
+  75.1, so the nudge does what the dialog did.
 - The mosaic frame fills the screen height (`lib/mosaic_layout.dart`) and its
   focus moves spatially (`lib/mosaic_nav.dart`, pure: the opposite arrow returns
   to the origin, empty slots are skipped). Text, icons, paddings and focus rings

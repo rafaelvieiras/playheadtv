@@ -358,6 +358,22 @@ class _MosaicPageState extends State<MosaicPage> with WidgetsBindingObserver {
     controller.tune(const PlaybackTuning());
     if (!mounted) return;
     await controller.play();
+    _repaintOnceThePictureIsThere(controller);
+  }
+
+  /// The preview's texture can be composited before it has a picture, and then
+  /// it stays a black rectangle until something else repaints the route —
+  /// measured on the desktop client: the featured tile was pure black (mean
+  /// luminance 4.6) and opening the exit dialog, which repaints the layer below
+  /// it, made the picture appear (75.1). Two paints after playback starts do
+  /// what the dialog did, on their own, and cost one frame each.
+  void _repaintOnceThePictureIsThere(VideoPlayback controller) {
+    for (final delay in const [Duration(milliseconds: 300), Duration(milliseconds: 1200)]) {
+      Timer(delay, () {
+        if (!mounted || !identical(_previewController, controller)) return;
+        setState(() {});
+      });
+    }
   }
 
   // Spatial move (see mosaic_nav.dart); the focus stays when nothing lies that
@@ -532,7 +548,7 @@ class _MosaicPageState extends State<MosaicPage> with WidgetsBindingObserver {
   Widget _featuredBackground() {
     final controller = _previewController;
     final state = controller?.state;
-    if (controller != null && state != null && state.isInitialized) {
+    if (controller != null && state != null && state.isInitialized && state.position > const Duration(milliseconds: 200)) {
       return FittedBox(
         fit: BoxFit.cover,
         child: SizedBox(
