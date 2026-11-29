@@ -197,7 +197,7 @@ class _PhoneMosaicViewState extends State<PhoneMosaicView> {
   List<Widget> _logoRow(BuildContext context, MosaicTileSpec t) {
     final now = t.nowTitle;
     return [
-      channelTitle(context, t, fontSize: context.ui(20), logoHeight: context.ui(34), maxWidth: context.ui(170)),
+      channelTitle(context, t, fontSize: context.ui(20), logoHeight: context.ui(40), maxWidth: context.ui(190)),
       SizedBox(width: context.ui(8)),
       if (now != null)
         Expanded(

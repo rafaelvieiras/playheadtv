@@ -142,7 +142,7 @@ class MosaicFrameView extends StatelessWidget {
                     child: Container(
                       padding: EdgeInsets.symmetric(horizontal: context.ui(12), vertical: context.ui(5)),
                       color: Colors.black54,
-                      child: channelTitle(context, t, fontSize: context.ui(28), logoHeight: context.ui(38)),
+                      child: channelTitle(context, t, fontSize: context.ui(28), logoHeight: context.ui(58)),
                     ),
                   ),
                 ],
@@ -211,13 +211,17 @@ class MosaicTileArt extends StatelessWidget {
         style: TextStyle(color: Colors.white, fontSize: context.ui(26)),
       );
 
-  /// The logo of a channel that has one, sized to the cell; a logo that cannot
-  /// be loaded leaves the label the tile would otherwise show.
+  /// The logo of a channel that has one, filling most of the cell: a channel
+  /// logo is a wordmark (2:1 to 4:1 wide, typically), and one drawn at a fixed
+  /// small height reads as a speck in the middle of the tile. A logo that
+  /// cannot be loaded leaves the label the tile would otherwise show.
   Widget _logo(BuildContext context) => LayoutBuilder(
-        builder: (context, constraints) => LogoBox(
-          maxHeight: context.ui(48),
-          maxWidth: constraints.maxWidth - context.ui(24),
-          child: ChannelLogo(spec.logoUrl!, height: context.ui(48), imageKey: spec.logoKey, fallback: (_) => _label(context)),
+        builder: (context, constraints) => channelTitle(
+          context,
+          spec,
+          fontSize: context.ui(26),
+          logoHeight: constraints.maxHeight * 0.72,
+          maxWidth: constraints.maxWidth * 0.86,
         ),
       );
 
@@ -260,9 +264,17 @@ Widget channelTitle(
   );
   final logo = spec.logoUrl;
   if (logo == null) return text;
-  return LogoBox(
-    maxHeight: logoHeight,
-    maxWidth: maxWidth,
-    child: ChannelLogo(logo, height: logoHeight, imageKey: spec.logoKey, fallback: (_) => text),
+  // A SizedBox the logo is *fitted* into, not a max-height box: an image drawn
+  // at its own size inside a max-height constraint keeps the intrinsic size of
+  // a small upload, which is how a 512x177 wordmark ended up as a 139x48 speck
+  // in a 230 px tile. FittedBox scales it to the box, in both directions.
+  return SizedBox(
+    height: logoHeight,
+    width: maxWidth,
+    child: FittedBox(
+      fit: BoxFit.contain,
+      alignment: Alignment.centerLeft,
+      child: ChannelLogo(logo, height: logoHeight, imageKey: spec.logoKey, fallback: (_) => text),
+    ),
   );
 }

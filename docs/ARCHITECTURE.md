@@ -1243,6 +1243,14 @@ and the name, and keeps what is on air underneath, since a program title is not
 the channel's name. A logo that cannot be loaded falls back to the text the tile
 would otherwise print, never to an empty tile.
 
+The logo is *fitted* into a box, never drawn at its own size inside a maximum
+one. A channel logo is a wordmark — 2:1 to 4:1 wide, 512x177 is a typical
+upload — so a max-height box keeps the intrinsic size of the file and the mark
+came out as a 139x48 speck in a 230 px tile. The placeholder gives it 86 % of
+the cell's width and 72 % of its height (`FittedBox`), which fills the width for
+a wordmark and the height for a square mark, and scales in both directions. The
+featured label and the phone row size it the same way, just smaller.
+
 **Web UI.** The logo is uploaded in the channel's Deco tab
 (`webui/src/components/ChannelLogoSection.tsx`: preview, save, replace, remove,
 PNG/JPEG/WebP up to 1 MiB) and drawn in the EPG page's channel column. Both go
