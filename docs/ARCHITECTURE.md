@@ -1235,19 +1235,23 @@ channel without a logo is unchanged there: guide art plus the upper-cased name.
 
 **On the mosaic** the tiles name their channel the same way, through one
 function (`channelTitle` in `client/lib/widgets/mosaic_frame.dart`): a channel
-with a logo draws the logo where `number — name` would be — the featured tile's
-label bar and the placeholder of a tile that has no art — and a channel without
-one keeps the text. The tile's art is never replaced: a logo stands in for the
+with a logo draws the logo where `number — name` would be — the placeholder of a
+tile that has no art, and the phone column's rows — and a channel without one
+keeps the text. The featured tile is the exception, below. The tile's art is never replaced: a logo stands in for the
 name, not for a picture. On the phone's column the row drops the number column
 and the name, and keeps what is on air underneath, since a program title is not
 the channel's name. A logo that cannot be loaded falls back to the text the tile
 would otherwise print, never to an empty tile.
 
-On the featured tile the logo is drawn **straight on the picture**: the plate
-that a name needs (white text over a moving image is unreadable without it)
-turned the logo into a black band across the corner of the video, which is the
-one thing a viewer looks at on a waiting screen. A channel without a logo keeps
-the plate and the text, exactly as before.
+**The featured tile draws no logo.** It is the one cell with a picture in it,
+and it keeps `number — name` on its plate, the label it always had. Two
+reasons, in the order they were learned: a logo over the moving picture reads as
+a logo on top of the channel, and the featured cell is where the mosaic's own
+preview lives, whose composition is still the least reliable surface in the
+client (see "The mosaic's featured-tile preview"). A logo is not worth either;
+the ring and the phone's rows, with nothing playing under them, still trade the
+name for it. `featuredLabel` therefore never calls `channelTitle`, and the space
+a logo used there is not reserved.
 
 The logo is *fitted* into a box, never drawn at its own size inside a maximum
 one. A channel logo is a wordmark — 2:1 to 4:1 wide, 512x177 is a typical

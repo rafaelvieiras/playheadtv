@@ -133,7 +133,7 @@ class _PhoneMosaicViewState extends State<PhoneMosaicView> {
                 child: Row(
                   children: [
                     Flexible(
-                      child: featuredLabel(context, t, fontSize: 22, logoHeight: 32, padH: 10, padV: 4),
+                      child: featuredLabel(context, t, fontSize: 22, padH: 10, padV: 4),
                     ),
                   ],
                 ),

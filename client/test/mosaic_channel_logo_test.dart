@@ -102,10 +102,21 @@ void main() {
   });
   tearDown(() => ClientFormFactorState.notifier.value = ClientFormFactor.tv);
 
-  testWidgets('the frame names the featured channel with its logo', (tester) async {
-    await pumpFrame(tester, specs());
+  testWidgets('the frame draws a channel logo on its ring tile', (tester) async {
+    await pumpFrame(tester, [
+      const MosaicTileSpec.channel(key: Key('mosaic-tile-c1'), number: 1, name: 'Nickelodeon'),
+      MosaicTileSpec.channel(
+        key: const Key('mosaic-tile-c2'),
+        number: 2,
+        name: 'Nickelodeon',
+        logoUrl: 'http://backend.test/channel-logos/one/image',
+        logoKey: withLogo,
+        nowTitle: 'Os Monstros',
+      ),
+      const MosaicTileSpec.settings(),
+    ]);
     expect(
-      find.descendant(of: find.byKey(const Key('mosaic-tile-c1')), matching: find.byKey(withLogo)),
+      find.descendant(of: find.byKey(const Key('mosaic-tile-c2')), matching: find.byKey(withLogo)),
       findsOneWidget,
     );
     // The channel without one keeps what it always showed.
@@ -122,6 +133,7 @@ void main() {
     expect(find.byKey(withoutLogo), findsNothing);
 
     await pumpFrame(tester, [
+      const MosaicTileSpec.channel(key: Key('mosaic-tile-c1'), number: 1, name: 'Nickelodeon'),
       MosaicTileSpec.channel(
         key: const Key('mosaic-tile-c2'),
         number: 2,
@@ -148,25 +160,44 @@ void main() {
     );
   });
 
-  testWidgets('a logo sits straight on the picture, a name keeps its plate', (tester) async {
+  testWidgets('the featured tile names its channel in text, never with a logo', (tester) async {
     Finder plateIn(Key tile) => find.descendant(
           of: find.byKey(tile),
           matching: find.byWidgetPredicate((w) => w is Container && w.color == Colors.black54),
         );
 
-    // Channel 1 has a logo and is the featured tile: the video underneath must
-    // not carry a black band around the mark.
+    // Channel 1 has a logo and is the featured tile, and that is the surface
+    // that does not draw one: its picture is what the cell is for.
     await pumpFrame(tester, specs());
-    expect(plateIn(const Key('mosaic-tile-c1')), findsNothing,
-        reason: 'a logo is drawn on the picture, with nothing behind it');
+    expect(find.byKey(withLogo), findsNothing,
+        reason: 'the featured tile plays a picture under its label; a logo is not drawn over it');
+    expect(plateIn(const Key('mosaic-tile-c1')), findsOneWidget,
+        reason: 'the name sits on its plate, as it always did');
+    expect(
+        find.descendant(of: find.byKey(const Key('mosaic-tile-c1')), matching: find.text('1 — Nickelodeon')),
+        findsOneWidget);
 
-    // The name still needs one: white text over a moving picture without it is
-    // unreadable, which is why the plate exists at all.
+    // The ring still trades the name for the logo: the rule is about the one
+    // cell with a picture in it, not about logos.
     await pumpFrame(tester, [
-      const MosaicTileSpec.channel(key: Key('mosaic-tile-c2'), number: 2, name: 'Cartoon Network'),
+      MosaicTileSpec.channel(
+        key: const Key('mosaic-tile-c1'),
+        number: 1,
+        name: 'Nickelodeon',
+        logoUrl: 'http://backend.test/channel-logos/one/image',
+        logoKey: withLogo,
+      ),
+      MosaicTileSpec.channel(
+        key: const Key('mosaic-tile-c2'),
+        number: 2,
+        name: 'Cartoon Network',
+        logoUrl: 'http://backend.test/channel-logos/two/image',
+        logoKey: withoutLogo,
+      ),
       const MosaicTileSpec.settings(),
     ]);
-    expect(plateIn(const Key('mosaic-tile-c2')), findsOneWidget);
+    expect(find.byKey(withLogo), findsNothing, reason: 'the featured cell draws no logo at all');
+    expect(find.byKey(withoutLogo), findsOneWidget, reason: 'a ring tile draws its channel logo');
   });
 
   testWidgets('the phone column shows the logo instead of the number and the name', (tester) async {

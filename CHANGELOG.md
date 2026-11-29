@@ -49,10 +49,12 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 ### Changed
 
 - A channel with an uploaded logo names itself with the logo on the mosaic too:
-  the featured tile's label, the placeholder of a tile with no art, and the
-  rows of the phone's column, where the number and the name give way to it.
-  A channel without a logo keeps `number — name`. The tile's art is never
-  replaced, and what is on air stays under the phone row.
+  the placeholder of a tile with no art and the rows of the phone's column,
+  where the number and the name give way to it. A channel without a logo keeps
+  `number — name`. The tile's art is never replaced, and what is on air stays
+  under the phone row.
+- The featured tile is the one cell that keeps its channel name in text: it is
+  where the mosaic's picture plays, and a logo there costs more than it says.
 
 
 ## [0.9.1] - 2026-11-27 (client)

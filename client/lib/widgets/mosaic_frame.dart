@@ -27,8 +27,9 @@ class MosaicTileSpec {
   final String? artUrl;
 
   /// The channel's uploaded logo, when it has one. It replaces the number and
-  /// the name wherever the tile prints them (the featured label and the
-  /// placeholder of a tile with no art); the art itself is never replaced.
+  /// the name wherever the tile prints them (the placeholder of a tile with no
+  /// art, and the phone column's rows); the art itself is never replaced, and
+  /// the featured tile keeps its name in text (see [featuredLabel]).
   final String? logoUrl;
 
   /// Key of the logo image (tests find it by it; a logo that cannot be loaded
@@ -233,28 +234,34 @@ class MosaicTileArt extends StatelessWidget {
   }
 }
 
-/// The label of the featured tile — the one channel whose picture is playing.
-///
-/// A logo is drawn straight on the picture: the plate that a name needs (white
-/// text over a moving image is unreadable without one) turned the logo into a
-/// black band across the corner of the video, which is the one thing a viewer
-/// notices on a waiting screen. Text keeps its plate, as it always had it.
+/// How the featured tile names its channel, and the one surface that never
+/// draws a logo: it keeps the number and the name on their plate. The tile's
+/// picture is the point of that cell, and the preview over it is the one place
+/// where a logo costs something a wordmark is not worth paying (the picture's
+/// own case, AGENTS.md "The mosaic's featured-tile preview"); the ring and the
+/// phone's rows still trade the name for the logo, where nothing plays under it.
 Widget featuredLabel(
   BuildContext context,
   MosaicTileSpec spec, {
   double fontSize = 28,
-  double logoHeight = 58,
   double padH = 12,
   double padV = 5,
 }) {
-  final title = channelTitle(context, spec, fontSize: context.ui(fontSize), logoHeight: context.ui(logoHeight));
-  if (spec.logoUrl != null) return title;
   return Container(
     padding: EdgeInsets.symmetric(horizontal: context.ui(padH), vertical: context.ui(padV)),
     color: Colors.black54,
-    child: title,
+    child: _titleText(spec, context.ui(fontSize)),
   );
 }
+
+/// `number — name` in the label's own type, the way every surface names a
+/// channel that has no logo (and the only thing the featured tile shows).
+Widget _titleText(MosaicTileSpec spec, double fontSize) => Text(
+      spec.label,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(color: Colors.white, fontSize: fontSize, fontWeight: FontWeight.bold),
+    );
 
 /// How a tile names its channel: the logo when the channel has one, else the
 /// number and the name it always showed. A logo that cannot be loaded falls
@@ -281,12 +288,7 @@ Widget channelTitle(
         overflow: TextOverflow.ellipsis,
         style: TextStyle(color: Colors.white, fontSize: fontSize, fontWeight: FontWeight.bold));
   }
-  final text = Text(
-    spec.label,
-    maxLines: 1,
-    overflow: TextOverflow.ellipsis,
-    style: TextStyle(color: Colors.white, fontSize: fontSize, fontWeight: FontWeight.bold),
-  );
+  final text = _titleText(spec, fontSize);
   final logo = spec.logoUrl;
   if (logo == null) return text;
   return ConstrainedBox(
