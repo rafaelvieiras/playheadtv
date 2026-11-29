@@ -138,13 +138,7 @@ class MosaicFrameView extends StatelessWidget {
               bottom: context.ui(14),
               child: Row(
                 children: [
-                  Flexible(
-                    child: Container(
-                      padding: EdgeInsets.symmetric(horizontal: context.ui(12), vertical: context.ui(5)),
-                      color: Colors.black54,
-                      child: channelTitle(context, t, fontSize: context.ui(28), logoHeight: context.ui(58)),
-                    ),
-                  ),
+                  Flexible(child: featuredLabel(context, t)),
                 ],
               ),
             ),
@@ -221,7 +215,7 @@ class MosaicTileArt extends StatelessWidget {
           spec,
           fontSize: context.ui(26),
           logoHeight: constraints.maxHeight * 0.72,
-          maxWidth: constraints.maxWidth * 0.86,
+          logoWidth: constraints.maxWidth * 0.86,
         ),
       );
 
@@ -239,16 +233,47 @@ class MosaicTileArt extends StatelessWidget {
   }
 }
 
+/// The label of the featured tile — the one channel whose picture is playing.
+///
+/// A logo is drawn straight on the picture: the plate that a name needs (white
+/// text over a moving image is unreadable without one) turned the logo into a
+/// black band across the corner of the video, which is the one thing a viewer
+/// notices on a waiting screen. Text keeps its plate, as it always had it.
+Widget featuredLabel(
+  BuildContext context,
+  MosaicTileSpec spec, {
+  double fontSize = 28,
+  double logoHeight = 58,
+  double padH = 12,
+  double padV = 5,
+}) {
+  final title = channelTitle(context, spec, fontSize: context.ui(fontSize), logoHeight: context.ui(logoHeight));
+  if (spec.logoUrl != null) return title;
+  return Container(
+    padding: EdgeInsets.symmetric(horizontal: context.ui(padH), vertical: context.ui(padV)),
+    color: Colors.black54,
+    child: title,
+  );
+}
+
 /// How a tile names its channel: the logo when the channel has one, else the
 /// number and the name it always showed. A logo that cannot be loaded falls
 /// back to that same text, never to an empty space — the logo replaces the
 /// name, it never hides the channel.
+///
+/// A logo is drawn with its own aspect ratio preserved:
+///
+///  * [logoWidth] null: at [logoHeight] tall, as wide as its ratio makes it (a
+///    label bar or a list row, which hug their content);
+///  * [logoWidth] given: inside a [logoWidth] x [logoHeight] box, centred on
+///    both axes (`BoxFit.contain`), which is how a tile fills its cell with a
+///    5:1 wordmark and with a 0.7:1 vertical mark alike.
 Widget channelTitle(
   BuildContext context,
   MosaicTileSpec spec, {
   required double fontSize,
   required double logoHeight,
-  double? maxWidth,
+  double? logoWidth,
 }) {
   if (spec.isSettings) {
     return Text('Settings',
@@ -264,17 +289,8 @@ Widget channelTitle(
   );
   final logo = spec.logoUrl;
   if (logo == null) return text;
-  // A SizedBox the logo is *fitted* into, not a max-height box: an image drawn
-  // at its own size inside a max-height constraint keeps the intrinsic size of
-  // a small upload, which is how a 512x177 wordmark ended up as a 139x48 speck
-  // in a 230 px tile. FittedBox scales it to the box, in both directions.
-  return SizedBox(
-    height: logoHeight,
-    width: maxWidth,
-    child: FittedBox(
-      fit: BoxFit.contain,
-      alignment: Alignment.centerLeft,
-      child: ChannelLogo(logo, height: logoHeight, imageKey: spec.logoKey, fallback: (_) => text),
-    ),
+  return ConstrainedBox(
+    constraints: BoxConstraints(maxHeight: logoHeight, maxWidth: logoWidth ?? double.infinity),
+    child: ChannelLogo(logo, height: logoHeight, width: logoWidth, imageKey: spec.logoKey, fallback: (_) => text),
   );
 }

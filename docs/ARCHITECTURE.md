@@ -1243,6 +1243,12 @@ and the name, and keeps what is on air underneath, since a program title is not
 the channel's name. A logo that cannot be loaded falls back to the text the tile
 would otherwise print, never to an empty tile.
 
+On the featured tile the logo is drawn **straight on the picture**: the plate
+that a name needs (white text over a moving image is unreadable without it)
+turned the logo into a black band across the corner of the video, which is the
+one thing a viewer looks at on a waiting screen. A channel without a logo keeps
+the plate and the text, exactly as before.
+
 The logo is *fitted* into a box, never drawn at its own size inside a maximum
 one. A channel logo is a wordmark — 2:1 to 4:1 wide, 512x177 is a typical
 upload — so a max-height box keeps the intrinsic size of the file and the mark

@@ -148,6 +148,27 @@ void main() {
     );
   });
 
+  testWidgets('a logo sits straight on the picture, a name keeps its plate', (tester) async {
+    Finder plateIn(Key tile) => find.descendant(
+          of: find.byKey(tile),
+          matching: find.byWidgetPredicate((w) => w is Container && w.color == Colors.black54),
+        );
+
+    // Channel 1 has a logo and is the featured tile: the video underneath must
+    // not carry a black band around the mark.
+    await pumpFrame(tester, specs());
+    expect(plateIn(const Key('mosaic-tile-c1')), findsNothing,
+        reason: 'a logo is drawn on the picture, with nothing behind it');
+
+    // The name still needs one: white text over a moving picture without it is
+    // unreadable, which is why the plate exists at all.
+    await pumpFrame(tester, [
+      const MosaicTileSpec.channel(key: Key('mosaic-tile-c2'), number: 2, name: 'Cartoon Network'),
+      const MosaicTileSpec.settings(),
+    ]);
+    expect(plateIn(const Key('mosaic-tile-c2')), findsOneWidget);
+  });
+
   testWidgets('the phone column shows the logo instead of the number and the name', (tester) async {
     ClientFormFactorState.notifier.value = ClientFormFactor.phone;
     await pumpPhone(tester, [

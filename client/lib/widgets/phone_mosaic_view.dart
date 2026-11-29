@@ -133,16 +133,7 @@ class _PhoneMosaicViewState extends State<PhoneMosaicView> {
                 child: Row(
                   children: [
                     Flexible(
-                      child: Container(
-                        padding: EdgeInsets.symmetric(horizontal: context.ui(10), vertical: context.ui(4)),
-                        color: Colors.black54,
-                        child: channelTitle(
-                          context,
-                          t,
-                          fontSize: context.ui(22),
-                          logoHeight: context.ui(32),
-                        ),
-                      ),
+                      child: featuredLabel(context, t, fontSize: 22, logoHeight: 32, padH: 10, padV: 4),
                     ),
                   ],
                 ),
@@ -197,7 +188,7 @@ class _PhoneMosaicViewState extends State<PhoneMosaicView> {
   List<Widget> _logoRow(BuildContext context, MosaicTileSpec t) {
     final now = t.nowTitle;
     return [
-      channelTitle(context, t, fontSize: context.ui(20), logoHeight: context.ui(40), maxWidth: context.ui(190)),
+      channelTitle(context, t, fontSize: context.ui(20), logoHeight: context.ui(40), logoWidth: context.ui(190)),
       SizedBox(width: context.ui(8)),
       if (now != null)
         Expanded(
