@@ -462,7 +462,13 @@ are what keeps the claim honest (`docs/ARCHITECTURE.md` "Admin shell").
   `channel` row, served at `GET /channel-logos/{image_id}/image` and readable
   with a device token) drawn **in place of the channel name**: `number [logo]`
   in the guide's channel column, the logo instead of the name in the OSD header
-  (which drops its leading guide-art badge there). `ChannelLogo`
+  (which drops its leading guide-art badge there), and on the mosaic the logo
+  instead of `number — name` — one builder, `channelTitle` in
+  `lib/widgets/mosaic_frame.dart`, used by the ring's featured label and by the
+  placeholder of a tile with no art, and by the phone column's rows (where the
+  number column and the name go, and what is on air stays). The tile's art is
+  never replaced: a logo stands in for the name, not for a picture; a channel
+  without a logo keeps the text. `ChannelLogo`
   (`lib/widgets/channel_logo.dart`) resolves it through the art cache — the
   syncer prefetches one file per channel with the device token — and a channel
   without one keeps the text name; a logo that cannot be loaded falls back to

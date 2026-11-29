@@ -15,6 +15,7 @@ import '../mosaic_nav.dart';
 import '../ui/ui_scale.dart';
 import 'app_icons.dart';
 import 'art_image.dart';
+import 'channel_logo.dart';
 
 /// What the frame needs to draw one tile.
 class MosaicTileSpec {
@@ -25,12 +26,21 @@ class MosaicTileSpec {
   final String name;
   final String? artUrl;
 
+  /// The channel's uploaded logo, when it has one. It replaces the number and
+  /// the name wherever the tile prints them (the featured label and the
+  /// placeholder of a tile with no art); the art itself is never replaced.
+  final String? logoUrl;
+
+  /// Key of the logo image (tests find it by it; a logo that cannot be loaded
+  /// leaves the label instead, so the key disappears with it).
+  final Key? logoKey;
+
   /// What the channel is showing now, when the caller knows it: the phone's
   /// column shows it under the name (the frame has no room and no need).
   final String? nowTitle;
 
   const MosaicTileSpec.channel({required this.key, required this.number, required this.name, this.artUrl,
-      this.nowTitle})
+      this.logoUrl, this.logoKey, this.nowTitle})
       : isSettings = false;
   const MosaicTileSpec.settings()
       : key = const Key('mosaic-tile-settings'),
@@ -38,7 +48,12 @@ class MosaicTileSpec {
         number = 0,
         name = '',
         artUrl = null,
+        logoUrl = null,
+        logoKey = null,
         nowTitle = null;
+
+  /// `number — name`, the way a channel is named when it has no logo.
+  String get label => '$number — $name';
 }
 
 class MosaicFrameView extends StatelessWidget {
@@ -127,12 +142,7 @@ class MosaicFrameView extends StatelessWidget {
                     child: Container(
                       padding: EdgeInsets.symmetric(horizontal: context.ui(12), vertical: context.ui(5)),
                       color: Colors.black54,
-                      child: Text(
-                        '${t.number} — ${t.name}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(color: Colors.white, fontSize: context.ui(28), fontWeight: FontWeight.bold),
-                      ),
+                      child: channelTitle(context, t, fontSize: context.ui(28), logoHeight: context.ui(38)),
                     ),
                   ),
                 ],
@@ -192,17 +202,30 @@ class MosaicTileArt extends StatelessWidget {
   final MosaicTileSpec spec;
   const MosaicTileArt({super.key, required this.spec});
 
+  /// The tile with no art: the number and the name, as it has always been.
+  Widget _label(BuildContext context) => Text(
+        '${spec.number}\n${spec.name}',
+        textAlign: TextAlign.center,
+        maxLines: 3,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(color: Colors.white, fontSize: context.ui(26)),
+      );
+
+  /// The logo of a channel that has one, sized to the cell; a logo that cannot
+  /// be loaded leaves the label the tile would otherwise show.
+  Widget _logo(BuildContext context) => LayoutBuilder(
+        builder: (context, constraints) => LogoBox(
+          maxHeight: context.ui(48),
+          maxWidth: constraints.maxWidth - context.ui(24),
+          child: ChannelLogo(spec.logoUrl!, height: context.ui(48), imageKey: spec.logoKey, fallback: (_) => _label(context)),
+        ),
+      );
+
   Widget _fallback(BuildContext context) => Container(
         color: Colors.grey.shade900,
         alignment: Alignment.center,
         padding: EdgeInsets.all(context.ui(6)),
-        child: Text(
-          '${spec.number}\n${spec.name}',
-          textAlign: TextAlign.center,
-          maxLines: 3,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(color: Colors.white, fontSize: context.ui(26)),
-        ),
+        child: spec.logoUrl == null ? _label(context) : _logo(context),
       );
 
   @override
@@ -210,4 +233,36 @@ class MosaicTileArt extends StatelessWidget {
     final url = spec.artUrl;
     return url != null ? ArtImage(url, fallback: _fallback) : _fallback(context);
   }
+}
+
+/// How a tile names its channel: the logo when the channel has one, else the
+/// number and the name it always showed. A logo that cannot be loaded falls
+/// back to that same text, never to an empty space — the logo replaces the
+/// name, it never hides the channel.
+Widget channelTitle(
+  BuildContext context,
+  MosaicTileSpec spec, {
+  required double fontSize,
+  required double logoHeight,
+  double? maxWidth,
+}) {
+  if (spec.isSettings) {
+    return Text('Settings',
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(color: Colors.white, fontSize: fontSize, fontWeight: FontWeight.bold));
+  }
+  final text = Text(
+    spec.label,
+    maxLines: 1,
+    overflow: TextOverflow.ellipsis,
+    style: TextStyle(color: Colors.white, fontSize: fontSize, fontWeight: FontWeight.bold),
+  );
+  final logo = spec.logoUrl;
+  if (logo == null) return text;
+  return LogoBox(
+    maxHeight: logoHeight,
+    maxWidth: maxWidth,
+    child: ChannelLogo(logo, height: logoHeight, imageKey: spec.logoKey, fallback: (_) => text),
+  );
 }

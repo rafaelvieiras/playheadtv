@@ -136,15 +136,11 @@ class _PhoneMosaicViewState extends State<PhoneMosaicView> {
                       child: Container(
                         padding: EdgeInsets.symmetric(horizontal: context.ui(10), vertical: context.ui(4)),
                         color: Colors.black54,
-                        child: Text(
-                          t.isSettings ? 'Settings' : '${t.number} — ${t.name}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: context.ui(22),
-                            fontWeight: FontWeight.bold,
-                          ),
+                        child: channelTitle(
+                          context,
+                          t,
+                          fontSize: context.ui(22),
+                          logoHeight: context.ui(32),
                         ),
                       ),
                     ),
@@ -173,43 +169,76 @@ class _PhoneMosaicViewState extends State<PhoneMosaicView> {
           padding: EdgeInsets.symmetric(horizontal: context.ui(12), vertical: context.ui(8)),
           decoration: _decoration(context, focused, color: Colors.grey.shade900),
           child: Row(
-            children: [
-              SizedBox(
-                width: numberWidth,
-                child: Text(
-                  t.isSettings ? '' : '${t.number}',
-                  style: TextStyle(color: Colors.white70, fontSize: context.ui(20), fontWeight: FontWeight.bold),
-                ),
-              ),
-              if (t.isSettings) Icon(AppIcons.settings, color: Colors.white, size: context.ui(26)),
-              SizedBox(width: context.ui(8)),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(
-                      t.isSettings ? 'Settings' : t.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: Colors.white, fontSize: context.ui(20)),
-                    ),
-                    if (t.nowTitle != null)
-                      Text(
-                        t.nowTitle!,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(color: Colors.white60, fontSize: context.ui(16)),
-                      ),
-                  ],
-                ),
-              ),
-            ],
+            children: t.isSettings
+                ? _settingsRow(context, numberWidth)
+                : t.logoUrl != null
+                    ? _logoRow(context, t)
+                    : _namedRow(context, t, numberWidth),
           ),
         ),
       ),
     );
   }
+
+  List<Widget> _settingsRow(BuildContext context, double numberWidth) => [
+        SizedBox(width: numberWidth),
+        Icon(AppIcons.settings, color: Colors.white, size: context.ui(26)),
+        SizedBox(width: context.ui(8)),
+        Expanded(
+          child: Text('Settings',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: Colors.white, fontSize: context.ui(20))),
+        ),
+      ];
+
+  /// A channel with an uploaded logo: the logo where the number and the name
+  /// used to be (what is on air, when the cache knows it, stays underneath).
+  List<Widget> _logoRow(BuildContext context, MosaicTileSpec t) {
+    final now = t.nowTitle;
+    return [
+      channelTitle(context, t, fontSize: context.ui(20), logoHeight: context.ui(34), maxWidth: context.ui(170)),
+      SizedBox(width: context.ui(8)),
+      if (now != null)
+        Expanded(
+          child: Text(now,
+              maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Colors.white60, fontSize: context.ui(16))),
+        ),
+    ];
+  }
+
+  /// A channel without a logo keeps the number and the name.
+  List<Widget> _namedRow(BuildContext context, MosaicTileSpec t, double numberWidth) => [
+        SizedBox(
+          width: numberWidth,
+          child: Text(
+            '${t.number}',
+            style: TextStyle(color: Colors.white70, fontSize: context.ui(20), fontWeight: FontWeight.bold),
+          ),
+        ),
+        SizedBox(width: context.ui(8)),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(
+                t.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: Colors.white, fontSize: context.ui(20)),
+              ),
+              if (t.nowTitle != null)
+                Text(
+                  t.nowTitle!,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: Colors.white60, fontSize: context.ui(16)),
+                ),
+            ],
+          ),
+        ),
+      ];
 
   BoxDecoration _decoration(BuildContext context, bool focused, {Color? color}) => BoxDecoration(
         color: color,

@@ -1233,6 +1233,16 @@ the logo.
 badge is dropped, since drawing the same image twice in one line is noise. A
 channel without a logo is unchanged there: guide art plus the upper-cased name.
 
+**On the mosaic** the tiles name their channel the same way, through one
+function (`channelTitle` in `client/lib/widgets/mosaic_frame.dart`): a channel
+with a logo draws the logo where `number — name` would be — the featured tile's
+label bar and the placeholder of a tile that has no art — and a channel without
+one keeps the text. The tile's art is never replaced: a logo stands in for the
+name, not for a picture. On the phone's column the row drops the number column
+and the name, and keeps what is on air underneath, since a program title is not
+the channel's name. A logo that cannot be loaded falls back to the text the tile
+would otherwise print, never to an empty tile.
+
 **Web UI.** The logo is uploaded in the channel's Deco tab
 (`webui/src/components/ChannelLogoSection.tsx`: preview, save, replace, remove,
 PNG/JPEG/WebP up to 1 MiB) and drawn in the EPG page's channel column. Both go

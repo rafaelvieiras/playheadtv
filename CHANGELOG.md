@@ -26,9 +26,26 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 ### Added
 
 - `healSplitGroups`: the materializer rewrites the groups of an older grid in
-  place (one read per channel per pass, no write when they already agree). A
-  fragment whose earlier segments are gone keeps the group of its first
-  surviving segment, so the rest of that airing still merges.
+  place (one read per channel per pass, no write when they already agree).
+
+## [0.5.6] - 2026-11-28
+
+### Fixed
+
+- `healSplitGroups` also merges the fragments of an airing whose first segments
+  are already gone. Such a run cannot name its airing, so it keeps the group of
+  its first surviving segment and the rest of that airing joins it — on a live
+  grid that was the one airing `0.5.5` left split in two.
+
+## [0.9.2] - 2026-11-28 (client)
+
+### Changed
+
+- A channel with an uploaded logo names itself with the logo on the mosaic too:
+  the featured tile's label, the placeholder of a tile with no art, and the
+  rows of the phone's column, where the number and the name give way to it.
+  A channel without a logo keeps `number — name`. The tile's art is never
+  replaced, and what is on air stays under the phone row.
 
 
 ## [0.9.1] - 2026-11-27 (client)

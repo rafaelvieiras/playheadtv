@@ -36,6 +36,7 @@ import '../ui/ui_scale.dart';
 import '../mosaic_nav.dart';
 import '../mosaic_tiles.dart';
 import '../widgets/exit_dialog.dart';
+import '../widgets/channel_logo.dart';
 import '../widgets/mosaic_frame.dart';
 import '../widgets/phone_mosaic_view.dart';
 import '../input/input_action.dart';
@@ -508,6 +509,10 @@ class _MosaicPageState extends State<MosaicPage> with WidgetsBindingObserver {
       number: c.number,
       name: c.name,
       artUrl: c.guideArtUrl,
+      // A channel with an uploaded logo draws it where the number and the name
+      // would be; one without keeps the text.
+      logoUrl: channelLogoUrl(c),
+      logoKey: Key('mosaic-logo-${c.id}'),
       // Only the phone's column shows it, and only when the cache knows.
       nowTitle: _layoutMode == MosaicLayoutMode.list ? _nowTitle(c.id) : null,
     );
