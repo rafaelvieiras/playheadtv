@@ -690,6 +690,248 @@ func TestExpandChannel_DynamicBlockLoopsAsProgram(t *testing.T) {
 	}
 }
 
+// durationNightInput is the channel every duration test (issue #120) expands:
+// one block of two 20-minute programs, a tail rule that can cover what is left
+// of a window, and (when the caller asks for it) a continuous block that takes
+// the channel back as soon as the window closes. The window is Wednesday
+// 2026-09-30 21:00 UTC.
+func durationNightInput(duration *int, withContinuous bool) channelInput {
+	scheduleItems := []domain.ScheduleItem{
+		{
+			ID: "se1", ScheduleID: "sched1", BlockID: "night",
+			Recurrence:      domain.RecurrenceWeekly,
+			DaysOfWeek:      domain.Weekdays{3},
+			StartTimeLocal:  strPtr("21:00"),
+			DurationMinutes: duration,
+			Active:          true,
+		},
+	}
+	blockItems := map[string][]domain.BlockItem{
+		"night": {
+			{ID: "bi1", BlockID: "night", Position: 0, CatalogItemID: "cat-a"},
+			{ID: "bi2", BlockID: "night", Position: 1, CatalogItemID: "cat-b"},
+		},
+	}
+	durations := map[string]int64{
+		"cat-a":      int64(20 * time.Minute / time.Millisecond),
+		"cat-b":      int64(20 * time.Minute / time.Millisecond),
+		"cat-base":   int64(40 * time.Minute / time.Millisecond),
+		"cat-tail-1": int64(5 * time.Minute / time.Millisecond),
+		"cat-tail-2": int64(5 * time.Minute / time.Millisecond),
+	}
+	if withContinuous {
+		scheduleItems = append(scheduleItems, domain.ScheduleItem{
+			ID: "se2", ScheduleID: "sched1", BlockID: "base",
+			Recurrence: domain.RecurrenceContinuous, Active: true,
+		})
+		blockItems["base"] = []domain.BlockItem{
+			{ID: "bi3", BlockID: "base", Position: 0, CatalogItemID: "cat-base"},
+		}
+	}
+	return channelInput{
+		ChannelID:     "chan1",
+		TenantID:      "tenant1",
+		Timezone:      "UTC",
+		ScheduleItems: scheduleItems,
+		BlockItems:    blockItems,
+		// The continuous block loops: a block that plays its list once airs
+		// it in the first gap of a run and nothing in the ones after.
+		RepeatBlockIDs: map[string]bool{"base": withContinuous},
+		FillerRules: []domain.FillerRule{
+			{ID: "fr1", Kind: domain.FillerTail, Scope: domain.ScopeBlock, ScopeID: "night", FillerPoolID: "pool1", Selection: domain.SelectionSequential},
+		},
+		PoolItems: map[string][]domain.FillerPoolItem{
+			"pool1": {
+				{ID: "pi1", FillerPoolID: "pool1", CatalogItemID: "cat-tail-1"},
+				{ID: "pi2", FillerPoolID: "pool1", CatalogItemID: "cat-tail-2"},
+			},
+		},
+		CatalogDuration: durations,
+	}
+}
+
+func entryByCatalogID(entries []domain.EpgEntry, catalogItemID string) *domain.EpgEntry {
+	for i := range entries {
+		if entries[i].CatalogItemID == catalogItemID {
+			return &entries[i]
+		}
+	}
+	return nil
+}
+
+// TestExpandChannel_DurationClosesTheWindow is issue #120's main case: an item
+// that ends by itself hands the channel to the continuous item without a
+// second schedule item planted at the boundary. Without a duration the same
+// input lets cat-b run to 21:40 (see the regression test below).
+func TestExpandChannel_DurationClosesTheWindow(t *testing.T) {
+	in := durationNightInput(intPtr(30), true)
+
+	scanFrom := time.Date(2026, 9, 30, 0, 0, 0, 0, time.UTC)
+	windowEnd := time.Date(2026, 9, 30, 23, 0, 0, 0, time.UTC)
+	entries := expandChannel(in, scanFrom, scanFrom, windowEnd, newSelectionState())
+
+	windowStart := time.Date(2026, 9, 30, 21, 0, 0, 0, time.UTC)
+	windowClose := windowStart.Add(30 * time.Minute)
+
+	a := entryByCatalogID(entries, "cat-a")
+	if a == nil {
+		t.Fatalf("cat-a did not air: %+v", entries)
+	}
+	if a.StartAt != windowStart.UnixMilli() || a.EndAt != windowStart.Add(20*time.Minute).UnixMilli() {
+		t.Errorf("cat-a = [%d, %d), want [%d, %d)", a.StartAt, a.EndAt, windowStart.UnixMilli(), windowStart.Add(20*time.Minute).UnixMilli())
+	}
+	if b := entryByCatalogID(entries, "cat-b"); b != nil {
+		t.Errorf("cat-b aired at %+v, want it dropped: it does not fit before the window's own end at 21:30", *b)
+	}
+
+	// The tail covers what the dropped item left, up to the window's end.
+	var tail []domain.EpgEntry
+	for _, e := range entries {
+		if e.Kind == domain.EpgTail {
+			tail = append(tail, e)
+		}
+	}
+	if len(tail) != 2 || tail[0].StartAt != a.EndAt || tail[1].EndAt != windowClose.UnixMilli() {
+		t.Fatalf("tail = %+v, want two 5-minute fillers covering 21:20-21:30", tail)
+	}
+
+	// The continuous item takes the channel back exactly at the window's end.
+	// (It also fills everything before 21:00, so the entry that matters is the
+	// one that begins on the boundary itself.)
+	resumed := false
+	for _, e := range entries {
+		if e.StartAt == windowClose.UnixMilli() && e.CatalogItemID == "cat-base" {
+			resumed = true
+		}
+	}
+	if !resumed {
+		t.Fatalf("the continuous item did not resume at 21:30: %+v", entries)
+	}
+
+	// Nothing crosses the boundary: a duration behaves exactly like a next
+	// occurrence (issue #10's policy).
+	for _, e := range entries {
+		if e.StartAt < windowClose.UnixMilli() && e.EndAt > windowClose.UnixMilli() {
+			t.Errorf("entry %+v crosses the window's end at 21:30", e)
+		}
+	}
+}
+
+// TestExpandChannel_DurationWithoutNextOccurrenceStopsTheBlock proves a
+// self-imposed end is a boundary on its own: the last occurrence in the
+// materialized window has no next occurrence to stop it, and the duration must
+// still do it.
+func TestExpandChannel_DurationWithoutNextOccurrenceStopsTheBlock(t *testing.T) {
+	in := durationNightInput(intPtr(30), false)
+
+	scanFrom := time.Date(2026, 9, 30, 0, 0, 0, 0, time.UTC)
+	windowEnd := time.Date(2026, 9, 30, 23, 0, 0, 0, time.UTC)
+	entries := expandChannel(in, scanFrom, scanFrom, windowEnd, newSelectionState())
+
+	want := []struct {
+		catalogItemID string
+		start, end    time.Time
+	}{
+		{"cat-a", time.Date(2026, 9, 30, 21, 0, 0, 0, time.UTC), time.Date(2026, 9, 30, 21, 20, 0, 0, time.UTC)},
+		{"cat-tail-1", time.Date(2026, 9, 30, 21, 20, 0, 0, time.UTC), time.Date(2026, 9, 30, 21, 25, 0, 0, time.UTC)},
+		{"cat-tail-2", time.Date(2026, 9, 30, 21, 25, 0, 0, time.UTC), time.Date(2026, 9, 30, 21, 30, 0, 0, time.UTC)},
+	}
+	if len(entries) != len(want) {
+		t.Fatalf("got %d entries, want %d: %+v", len(entries), len(want), entries)
+	}
+	for i, w := range want {
+		if entries[i].CatalogItemID != w.catalogItemID || entries[i].StartAt != w.start.UnixMilli() || entries[i].EndAt != w.end.UnixMilli() {
+			t.Errorf("entries[%d] = %s [%d, %d), want %s [%d, %d)", i, entries[i].CatalogItemID, entries[i].StartAt, entries[i].EndAt, w.catalogItemID, w.start.UnixMilli(), w.end.UnixMilli())
+		}
+	}
+}
+
+// TestExpandChannel_DurationPastTheNextOccurrenceIsClampedByIt: a duration is
+// an upper bound, never a licence to overrun the next occurrence. 90 minutes
+// from 20:00 would reach 21:30, but the item at 21:00 owns that instant, so the
+// boundary is 21:00 (min wins) and cat-b, which would end at 21:20, is dropped.
+func TestExpandChannel_DurationPastTheNextOccurrenceIsClampedByIt(t *testing.T) {
+	scheduleItems := []domain.ScheduleItem{
+		{
+			ID: "se1", ScheduleID: "sched1", BlockID: "long",
+			Recurrence:      domain.RecurrenceOnce,
+			StartAt:         int64Ptr(time.Date(2026, 9, 30, 20, 0, 0, 0, time.UTC).UnixMilli()),
+			DurationMinutes: intPtr(90),
+			Active:          true,
+		},
+		{
+			ID: "se2", ScheduleID: "sched1", BlockID: "next",
+			Recurrence: domain.RecurrenceOnce,
+			StartAt:    int64Ptr(time.Date(2026, 9, 30, 21, 0, 0, 0, time.UTC).UnixMilli()),
+			Active:     true,
+		},
+	}
+	in := channelInput{
+		ChannelID:     "chan1",
+		TenantID:      "tenant1",
+		Timezone:      "UTC",
+		ScheduleItems: scheduleItems,
+		BlockItems: map[string][]domain.BlockItem{
+			"long": {
+				{ID: "bi1", BlockID: "long", Position: 0, CatalogItemID: "cat-a"},
+				{ID: "bi2", BlockID: "long", Position: 1, CatalogItemID: "cat-b"},
+			},
+			"next": {{ID: "bi3", BlockID: "next", Position: 0, CatalogItemID: "cat-next"}},
+		},
+		CatalogDuration: map[string]int64{
+			"cat-a":    int64(40 * time.Minute / time.Millisecond),
+			"cat-b":    int64(40 * time.Minute / time.Millisecond),
+			"cat-next": int64(30 * time.Minute / time.Millisecond),
+		},
+	}
+
+	scanFrom := time.Date(2026, 9, 30, 20, 0, 0, 0, time.UTC)
+	windowEnd := time.Date(2026, 9, 30, 22, 0, 0, 0, time.UTC)
+	entries := expandChannel(in, scanFrom, scanFrom, windowEnd, newSelectionState())
+
+	if b := entryByCatalogID(entries, "cat-b"); b != nil {
+		t.Errorf("cat-b aired at %+v, want it dropped: it would overrun the occurrence at 21:00", *b)
+	}
+	next := entryByCatalogID(entries, "cat-next")
+	if next == nil {
+		t.Fatalf("the 21:00 occurrence never aired: %+v", entries)
+	}
+	wantNext := time.Date(2026, 9, 30, 21, 0, 0, 0, time.UTC).UnixMilli()
+	if next.StartAt != wantNext {
+		t.Errorf("next occurrence StartAt = %d, want exactly its nominal start %d", next.StartAt, wantNext)
+	}
+}
+
+// TestExpandChannel_NoDurationKeepsTheWholeItemList is the regression guard for
+// issue #120: with duration_minutes NULL the boundary is the next occurrence
+// (or the end of the window), exactly as before. The same input as the daypart
+// test airs both items back to back, 21:40 included.
+func TestExpandChannel_NoDurationKeepsTheWholeItemList(t *testing.T) {
+	in := durationNightInput(nil, false)
+
+	scanFrom := time.Date(2026, 9, 30, 0, 0, 0, 0, time.UTC)
+	// The window ends with the item list: no next occurrence and no
+	// self-imposed end, so there is nothing left for the tail to fill.
+	windowEnd := time.Date(2026, 9, 30, 21, 40, 0, 0, time.UTC)
+	entries := expandChannel(in, scanFrom, scanFrom, windowEnd, newSelectionState())
+
+	want := []struct {
+		catalogItemID string
+		start, end    time.Time
+	}{
+		{"cat-a", time.Date(2026, 9, 30, 21, 0, 0, 0, time.UTC), time.Date(2026, 9, 30, 21, 20, 0, 0, time.UTC)},
+		{"cat-b", time.Date(2026, 9, 30, 21, 20, 0, 0, time.UTC), time.Date(2026, 9, 30, 21, 40, 0, 0, time.UTC)},
+	}
+	if len(entries) != len(want) {
+		t.Fatalf("got %d entries, want %d (no duration: the whole list airs): %+v", len(entries), len(want), entries)
+	}
+	for i, w := range want {
+		if entries[i].CatalogItemID != w.catalogItemID || entries[i].StartAt != w.start.UnixMilli() || entries[i].EndAt != w.end.UnixMilli() {
+			t.Errorf("entries[%d] = %s [%d, %d), want %s [%d, %d)", i, entries[i].CatalogItemID, entries[i].StartAt, entries[i].EndAt, w.catalogItemID, w.start.UnixMilli(), w.end.UnixMilli())
+		}
+	}
+}
+
 func intPtr(v int) *int       { return &v }
 func strPtr(v string) *string { return &v }
 func int64Ptr(v int64) *int64 { return &v }

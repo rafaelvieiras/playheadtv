@@ -839,6 +839,42 @@ the continuation). A dynamic (looping) block never had this problem to begin
 with — `fillLoopingBlock` already stops exactly at the boundary by
 construction (a program unit that does not fit whole before it is not aired).
 
+A schedule item can impose that boundary on itself with
+`duration_minutes` (migration `0031`): see "A window that ends by itself"
+below for how it enters this same policy.
+
+### A window that ends by itself (migration `0031`, issue #120)
+
+`schedule_item.duration_minutes` (`1..1440`, nullable) is how long an
+occurrence claims the channel. Before it, an item had a start and no end: it
+aired until the **next occurrence of the schedule**, so "this window runs from
+21:00 to 21:30" could only be authored by planting a second item at 21:30
+pointing somewhere else — a closer item that owned content it should not, and a
+guide that showed three items where the operator authored two windows.
+
+- **One boundary, not two.** The self-imposed end goes through the same
+  machinery as a next occurrence: `occurrence.NominalEnd` is filled in
+  `buildOccurrences`, and `expandChannel` takes the earlier of it and the next
+  occurrence's nominal start. The overrun policy above (#10) then applies
+  unchanged — trailing items that do not fit are dropped, `postroll` is
+  reserved for up front, the tail fills up to the end and a residue is reported
+  as usual. A duration that let an item overrun would be worse than no duration
+  at all, so a length longer than the distance to the next occurrence is clamped
+  by that occurrence and logged, never overlapped.
+- **Where it is allowed.** `weekly` and `once` only: `continuous` is the layer
+  that fills gaps and has no window of its own, so a duration on it is refused
+  (`400`, and the same rule in `create_schedule_item`). Missing/NULL is the
+  behaviour every item had before this column existed, which is why the
+  regression test (`TestExpandChannel_NoDurationKeepsTheWholeItemList`) asserts
+  the exact times of the same input without it.
+- **What it replaces.** The 21:00–01:00 night strand no longer needs the weekly
+  item planted at 01:00 whose only job was to make the 21:00 one stop: it is one
+  item with `duration_minutes = 240`. `source_schedule_item_id` already tags the
+  entries, so `GET /epg` and the client need no change.
+- **Not the same as a block-item budget.** A duration ends the *schedule item's*
+  airing; how a block spends that time is still its own list (a whole program
+  that does not fit is dropped, never trimmed to fill).
+
 ### Season 0 (specials) of a block (migration `0023`)
 
 `block.include_specials` (REST/MCP `include_specials`, default `false`) decides

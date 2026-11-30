@@ -498,6 +498,9 @@ export interface ScheduleItem {
   days_of_week: number[]
   start_time_local: string | null
   start_at: number | null
+  // How many minutes this occurrence claims the channel (issue #120). null
+  // means "until the next occurrence", the only behaviour before it.
+  duration_minutes: number | null
   active: boolean
   created_at: number
   updated_at: number
@@ -513,6 +516,7 @@ export interface ScheduleItemInput {
   days_of_week: number[]
   start_time_local: string | null
   start_at: number | null
+  duration_minutes: number | null
   active: boolean
 }
 

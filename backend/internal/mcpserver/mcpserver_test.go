@@ -528,6 +528,24 @@ func TestMCPToolsEndToEnd(t *testing.T) {
 		t.Fatalf("create_schedule_item weekly: days_of_week = %v, want [4 5]", multi.DaysOfWeek)
 	}
 
+	// duration_minutes (issue #120): 1..1440, weekly/once only.
+	for _, minutes := range []int{0, -5, 1441} {
+		callToolExpectError(t, ctx, session, "create_schedule_item", map[string]any{
+			"schedule_id": schedule.ID, "block_id": block.ID, "recurrence_type": "weekly",
+			"days_of_week": []int{1}, "start_time_local": "21:00", "duration_minutes": minutes,
+		})
+	}
+	callToolExpectError(t, ctx, session, "create_schedule_item", map[string]any{
+		"schedule_id": schedule.ID, "block_id": block.ID, "recurrence_type": "continuous", "duration_minutes": 30,
+	})
+	duration := callTool[domain.ScheduleItem](t, ctx, session, "create_schedule_item", map[string]any{
+		"schedule_id": schedule.ID, "block_id": block.ID, "recurrence_type": "weekly",
+		"days_of_week": []int{1}, "start_time_local": "21:00", "duration_minutes": 30,
+	})
+	if duration.DurationMinutes == nil || *duration.DurationMinutes != 30 {
+		t.Fatalf("create_schedule_item duration_minutes = %v, want 30", duration.DurationMinutes)
+	}
+
 	// create_schedule_item — a real "once" occurrence a couple seconds in
 	// the past, so the materializer's scanLookback picks it up as
 	// already-on-air and preview_epg can observe it without waiting out a

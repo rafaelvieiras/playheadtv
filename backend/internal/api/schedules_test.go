@@ -363,3 +363,87 @@ func TestScheduleItemWeeklyDaysValidation(t *testing.T) {
 		}
 	}
 }
+
+// TestScheduleItemDurationValidation is issue #120's API surface: 1..1440, and
+// never on a continuous item (a daypart window is meaningless for the item that
+// fills the gaps).
+func TestScheduleItemDurationValidation(t *testing.T) {
+	_, mux := newTestDB(t)
+	_, blockID := setupChannelAndBlock(t, mux)
+	scheduleID := setupSchedule(t, mux)
+	url := "/schedules/" + scheduleID + "/items"
+
+	cases := map[string]string{
+		"zero":              `"recurrence_type":"weekly","days_of_week":[1],"start_time_local":"08:00","duration_minutes":0`,
+		"negative":          `"recurrence_type":"weekly","days_of_week":[1],"start_time_local":"08:00","duration_minutes":-5`,
+		"above a day":       `"recurrence_type":"weekly","days_of_week":[1],"start_time_local":"08:00","duration_minutes":1441`,
+		"continuous":        `"recurrence_type":"continuous","duration_minutes":30`,
+		"once, above a day": `"recurrence_type":"once","start_at":1700000000000,"duration_minutes":1441`,
+	}
+	for name, fields := range cases {
+		body := fmt.Sprintf(`{"block_id":%q,%s}`, blockID, fields)
+		for _, method := range []string{"POST", "PUT"} {
+			target := url
+			if method == "PUT" {
+				seed := fmt.Sprintf(`{"block_id":%q,"recurrence_type":"once","start_at":1}`, blockID)
+				rec := doRequest(t, mux, "POST", url, seed)
+				var it domain.ScheduleItem
+				json.Unmarshal(rec.Body.Bytes(), &it)
+				target = "/schedule-items/" + it.ID
+			}
+			if rec := doRequest(t, mux, method, target, body); rec.Code != http.StatusBadRequest {
+				t.Errorf("%s %s: status = %d, want 400, body = %s", name, method, rec.Code, rec.Body.String())
+			}
+		}
+	}
+}
+
+// TestScheduleItemDurationRoundTrip proves the value is stored, served back,
+// and cleared again by a PUT that omits it (an absent duration means "no
+// window", the behaviour every item had before issue #120).
+func TestScheduleItemDurationRoundTrip(t *testing.T) {
+	_, mux := newTestDB(t)
+	_, blockID := setupChannelAndBlock(t, mux)
+	scheduleID := setupSchedule(t, mux)
+	url := "/schedules/" + scheduleID + "/items"
+
+	body := fmt.Sprintf(`{"block_id":%q,"recurrence_type":"weekly","days_of_week":[1],"start_time_local":"08:00","duration_minutes":30}`, blockID)
+	rec := doRequest(t, mux, "POST", url, body)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create: status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	var item domain.ScheduleItem
+	json.Unmarshal(rec.Body.Bytes(), &item)
+	if item.DurationMinutes == nil || *item.DurationMinutes != 30 {
+		t.Fatalf("created duration_minutes = %v, want 30", item.DurationMinutes)
+	}
+
+	rec = doRequest(t, mux, "GET", "/schedule-items/"+item.ID, "")
+	var got domain.ScheduleItem
+	json.Unmarshal(rec.Body.Bytes(), &got)
+	if got.DurationMinutes == nil || *got.DurationMinutes != 30 {
+		t.Fatalf("get duration_minutes = %v, want 30", got.DurationMinutes)
+	}
+
+	// The whole day is the upper bound, not just "any integer".
+	put := fmt.Sprintf(`{"block_id":%q,"recurrence_type":"once","start_at":1700000000000,"duration_minutes":1440}`, blockID)
+	rec = doRequest(t, mux, "PUT", "/schedule-items/"+item.ID, put)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("update to 1440: status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	json.Unmarshal(rec.Body.Bytes(), &got)
+	if got.DurationMinutes == nil || *got.DurationMinutes != 1440 {
+		t.Fatalf("updated duration_minutes = %v, want 1440", got.DurationMinutes)
+	}
+
+	// Omitting it clears the window.
+	put = fmt.Sprintf(`{"block_id":%q,"recurrence_type":"once","start_at":1700000000000}`, blockID)
+	rec = doRequest(t, mux, "PUT", "/schedule-items/"+item.ID, put)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("update without duration: status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	json.Unmarshal(rec.Body.Bytes(), &got)
+	if got.DurationMinutes != nil {
+		t.Fatalf("duration_minutes after clearing = %v, want nil", got.DurationMinutes)
+	}
+}

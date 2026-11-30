@@ -13,6 +13,7 @@ const item = (id: string, days: number[], time: string | null = '22:00', block =
     days_of_week: days,
     start_time_local: time,
     start_at: null,
+    duration_minutes: null,
     active: true,
     created_at: 0,
     updated_at: 0,
@@ -30,6 +31,12 @@ test('compact weekday labels', () => {
 test('weekly summary is the label plus the time', () => {
   assert.equal(summarizeRecurrence(item('a', [4, 5])), 'Thu, Fri at 22:00')
   assert.equal(summarizeRecurrence(item('a', [0, 1, 2, 3, 4, 5, 6], '18:00')), 'Every day at 18:00')
+})
+
+test('a window length is part of the summary, an absent one is not', () => {
+  const windowed = { ...item('a', [3], '21:00'), duration_minutes: 30 }
+  assert.equal(summarizeRecurrence(windowed), 'Every Wednesday at 21:00 for 30 min')
+  assert.equal(summarizeRecurrence(item('a', [3], '21:00')), 'Every Wednesday at 21:00')
 })
 
 test('weekly items sort by their first weekday', () => {

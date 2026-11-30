@@ -11,6 +11,22 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+### Added
+
+- A schedule item can end by itself: `duration_minutes` (1..1440, nullable,
+  migration `0031`) is how long an occurrence claims the channel, instead of it
+  always lasting until the next occurrence. A daypart used to need a second
+  item planted at its boundary pointing somewhere else, which owned content it
+  should not and made two touching windows impossible to express; now one item
+  from 21:00 with `duration_minutes = 30` is a 21:00-21:30 window and the
+  continuous item takes the channel back at 21:30. The end goes through the
+  same overrun policy as a next occurrence (trailing items that do not fit are
+  dropped, postroll is reserved, the tail fills to it), and a length longer than
+  the gap to the next occurrence is clamped by it. Web UI: "Window length
+  (minutes)" in the schedule item editor, and the item's summary shows the
+  window. Available in `create_schedule_item` and `update_schedule_item`.
+  Missing/NULL keeps the previous behaviour exactly.
+
 ## [0.5.5] - 2026-11-28
 
 ### Fixed

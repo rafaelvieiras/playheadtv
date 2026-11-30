@@ -417,3 +417,83 @@ func TestMaterializer_EndToEnd_PrerollAppearsBeforeFirstProgram(t *testing.T) {
 // epgEntryColumnsForTest mirrors internal/api/epg.go's epgEntryColumns; kept
 // as its own copy since this package must not import internal/api.
 const epgEntryColumnsForTest = "id, tenant_id, channel_id, kind, catalog_item_id, start_at, end_at, source_schedule_item_id, generated_at, rotation_next, source_block_item_id, series_cycle, series_round, item_offset_ms, split_group"
+
+// setScheduleItemDuration sets schedule_item.duration_minutes (issue #120).
+func (f *testFixture) setScheduleItemDuration(t *testing.T, id string, minutes int) {
+	t.Helper()
+	if err := f.db.Exec(context.Background(),
+		"UPDATE schedule_item SET duration_minutes = ? WHERE id = ?", minutes, id,
+	); err != nil {
+		t.Fatalf("set duration_minutes of schedule_item %s: %v", id, err)
+	}
+}
+
+// TestMaterializer_EndToEnd_DurationWindowHandsTheChannelBackToTheContinuousItem
+// is issue #120's end-to-end case, through the real schema: a 10-minute window
+// airs the two 5-minute items that fit and drops the third, then the continuous
+// item takes the channel back exactly when the window closes. No second
+// schedule item is planted at the boundary.
+func TestMaterializer_EndToEnd_DurationWindowHandsTheChannelBackToTheContinuousItem(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+
+	five := int64(5 * 60 * 1000)
+	for _, id := range []string{"item1", "item2", "item3", "base"} {
+		f.createCatalogItem(t, id, five)
+	}
+	f.createChannel(t, "chan1", "UTC")
+	f.createBlock(t, "block1")
+	f.addBlockItem(t, "bi1", "block1", 0, "item1")
+	f.addBlockItem(t, "bi2", "block1", 1, "item2")
+	f.addBlockItem(t, "bi3", "block1", 2, "item3")
+	f.createBlock(t, "baseblock")
+	f.addBlockItem(t, "bi4", "baseblock", 0, "base")
+	f.createSchedule(t, "sched1")
+	f.assignChannelSchedule(t, "chan1", "sched1")
+
+	dayOfWeek, startTimeLocal, occ := nearFutureWeeklySlot()
+	f.createWeeklyScheduleItem(t, "se1", "sched1", "block1", dayOfWeek, startTimeLocal)
+	f.setScheduleItemDuration(t, "se1", 10)
+	f.createContinuousScheduleItem(t, "se2", "sched1", "baseblock")
+
+	mat := New(f.db, 2*time.Hour)
+	if err := mat.Run(ctx); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+
+	var entries []domain.EpgEntry
+	if err := f.db.Query(ctx, &entries,
+		"SELECT "+epgEntryColumnsForTest+" FROM epg_entry WHERE channel_id = ? ORDER BY start_at", "chan1",
+	); err != nil {
+		t.Fatalf("query epg_entry: %v", err)
+	}
+
+	windowClose := occ.Add(10 * time.Minute).UnixMilli()
+	var resumed bool
+	for _, e := range entries {
+		if e.CatalogItemID == "item3" {
+			t.Errorf("item3 aired at %+v, want it dropped: the window closes at %d", e, windowClose)
+		}
+		if e.StartAt < windowClose && e.EndAt > windowClose {
+			t.Errorf("entry %+v crosses the window's end at %d", e, windowClose)
+		}
+		if e.CatalogItemID == "base" && e.StartAt == windowClose {
+			resumed = true
+		}
+	}
+	if !resumed {
+		t.Fatalf("the continuous item did not resume at the window's end (%d): %+v", windowClose, entries)
+	}
+
+	// The duration survives the round trip through the column list the loader
+	// reads (internal/materializer/materializer.go).
+	var items []domain.ScheduleItem
+	if err := f.db.Query(ctx, &items,
+		"SELECT "+scheduleItemColumns+" FROM schedule_item WHERE id = ?", "se1",
+	); err != nil {
+		t.Fatalf("query schedule_item: %v", err)
+	}
+	if len(items) != 1 || items[0].DurationMinutes == nil || *items[0].DurationMinutes != 10 {
+		t.Fatalf("schedule_item se1 read back as %+v, want duration_minutes=10", items)
+	}
+}

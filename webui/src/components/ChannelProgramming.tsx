@@ -117,6 +117,7 @@ export function ChannelProgramming({
         days_of_week: [],
         start_time_local: null,
         start_at: null,
+        duration_minutes: null,
         active: true,
       })
       for (const item of items) {

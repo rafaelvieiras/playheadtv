@@ -1668,3 +1668,23 @@ repo never contains.
       #111. Still open: schedule *names* in the block delete dialog (the counts
       are what the read carries; the 409 names them), and the per-field limits
       of the media-source probe options.
+- [x] A schedule item that ends by itself (2026-11-30, #120):
+      `schedule_item.duration_minutes` (1..1440, nullable, migration `0031`) is
+      how long an occurrence claims the channel. The end enters the existing
+      overrun policy instead of a second boundary variable: `occurrence.
+      NominalEnd`, filled in `buildOccurrences`, and `expandChannel` takes the
+      earlier of it and the next occurrence, so trailing items that do not fit
+      are dropped, postroll is reserved, the tail fills up to it and the residue
+      is reported exactly as at any other boundary. Refused for `continuous`
+      (both in `PUT/POST /schedules/{id}/items` and in `create_schedule_item`),
+      and a duration longer than the gap to the next occurrence is clamped by
+      it (logged, never overlapped). Web UI: "Window length (minutes)" in the
+      schedule item editor, empty = no window, plus the length in the item's
+      summary. Tests: `TestExpandChannel_DurationClosesTheWindow`,
+      `TestExpandChannel_DurationWithoutNextOccurrenceStopsTheBlock`,
+      `TestExpandChannel_DurationPastTheNextOccurrenceIsClampedByIt`,
+      `TestExpandChannel_NoDurationKeepsTheWholeItemList` (the NULL regression,
+      exact times), `TestMaterializer_EndToEnd_DurationWindowHandsTheChannelBack
+      ToTheContinuousItem`, `TestScheduleItemDurationValidation` /
+      `_RoundTrip`. Not done: no end-time field (start + length only), no
+      per-block-item budget (#122 — the alternative authoring path).

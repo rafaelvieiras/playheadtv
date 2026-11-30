@@ -35,7 +35,7 @@ const scheduleColumns = "id, tenant_id, name, description, created_at, updated_a
 // in filler.go. collection_name is a correlated subquery, like blockColumns':
 // an item that airs a collection as the rule it is (issue #100) has no block to
 // join through, and without it the UI could only print the raw collection id.
-const scheduleItemColumns = "id, tenant_id, schedule_id, COALESCE(block_id, '') AS block_id, COALESCE(collection_id, '') AS collection_id, (SELECT c.name FROM collection c WHERE c.tenant_id = schedule_item.tenant_id AND c.id = schedule_item.collection_id) AS collection_name, COALESCE(playback_order, '') AS playback_order, recurrence_type AS recurrence, days_of_week, start_time_local, start_at, active, created_at, updated_at"
+const scheduleItemColumns = "id, tenant_id, schedule_id, COALESCE(block_id, '') AS block_id, COALESCE(collection_id, '') AS collection_id, (SELECT c.name FROM collection c WHERE c.tenant_id = schedule_item.tenant_id AND c.id = schedule_item.collection_id) AS collection_name, COALESCE(playback_order, '') AS playback_order, recurrence_type AS recurrence, days_of_week, start_time_local, start_at, duration_minutes, active, created_at, updated_at"
 
 type scheduleRequest struct {
 	Name        string  `json:"name"`
@@ -194,7 +194,10 @@ type scheduleItemRequest struct {
 	DaysOfWeek     []int   `json:"days_of_week"`
 	StartTimeLocal *string `json:"start_time_local"`
 	StartAt        *int64  `json:"start_at"`
-	Active         *bool   `json:"active"`
+	// DurationMinutes is the length of the window this occurrence claims
+	// (issue #120); nil means "until the next occurrence".
+	DurationMinutes *int  `json:"duration_minutes"`
+	Active          *bool `json:"active"`
 }
 
 // requestWeekdays is the item's stored weekday set: the validated, sorted
@@ -242,10 +245,16 @@ func validateScheduleItemRequest(req scheduleItemRequest) (string, bool) {
 		if len(req.DaysOfWeek) > 0 {
 			return "days_of_week is only valid for weekly recurrence", false
 		}
+		if req.DurationMinutes != nil {
+			return "duration_minutes is not valid for continuous recurrence", false
+		}
 		// No time fields: the item fills whatever the timed items leave.
 		// "At most one per schedule" is checked against the DB by the handlers.
 	default:
 		return "recurrence_type must be one of weekly, once, continuous", false
+	}
+	if req.DurationMinutes != nil && (*req.DurationMinutes < 1 || *req.DurationMinutes > 1440) {
+		return "duration_minutes must be between 1 and 1440", false
 	}
 	return "", true
 }
@@ -305,7 +314,7 @@ func createScheduleItem(db storage.DB, mat *materializer.Materializer) http.Hand
 				writeError(w, http.StatusConflict, errSecondContinuous)
 				return
 			}
-			req.StartTimeLocal, req.StartAt = nil, nil
+			req.StartTimeLocal, req.StartAt, req.DurationMinutes = nil, nil, nil
 		}
 		active := true
 		if req.Active != nil {
@@ -313,26 +322,27 @@ func createScheduleItem(db storage.DB, mat *materializer.Materializer) http.Hand
 		}
 		now := time.Now().UnixMilli()
 		si := domain.ScheduleItem{
-			ID:             uuid.NewString(),
-			TenantID:       DefaultTenantID,
-			ScheduleID:     scheduleID,
-			BlockID:        req.BlockID,
-			CollectionID:   req.CollectionID,
-			PlaybackOrder:  req.PlaybackOrder,
-			Recurrence:     domain.RecurrenceType(req.RecurrenceType),
-			DaysOfWeek:     requestWeekdays(req),
-			StartTimeLocal: req.StartTimeLocal,
-			StartAt:        req.StartAt,
-			Active:         active,
-			CreatedAt:      now,
-			UpdatedAt:      now,
+			ID:              uuid.NewString(),
+			TenantID:        DefaultTenantID,
+			ScheduleID:      scheduleID,
+			BlockID:         req.BlockID,
+			CollectionID:    req.CollectionID,
+			PlaybackOrder:   req.PlaybackOrder,
+			Recurrence:      domain.RecurrenceType(req.RecurrenceType),
+			DaysOfWeek:      requestWeekdays(req),
+			StartTimeLocal:  req.StartTimeLocal,
+			StartAt:         req.StartAt,
+			DurationMinutes: req.DurationMinutes,
+			Active:          active,
+			CreatedAt:       now,
+			UpdatedAt:       now,
 		}
 		err := db.Exec(r.Context(),
-			`INSERT INTO schedule_item (id, tenant_id, schedule_id, block_id, collection_id, playback_order, recurrence_type, days_of_week, start_time_local, start_at, active, created_at, updated_at)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			`INSERT INTO schedule_item (id, tenant_id, schedule_id, block_id, collection_id, playback_order, recurrence_type, days_of_week, start_time_local, start_at, duration_minutes, active, created_at, updated_at)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			si.ID, si.TenantID, si.ScheduleID, nullIfEmpty(si.BlockID), nullIfEmpty(si.CollectionID),
 			nullIfEmpty(si.PlaybackOrder), string(si.Recurrence), si.DaysOfWeek, si.StartTimeLocal,
-			si.StartAt, si.Active, si.CreatedAt, si.UpdatedAt,
+			si.StartAt, si.DurationMinutes, si.Active, si.CreatedAt, si.UpdatedAt,
 		)
 		if err != nil {
 			handleDBError(w, err)
@@ -412,7 +422,7 @@ func updateScheduleItem(db storage.DB, mat *materializer.Materializer) http.Hand
 				writeError(w, http.StatusConflict, errSecondContinuous)
 				return
 			}
-			req.StartTimeLocal, req.StartAt = nil, nil
+			req.StartTimeLocal, req.StartAt, req.DurationMinutes = nil, nil, nil
 		}
 		active := true
 		if req.Active != nil {
@@ -421,10 +431,10 @@ func updateScheduleItem(db storage.DB, mat *materializer.Materializer) http.Hand
 		// scheduleID is immutable via PUT (items don't move between schedules).
 		err = db.Exec(r.Context(),
 			`UPDATE schedule_item SET block_id = ?, collection_id = ?, playback_order = ?, recurrence_type = ?,
-			 days_of_week = ?, start_time_local = ?, start_at = ?, active = ?, updated_at = ? WHERE tenant_id = ? AND id = ?`,
+			 days_of_week = ?, start_time_local = ?, start_at = ?, duration_minutes = ?, active = ?, updated_at = ? WHERE tenant_id = ? AND id = ?`,
 			nullIfEmpty(req.BlockID), nullIfEmpty(req.CollectionID), nullIfEmpty(req.PlaybackOrder),
 			req.RecurrenceType, requestWeekdays(req), req.StartTimeLocal, req.StartAt,
-			active, time.Now().UnixMilli(), DefaultTenantID, id,
+			req.DurationMinutes, active, time.Now().UnixMilli(), DefaultTenantID, id,
 		)
 		if err != nil {
 			handleDBError(w, err)

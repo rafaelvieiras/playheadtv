@@ -17,6 +17,10 @@ type occurrence struct {
 	ScheduleItemID string
 	BlockID        string
 	NominalStart   time.Time
+	// NominalEnd is the end the item imposes on itself (issue #120:
+	// schedule_item.duration_minutes). The zero value means "no self-imposed
+	// end", so the occurrence only stops at the next one.
+	NominalEnd time.Time
 }
 
 // channelInput bundles everything expandChannel needs for one channel,
@@ -167,6 +171,16 @@ func weeklyOccurrenceTimes(daysOfWeek domain.Weekdays, startTimeLocal string, lo
 // assigned schedule.
 func buildOccurrences(items []domain.ScheduleItem, loc *time.Location, scanFrom, windowEnd time.Time) []occurrence {
 	var out []occurrence
+	// airing stamps one nominal start with the item's self-imposed end, if it
+	// has one (issue #120). The duration is a plain offset from the resolved
+	// instant, so a DST change cannot stretch or shorten the window.
+	airing := func(e domain.ScheduleItem, t time.Time) occurrence {
+		occ := occurrence{ScheduleItemID: e.ID, BlockID: e.RunKey(), NominalStart: t}
+		if e.DurationMinutes != nil {
+			occ.NominalEnd = t.Add(time.Duration(*e.DurationMinutes) * time.Minute)
+		}
+		return occ
+	}
 	for _, e := range items {
 		switch e.Recurrence {
 		case domain.RecurrenceOnce:
@@ -174,7 +188,7 @@ func buildOccurrences(items []domain.ScheduleItem, loc *time.Location, scanFrom,
 				continue
 			}
 			if t, ok := onceOccurrenceTime(*e.StartAt, scanFrom, windowEnd); ok {
-				out = append(out, occurrence{ScheduleItemID: e.ID, BlockID: e.RunKey(), NominalStart: t})
+				out = append(out, airing(e, t))
 			}
 		case domain.RecurrenceWeekly:
 			if len(e.DaysOfWeek) == 0 || e.StartTimeLocal == nil {
@@ -188,7 +202,7 @@ func buildOccurrences(items []domain.ScheduleItem, loc *time.Location, scanFrom,
 				continue
 			}
 			for _, t := range times {
-				out = append(out, occurrence{ScheduleItemID: e.ID, BlockID: e.RunKey(), NominalStart: t})
+				out = append(out, airing(e, t))
 			}
 		}
 	}
@@ -1286,10 +1300,26 @@ func expandLayer(in channelInput, now, scanFrom, windowEnd time.Time, state *sel
 		// to, not a real commitment the schedule made; the last occurrence
 		// in a window is free to run past it exactly as before (the next
 		// Run() picks up the continuation), see hasNextOccurrence below.
+		//
+		// A self-imposed end (issue #120: duration_minutes) is a boundary of
+		// its own and behaves exactly like a next occurrence: the trailing
+		// item that does not fit is dropped, postroll is reserved for the
+		// sign-off and the tail fills up to it. Whichever comes first wins,
+		// so a duration longer than the distance to the next occurrence is
+		// clamped by that occurrence instead of overlapping it.
 		hasNextOccurrence := i+1 < len(occurrences)
 		nominalNextStart := windowEnd
 		if hasNextOccurrence {
 			nominalNextStart = occurrences[i+1].NominalStart
+		}
+		hardEnd := !occ.NominalEnd.IsZero()
+		if hardEnd {
+			if hasNextOccurrence && occ.NominalEnd.After(nominalNextStart) {
+				logging.Warnf("materializer: schedule_item %s on channel %s: duration_minutes runs past the next occurrence, clamping the window to it", occ.ScheduleItemID, in.ChannelID)
+			} else {
+				nominalNextStart = occ.NominalEnd
+			}
+			hasNextOccurrence = true
 		}
 
 		// emit appends one entry starting at cursor and advances cursor past

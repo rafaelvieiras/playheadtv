@@ -67,6 +67,9 @@ interface FormState {
   recurrence_type: RecurrenceType
   days_of_week: number[]
   start_time_local: string
+  // "Window length (minutes)", kept as text so an empty box means "no window"
+  // (issue #120) instead of zero.
+  duration_minutes: string
   // datetime-local input value, e.g. "2026-09-26T14:00".
   start_at_local: string
   active: boolean
@@ -80,6 +83,7 @@ const emptyForm: FormState = {
   recurrence_type: 'weekly',
   days_of_week: [],
   start_time_local: '',
+  duration_minutes: '',
   start_at_local: '',
   active: true,
 }
@@ -96,6 +100,7 @@ function itemToForm(item: ScheduleItem, timeZone?: string): FormState {
     recurrence_type: item.recurrence_type,
     days_of_week: item.days_of_week,
     start_time_local: item.start_time_local ?? '',
+    duration_minutes: item.duration_minutes === null ? '' : String(item.duration_minutes),
     start_at_local: item.start_at !== null ? toZonedInputValue(item.start_at, timeZone) : '',
     active: item.active,
   }
@@ -104,7 +109,9 @@ function itemToForm(item: ScheduleItem, timeZone?: string): FormState {
 // Mirrors validateScheduleItemRequest in backend/internal/api/schedules.go —
 // keep in sync so the client rejects the same invalid combinations before a
 // round trip to the API.
-type Errors = Partial<Record<'block' | 'collection' | 'newBlockName' | 'recurrence' | 'days' | 'start_time' | 'start_at', string>>
+type Errors = Partial<
+  Record<'block' | 'collection' | 'newBlockName' | 'recurrence' | 'days' | 'start_time' | 'start_at' | 'duration', string>
+>
 
 // Every problem at once, keyed by the field it belongs to. The old version
 // answered one at a time and only in the footer, while the browser's own
@@ -123,7 +130,20 @@ function validate(form: FormState, hasOtherContinuous: boolean): Errors {
   } else if (!form.start_at_local) {
     errors.start_at = 'Enter a date and time.'
   }
+  if (form.duration_minutes.trim() !== '') {
+    const minutes = Number(form.duration_minutes)
+    if (!Number.isInteger(minutes) || minutes < 1 || minutes > 1440) {
+      errors.duration = 'Enter a whole number of minutes between 1 and 1440.'
+    }
+  }
   return errors
+}
+
+// durationPayload turns the optional window length into the API field: an empty
+// box is no window at all, not a zero-minute one.
+function durationPayload(form: FormState): number | null {
+  const trimmed = form.duration_minutes.trim()
+  return trimmed === '' ? null : Number(trimmed)
 }
 
 function buildPayload(form: FormState, timeZone?: string): ScheduleItemInput {
@@ -139,6 +159,7 @@ function buildPayload(form: FormState, timeZone?: string): ScheduleItemInput {
       days_of_week: [],
       start_time_local: null,
       start_at: null,
+      duration_minutes: null,
       active: form.active,
     }
   }
@@ -149,6 +170,7 @@ function buildPayload(form: FormState, timeZone?: string): ScheduleItemInput {
       days_of_week: [...form.days_of_week].sort((a, b) => a - b),
       start_time_local: form.start_time_local,
       start_at: null,
+      duration_minutes: durationPayload(form),
       active: form.active,
     }
   }
@@ -158,6 +180,7 @@ function buildPayload(form: FormState, timeZone?: string): ScheduleItemInput {
     days_of_week: [],
     start_time_local: null,
     start_at: fromZonedInputValue(form.start_at_local, timeZone),
+    duration_minutes: durationPayload(form),
     active: form.active,
   }
 }
@@ -569,6 +592,31 @@ export function ScheduleItemDialog({
                   }}
                 />
                 <FieldError id="schedule-item-start-at-error">{errors.start_at}</FieldError>
+              </Field>
+            )}
+
+            {form.recurrence_type === 'continuous' ? null : (
+              <Field data-invalid={!!errors.duration}>
+                <FieldLabel htmlFor="schedule-item-duration">Window length (minutes)</FieldLabel>
+                <Input
+                  id="schedule-item-duration"
+                  type="number"
+                  min={1}
+                  max={1440}
+                  placeholder="Until the next item"
+                  aria-invalid={!!errors.duration}
+                  aria-describedby={errors.duration ? 'schedule-item-duration-error' : undefined}
+                  value={form.duration_minutes}
+                  onChange={(e) => {
+                    setForm((f) => ({ ...f, duration_minutes: e.target.value }))
+                    setErrors((current) => ({ ...current, duration: undefined }))
+                  }}
+                />
+                <p className="text-sm text-muted-foreground">
+                  Leave empty to air until the next item of this schedule. A length ends the item on its own, so a
+                  window like 21:00-21:30 needs no second item at 21:30.
+                </p>
+                <FieldError id="schedule-item-duration-error">{errors.duration}</FieldError>
               </Field>
             )}
 

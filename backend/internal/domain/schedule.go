@@ -151,9 +151,14 @@ type ScheduleItem struct {
 	DaysOfWeek     Weekdays       `json:"days_of_week"`     // 0 (Sunday)..6, at least one iff Recurrence == RecurrenceWeekly, empty otherwise
 	StartTimeLocal *string        `json:"start_time_local"` // "HH:MM", set iff Recurrence == RecurrenceWeekly
 	StartAt        *int64         `json:"start_at"`         // epoch millis, set iff Recurrence == RecurrenceOnce
-	Active         bool           `json:"active"`
-	CreatedAt      int64          `json:"created_at"`
-	UpdatedAt      int64          `json:"updated_at"`
+	// DurationMinutes is how long this occurrence claims the channel, in
+	// minutes (1..1440). Nil means "until the next occurrence", the only
+	// behaviour before issue #120; a set value stops the occurrence at
+	// start+duration, or at the next occurrence if that comes first.
+	DurationMinutes *int  `json:"duration_minutes"`
+	Active          bool  `json:"active"`
+	CreatedAt       int64 `json:"created_at"`
+	UpdatedAt       int64 `json:"updated_at"`
 }
 
 // HasCollection reports whether the item airs a collection instead of a block.
