@@ -1,6 +1,9 @@
 package domain
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"time"
+)
 
 type Channel struct {
 	ID          string  `json:"id"`
@@ -91,10 +94,10 @@ type Block struct {
 	// blockUsageCounts, never stored). A block still in use cannot be deleted:
 	// the question "can I remove this?" has to be answerable before the button
 	// is pressed, so both list and read carry the counts.
-	UsageItems     int `json:"usage_items"`
-	UsageSchedules int `json:"usage_schedules"`
-	CreatedAt  int64       `json:"created_at"`
-	UpdatedAt  int64       `json:"updated_at"`
+	UsageItems     int   `json:"usage_items"`
+	UsageSchedules int   `json:"usage_schedules"`
+	CreatedAt      int64 `json:"created_at"`
+	UpdatedAt      int64 `json:"updated_at"`
 }
 
 // Playback modes of a manual block's item list (Block.ListMode).
@@ -243,20 +246,44 @@ const (
 	// AmountSeriesEnd airs the rest of the playback cycle in progress, then
 	// the rotation moves on; the next visit starts a new cycle.
 	AmountSeriesEnd = "series_end"
+	// AmountDuration gives the visit a time budget of Minutes: it ends on its
+	// own boundary, the block's tail closes what the episodes left, and the
+	// next item starts there (issue #122). It is what makes one block a fixed
+	// grid without one schedule item per slot.
+	AmountDuration = "duration"
+)
+
+// AmountMinutesMin and AmountMinutesMax bound a duration amount. A day is the
+// ceiling: a longer budget is a schedule item's business, not an item's.
+const (
+	AmountMinutesMin = 1
+	AmountMinutesMax = 1440
 )
 
 // SeriesAmount is how much a series item airs per visit. Count is only set
-// for AmountCount and is then at least 1.
+// for AmountCount and is then at least 1; Minutes only for AmountDuration and
+// is then at least 1.
 type SeriesAmount struct {
-	Mode  string `json:"mode"`
-	Count int    `json:"count,omitempty"`
+	Mode    string `json:"mode"`
+	Count   int    `json:"count,omitempty"`
+	Minutes int    `json:"minutes,omitempty"`
 }
 
-// SeriesAmountInput is the amount as a client sends it. Count is a pointer so
-// an absent count differs from an invalid 0.
+// Budget reports the visit's time budget, or false when the amount is not a
+// duration.
+func (a SeriesAmount) Budget() (time.Duration, bool) {
+	if a.Mode != AmountDuration || a.Minutes < AmountMinutesMin {
+		return 0, false
+	}
+	return time.Duration(a.Minutes) * time.Minute, true
+}
+
+// SeriesAmountInput is the amount as a client sends it. Count and Minutes are
+// pointers so an absent one differs from an invalid 0.
 type SeriesAmountInput struct {
-	Mode  string `json:"mode"`
-	Count *int   `json:"count"`
+	Mode    string `json:"mode"`
+	Count   *int   `json:"count"`
+	Minutes *int   `json:"minutes"`
 }
 
 // SeriesSpec is the stored, type-specific configuration of a series block
@@ -288,8 +315,15 @@ func (s SeriesSpec) EffectiveAmount() SeriesAmount {
 		return SeriesAmount{Mode: AmountSlotEnd}
 	}
 	a := *s.Amount
-	if a.Mode == AmountCount && a.Count < 1 {
-		a.Count = 1
+	switch a.Mode {
+	case AmountCount:
+		if a.Count < 1 {
+			a.Count = 1
+		}
+	case AmountDuration:
+		if a.Minutes < AmountMinutesMin {
+			a.Minutes = AmountMinutesMin
+		}
 	}
 	return a
 }
@@ -345,13 +379,17 @@ const (
 	// CriteriaAmountAll airs every match once (the rest of the playback cycle
 	// in progress), then the rotation moves on. It must be chosen explicitly.
 	CriteriaAmountAll = "all"
+	// CriteriaAmountDuration gives the visit a time budget of Minutes, like a
+	// series item's AmountDuration (issue #122).
+	CriteriaAmountDuration = "duration"
 )
 
 // CriteriaAmount is how much a criteria item airs per visit. Count is only
-// set for CriteriaAmountCount.
+// set for CriteriaAmountCount (and Minutes only for CriteriaAmountDuration).
 type CriteriaAmount struct {
-	Mode  string `json:"mode"`
-	Count int    `json:"count,omitempty"`
+	Mode    string `json:"mode"`
+	Count   int    `json:"count,omitempty"`
+	Minutes int    `json:"minutes,omitempty"`
 }
 
 // CriteriaSpec is the stored configuration of a criteria block item

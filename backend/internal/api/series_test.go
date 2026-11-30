@@ -129,6 +129,21 @@ func TestAddSeriesBlockItem(t *testing.T) {
 		t.Errorf("internal fields leaked: %s", rec.Body.String())
 	}
 
+	// A time budget per visit (issue #122) round-trips as stored.
+	rec = doRequest(t, mux, "POST", "/blocks/"+blockID+"/items",
+		fmt.Sprintf(`{"series":{"media_source_id":%q,"series_title":"Show","amount":{"mode":"duration","minutes":30}}}`, ms))
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("add budgeted series: %d %s", rec.Code, rec.Body.String())
+	}
+	var budgeted domain.BlockItem
+	mustDecode(t, rec.Body.Bytes(), &budgeted)
+	if budgeted.Series == nil || budgeted.Series.Amount.Mode != "duration" || budgeted.Series.Amount.Minutes != 30 {
+		t.Fatalf("amount = %+v, want a 30-minute duration", budgeted.Series)
+	}
+	if rec := doRequest(t, mux, "DELETE", "/blocks/"+blockID+"/items/"+budgeted.ID, ""); rec.Code != http.StatusNoContent {
+		t.Fatalf("remove the budgeted item: %d %s", rec.Code, rec.Body.String())
+	}
+
 	// By title, without item_type (implied by the series object), with an order.
 	rec = doRequest(t, mux, "POST", "/blocks/"+blockID+"/items",
 		fmt.Sprintf(`{"series":{"media_source_id":%q,"series_title":"Show","playback_order":"shuffle"}}`, ms))
@@ -180,6 +195,11 @@ func TestAddSeriesBlockItemValidation(t *testing.T) {
 		{"no media source", blockID, `{"series":{"series_title":"Show"}}`, 400},
 		{"no identity", blockID, fmt.Sprintf(`{"series":{"media_source_id":%q}}`, ms), 400},
 		{"bad order", blockID, fmt.Sprintf(`{"series":{"media_source_id":%q,"series_title":"Show","playback_order":"backwards"}}`, ms), 400},
+		{"duration without minutes", blockID, fmt.Sprintf(`{"series":{"media_source_id":%q,"series_title":"Show","amount":{"mode":"duration"}}}`, ms), 400},
+		{"duration zero", blockID, fmt.Sprintf(`{"series":{"media_source_id":%q,"series_title":"Show","amount":{"mode":"duration","minutes":0}}}`, ms), 400},
+		{"duration too long", blockID, fmt.Sprintf(`{"series":{"media_source_id":%q,"series_title":"Show","amount":{"mode":"duration","minutes":1441}}}`, ms), 400},
+		{"duration with count", blockID, fmt.Sprintf(`{"series":{"media_source_id":%q,"series_title":"Show","amount":{"mode":"duration","minutes":30,"count":1}}}`, ms), 400},
+		{"count with minutes", blockID, fmt.Sprintf(`{"series":{"media_source_id":%q,"series_title":"Show","amount":{"mode":"count","count":1,"minutes":30}}}`, ms), 400},
 		{"unknown series", blockID, fmt.Sprintf(`{"series":{"media_source_id":%q,"series_title":"Nope"}}`, ms), 400},
 		{"unknown source", blockID, `{"series":{"media_source_id":"zzz","series_title":"Show"}}`, 400},
 		{"dynamic block", dynamic, fmt.Sprintf(`{"series":{"media_source_id":%q,"series_title":"Show"}}`, ms), 409},

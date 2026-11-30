@@ -13,6 +13,21 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ### Added
 
+- `amount` gains a fourth mode, `{"mode":"duration","minutes":N}` (1 to 1440),
+  for series and criteria block items: the visit gets a **hard end of its own**
+  and the block's tail closes what the episodes left, so the next item starts
+  exactly on that boundary. One block with six 30-minute items is a fixed grid
+  with one schedule item, instead of six blocks plus one item per slot; the
+  strand keeps its identity, so its own break templates keep matching. The
+  occurrence boundary still wins when it comes first. An episode starts only if
+  it ends inside the budget — the first episode of a visit is the exception: it
+  airs whole (content is never cut), a warning names the item and the channel,
+  and the grid slips once while the next item realigns to its own budget. Midroll
+  and cuts keep their places inside the visit. Web UI: "Minutes per visit" in
+  both amount controls, and the block's airtime estimate now uses the budget.
+  REST and MCP take `minutes`. No migration: the amount lives in the spec JSON
+  the table already holds.
+
 - A break template can be limited to a daypart: `window_start_local` and
   `window_end_local` (`"HH:MM"` in the channel's timezone, both or neither,
   migration `0032`). The start is inclusive, the end exclusive, and a start later

@@ -317,15 +317,16 @@ func previewSeriesSliceHandler(db storage.DB) mcp.ToolHandlerFor[previewSeriesSl
 }
 
 type blockSeriesAmountInput struct {
-	Mode  string `json:"mode,omitempty" jsonschema:"count (default: air count episodes), slot_end (until the end of the schedule slot; items after it never air) or series_end (the rest of the playback cycle in progress)"`
-	Count *int   `json:"count,omitempty" jsonschema:"number of episodes (positive integer); only with mode count, default 1"`
+	Mode    string `json:"mode,omitempty" jsonschema:"count (default: air count episodes), slot_end (until the end of the schedule slot; items after it never air), series_end (the rest of the playback cycle in progress) or duration (a time budget per visit: the item ends on its own boundary and the block's tail closes the rest, which is how one block becomes a fixed grid)"`
+	Count   *int   `json:"count,omitempty" jsonschema:"number of episodes (positive integer); only with mode count, default 1"`
+	Minutes *int   `json:"minutes,omitempty" jsonschema:"the visit's time budget in minutes (1-1440); required with mode duration and refused otherwise"`
 }
 
 func (a *blockSeriesAmountInput) domain() *domain.SeriesAmountInput {
 	if a == nil {
 		return nil
 	}
-	return &domain.SeriesAmountInput{Mode: a.Mode, Count: a.Count}
+	return &domain.SeriesAmountInput{Mode: a.Mode, Count: a.Count, Minutes: a.Minutes}
 }
 
 type addBlockItemInput struct {
@@ -339,7 +340,7 @@ type addBlockItemInput struct {
 type addBlockCriteriaInput struct {
 	CollectionID  string                  `json:"collection_id" jsonschema:"the collection whose query the item plays (see create_collection)"`
 	PlaybackOrder string                  `json:"playback_order,omitempty" jsonschema:"title (default), release_date, random, shuffle (every match once before repeats) or interleaved (round-robin across series)"`
-	Amount        *blockSeriesAmountInput `json:"amount" jsonschema:"required: mode count with count N, or mode all (every match once)"`
+	Amount        *blockSeriesAmountInput `json:"amount" jsonschema:"required: mode count with count N, mode all (every match once), or mode duration with minutes (a time budget per visit)"`
 	Interleave    *blockInterleaveInput   `json:"interleave,omitempty" jsonschema:"parameters of the interleaved order; only with playback_order interleaved"`
 }
 

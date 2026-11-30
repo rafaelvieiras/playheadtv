@@ -68,7 +68,7 @@ type updateBlockItemInput struct {
 	Position       *int                    `json:"position,omitempty" jsonschema:"new 0-based position; the item is moved there"`
 	TrimDurationMs *int64                  `json:"trim_duration_ms,omitempty" jsonschema:"new trimmed duration in milliseconds (positive); catalog items only"`
 	PlaybackOrder  *string                 `json:"playback_order,omitempty" jsonschema:"series items: original, random, shuffle or release_date; criteria items: title, release_date, random, shuffle or interleaved"`
-	Amount         *blockSeriesAmountInput `json:"amount,omitempty" jsonschema:"series items: how much to air per visit; mode count (with count, default 1), slot_end or series_end; criteria items: mode count (with count) or all"`
+	Amount         *blockSeriesAmountInput `json:"amount,omitempty" jsonschema:"series items: how much to air per visit; mode count (with count, default 1), slot_end, series_end or duration (with minutes, a time budget per visit); criteria items: mode count (with count), all or duration"`
 	CollectionID   *string                 `json:"collection_id,omitempty" jsonschema:"criteria items only: point the item at another collection (see create_collection)"`
 	Interleave     *blockInterleaveInput   `json:"interleave,omitempty" jsonschema:"criteria items with the interleaved order only: parameters to change (omitted ones are kept)"`
 	Slice          *blockSeriesSliceInput  `json:"slice,omitempty" jsonschema:"series items only: replace the item's slice (an empty object clears it); a changed slice restarts the item's cursor"`

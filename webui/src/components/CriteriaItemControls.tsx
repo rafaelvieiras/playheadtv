@@ -34,7 +34,13 @@ export function CriteriaOrderSelect({
 const MODE_LABELS: Record<CriteriaAmountMode, string> = {
   count: 'A number of items',
   all: 'All matches',
+  duration: 'Minutes per visit',
 }
+
+// The budget a duration amount starts from when it is picked (a half-hour slot)
+// and the ceiling the backend accepts (a day).
+const DEFAULT_MINUTES = 30
+const MAX_MINUTES = 1440
 
 // A positive integer, or null for anything else (empty, 0, fractions, text).
 function parsedCount(text: string): number | null {
@@ -43,8 +49,8 @@ function parsedCount(text: string): number | null {
 }
 
 // How many matches of the query one visit of the block rotation airs: N of
-// them or all of them. Both are an explicit choice (there is no default), so
-// the count starts empty for a new item.
+// them, all of them, or a time budget (issue #122). Each is an explicit choice
+// (there is no default), so the number starts empty for a new item.
 //
 // With `eager`, every edit is reported (null while the amount is incomplete),
 // for a form that is submitted later. Without it, only a complete amount is
@@ -64,9 +70,25 @@ export function CriteriaAmountControl({
   testIdPrefix: string
 }) {
   const [mode, setMode] = useState<CriteriaAmountMode>(value?.mode ?? 'count')
-  const [draft, setDraft] = useState(value?.mode === 'count' && value.count ? String(value.count) : '')
+  const [draft, setDraft] = useState(
+    value?.mode === 'count' && value.count ? String(value.count) : value?.mode === 'duration' && value.minutes ? String(value.minutes) : '',
+  )
   const [error, setError] = useState<string | null>(null)
-  const committed = value?.mode === 'count' ? String(value.count ?? '') : ''
+  const committed =
+    value?.mode === 'count' ? String(value.count ?? '') : value?.mode === 'duration' ? String(value.minutes ?? '') : ''
+
+  // parse validates the number the current mode needs; null for anything else.
+  function parse(text: string): number | null {
+    if (mode === 'duration') {
+      const n = parsedCount(text)
+      return n !== null && n <= MAX_MINUTES ? n : null
+    }
+    return parsedCount(text)
+  }
+
+  function amount(n: number): CriteriaAmount {
+    return mode === 'duration' ? { mode: 'duration', minutes: n } : { mode: 'count', count: n }
+  }
 
   function changeMode(next: CriteriaAmountMode) {
     setMode(next)
@@ -75,28 +97,33 @@ export function CriteriaAmountControl({
       onChange({ mode: 'all' })
       return
     }
-    const n = parsedCount(draft)
-    if (n !== null) onChange({ mode: 'count', count: n })
+    if (next === 'duration' && draft.trim() === '') {
+      setDraft(String(DEFAULT_MINUTES))
+      onChange({ mode: 'duration', minutes: DEFAULT_MINUTES })
+      return
+    }
+    const n = parse(draft)
+    if (n !== null) onChange(amount(n))
     else if (eager) onChange(null)
   }
 
   function change(text: string) {
     setDraft(text)
     if (!eager) return
-    const n = parsedCount(text)
-    onChange(n === null ? null : { mode: 'count', count: n })
+    const n = parse(text)
+    onChange(n === null ? null : amount(n))
   }
 
   function commit() {
     if (eager) return
     if (draft === committed) return
-    const n = parsedCount(draft)
+    const n = parse(draft)
     if (n === null) {
-      setError('Enter a whole number, 1 or more.')
+      setError(mode === 'duration' ? 'Enter a whole number of minutes, 1 to 1440.' : 'Enter a whole number, 1 or more.')
       return
     }
     setError(null)
-    onChange({ mode: 'count', count: n })
+    onChange(amount(n))
   }
 
   return (
@@ -114,15 +141,16 @@ export function CriteriaAmountControl({
             ))}
           </SelectContent>
         </Select>
-        {mode === 'count' && (
+        {mode !== 'all' && (
           <Input
             type="number"
             min={1}
+            max={mode === 'duration' ? MAX_MINUTES : undefined}
             step={1}
             className="w-24"
-            aria-label="Number of items"
-            placeholder="N"
-            data-testid={`${testIdPrefix}-amount-count`}
+            aria-label={mode === 'duration' ? 'Minutes per visit' : 'Number of items'}
+            placeholder={mode === 'duration' ? '30' : 'N'}
+            data-testid={`${testIdPrefix}-amount-${mode === 'duration' ? 'minutes' : 'count'}`}
             value={draft}
             disabled={disabled}
             onChange={(e) => change(e.target.value)}
@@ -133,6 +161,11 @@ export function CriteriaAmountControl({
           />
         )}
       </div>
+      {mode === 'duration' && !error && (
+        <span className="text-xs text-muted-foreground">
+          The visit ends on its own boundary and the block&apos;s tail closes what the matches leave.
+        </span>
+      )}
       {error && <span className="text-xs text-destructive">{error}</span>}
     </div>
   )

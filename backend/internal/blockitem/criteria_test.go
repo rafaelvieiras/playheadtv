@@ -50,6 +50,7 @@ func TestNewCriteriaAmount(t *testing.T) {
 		"count":              {&domain.SeriesAmountInput{Mode: "count", Count: intp(3)}, domain.CriteriaAmount{Mode: "count", Count: 3}},
 		"count without mode": {&domain.SeriesAmountInput{Count: intp(2)}, domain.CriteriaAmount{Mode: "count", Count: 2}},
 		"all":                {&domain.SeriesAmountInput{Mode: "all"}, domain.CriteriaAmount{Mode: "all"}},
+		"duration":           {&domain.SeriesAmountInput{Mode: "duration", Minutes: intp(30)}, domain.CriteriaAmount{Mode: "duration", Minutes: 30}},
 	}
 	for name, tc := range ok {
 		got, err := NewCriteriaAmount(tc.in)
@@ -58,13 +59,18 @@ func TestNewCriteriaAmount(t *testing.T) {
 		}
 	}
 	bad := map[string]*domain.SeriesAmountInput{
-		"nil":             nil,
-		"empty":           {},
-		"count no number": {Mode: "count"},
-		"zero":            {Mode: "count", Count: intp(0)},
-		"all with count":  {Mode: "all", Count: intp(1)},
-		"series mode":     {Mode: "slot_end"},
-		"series end":      {Mode: "series_end"},
+		"nil":                 nil,
+		"empty":               {},
+		"count no number":     {Mode: "count"},
+		"zero":                {Mode: "count", Count: intp(0)},
+		"all with count":      {Mode: "all", Count: intp(1)},
+		"series mode":         {Mode: "slot_end"},
+		"series end":          {Mode: "series_end"},
+		"duration no minutes": {Mode: "duration"},
+		"duration zero":       {Mode: "duration", Minutes: intp(0)},
+		"duration too long":   {Mode: "duration", Minutes: intp(1441)},
+		"duration with count": {Mode: "duration", Minutes: intp(30), Count: intp(1)},
+		"all with minutes":    {Mode: "all", Minutes: intp(30)},
 	}
 	for name, in := range bad {
 		if _, err := NewCriteriaAmount(in); err == nil {

@@ -162,6 +162,9 @@ export function airsUntilSlotEnd(bi: BlockItem): boolean {
 function seriesVisitEstimateMs(bi: BlockItem): number {
   const series = bi.series
   if (!series || series.episode_count <= 0) return 0
+  // A time budget is exact: the visit ends on its own boundary, whatever the
+  // episodes' lengths are (the tail closes the rest).
+  if (series.amount?.mode === 'duration') return (series.amount.minutes ?? 0) * 60_000
   if (series.amount?.mode === 'count') {
     return Math.round(((series.amount.count ?? 1) * series.total_duration_ms) / series.episode_count)
   }
@@ -173,6 +176,7 @@ function seriesVisitEstimateMs(bi: BlockItem): number {
 function criteriaVisitEstimateMs(bi: BlockItem): number {
   const c = bi.criteria
   if (!c || c.match_count <= 0) return 0
+  if (c.amount?.mode === 'duration') return (c.amount.minutes ?? 0) * 60_000
   if (c.amount?.mode === 'count') {
     return Math.round(((c.amount.count ?? 1) * c.total_duration_ms) / c.match_count)
   }

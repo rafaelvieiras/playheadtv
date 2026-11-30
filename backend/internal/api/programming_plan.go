@@ -430,7 +430,7 @@ func exportBlockItems(ctx context.Context, db storage.DB, blockID string) ([]Pla
 			}
 			items = append(items, PlanBlockItem{
 				Type: domain.BlockItemCriteria, Collection: name, PlaybackOrder: spec.PlaybackOrder,
-				Amount: amountInput(domain.SeriesAmount{Mode: spec.Amount.Mode, Count: spec.Amount.Count}),
+				Amount: amountInput(domain.SeriesAmount{Mode: spec.Amount.Mode, Count: spec.Amount.Count, Minutes: spec.Amount.Minutes}),
 			})
 		}
 	}
@@ -446,6 +446,9 @@ func amountInput(a domain.SeriesAmount) *domain.SeriesAmountInput {
 		return &domain.SeriesAmountInput{Mode: domain.AmountCount, Count: &n}
 	case domain.AmountSeriesEnd:
 		return &domain.SeriesAmountInput{Mode: domain.AmountSeriesEnd}
+	case domain.AmountDuration:
+		n := a.Minutes
+		return &domain.SeriesAmountInput{Mode: domain.AmountDuration, Minutes: &n}
 	}
 	return &domain.SeriesAmountInput{Mode: a.Mode}
 }

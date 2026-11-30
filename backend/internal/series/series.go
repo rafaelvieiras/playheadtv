@@ -46,7 +46,7 @@ type Summary struct {
 // NewAmount validates a client-supplied amount. No amount (nil) means one
 // episode per visit. An empty mode with a count means "count"; mode "count"
 // without a count means 1. A count is only valid with mode "count" and must
-// be a positive integer.
+// be a positive integer; "duration" requires minutes and refuses a count.
 func NewAmount(in *domain.SeriesAmountInput) (domain.SeriesAmount, error) {
 	if in == nil {
 		return domain.SeriesAmount{Mode: domain.AmountCount, Count: 1}, nil
@@ -64,14 +64,31 @@ func NewAmount(in *domain.SeriesAmountInput) (domain.SeriesAmount, error) {
 		if n < 1 {
 			return domain.SeriesAmount{}, errors.New("series.amount.count must be a positive integer")
 		}
+		if in.Minutes != nil {
+			return domain.SeriesAmount{}, errors.New("series.amount.minutes is only valid with mode duration")
+		}
 		return domain.SeriesAmount{Mode: mode, Count: n}, nil
 	case domain.AmountSlotEnd, domain.AmountSeriesEnd:
 		if in.Count != nil {
 			return domain.SeriesAmount{}, errors.New("series.amount.count is only valid with mode count")
 		}
+		if in.Minutes != nil {
+			return domain.SeriesAmount{}, errors.New("series.amount.minutes is only valid with mode duration")
+		}
 		return domain.SeriesAmount{Mode: mode}, nil
+	case domain.AmountDuration:
+		if in.Count != nil {
+			return domain.SeriesAmount{}, errors.New("series.amount.count is only valid with mode count")
+		}
+		if in.Minutes == nil {
+			return domain.SeriesAmount{}, errors.New("series.amount.minutes is required with mode duration")
+		}
+		if *in.Minutes < domain.AmountMinutesMin || *in.Minutes > domain.AmountMinutesMax {
+			return domain.SeriesAmount{}, fmt.Errorf("series.amount.minutes must be between %d and %d", domain.AmountMinutesMin, domain.AmountMinutesMax)
+		}
+		return domain.SeriesAmount{Mode: mode, Minutes: *in.Minutes}, nil
 	}
-	return domain.SeriesAmount{}, errors.New("series.amount.mode must be one of count, slot_end, series_end")
+	return domain.SeriesAmount{}, errors.New("series.amount.mode must be one of count, slot_end, series_end, duration")
 }
 
 // NewSpec validates a series identity, order and amount and returns the spec

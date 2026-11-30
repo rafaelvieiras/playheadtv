@@ -60,6 +60,15 @@ func TestMCPCriteriaBlockItems(t *testing.T) {
 		t.Fatalf("add_block_item = %+v / %+v", item, item.Criteria)
 	}
 
+	// A time budget per visit (issue #122) reaches the stored spec.
+	budgeted := callTool[domain.BlockItem](t, ctx, session, "add_block_item", map[string]any{
+		"block_id": block.ID,
+		"criteria": map[string]any{"collection_id": col.ID, "amount": map[string]any{"mode": "duration", "minutes": 30}},
+	})
+	if budgeted.Criteria == nil || budgeted.Criteria.Amount.Mode != "duration" || budgeted.Criteria.Amount.Minutes != 30 {
+		t.Fatalf("budgeted add_block_item = %+v / %+v", budgeted, budgeted.Criteria)
+	}
+
 	// Rejections: amount is required, all matches must be explicit, series
 	// orders and a legacy query are invalid, a catalog id does not mix in.
 	bad := []map[string]any{
@@ -67,6 +76,9 @@ func TestMCPCriteriaBlockItems(t *testing.T) {
 		{"block_id": block.ID, "criteria": map[string]any{"collection_id": col.ID, "amount": map[string]any{}}},
 		{"block_id": block.ID, "criteria": map[string]any{"collection_id": col.ID, "amount": map[string]any{"mode": "count"}}},
 		{"block_id": block.ID, "criteria": map[string]any{"collection_id": col.ID, "amount": map[string]any{"mode": "slot_end"}}},
+		{"block_id": block.ID, "criteria": map[string]any{"collection_id": col.ID, "amount": map[string]any{"mode": "duration"}}},
+		{"block_id": block.ID, "criteria": map[string]any{"collection_id": col.ID, "amount": map[string]any{"mode": "duration", "minutes": 0}}},
+		{"block_id": block.ID, "criteria": map[string]any{"collection_id": col.ID, "amount": map[string]any{"mode": "duration", "minutes": 30, "count": 1}}},
 		{"block_id": block.ID, "criteria": map[string]any{"collection_id": col.ID, "playback_order": "original", "amount": map[string]any{"mode": "all"}}},
 		{"block_id": block.ID, "criteria": map[string]any{"collection_id": "nope", "amount": map[string]any{"mode": "all"}}},
 		{"block_id": block.ID, "criteria": map[string]any{"query": comedy, "amount": map[string]any{"mode": "all"}}}, // the removed embedded query
@@ -101,7 +113,9 @@ func TestMCPCriteriaBlockItems(t *testing.T) {
 	listed := callTool[struct {
 		Items []domain.BlockItem `json:"items"`
 	}](t, ctx, session, "list_block_items", map[string]any{"block_id": block.ID})
-	if len(listed.Items) != 1 || listed.Items[0].Criteria == nil || listed.Items[0].Criteria.Amount.Mode != "all" {
+	// The updated one and the budgeted one added above.
+	if len(listed.Items) != 2 || listed.Items[0].Criteria == nil || listed.Items[0].Criteria.Amount.Mode != "all" ||
+		listed.Items[1].Criteria == nil || listed.Items[1].Criteria.Amount.Mode != "duration" {
 		t.Errorf("list_block_items = %+v", listed.Items)
 	}
 	if strings.Contains(string(mustJSON(t, listed)), "seed") {
