@@ -192,9 +192,10 @@ func setRotation(entries []domain.EpgEntry, progIdx, rot int) {
 }
 
 // breakSources resolves the preroll, midroll and postroll sources of a block:
-// a break template or a filler rule per kind (see resolveBreak).
-func (in channelInput) breakSources(blockID string, state *selectionState) (pre, mid, post *midrollSource) {
-	return in.breakSource(domain.FillerPreRoll, blockID, state), in.breakSource(domain.FillerMidRoll, blockID, state), in.breakSource(domain.FillerPostRoll, blockID, state)
+// a break template or a filler rule per kind (see resolveBreak and the daypart
+// windows of issue #121).
+func (in channelInput) breakSources(blockID string, loc *time.Location, state *selectionState) (pre, mid, post *midrollSource) {
+	return in.breakSource(domain.FillerPreRoll, blockID, loc, state), in.breakSource(domain.FillerMidRoll, blockID, loc, state), in.breakSource(domain.FillerPostRoll, blockID, loc, state)
 }
 
 // warnLoopCap logs, once per fill, that the guard above stopped it.

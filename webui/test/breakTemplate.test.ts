@@ -9,6 +9,7 @@ import {
   draftToInput,
   mapTemplateMessage,
   describeSteps,
+  describeWindow,
   emptyDraft,
   emptyStep,
   moveStep,
@@ -145,4 +146,28 @@ test('a refusal from the server goes back to its step and its field, in minutes'
   assert.equal(mapTemplateMessage('steps must hold at least one step')?.id, 'bt-steps')
   assert.equal(mapTemplateMessage('scope_id is required')?.id, 'bt-scope-target')
   assert.equal(mapTemplateMessage('something else entirely'), null)
+})
+
+test('a daypart window travels only when both times are set, and wraps over midnight', () => {
+  const d = valid()
+  // No window: neither field is sent, so the template stays all-day.
+  assert.equal('window_start_local' in draftToInput(d), false)
+
+  d.window_start_local = '21:00'
+  d.window_end_local = '01:00'
+  assert.equal(validateDraft(d), null)
+  assert.equal(draftToInput(d).window_start_local, '21:00')
+  assert.equal(draftToInput(d).window_end_local, '01:00')
+
+  // Half a window is refused before a round trip to the API.
+  const half = { ...valid(), window_start_local: '21:00' }
+  assert.deepEqual(draftProblems(half).map((p) => p.id), ['bt-window'])
+
+  // Same start and end says nothing.
+  const zero = { ...valid(), window_start_local: '21:00', window_end_local: '21:00' }
+  assert.deepEqual(draftProblems(zero).map((p) => p.id), ['bt-window'])
+
+  // The summary of a list says which daypart a template covers.
+  assert.equal(describeWindow({ window_start_local: '21:00', window_end_local: '01:00' }), '21:00-01:00')
+  assert.equal(describeWindow({ window_start_local: null, window_end_local: null }), 'All day')
 })

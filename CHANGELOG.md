@@ -13,6 +13,19 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ### Added
 
+- A break template can be limited to a daypart: `window_start_local` and
+  `window_end_local` (`"HH:MM"` in the channel's timezone, both or neither,
+  migration `0032`). The start is inclusive, the end exclusive, and a start later
+  than the end wraps over midnight, so 21:00-01:00 is one template. A night
+  strand authored as one block per show used to need the same three templates
+  cloned onto every block (18 rows to keep in sync for six blocks) or lose its
+  identity to the channel's template; now one windowed channel template covers
+  all of them. The window is resolved at the instant each break airs, not once
+  per occurrence, so a block crossing the boundary uses each template on its own
+  side. Web UI: a daypart field in the template editor and a Daypart column in
+  the list; REST and MCP take the two fields. Templates with no window keep
+  today's behaviour exactly.
+
 - A schedule item can end by itself: `duration_minutes` (1..1440, nullable,
   migration `0031`) is how long an occurrence claims the channel, instead of it
   always lasting until the next occurrence. A daypart used to need a second

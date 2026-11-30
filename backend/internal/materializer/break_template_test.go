@@ -119,7 +119,7 @@ func TestBreakTemplate_FillStepTargetAndFitAttempts(t *testing.T) {
 				names[i] = fmt.Sprintf("i%d", i)
 			}
 			pool, dur := gapPool(names, tc.secs)
-			src := &midrollSource{tmpl: ptrTemplate(fillRule("pool", tc.target*sec, tc.attempts)), pools: pool, durations: dur, state: newSelectionState()}
+			src := templateSource(fillRule("pool", tc.target*sec, tc.attempts), pool, dur)
 			var got []string
 			total := int64(0)
 			for _, p := range src.pickBreak(t0) {
@@ -138,11 +138,26 @@ func TestBreakTemplate_FillStepTargetAndFitAttempts(t *testing.T) {
 
 func ptrTemplate(t domain.BreakTemplate) *domain.BreakTemplate { return &t }
 
+// templateSource builds the midroll source of one channel-scoped template, the
+// shape most of these tests drive directly (see midrollSource: the source
+// resolves its template at each boundary, so it carries the templates).
+func templateSource(tmpl domain.BreakTemplate, pools map[string][]domain.FillerPoolItem, durations map[string]int64) *midrollSource {
+	return &midrollSource{
+		templates: []domain.BreakTemplate{tmpl},
+		kind:      domain.FillerMidRoll,
+		channelID: "chan1",
+		loc:       time.UTC,
+		pools:     pools,
+		durations: durations,
+		state:     newSelectionState(),
+	}
+}
+
 func TestBreakTemplate_SequentialRotationContinuesAcrossBreaks(t *testing.T) {
 	// The fill step's rotation is per step: the second break starts where the
 	// first stopped.
 	pool, dur := gapPool([]string{"a", "b", "c"}, []int64{10, 10, 10})
-	src := &midrollSource{tmpl: ptrTemplate(fillRule("pool", 20*sec, 1)), pools: pool, durations: dur, state: newSelectionState()}
+	src := templateSource(fillRule("pool", 20*sec, 1), pool, dur)
 	var got []string
 	for i := 0; i < 3; i++ {
 		for _, p := range src.pickBreak(t0) {
@@ -183,7 +198,7 @@ func TestResolveBreak_PrecedenceAndScope(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			r, tm := resolveBreak(tc.rules, tc.tmpls, domain.FillerMidRoll, "b", "c")
+			r, tm := resolveBreak(tc.rules, tc.tmpls, domain.FillerMidRoll, "b", "c", t0, time.UTC)
 			got := ""
 			switch {
 			case r != nil && tm != nil:
@@ -208,7 +223,7 @@ func TestResolveBreak_PlainRulePathMatchesResolveFillerRule(t *testing.T) {
 	}
 	for _, blk := range []string{"", "blk", "other"} {
 		old := resolveFillerRule(rules, domain.FillerPreRoll, blk, "c")
-		got, tm := resolveBreak(rules, nil, domain.FillerPreRoll, blk, "c")
+		got, tm := resolveBreak(rules, nil, domain.FillerPreRoll, blk, "c", t0, time.UTC)
 		if tm != nil || (old == nil) != (got == nil) || (old != nil && old.ID != got.ID) {
 			t.Fatalf("block %q: resolveBreak %v, resolveFillerRule %v", blk, got, old)
 		}
@@ -563,4 +578,171 @@ func kinds(entries []domain.EpgEntry) string {
 		parts[i] = string(e.Kind) + ":" + e.CatalogItemID
 	}
 	return strings.Join(parts, " ")
+}
+
+// TestBreakWindow_Contains pins the daypart semantics of issue #121: the start
+// is inclusive, the end exclusive, a start later than the end wraps over
+// midnight, and no window means always.
+func TestBreakWindow_Contains(t *testing.T) {
+	windowed := func(start, end string) domain.BreakTemplate {
+		return domain.BreakTemplate{WindowStartLocal: strPtr(start), WindowEndLocal: strPtr(end)}
+	}
+	at := func(hour, minute int) time.Time { return time.Date(2026, 9, 30, hour, minute, 0, 0, time.UTC) }
+	tests := []struct {
+		name string
+		tmpl domain.BreakTemplate
+		at   time.Time
+		loc  *time.Location
+		want bool
+	}{
+		{"no window always applies", domain.BreakTemplate{}, at(3, 0), time.UTC, true},
+		{"inside a plain window", windowed("09:00", "17:00"), at(12, 0), time.UTC, true},
+		{"start is inclusive", windowed("09:00", "17:00"), at(9, 0), time.UTC, true},
+		{"end is exclusive", windowed("09:00", "17:00"), at(17, 0), time.UTC, false},
+		{"before a plain window", windowed("09:00", "17:00"), at(8, 59), time.UTC, false},
+		{"after a plain window", windowed("09:00", "17:00"), at(17, 1), time.UTC, false},
+		{"night window before midnight", windowed("21:00", "01:00"), at(22, 0), time.UTC, true},
+		{"night window starts inclusive", windowed("21:00", "01:00"), at(21, 0), time.UTC, true},
+		{"night window after midnight", windowed("21:00", "01:00"), at(0, 30), time.UTC, true},
+		{"night window ends exclusive", windowed("21:00", "01:00"), at(1, 0), time.UTC, false},
+		{"night window in the afternoon", windowed("21:00", "01:00"), at(15, 0), time.UTC, false},
+		// The window is read in the channel's timezone: 00:30 UTC is 21:30 in
+		// a UTC-3 channel, inside the night window.
+		{"reads the channel timezone", windowed("21:00", "01:00"), at(0, 30), mustLoc(t, "America/Sao_Paulo"), true},
+		{"same instant is outside a window in UTC", windowed("21:00", "01:00"), at(0, 30), time.UTC, true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.tmpl.WindowContains(tc.at, tc.loc); got != tc.want {
+				t.Fatalf("WindowContains = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestResolveBreak_DaypartLadder is issue #121's resolution ladder: a template
+// whose window covers the instant outranks anything that says nothing about
+// time, the block's own window before the channel's, and the pre-window
+// precedence (block before channel, template before rule, lowest position)
+// decides the rest.
+func TestResolveBreak_DaypartLadder(t *testing.T) {
+	tmpl := func(id string, scope domain.FillerScope, scopeID string, pos int, start, end *string) domain.BreakTemplate {
+		return domain.BreakTemplate{ID: id, Scope: scope, ScopeID: scopeID, Kind: domain.FillerMidRoll, Position: pos,
+			WindowStartLocal: start, WindowEndLocal: end,
+			Steps: []domain.BreakTemplateStep{{ID: id + "-s", StepType: domain.BreakStepSingle}}}
+	}
+	rule := func(id string, scope domain.FillerScope, scopeID string, pos int) domain.FillerRule {
+		return domain.FillerRule{ID: id, Scope: scope, ScopeID: scopeID, Kind: domain.FillerMidRoll, Position: pos}
+	}
+	night := func() (*string, *string) { return strPtr("21:00"), strPtr("01:00") }
+	dusk, dawn := night()
+	evening := time.Date(2026, 9, 30, 22, 0, 0, 0, time.UTC)
+	noon := time.Date(2026, 9, 30, 12, 0, 0, 0, time.UTC)
+
+	tests := []struct {
+		name  string
+		rules []domain.FillerRule
+		tmpls []domain.BreakTemplate
+		at    time.Time
+		want  string
+	}{
+		{"a block window beats a channel window", nil, []domain.BreakTemplate{
+			tmpl("tc", domain.ScopeChannel, "c", 0, dusk, dawn),
+			tmpl("tb", domain.ScopeBlock, "b", 9, dusk, dawn),
+		}, evening, "tmpl:tb"},
+		{"a channel window beats a block template with no window", nil, []domain.BreakTemplate{
+			tmpl("tb", domain.ScopeBlock, "b", 0, nil, nil),
+			tmpl("tc", domain.ScopeChannel, "c", 5, dusk, dawn),
+		}, evening, "tmpl:tc"},
+		{"a channel window beats a block rule", []domain.FillerRule{rule("rb", domain.ScopeBlock, "b", 0)}, []domain.BreakTemplate{
+			tmpl("tc", domain.ScopeChannel, "c", 5, dusk, dawn),
+		}, evening, "tmpl:tc"},
+		{"outside every window the block template wins again", nil, []domain.BreakTemplate{
+			tmpl("tb", domain.ScopeBlock, "b", 0, nil, nil),
+			tmpl("tc", domain.ScopeChannel, "c", 5, dusk, dawn),
+		}, noon, "tmpl:tb"},
+		{"outside every window the block rule wins again", []domain.FillerRule{rule("rb", domain.ScopeBlock, "b", 0)}, []domain.BreakTemplate{
+			tmpl("tc", domain.ScopeChannel, "c", 5, dusk, dawn),
+		}, noon, "rule:rb"},
+		{"two windows, only one covers the instant", nil, []domain.BreakTemplate{
+			tmpl("day", domain.ScopeChannel, "c", 0, strPtr("09:00"), strPtr("17:00")),
+			tmpl("night", domain.ScopeChannel, "c", 5, dusk, dawn),
+		}, evening, "tmpl:night"},
+		{"lowest position wins among the templates that cover it", nil, []domain.BreakTemplate{
+			tmpl("night5", domain.ScopeChannel, "c", 5, dusk, dawn),
+			tmpl("night1", domain.ScopeChannel, "c", 1, dusk, dawn),
+		}, evening, "tmpl:night1"},
+		{"a wrapping window covers the small hours", nil, []domain.BreakTemplate{
+			tmpl("night", domain.ScopeChannel, "c", 0, dusk, dawn),
+		}, time.Date(2026, 10, 1, 0, 30, 0, 0, time.UTC), "tmpl:night"},
+		{"the window is read in the channel timezone", nil, []domain.BreakTemplate{
+			tmpl("night", domain.ScopeChannel, "c", 0, dusk, dawn),
+		}, evening, "tmpl:night"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			r, tm := resolveBreak(tc.rules, tc.tmpls, domain.FillerMidRoll, "b", "c", tc.at, time.UTC)
+			got := ""
+			switch {
+			case r != nil && tm != nil:
+				t.Fatal("both a rule and a template resolved")
+			case r != nil:
+				got = "rule:" + r.ID
+			case tm != nil:
+				got = "tmpl:" + tm.ID
+			}
+			if got != tc.want {
+				t.Fatalf("got %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestBreakTemplate_DaypartInExpansion materializes a full day of the endless
+// channel and checks every midroll against the hour it aired at: the night
+// template's bumper inside 21:00-01:00, the all-day one outside. One channel
+// template covers the whole night, which is what a strand authored as one block
+// per show needs (issue #121).
+func TestBreakTemplate_DaypartInExpansion(t *testing.T) {
+	in := endlessInput()
+	in.CatalogDuration["bumpDay"] = 20 * sec
+	in.CatalogDuration["bumpNight"] = 30 * sec
+	in.PoolItems["day"] = []domain.FillerPoolItem{{ID: "p-day", FillerPoolID: "day", CatalogItemID: "bumpDay", Weight: 1}}
+	in.PoolItems["night"] = []domain.FillerPoolItem{{ID: "p-night", FillerPoolID: "night", CatalogItemID: "bumpNight", Weight: 1}}
+	in.BreakTemplates = []domain.BreakTemplate{
+		{
+			ID: "all-day", Scope: domain.ScopeChannel, ScopeID: "chan1", Kind: domain.FillerMidRoll, Position: 0,
+			Steps: []domain.BreakTemplateStep{{ID: "all-day-s", StepType: domain.BreakStepSingle, FillerPoolID: "day", Selection: domain.SelectionSequential, MaxFitAttempts: 1}},
+		},
+		{
+			ID: "night", Scope: domain.ScopeChannel, ScopeID: "chan1", Kind: domain.FillerMidRoll, Position: 5,
+			WindowStartLocal: strPtr("21:00"), WindowEndLocal: strPtr("01:00"),
+			Steps: []domain.BreakTemplateStep{{ID: "night-s", StepType: domain.BreakStepSingle, FillerPoolID: "night", Selection: domain.SelectionSequential, MaxFitAttempts: 1}},
+		},
+	}
+
+	// t0 is 12:00, so 24 hours cover the whole night window and both sides of it.
+	entries := runEndless(in, 24*time.Hour)
+	day, night := 0, 0
+	for _, e := range entries {
+		if e.Kind != domain.EpgMidRoll {
+			continue
+		}
+		local := time.UnixMilli(e.StartAt).In(mustLoc(t, "UTC"))
+		minutes := local.Hour()*60 + local.Minute()
+		inWindow := minutes >= 21*60 || minutes < 60
+		want := "bumpDay"
+		if inWindow {
+			want = "bumpNight"
+			night++
+		} else {
+			day++
+		}
+		if e.CatalogItemID != want {
+			t.Fatalf("midroll at %s aired %s, want %s", local.Format("15:04"), e.CatalogItemID, want)
+		}
+	}
+	if day == 0 || night == 0 {
+		t.Fatalf("the day did not exercise both templates (%d day, %d night): %s", day, night, seq(entries))
+	}
 }

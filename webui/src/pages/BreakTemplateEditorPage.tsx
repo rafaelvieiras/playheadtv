@@ -225,8 +225,9 @@ export function BreakTemplateEditorPage() {
             </SelectContent>
           </Select>
           <FieldDescription>
-            Replaces the single item a filler rule of this type inserts. A block template wins over a channel one, and
-            a template over a plain rule at the same level.
+            Replaces the single item a filler rule of this type inserts. A template with a daypart covering the break
+            wins first; otherwise a block template wins over a channel one, and a template over a plain rule at the
+            same level.
           </FieldDescription>
         </Field>
 
@@ -255,6 +256,37 @@ export function BreakTemplateEditorPage() {
           />
           <FieldError id={field('bt-position').errorId}>{errors['bt-position']}</FieldError>
           <FieldDescription>Order among templates of the same scope and type; the lowest wins.</FieldDescription>
+        </Field>
+
+        <Field data-invalid={field('bt-window').invalid}>
+          <FieldLabel htmlFor="bt-window-start">Daypart (optional)</FieldLabel>
+          <div className="flex items-center gap-2" role="group" aria-label="Daypart window">
+            <Input
+              id="bt-window-start"
+              type="time"
+              aria-label="Window start"
+              data-testid="bt-window-start"
+              value={current.window_start_local}
+              onChange={(e) => patch({ window_start_local: e.target.value })}
+              {...field('bt-window').props}
+            />
+            <span className="text-sm text-muted-foreground">to</span>
+            <Input
+              id="bt-window-end"
+              type="time"
+              aria-label="Window end"
+              data-testid="bt-window-end"
+              value={current.window_end_local}
+              onChange={(e) => patch({ window_end_local: e.target.value })}
+              {...field('bt-window').props}
+            />
+          </div>
+          <FieldError id={field('bt-window').errorId}>{errors['bt-window']}</FieldError>
+          <FieldDescription>
+            Leave both empty to apply all day. A window covers only the blocks airing inside it, so one night template
+            serves a whole strand instead of one clone per block. A start later than the end wraps over midnight (21:00
+            to 01:00).
+          </FieldDescription>
         </Field>
       </FieldGroup>
 

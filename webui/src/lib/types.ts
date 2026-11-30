@@ -690,6 +690,10 @@ export interface BreakTemplate {
   kind: BreakKind
   name: string
   position: number
+  // The daypart this template applies in, "HH:MM" in the channel's timezone;
+  // both null or both set, and a start later than the end wraps over midnight.
+  window_start_local: string | null
+  window_end_local: string | null
   created_at: number
   steps: BreakTemplateStep[]
 }
@@ -712,6 +716,8 @@ export interface BreakTemplateInput {
   kind: BreakKind
   name: string
   position: number
+  window_start_local?: string
+  window_end_local?: string
   steps: BreakStepInput[]
 }
 

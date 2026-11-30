@@ -649,14 +649,27 @@ type seriesVisit struct {
 // When a break template governs the boundary (tmpl, see resolveBreak) the
 // source airs the template's steps instead of the rule's single item
 // (pickBreak); the rule is then nil.
+// midrollSource airs the break at one boundary kind of one block. It resolves
+// which break template or plain rule applies at the boundary itself, so one
+// source built for a whole occurrence still follows the clock: a template may
+// carry a daypart window (issue #121), and the airing instant is what decides
+// between it and the template that covers the rest of the day.
 type midrollSource struct {
-	rule      *domain.FillerRule
-	tmpl      *domain.BreakTemplate
+	rules     []domain.FillerRule
+	templates []domain.BreakTemplate
+	kind      domain.FillerKind
+	blockID   string
+	channelID string
+	loc       *time.Location // the channel's timezone, for the daypart windows
 	pools     map[string][]domain.FillerPoolItem
 	durations map[string]int64
 	state     *selectionState
 
-	steps []*stepSource // lazily built from tmpl, see pickBreak
+	// steps holds the step sources of each template that has aired, keyed by
+	// template id: the window can send one source back and forth between two
+	// templates, and neither may lose its fill pickers (or its sequential
+	// rotation) in the process.
+	steps map[string][]*stepSource
 }
 
 // emitSeries expands one visit of a series block item into consecutive
@@ -1251,7 +1264,7 @@ func expandLayer(in channelInput, now, scanFrom, windowEnd time.Time, state *sel
 		if start.Equal(in.KeptUntil) {
 			stage = in.ContinuousStage
 		}
-		pre, mid, post := in.breakSources(continuous.RunKey(), state)
+		pre, mid, post := in.breakSources(continuous.RunKey(), loc, state)
 		br := newBreakLoop(pre, mid, post, stage, in.TenantID, in.ChannelID, generatedAt, &continuous.ID)
 		br.cuts, br.blockID = in.CutPlanner, continuous.RunKey()
 		loopEntries, end := fillLoopingBlock(in.BlockItems[continuous.RunKey()], in.Series, in.CatalogDuration, start, to, domain.EpgProgram, in.TenantID, in.ChannelID, generatedAt, &continuous.ID, continuousKey, resume, br, playOnce(continuous.RunKey()), state)
@@ -1287,9 +1300,9 @@ func expandLayer(in channelInput, now, scanFrom, windowEnd time.Time, state *sel
 
 		scheduleItemID := occ.ScheduleItemID
 		items := in.BlockItems[occ.BlockID]
-		preroll := in.breakSource(domain.FillerPreRoll, occ.BlockID, state)
-		midSrc := in.breakSource(domain.FillerMidRoll, occ.BlockID, state)
-		postroll := in.breakSource(domain.FillerPostRoll, occ.BlockID, state)
+		preroll := in.breakSource(domain.FillerPreRoll, occ.BlockID, loc, state)
+		midSrc := in.breakSource(domain.FillerMidRoll, occ.BlockID, loc, state)
+		postroll := in.breakSource(domain.FillerPostRoll, occ.BlockID, loc, state)
 		tailRule := resolveFillerRule(in.FillerRules, domain.FillerTail, occ.BlockID, in.ChannelID)
 
 		// nominalNextStart is the hard boundary this occurrence must never
@@ -1366,7 +1379,7 @@ func expandLayer(in channelInput, now, scanFrom, windowEnd time.Time, state *sel
 			// so two channels sharing this dynamic block via the same Schedule
 			// don't share loop position.
 			cursorKey := in.ChannelID + "|" + occ.BlockID
-			pre, mid, post := in.breakSources(occ.BlockID, state)
+			pre, mid, post := in.breakSources(occ.BlockID, loc, state)
 			br := newBreakLoop(pre, mid, post, stageFresh, in.TenantID, in.ChannelID, generatedAt, &scheduleItemID)
 			br.cuts, br.blockID = in.CutPlanner, occ.BlockID
 			loopEntries, newCursor := fillLoopingBlock(items, in.Series, in.CatalogDuration, cursor, nominalNextStart, domain.EpgProgram, in.TenantID, in.ChannelID, generatedAt, &scheduleItemID, cursorKey, 0, br, false, state)
