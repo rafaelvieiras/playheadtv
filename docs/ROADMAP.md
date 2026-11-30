@@ -1688,3 +1688,22 @@ repo never contains.
       ToTheContinuousItem`, `TestScheduleItemDurationValidation` /
       `_RoundTrip`. Not done: no end-time field (start + length only), no
       per-block-item budget (#122 — the alternative authoring path).
+- [x] A daypart on a break template (2026-11-30, #121):
+      `window_start_local`/`window_end_local` (`"HH:MM"` in the channel's
+      timezone, both or neither, migration `0032`): start inclusive, end
+      exclusive, `start > end` wraps over midnight, `start == end` refused. The
+      window is tested at the instant each break airs (`pickBreak(at)`, through
+      `domain.BreakTemplate.WindowContains`), so one occurrence crossing the
+      boundary uses each template on its own side, and the two templates keep
+      their own fill pickers and rotations while a source moves between them.
+      Precedence: a template whose window covers the break first (block's before
+      the channel's), then the pre-window ladder (block template, block rule,
+      channel template, channel rule), lowest position inside each step. The
+      filler-ratio warning counts the worst candidate of the scope level that
+      wins. Web UI: the daypart field in the editor and a Daypart column in the
+      list. Tests: `TestBreakWindow_Contains` (wrap, boundaries, timezone),
+      `TestResolveBreak_DaypartLadder` (the full ladder in one table),
+      `TestBreakTemplate_DaypartInExpansion` (a full day, every midroll checked
+      against the hour it aired at), `TestBreakTemplatesValidation` (window
+      matrix, round trip, clearing). Not done: windows on `filler_rule`, a
+      "block group" object, per-weekday presentations.

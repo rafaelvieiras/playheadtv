@@ -11,7 +11,7 @@ import (
 
 // breakTemplateColumns/breakStepColumns alias the columns whose DB name does
 // not spell out to the struct field (see AGENTS.md, scan.go).
-const breakTemplateColumns = "id, tenant_id, scope_type AS scope, scope_id, kind, name, position, created_at"
+const breakTemplateColumns = "id, tenant_id, scope_type AS scope, scope_id, kind, name, position, window_start_local, window_end_local, created_at"
 const breakStepColumns = "id, break_template_id, position, step_type, filler_pool_id, selection_strategy AS selection, target_ms, max_fit_attempts"
 
 // loadBreakTemplates reads the break templates scoped to the channel or to any
@@ -88,12 +88,18 @@ func resolveFillerRuleAt(rules []domain.FillerRule, kind domain.FillerKind, scop
 }
 
 // resolveTemplateAt picks the lowest-position template of kind scoped exactly
-// to (scope, scopeID) that has at least one step, nil when there is none.
-func resolveTemplateAt(templates []domain.BreakTemplate, kind domain.FillerKind, scope domain.FillerScope, scopeID string) *domain.BreakTemplate {
+// to (scope, scopeID), limited to the ones airing at the instant at (see
+// domain.BreakTemplate.WindowContains). withWindow selects the half of the
+// ladder to look at: true for templates a daypart window covers at, false for
+// the windowless ones. nil when nothing matches.
+func resolveTemplateAt(templates []domain.BreakTemplate, kind domain.FillerKind, scope domain.FillerScope, scopeID string, at time.Time, loc *time.Location, withWindow bool) *domain.BreakTemplate {
 	var best *domain.BreakTemplate
 	for i := range templates {
 		t := &templates[i]
 		if t.Kind != kind || t.Scope != scope || t.ScopeID != scopeID || len(t.Steps) == 0 {
+			continue
+		}
+		if t.HasWindow() != withWindow || !t.WindowContains(at, loc) {
 			continue
 		}
 		if best == nil || t.Position < best.Position {
@@ -106,24 +112,41 @@ func resolveTemplateAt(templates []domain.BreakTemplate, kind domain.FillerKind,
 // resolveBreak decides what airs at a preroll, midroll or postroll boundary:
 // a break template, or a plain filler rule (the one-step case). Precedence:
 //
-//  1. the block's own configuration beats the channel's: a block-scoped
-//     template or rule of the kind settles it, and nothing at channel scope is
-//     looked at;
-//  2. within one scope level a template beats a plain rule of the same kind;
-//  3. among several templates (or rules) at one level, the lowest position wins.
+//  1. a template whose daypart window covers the boundary (issue #121), the
+//     block's own before the channel's: an open window is a presentation the
+//     author turned on for that part of the day, so it outranks configuration
+//     that says nothing about time — that is what lets one night template cover
+//     a strand authored as one block per show, without cloning it onto each
+//     block;
+//  2. the rest of the ladder is the one that existed before windows, with the
+//     windowless templates of each scope and then its plain rules: the block's
+//     own configuration beats the channel's, and within one scope level a
+//     template beats a rule of the same kind;
+//  3. among several candidates at one step of the ladder, the lowest position
+//     wins.
 //
-// At most one of the two results is non-nil; both are nil when nothing applies.
-// The plain-rule path is exactly resolveFillerRule.
-func resolveBreak(rules []domain.FillerRule, templates []domain.BreakTemplate, kind domain.FillerKind, blockID, channelID string) (*domain.FillerRule, *domain.BreakTemplate) {
+// at is the instant the break would air, loc is the channel's timezone. At most
+// one of the two results is non-nil; both are nil when nothing applies. The
+// plain-rule path is exactly resolveFillerRule, which has no window: a rule is
+// "whatever closes the slot", and its pool is already scoped.
+func resolveBreak(rules []domain.FillerRule, templates []domain.BreakTemplate, kind domain.FillerKind, blockID, channelID string, at time.Time, loc *time.Location) (*domain.FillerRule, *domain.BreakTemplate) {
 	if blockID != "" {
-		if t := resolveTemplateAt(templates, kind, domain.ScopeBlock, blockID); t != nil {
+		if t := resolveTemplateAt(templates, kind, domain.ScopeBlock, blockID, at, loc, true); t != nil {
+			return nil, t
+		}
+	}
+	if t := resolveTemplateAt(templates, kind, domain.ScopeChannel, channelID, at, loc, true); t != nil {
+		return nil, t
+	}
+	if blockID != "" {
+		if t := resolveTemplateAt(templates, kind, domain.ScopeBlock, blockID, at, loc, false); t != nil {
 			return nil, t
 		}
 		if r := resolveFillerRuleAt(rules, kind, domain.ScopeBlock, blockID); r != nil {
 			return r, nil
 		}
 	}
-	if t := resolveTemplateAt(templates, kind, domain.ScopeChannel, channelID); t != nil {
+	if t := resolveTemplateAt(templates, kind, domain.ScopeChannel, channelID, at, loc, false); t != nil {
 		return nil, t
 	}
 	return resolveFillerRuleAt(rules, kind, domain.ScopeChannel, channelID), nil
@@ -159,21 +182,19 @@ func (m *midrollSource) pickBreak(at time.Time) breakParts {
 	if m == nil {
 		return nil
 	}
-	if m.tmpl == nil {
-		item, dur, ok := pickFiller(m.rule, m.pools, m.durations, m.state, at)
+	rule, tmpl := resolveBreak(m.rules, m.templates, m.kind, m.blockID, m.channelID, at, m.loc)
+	if tmpl == nil {
+		if rule == nil {
+			return nil
+		}
+		item, dur, ok := pickFiller(rule, m.pools, m.durations, m.state, at)
 		if !ok {
 			return nil
 		}
 		return breakParts{{item: item, dur: dur}}
 	}
-	if m.steps == nil {
-		m.steps = make([]*stepSource, len(m.tmpl.Steps))
-		for i, s := range m.tmpl.Steps {
-			m.steps[i] = &stepSource{step: s, rule: templateStepRule(s)}
-		}
-	}
 	var parts breakParts
-	for _, ss := range m.steps {
+	for _, ss := range m.stepsOf(tmpl) {
 		switch ss.step.StepType {
 		case domain.BreakStepFill:
 			pool := m.pools[ss.step.FillerPoolID]
@@ -201,44 +222,120 @@ func (m *midrollSource) pickBreak(at time.Time) breakParts {
 	return parts
 }
 
+// stepsOf returns the step sources of tmpl, building them once per template.
+func (m *midrollSource) stepsOf(tmpl *domain.BreakTemplate) []*stepSource {
+	if m.steps == nil {
+		m.steps = make(map[string][]*stepSource, 2)
+	}
+	if steps, ok := m.steps[tmpl.ID]; ok {
+		return steps
+	}
+	steps := make([]*stepSource, len(tmpl.Steps))
+	for i, s := range tmpl.Steps {
+		steps[i] = &stepSource{step: s, rule: templateStepRule(s)}
+	}
+	m.steps[tmpl.ID] = steps
+	return steps
+}
+
 // worstCase is the longest break the source can air, for the filler-ratio
 // warning: the longest pool item for a plain rule; for a template the sum over
 // its steps of the longest item (single) or the target (fill, when some item of
 // the pool fits it).
+//
+// With dayparts (issue #121) more than one source can win during a day, so this
+// is the worst over every candidate of the scope level that wins, which is the
+// block's when it has any of this kind and the channel's otherwise — the same
+// precedence resolveBreak applies when no window decides between them.
 func (m *midrollSource) worstCase() int64 {
 	if m == nil {
 		return 0
 	}
-	longest := func(poolID string, limit int64) int64 {
-		var l int64
-		for _, it := range m.pools[poolID] {
-			if d := m.durations[it.CatalogItemID]; d > l && (limit == 0 || d <= limit) {
-				l = d
+	for _, scope := range []struct {
+		scope domain.FillerScope
+		id    string
+	}{
+		{domain.ScopeBlock, m.blockID},
+		{domain.ScopeChannel, m.channelID},
+	} {
+		if scope.id == "" {
+			continue
+		}
+		var worst int64
+		found := false
+		for i := range m.templates {
+			t := &m.templates[i]
+			if t.Kind != m.kind || t.Scope != scope.scope || t.ScopeID != scope.id || len(t.Steps) == 0 {
+				continue
+			}
+			found = true
+			if w := m.templateWorst(t); w > worst {
+				worst = w
 			}
 		}
-		return l
-	}
-	if m.tmpl == nil {
-		if m.rule == nil {
-			return 0
+		if r := resolveFillerRuleAt(m.rules, m.kind, scope.scope, scope.id); r != nil {
+			found = true
+			if l := m.longest(r.FillerPoolID, 0); l > worst {
+				worst = l
+			}
 		}
-		return longest(m.rule.FillerPoolID, 0)
+		if found {
+			return worst
+		}
 	}
+	return 0
+}
+
+// longest is the longest item of a pool, ignoring items longer than limit
+// (limit 0 means no limit).
+func (m *midrollSource) longest(poolID string, limit int64) int64 {
+	var l int64
+	for _, it := range m.pools[poolID] {
+		if d := m.durations[it.CatalogItemID]; d > l && (limit == 0 || d <= limit) {
+			l = d
+		}
+	}
+	return l
+}
+
+// templateWorst is the longest break one template can air.
+func (m *midrollSource) templateWorst(tmpl *domain.BreakTemplate) int64 {
 	var sum int64
-	for _, s := range m.tmpl.Steps {
+	for _, s := range tmpl.Steps {
 		if s.StepType == domain.BreakStepFill {
-			if longest(s.FillerPoolID, s.TargetMs) > 0 {
+			if m.longest(s.FillerPoolID, s.TargetMs) > 0 {
 				sum += s.TargetMs
 			}
 			continue
 		}
-		sum += longest(s.FillerPoolID, 0)
+		sum += m.longest(s.FillerPoolID, 0)
 	}
 	return sum
 }
 
-// breakSource resolves the break source of one boundary kind for a block.
-func (in channelInput) breakSource(kind domain.FillerKind, blockID string, state *selectionState) *midrollSource {
-	rule, tmpl := resolveBreak(in.FillerRules, in.BreakTemplates, kind, blockID, in.ChannelID)
-	return &midrollSource{rule: rule, tmpl: tmpl, pools: in.PoolItems, durations: in.CatalogDuration, state: state}
+// location is the channel's timezone, UTC when the stored name is not a real
+// zone (expandLayer warns about that once per expansion).
+func (in channelInput) location() *time.Location {
+	loc, err := time.LoadLocation(in.Timezone)
+	if err != nil {
+		return time.UTC
+	}
+	return loc
+}
+
+// breakSource resolves the break sources of one boundary kind for a block at the
+// moment they air: the source follows the clock, so a template with a daypart
+// window is picked only while its window is open (issue #121).
+func (in channelInput) breakSource(kind domain.FillerKind, blockID string, loc *time.Location, state *selectionState) *midrollSource {
+	return &midrollSource{
+		rules:     in.FillerRules,
+		templates: in.BreakTemplates,
+		kind:      kind,
+		blockID:   blockID,
+		channelID: in.ChannelID,
+		loc:       loc,
+		pools:     in.PoolItems,
+		durations: in.CatalogDuration,
+		state:     state,
+	}
 }

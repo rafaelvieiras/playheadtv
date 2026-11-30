@@ -21,6 +21,19 @@ func btStep(kind, poolID, extra string) string {
 	return fmt.Sprintf(`{"step_type":%q,"filler_pool_id":%q,"selection_strategy":"sequential"%s}`, kind, poolID, extra)
 }
 
+// withWindow builds a channel template body with a daypart window; a nil half is
+// left out of the JSON.
+func withWindow(start, end *string, steps ...string) string {
+	window := ""
+	if start != nil {
+		window += fmt.Sprintf(`,"window_start_local":%q`, *start)
+	}
+	if end != nil {
+		window += fmt.Sprintf(`,"window_end_local":%q`, *end)
+	}
+	return fmt.Sprintf(`{"scope_type":"channel","scope_id":"c","kind":"midroll"%s,"steps":[%s]}`, window, strings.Join(steps, ","))
+}
+
 func TestBreakTemplatesCRUD(t *testing.T) {
 	_, mux := newTestDB(t)
 	rec := doRequest(t, mux, "POST", "/filler-pools", `{"name":"Bumpers"}`)
@@ -137,6 +150,13 @@ func TestBreakTemplatesValidation(t *testing.T) {
 		{"fill attempts negative", at("channel", "midroll", btStep("fill", pool.ID, `"target_ms":1000,"max_fit_attempts":-1`))},
 		{"single with a target", at("channel", "midroll", btStep("single", pool.ID, `"target_ms":1000`))},
 		{"name too long", `{"scope_type":"channel","scope_id":"c","kind":"midroll","name":"` + strings.Repeat("x", 101) + `","steps":[` + single + `]}`},
+		// Daypart windows (issue #121): both halves or neither, HH:MM, and a
+		// start different from the end.
+		{"window start only", withWindow(strPtr("21:00"), nil, single)},
+		{"window end only", withWindow(nil, strPtr("01:00"), single)},
+		{"window start not HH:MM", withWindow(strPtr("9:00"), strPtr("01:00"), single)},
+		{"window end not HH:MM", withWindow(strPtr("21:00"), strPtr("1:00"), single)},
+		{"window start equals end", withWindow(strPtr("21:00"), strPtr("21:00"), single)},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -152,5 +172,25 @@ func TestBreakTemplatesValidation(t *testing.T) {
 	}
 	if rec := doRequest(t, mux, "POST", "/break-templates", at("channel", "postroll", strings.Join(ok, ","))); rec.Code != http.StatusCreated {
 		t.Fatalf("limits: status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	// A window that wraps over midnight is the point of the feature, so it is
+	// accepted, stored and served back.
+	rec = doRequest(t, mux, "POST", "/break-templates", withWindow(strPtr("21:00"), strPtr("01:00"), single))
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("wrapping window: status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	var windowed domain.BreakTemplate
+	json.Unmarshal(rec.Body.Bytes(), &windowed)
+	if windowed.WindowStartLocal == nil || *windowed.WindowStartLocal != "21:00" || windowed.WindowEndLocal == nil || *windowed.WindowEndLocal != "01:00" {
+		t.Fatalf("windowed template = %+v, want a 21:00-01:00 window", windowed)
+	}
+	// Omitting both fields on a PUT clears the window.
+	rec = doRequest(t, mux, "PUT", "/break-templates/"+windowed.ID, at("channel", "midroll", single))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("clear window: status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	json.Unmarshal(rec.Body.Bytes(), &windowed)
+	if windowed.WindowStartLocal != nil || windowed.WindowEndLocal != nil {
+		t.Fatalf("window after clearing = %v-%v, want none", windowed.WindowStartLocal, windowed.WindowEndLocal)
 	}
 }

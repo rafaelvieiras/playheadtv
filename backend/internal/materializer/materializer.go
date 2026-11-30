@@ -1369,7 +1369,7 @@ func (m *Materializer) extendKeptThroughBreak(ctx context.Context, in channelInp
 	default:
 		return keptUntil, nil
 	}
-	if _, tmpl := resolveBreak(in.FillerRules, in.BreakTemplates, fk, blockID, in.ChannelID); tmpl == nil {
+	if _, tmpl := resolveBreak(in.FillerRules, in.BreakTemplates, fk, blockID, in.ChannelID, keptUntil, in.location()); tmpl == nil {
 		return keptUntil, nil
 	}
 	var rows []struct {

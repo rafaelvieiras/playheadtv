@@ -48,6 +48,10 @@ export interface TemplateDraft {
   kind: BreakKind
   name: string
   position: number
+  // The daypart window, as the time inputs hold it ("21:00"); both empty means
+  // the template applies all day (issue #121).
+  window_start_local: string
+  window_end_local: string
   steps: StepDraft[]
 }
 
@@ -69,7 +73,16 @@ export function emptyStep(step_type: BreakStepType = 'single'): StepDraft {
 }
 
 export function emptyDraft(): TemplateDraft {
-  return { scope_type: 'channel', scope_id: '', kind: 'midroll', name: '', position: 0, steps: [emptyStep()] }
+  return {
+    scope_type: 'channel',
+    scope_id: '',
+    kind: 'midroll',
+    name: '',
+    position: 0,
+    window_start_local: '',
+    window_end_local: '',
+    steps: [emptyStep()],
+  }
 }
 
 export function templateToDraft(t: BreakTemplate): TemplateDraft {
@@ -79,6 +92,8 @@ export function templateToDraft(t: BreakTemplate): TemplateDraft {
     kind: t.kind,
     name: t.name,
     position: t.position,
+    window_start_local: t.window_start_local ?? '',
+    window_end_local: t.window_end_local ?? '',
     steps: t.steps.map((s) => ({
       key: newStepKey(),
       step_type: s.step_type,
@@ -126,6 +141,19 @@ export function draftProblems(d: TemplateDraft): TemplateProblem[] {
   if (!Number.isInteger(d.position)) problems.push({ id: 'bt-position', message: 'Position must be a whole number.' })
   if (d.name.length > MAX_BREAK_NAME) {
     problems.push({ id: 'bt-name', message: `The name must be at most ${MAX_BREAK_NAME} characters.` })
+  }
+  // The daypart window: both halves or neither, HH:MM, and a real length. A
+  // start later than the end is allowed and wraps over midnight.
+  const windowStart = d.window_start_local.trim()
+  const windowEnd = d.window_end_local.trim()
+  if ((windowStart === '') !== (windowEnd === '')) {
+    problems.push({ id: 'bt-window', message: 'Set both the start and the end of the window, or neither.' })
+  } else if (windowStart !== '') {
+    if (!/^\d{2}:\d{2}$/.test(windowStart) || !/^\d{2}:\d{2}$/.test(windowEnd)) {
+      problems.push({ id: 'bt-window', message: 'Enter both times in HH:MM format.' })
+    } else if (windowStart === windowEnd) {
+      problems.push({ id: 'bt-window', message: 'The start and the end of the window must differ.' })
+    }
   }
   if (d.steps.length === 0) {
     problems.push({ id: 'bt-steps', message: 'Add at least one step.' })
@@ -175,6 +203,7 @@ export function mapTemplateMessage(message: string): TemplateProblem | null {
     return { id: 'bt-steps', message: `A template holds 1 to ${MAX_BREAK_STEPS} steps.` }
   }
   if (text.startsWith('name ')) return { id: 'bt-name', message: `The name must be at most ${MAX_BREAK_NAME} characters.` }
+  if (text.startsWith('window_')) return { id: 'bt-window', message: 'Set both times of the window in HH:MM, and make them differ.' }
   if (text.startsWith('kind ')) return { id: 'bt-kind', message: 'Pick a boundary.' }
   if (text.startsWith('scope_')) {
     return { id: 'bt-scope-target', message: 'Pick the channel or block this template applies to.' }
@@ -220,7 +249,18 @@ export function draftToInput(d: TemplateDraft): BreakTemplateInput {
         }
       : { step_type: 'single', filler_pool_id: s.filler_pool_id, selection_strategy: s.selection_strategy },
   )
-  return { scope_type: d.scope_type, scope_id: d.scope_id, kind: d.kind, name: d.name.trim(), position: d.position, steps }
+  const start = d.window_start_local.trim()
+  const end = d.window_end_local.trim()
+  return {
+    scope_type: d.scope_type,
+    scope_id: d.scope_id,
+    kind: d.kind,
+    name: d.name.trim(),
+    position: d.position,
+    // Both travel or neither does: an absent window is "all day".
+    ...(start !== '' && end !== '' ? { window_start_local: start, window_end_local: end } : {}),
+    steps,
+  }
 }
 
 // moveStep returns the steps with the one at index shifted by delta (-1 up,
@@ -275,4 +315,11 @@ export function describeSteps(t: Pick<BreakTemplate, 'steps'>): string {
       return `${Number.isInteger(minutes) ? minutes : minutes.toFixed(1)} min fill`
     })
     .join(' → ')
+}
+
+// describeWindow is the one-line daypart of a template for lists: "21:00-01:00"
+// when it is limited to one, "All day" when it never was (issue #121).
+export function describeWindow(t: Pick<BreakTemplate, 'window_start_local' | 'window_end_local'>): string {
+  if (!t.window_start_local || !t.window_end_local) return 'All day'
+  return `${t.window_start_local}-${t.window_end_local}`
 }

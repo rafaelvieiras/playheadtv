@@ -1,5 +1,7 @@
 package domain
 
+import "time"
+
 // BreakStepType says how one step of a BreakTemplate draws from its pool.
 type BreakStepType string
 
@@ -48,7 +50,85 @@ type BreakTemplate struct {
 	Kind     FillerKind  `json:"kind"`
 	Name     string      `json:"name"`
 	// Position orders templates sharing Scope+Kind: the lowest wins.
-	Position  int                 `json:"position"`
-	CreatedAt int64               `json:"created_at"`
-	Steps     []BreakTemplateStep `json:"steps"`
+	Position int `json:"position"`
+	// WindowStartLocal/WindowEndLocal limit the template to a daypart:
+	// "HH:MM" in the channel's timezone, both set or both nil (issue #121).
+	// A template with no window always applies, which is every row written
+	// before the columns existed.
+	WindowStartLocal *string             `json:"window_start_local"`
+	WindowEndLocal   *string             `json:"window_end_local"`
+	CreatedAt        int64               `json:"created_at"`
+	Steps            []BreakTemplateStep `json:"steps"`
+}
+
+// HasWindow reports whether the template is limited to a daypart.
+func (t BreakTemplate) HasWindow() bool { return t.WindowStartLocal != nil && t.WindowEndLocal != nil }
+
+// WindowContains reports whether the instant at falls inside the template's
+// daypart, read in loc (the channel's timezone). A template with no window
+// contains every instant. The start is inclusive and the end exclusive, so
+// 21:00-01:00 airs at 21:00 and stops at 01:00; a start later than the end
+// wraps over midnight, which is what makes a night strand expressible.
+//
+// A window that cannot be read (written by something other than the API) does
+// not hide the template: an unreadable window applies always, like no window.
+func (t BreakTemplate) WindowContains(at time.Time, loc *time.Location) bool {
+	if !t.HasWindow() {
+		return true
+	}
+	start, ok := clockMinutes(*t.WindowStartLocal)
+	if !ok {
+		return true
+	}
+	end, ok := clockMinutes(*t.WindowEndLocal)
+	if !ok || start == end {
+		return true
+	}
+	if loc == nil {
+		loc = time.UTC
+	}
+	local := at.In(loc)
+	now := local.Hour()*60 + local.Minute()
+	if start < end {
+		return now >= start && now < end
+	}
+	return now >= start || now < end
+}
+
+// ValidBreakWindow reports whether a window is well formed: both halves present
+// or neither, each "HH:MM", and a start different from the end (a zero-length
+// daypart says nothing).
+func ValidBreakWindow(start, end *string) (string, bool) {
+	if start == nil && end == nil {
+		return "", true
+	}
+	if start == nil || end == nil {
+		return "window_start_local and window_end_local must be set together", false
+	}
+	s, ok := clockMinutes(*start)
+	if !ok {
+		return "window_start_local must be HH:MM", false
+	}
+	e, ok := clockMinutes(*end)
+	if !ok {
+		return "window_end_local must be HH:MM", false
+	}
+	if s == e {
+		return "window_start_local and window_end_local must differ", false
+	}
+	return "", true
+}
+
+// clockMinutes parses "HH:MM" into minutes since midnight. It demands exactly
+// five characters, so "9:00" is refused: a window is read back and printed, and
+// two spellings of one instant would be two different strings in the row.
+func clockMinutes(s string) (int, bool) {
+	if len(s) != 5 || s[2] != ':' {
+		return 0, false
+	}
+	t, err := time.Parse("15:04", s)
+	if err != nil {
+		return 0, false
+	}
+	return t.Hour()*60 + t.Minute(), true
 }

@@ -1397,13 +1397,13 @@ one-step case and are neither migrated nor rewritten: with no template in play
 the expansion is the same code path with one part per break.
 
 Model: two tables, `break_template` (scope `channel`/`block`, `scope_id`,
-`kind` in preroll/midroll/postroll, `name`, `position`) and
-`break_template_step` (`position`, `step_type`, `filler_pool_id`,
-`selection_strategy`, `target_ms`, `max_fit_attempts`). Rows rather than JSON on
-`filler_rule` because a step references a pool (a real foreign key, so a pool in
-use cannot be deleted from under a template, as for rules), the steps are
-edited and ordered individually, and each step id keys its own sequential
-rotation. A step is:
+`kind` in preroll/midroll/postroll, `name`, `position`, `window_start_local`,
+`window_end_local`) and `break_template_step` (`position`, `step_type`,
+`filler_pool_id`, `selection_strategy`, `target_ms`, `max_fit_attempts`). Rows
+rather than JSON on `filler_rule` because a step references a pool (a real
+foreign key, so a pool in use cannot be deleted from under a template, as for
+rules), the steps are edited and ordered individually, and each step id keys its
+own sequential rotation. A step is:
 
 - `single`: one item drawn from the pool by the selection strategy, exactly as a
   plain rule does (an empty pool or a non-positive duration skips the step);
@@ -1418,16 +1418,26 @@ steps, `target_ms` 1 to 3,600,000, `max_fit_attempts` 1 to 20, every pool must
 exist, a name up to 100 characters. A `fill` step emits at most 1000 items per
 break (`maxFillStepParts`).
 
-**Precedence** at a boundary of kind K for a block (`resolveBreak`):
+**Precedence** at a boundary of kind K for a block (`resolveBreak`), with the
+instant the break would air and the channel's timezone in hand:
 
-1. the block's own configuration beats the channel's: a block-scoped template or
-   rule of kind K decides, and nothing channel-scoped is consulted;
-2. within one scope level a template beats a plain rule of the same kind;
-3. among several templates (or rules) at one level, the lowest `position` wins.
+1. a template whose **daypart window** covers that instant (migration `0032`,
+   issue #121), the block's own before the channel's: an open window is a
+   presentation the author turned on for that part of the day, so it outranks
+   configuration that says nothing about time;
+2. otherwise the ladder that existed before windows: the block's own
+   configuration beats the channel's (block template, then block rule), and
+   only then the channel's (template, then rule);
+3. within one step of that ladder, a template beats a plain rule of the same
+   kind, and the lowest `position` wins among equals.
 
-So a block rule still beats a channel template, and a block template beats both
-a block rule and everything at channel scope. `tail` and `fallback` are not
-boundary kinds and take no template.
+So with no window anywhere, a block rule still beats a channel template and a
+block template beats everything at channel scope; while a channel window is
+open it covers the blocks airing inside it, which is what lets one night
+template serve a strand authored as one block per show instead of one cloned
+template per block. `tail` and `fallback` are not boundary kinds, take no
+template and have no window: a tail rule is "whatever closes the slot" and its
+pool is already scoped.
 
 Emitted entries keep the hidden kinds (`preroll`, `midroll`, `postroll`); no new
 entry kind exists, so the `epg_entry.kind` constraint, the 30-minute guide
@@ -1466,6 +1476,36 @@ replaces the template and its steps); MCP: `create_break_template`,
 `list_break_templates`; web UI: Break templates (list and step editor).
 Break templates cover the boundaries between programs; the breaks inside an
 item, between its segments, are the next section.
+
+### Daypart on a break template (migration `0032`, issue #121)
+
+`break_template.window_start_local` + `window_end_local` (`"HH:MM"`, both set or
+both nil, read in `channel.timezone`) limit a template to a part of the day. A
+template with no window applies always, which is every row written before the
+columns existed, so nothing changes where nobody sets one.
+
+- **Semantics.** The start is inclusive, the end exclusive, and a start later
+  than the end **wraps over midnight** — 21:00 to 01:00 is the case the feature
+  exists for. `start == end` is refused on write (a zero-length daypart says
+  nothing) and nothing else is: the window is a plain local-time interval, not a
+  schedule, so it needs no duration and no weekday.
+- **Why a window instead of a "strand" object.** A night strand authored as one
+  block per show (the only way to write a fixed 30-minute grid) used to clone its
+  three templates onto every block — six blocks meant 18 rows to keep in sync,
+  and every reshuffle multiplied them — or lose its identity to the channel's
+  template. One windowed channel template covers all of them.
+- **Resolution is per break, not per occurrence.** `pickBreak(at)` resolves the
+  template at the instant the break would air, so one block occurrence spanning
+  a window boundary uses each template on its own side, and the continuous
+  item's 24/7 gap does too. Both templates keep their own fill pickers and
+  sequential rotations while a source moves between them.
+- **Filler-ratio warning.** With more than one template able to win during a
+  day, the warning counts the worst candidate of the scope level that wins
+  (block's when it has any of the kind, the channel's otherwise), so it still
+  reports an upper bound instead of one arbitrary template.
+- **Not in scope.** Windows on `filler_rule` (the tail rule is "whatever closes
+  the slot", and its pool is already scoped), a "block group" object, and
+  per-weekday presentations.
 
 ### Items played in segments (migration `0020`)
 

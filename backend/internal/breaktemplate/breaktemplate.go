@@ -19,7 +19,7 @@ import (
 // Columns alias scope_type/selection_strategy to the struct field names the
 // scan matches (see AGENTS.md, scan.go).
 const (
-	templateColumns = "id, tenant_id, scope_type AS scope, scope_id, kind, name, position, created_at"
+	templateColumns = "id, tenant_id, scope_type AS scope, scope_id, kind, name, position, window_start_local, window_end_local, created_at"
 	stepColumns     = "id, break_template_id, position, step_type, filler_pool_id, selection_strategy AS selection, target_ms, max_fit_attempts"
 )
 
@@ -34,12 +34,16 @@ type StepInput struct {
 
 // Input is a template as a client sends it, on create and on replace.
 type Input struct {
-	ScopeType string      `json:"scope_type" jsonschema:"one of: channel, block"`
-	ScopeID   string      `json:"scope_id" jsonschema:"the Channel.ID or Block.ID this template applies to, per scope_type"`
-	Kind      string      `json:"kind" jsonschema:"the boundary it replaces the single filler item of: preroll, midroll or postroll"`
-	Name      string      `json:"name,omitempty" jsonschema:"optional display name"`
-	Position  int         `json:"position,omitempty" jsonschema:"ordering among templates of the same kind and scope; the lowest wins"`
-	Steps     []StepInput `json:"steps" jsonschema:"the ordered steps (1 to 10)"`
+	ScopeType string `json:"scope_type" jsonschema:"one of: channel, block"`
+	ScopeID   string `json:"scope_id" jsonschema:"the Channel.ID or Block.ID this template applies to, per scope_type"`
+	Kind      string `json:"kind" jsonschema:"the boundary it replaces the single filler item of: preroll, midroll or postroll"`
+	Name      string `json:"name,omitempty" jsonschema:"optional display name"`
+	Position  int    `json:"position,omitempty" jsonschema:"ordering among templates of the same kind and scope; the lowest wins"`
+	// A daypart window: "HH:MM" in the channel's timezone, both or neither.
+	// A start later than the end wraps over midnight (21:00 to 01:00).
+	WindowStartLocal *string     `json:"window_start_local,omitempty" jsonschema:"start of the daypart this template applies in, HH:MM in the channel's timezone; set together with window_end_local. A start later than the end wraps over midnight (e.g. 21:00 to 01:00)"`
+	WindowEndLocal   *string     `json:"window_end_local,omitempty" jsonschema:"end of the daypart, HH:MM, exclusive; set together with window_start_local"`
+	Steps            []StepInput `json:"steps" jsonschema:"the ordered steps (1 to 10)"`
 }
 
 // ValidationError is a problem with the client's input (HTTP 400).
@@ -72,6 +76,9 @@ func Validate(ctx context.Context, db storage.DB, tenantID string, in Input) err
 	}
 	if len(in.Steps) > domain.MaxBreakSteps {
 		return invalid("steps must hold at most %d steps", domain.MaxBreakSteps)
+	}
+	if msg, ok := domain.ValidBreakWindow(in.WindowStartLocal, in.WindowEndLocal); !ok {
+		return invalid("%s", msg)
 	}
 	for i, s := range in.Steps {
 		n := i + 1
@@ -134,8 +141,8 @@ func Create(ctx context.Context, db storage.DB, tenantID string, in Input) (doma
 	id := uuid.NewString()
 	err := db.Transact(ctx, func(tx storage.DB) error {
 		if err := tx.Exec(ctx,
-			`INSERT INTO break_template (id, tenant_id, scope_type, scope_id, kind, name, position, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-			id, tenantID, in.ScopeType, in.ScopeID, in.Kind, strings.TrimSpace(in.Name), in.Position, time.Now().UnixMilli(),
+			`INSERT INTO break_template (id, tenant_id, scope_type, scope_id, kind, name, position, window_start_local, window_end_local, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			id, tenantID, in.ScopeType, in.ScopeID, in.Kind, strings.TrimSpace(in.Name), in.Position, in.WindowStartLocal, in.WindowEndLocal, time.Now().UnixMilli(),
 		); err != nil {
 			return err
 		}
@@ -158,8 +165,8 @@ func Replace(ctx context.Context, db storage.DB, tenantID, id string, in Input) 
 	}
 	err := db.Transact(ctx, func(tx storage.DB) error {
 		if err := tx.Exec(ctx,
-			`UPDATE break_template SET scope_type = ?, scope_id = ?, kind = ?, name = ?, position = ? WHERE tenant_id = ? AND id = ?`,
-			in.ScopeType, in.ScopeID, in.Kind, strings.TrimSpace(in.Name), in.Position, tenantID, id,
+			`UPDATE break_template SET scope_type = ?, scope_id = ?, kind = ?, name = ?, position = ?, window_start_local = ?, window_end_local = ? WHERE tenant_id = ? AND id = ?`,
+			in.ScopeType, in.ScopeID, in.Kind, strings.TrimSpace(in.Name), in.Position, in.WindowStartLocal, in.WindowEndLocal, tenantID, id,
 		); err != nil {
 			return err
 		}

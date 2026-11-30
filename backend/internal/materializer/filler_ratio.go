@@ -86,7 +86,7 @@ func (in channelInput) fillerRatioWarnings() []Warning {
 		seen[si.BlockID] = true
 		var filler int64
 		for _, kind := range []domain.FillerKind{domain.FillerPreRoll, domain.FillerMidRoll, domain.FillerPostRoll} {
-			filler += in.breakSource(kind, si.BlockID, nil).worstCase()
+			filler += in.breakSource(kind, si.BlockID, in.location(), nil).worstCase()
 		}
 		program := in.shortestProgram(si.BlockID)
 		if filler == 0 || program == 0 || float64(filler) <= fillerRatioLimit*float64(program) {
