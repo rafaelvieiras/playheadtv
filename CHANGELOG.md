@@ -96,6 +96,11 @@ template's daypart window): back up the data volume first (see
   same thing that opening a dialog did, by accident), and the tile keeps the
   channel's art until the media position has actually moved.
 
+- Entering a channel on a segment of a split item describes the item whole. The
+  guide reads back far enough to find the segments before the one on air
+  (`splitGuideLookback`, from the cache), so a 24 minute episode cut across a
+  long film is not announced as the 4 minutes left in its last segment.
+
 ### Changed
 
 - A channel with an uploaded logo names itself with the logo on the mosaic too:
