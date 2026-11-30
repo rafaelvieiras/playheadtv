@@ -326,6 +326,13 @@ are what keeps the claim honest (`docs/ARCHITECTURE.md` "Admin shell").
   `mosaicPluginPreviewDwell` before asking — a visit that lasts a second (Back,
   then straight into another channel) starts nothing — and an item that cannot
   be resolved leaves the tile's placeholder instead of blocking the screen.
+  Two guards belong to that preview and neither is cosmetic: the tile keeps the
+  channel's art until the media position has moved past 200 ms (a texture
+  composited before its first picture is a black rectangle, not a video), and
+  `_repaintOnceThePictureIsThere` paints the page twice after `play()` — measured
+  on the desktop client, the tile sat at mean luminance 4.6 (black) and opening
+  the exit dialog, which repaints the route below it, made the picture appear at
+  75.1, so the nudge does what the dialog did.
 - The mosaic frame fills the screen height (`lib/mosaic_layout.dart`) and its
   focus moves spatially (`lib/mosaic_nav.dart`, pure: the opposite arrow returns
   to the origin, empty slots are skipped). Text, icons, paddings and focus rings
@@ -462,7 +469,16 @@ are what keeps the claim honest (`docs/ARCHITECTURE.md` "Admin shell").
   `channel` row, served at `GET /channel-logos/{image_id}/image` and readable
   with a device token) drawn **in place of the channel name**: `number [logo]`
   in the guide's channel column, the logo instead of the name in the OSD header
-  (which drops its leading guide-art badge there). `ChannelLogo`
+  (which drops its leading guide-art badge there), and on the mosaic the logo
+  instead of `number — name` — one builder, `channelTitle` in
+  `lib/widgets/mosaic_frame.dart`, used by the placeholder of a tile with no art
+  and by the phone column's rows (where the number column and the name go, and
+  what is on air stays). The tile's art is never replaced: a logo stands in for
+  the name, not for a picture; a channel without a logo keeps the text. **The
+  featured tile is the exception and draws no logo at all** (`featuredLabel`
+  never calls `channelTitle`): it is the one cell with a picture in it, it keeps
+  the name on its plate, and the mosaic's preview over that picture is the least
+  reliable surface in the client. `ChannelLogo`
   (`lib/widgets/channel_logo.dart`) resolves it through the art cache — the
   syncer prefetches one file per channel with the device token — and a channel
   without one keeps the text name; a logo that cannot be loaded falls back to

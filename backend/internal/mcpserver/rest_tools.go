@@ -68,15 +68,16 @@ type (
 		ScheduleID string `json:"schedule_id" jsonschema:"the Schedule whose items to list"`
 	}
 	scheduleItemArgs struct {
-		ID             string  `json:"id" jsonschema:"the schedule item to replace"`
-		BlockID        string  `json:"block_id,omitempty" jsonschema:"the block that airs; mutually exclusive with collection_id"`
-		CollectionID   string  `json:"collection_id,omitempty" jsonschema:"the collection that airs, with no block; mutually exclusive with block_id"`
-		PlaybackOrder  string  `json:"playback_order,omitempty" jsonschema:"collection items only: title, release_date, random, shuffle or interleaved"`
-		RecurrenceType string  `json:"recurrence_type" jsonschema:"one of: weekly, once, continuous"`
-		DaysOfWeek     []int   `json:"days_of_week,omitempty" jsonschema:"weekdays 0 (Sunday)-6; weekly only"`
-		StartTimeLocal *string `json:"start_time_local,omitempty" jsonschema:"HH:MM; weekly only"`
-		StartAt        *int64  `json:"start_at,omitempty" jsonschema:"epoch millis; once only"`
-		Active         *bool   `json:"active,omitempty" jsonschema:"defaults to true when omitted"`
+		ID              string  `json:"id" jsonschema:"the schedule item to replace"`
+		BlockID         string  `json:"block_id,omitempty" jsonschema:"the block that airs; mutually exclusive with collection_id"`
+		CollectionID    string  `json:"collection_id,omitempty" jsonschema:"the collection that airs, with no block; mutually exclusive with block_id"`
+		PlaybackOrder   string  `json:"playback_order,omitempty" jsonschema:"collection items only: title, release_date, random, shuffle or interleaved"`
+		RecurrenceType  string  `json:"recurrence_type" jsonschema:"one of: weekly, once, continuous"`
+		DaysOfWeek      []int   `json:"days_of_week,omitempty" jsonschema:"weekdays 0 (Sunday)-6; weekly only"`
+		StartTimeLocal  *string `json:"start_time_local,omitempty" jsonschema:"HH:MM; weekly only"`
+		StartAt         *int64  `json:"start_at,omitempty" jsonschema:"epoch millis; once only"`
+		DurationMinutes *int    `json:"duration_minutes,omitempty" jsonschema:"1-1440: how long this occurrence claims the channel; weekly and once only. Omitted clears it"`
+		Active          *bool   `json:"active,omitempty" jsonschema:"defaults to true when omitted"`
 	}
 
 	fillerPoolArgs struct {

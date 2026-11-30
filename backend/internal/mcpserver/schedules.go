@@ -64,14 +64,15 @@ type createScheduleItemInput struct {
 	ScheduleID string `json:"schedule_id" jsonschema:"the Schedule this item belongs to"`
 	// Exactly one target: BlockID (an authored list) or CollectionID (a rule
 	// aired as it is, with PlaybackOrder).
-	BlockID        string  `json:"block_id,omitempty" jsonschema:"the block that airs; mutually exclusive with collection_id"`
-	CollectionID   string  `json:"collection_id,omitempty" jsonschema:"the collection that airs, with no block; mutually exclusive with block_id. Its matches air in playback_order"`
-	PlaybackOrder  string  `json:"playback_order,omitempty" jsonschema:"how a collection item walks its matches: title, release_date, random, shuffle or interleaved; required with collection_id and invalid without it"`
-	RecurrenceType string  `json:"recurrence_type" jsonschema:"one of: weekly, once, continuous (no time fields; fills whatever timed items leave, resuming its block rotation; at most one per schedule)"`
-	DaysOfWeek     []int   `json:"days_of_week,omitempty" jsonschema:"weekdays 0 (Sunday)-6, at least one and no duplicates; required and only valid for recurrence_type=weekly (e.g. [4,5] for Thursday and Friday)"`
-	StartTimeLocal *string `json:"start_time_local,omitempty" jsonschema:"local time of day as HH:MM; required and only valid for recurrence_type=weekly"`
-	StartAt        *int64  `json:"start_at,omitempty" jsonschema:"epoch millis; required and only valid for recurrence_type=once"`
-	Active         *bool   `json:"active,omitempty" jsonschema:"whether the item is active; defaults to true when omitted"`
+	BlockID         string  `json:"block_id,omitempty" jsonschema:"the block that airs; mutually exclusive with collection_id"`
+	CollectionID    string  `json:"collection_id,omitempty" jsonschema:"the collection that airs, with no block; mutually exclusive with block_id. Its matches air in playback_order"`
+	PlaybackOrder   string  `json:"playback_order,omitempty" jsonschema:"how a collection item walks its matches: title, release_date, random, shuffle or interleaved; required with collection_id and invalid without it"`
+	RecurrenceType  string  `json:"recurrence_type" jsonschema:"one of: weekly, once, continuous (no time fields; fills whatever timed items leave, resuming its block rotation; at most one per schedule)"`
+	DaysOfWeek      []int   `json:"days_of_week,omitempty" jsonschema:"weekdays 0 (Sunday)-6, at least one and no duplicates; required and only valid for recurrence_type=weekly (e.g. [4,5] for Thursday and Friday)"`
+	StartTimeLocal  *string `json:"start_time_local,omitempty" jsonschema:"local time of day as HH:MM; required and only valid for recurrence_type=weekly"`
+	StartAt         *int64  `json:"start_at,omitempty" jsonschema:"epoch millis; required and only valid for recurrence_type=once"`
+	DurationMinutes *int    `json:"duration_minutes,omitempty" jsonschema:"1-1440: how many minutes this occurrence claims the channel, instead of lasting until the next occurrence; weekly and once only (a duration longer than the gap to the next occurrence is clamped by it)"`
+	Active          *bool   `json:"active,omitempty" jsonschema:"whether the item is active; defaults to true when omitted"`
 }
 
 // validateCreateScheduleItemInput mirrors internal/api/schedules.go's
@@ -119,8 +120,14 @@ func validateCreateScheduleItemInput(in createScheduleItemInput) error {
 		if len(in.DaysOfWeek) > 0 || in.StartTimeLocal != nil || in.StartAt != nil {
 			return errors.New("days_of_week/start_time_local/start_at must not be set for continuous recurrence")
 		}
+		if in.DurationMinutes != nil {
+			return errors.New("duration_minutes must not be set for continuous recurrence")
+		}
 	default:
 		return errors.New("recurrence_type must be one of weekly, once, continuous")
+	}
+	if in.DurationMinutes != nil && (*in.DurationMinutes < 1 || *in.DurationMinutes > 1440) {
+		return errors.New("duration_minutes must be between 1 and 1440")
 	}
 	return nil
 }
@@ -157,26 +164,27 @@ func createScheduleItemHandler(db storage.DB, mat *materializer.Materializer) mc
 		}
 		now := nowMillis()
 		si := domain.ScheduleItem{
-			ID:             uuid.NewString(),
-			TenantID:       defaultTenantID,
-			ScheduleID:     in.ScheduleID,
-			BlockID:        in.BlockID,
-			CollectionID:   in.CollectionID,
-			PlaybackOrder:  in.PlaybackOrder,
-			Recurrence:     domain.RecurrenceType(in.RecurrenceType),
-			DaysOfWeek:     days,
-			StartTimeLocal: in.StartTimeLocal,
-			StartAt:        in.StartAt,
-			Active:         active,
-			CreatedAt:      now,
-			UpdatedAt:      now,
+			ID:              uuid.NewString(),
+			TenantID:        defaultTenantID,
+			ScheduleID:      in.ScheduleID,
+			BlockID:         in.BlockID,
+			CollectionID:    in.CollectionID,
+			PlaybackOrder:   in.PlaybackOrder,
+			Recurrence:      domain.RecurrenceType(in.RecurrenceType),
+			DaysOfWeek:      days,
+			StartTimeLocal:  in.StartTimeLocal,
+			StartAt:         in.StartAt,
+			DurationMinutes: in.DurationMinutes,
+			Active:          active,
+			CreatedAt:       now,
+			UpdatedAt:       now,
 		}
 		err := db.Exec(ctx,
-			`INSERT INTO schedule_item (id, tenant_id, schedule_id, block_id, collection_id, playback_order, recurrence_type, days_of_week, start_time_local, start_at, active, created_at, updated_at)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			`INSERT INTO schedule_item (id, tenant_id, schedule_id, block_id, collection_id, playback_order, recurrence_type, days_of_week, start_time_local, start_at, duration_minutes, active, created_at, updated_at)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			si.ID, si.TenantID, si.ScheduleID, nullableString(si.BlockID), nullableString(si.CollectionID),
 			nullableString(si.PlaybackOrder), string(si.Recurrence), si.DaysOfWeek, si.StartTimeLocal,
-			si.StartAt, si.Active, si.CreatedAt, si.UpdatedAt,
+			si.StartAt, si.DurationMinutes, si.Active, si.CreatedAt, si.UpdatedAt,
 		)
 		if err != nil {
 			return nil, domain.ScheduleItem{}, err

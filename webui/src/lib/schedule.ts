@@ -91,10 +91,16 @@ export function fromZonedInputValue(value: string, timeZone?: string): number {
 export function summarizeRecurrence(item: ScheduleItem, timeZone?: string): string {
   if (item.recurrence_type === 'continuous') return 'Continuous (whenever no timed item airs)'
   if (item.recurrence_type === 'weekly') {
-    return `${formatWeekdays(item.days_of_week)} at ${item.start_time_local ?? '?'}`
+    return withWindow(`${formatWeekdays(item.days_of_week)} at ${item.start_time_local ?? '?'}`, item.duration_minutes)
   }
   if (item.start_at === null) return 'Once (no date set)'
-  return `Once on ${formatDateTime(item.start_at, timeZone)}`
+  return withWindow(`Once on ${formatDateTime(item.start_at, timeZone)}`, item.duration_minutes)
+}
+
+// withWindow appends the length an item claims the channel for, when it ends by
+// itself instead of lasting until the next item (issue #120).
+function withWindow(label: string, durationMinutes: number | null): string {
+  return durationMinutes === null ? label : `${label} for ${durationMinutes} min`
 }
 
 // Items grouped by kind, each group ordered by time: continuous first (the

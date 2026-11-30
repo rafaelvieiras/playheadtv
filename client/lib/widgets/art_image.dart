@@ -12,6 +12,13 @@ class ArtImage extends StatefulWidget {
   final String url;
   final BoxFit fit;
 
+  /// Size the image is drawn at, when the caller wants a box rather than an
+  /// image at its own intrinsic size. A logo is drawn at a height (the width
+  /// follows its aspect ratio) or inside a box it has to fill; an art image
+  /// leaves both null and takes the space the layout gives it.
+  final double? width;
+  final double? height;
+
   /// Key given to the inner [Image] (tests find it by key).
   final Key? imageKey;
 
@@ -28,6 +35,8 @@ class ArtImage extends StatefulWidget {
     super.key,
     this.imageKey,
     this.fit = BoxFit.cover,
+    this.width,
+    this.height,
     this.headers = const {},
     required this.fallback,
   });
@@ -46,6 +55,8 @@ class _ArtImageState extends State<ArtImage> {
         cached,
         key: widget.imageKey,
         fit: widget.fit,
+        width: widget.width,
+        height: widget.height,
         errorBuilder: (context, error, stack) => widget.fallback(context),
       );
     }
@@ -55,6 +66,8 @@ class _ArtImageState extends State<ArtImage> {
       widget.url,
       key: widget.imageKey,
       fit: widget.fit,
+      width: widget.width,
+      height: widget.height,
       headers: widget.headers.isEmpty ? null : widget.headers,
       errorBuilder: (context, error, stack) => widget.fallback(context),
     );

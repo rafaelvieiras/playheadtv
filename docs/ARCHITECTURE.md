@@ -839,6 +839,42 @@ the continuation). A dynamic (looping) block never had this problem to begin
 with — `fillLoopingBlock` already stops exactly at the boundary by
 construction (a program unit that does not fit whole before it is not aired).
 
+A schedule item can impose that boundary on itself with
+`duration_minutes` (migration `0031`): see "A window that ends by itself"
+below for how it enters this same policy.
+
+### A window that ends by itself (migration `0031`, issue #120)
+
+`schedule_item.duration_minutes` (`1..1440`, nullable) is how long an
+occurrence claims the channel. Before it, an item had a start and no end: it
+aired until the **next occurrence of the schedule**, so "this window runs from
+21:00 to 21:30" could only be authored by planting a second item at 21:30
+pointing somewhere else — a closer item that owned content it should not, and a
+guide that showed three items where the operator authored two windows.
+
+- **One boundary, not two.** The self-imposed end goes through the same
+  machinery as a next occurrence: `occurrence.NominalEnd` is filled in
+  `buildOccurrences`, and `expandChannel` takes the earlier of it and the next
+  occurrence's nominal start. The overrun policy above (#10) then applies
+  unchanged — trailing items that do not fit are dropped, `postroll` is
+  reserved for up front, the tail fills up to the end and a residue is reported
+  as usual. A duration that let an item overrun would be worse than no duration
+  at all, so a length longer than the distance to the next occurrence is clamped
+  by that occurrence and logged, never overlapped.
+- **Where it is allowed.** `weekly` and `once` only: `continuous` is the layer
+  that fills gaps and has no window of its own, so a duration on it is refused
+  (`400`, and the same rule in `create_schedule_item`). Missing/NULL is the
+  behaviour every item had before this column existed, which is why the
+  regression test (`TestExpandChannel_NoDurationKeepsTheWholeItemList`) asserts
+  the exact times of the same input without it.
+- **What it replaces.** The 21:00–01:00 night strand no longer needs the weekly
+  item planted at 01:00 whose only job was to make the 21:00 one stop: it is one
+  item with `duration_minutes = 240`. `source_schedule_item_id` already tags the
+  entries, so `GET /epg` and the client need no change.
+- **Not the same as a block-item budget.** A duration ends the *schedule item's*
+  airing; how a block spends that time is still its own list (a whole program
+  that does not fit is dropped, never trimmed to fill).
+
 ### Season 0 (specials) of a block (migration `0023`)
 
 `block.include_specials` (REST/MCP `include_specials`, default `false`) decides
@@ -1232,6 +1268,34 @@ the logo.
 **In the OSD header** the logo takes the name's place and the leading guide-art
 badge is dropped, since drawing the same image twice in one line is noise. A
 channel without a logo is unchanged there: guide art plus the upper-cased name.
+
+**On the mosaic** the tiles name their channel the same way, through one
+function (`channelTitle` in `client/lib/widgets/mosaic_frame.dart`): a channel
+with a logo draws the logo where `number — name` would be — the placeholder of a
+tile that has no art, and the phone column's rows — and a channel without one
+keeps the text. The featured tile is the exception, below. The tile's art is never replaced: a logo stands in for the
+name, not for a picture. On the phone's column the row drops the number column
+and the name, and keeps what is on air underneath, since a program title is not
+the channel's name. A logo that cannot be loaded falls back to the text the tile
+would otherwise print, never to an empty tile.
+
+**The featured tile draws no logo.** It is the one cell with a picture in it,
+and it keeps `number — name` on its plate, the label it always had. Two
+reasons, in the order they were learned: a logo over the moving picture reads as
+a logo on top of the channel, and the featured cell is where the mosaic's own
+preview lives, whose composition is still the least reliable surface in the
+client (see "The mosaic's featured-tile preview"). A logo is not worth either;
+the ring and the phone's rows, with nothing playing under them, still trade the
+name for it. `featuredLabel` therefore never calls `channelTitle`, and the space
+a logo used there is not reserved.
+
+The logo is *fitted* into a box, never drawn at its own size inside a maximum
+one. A channel logo is a wordmark — 2:1 to 4:1 wide, 512x177 is a typical
+upload — so a max-height box keeps the intrinsic size of the file and the mark
+came out as a 139x48 speck in a 230 px tile. The placeholder gives it 86 % of
+the cell's width and 72 % of its height (`FittedBox`), which fills the width for
+a wordmark and the height for a square mark, and scales in both directions. The
+featured label and the phone row size it the same way, just smaller.
 
 **Web UI.** The logo is uploaded in the channel's Deco tab
 (`webui/src/components/ChannelLogoSection.tsx`: preview, save, replace, remove,

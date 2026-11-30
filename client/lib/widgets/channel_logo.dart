@@ -26,9 +26,15 @@ String? channelLogoUrl(PlayheadChannel channel) {
 class ChannelLogo extends StatelessWidget {
   final String url;
 
-  /// Height the logo is scaled to (the width follows its aspect ratio, capped
+  /// Height the logo is drawn at (the width follows its aspect ratio, capped
   /// to the space the caller gives it). Already UiScale-adjusted.
   final double height;
+
+  /// Width of the box the logo is drawn in, when the caller wants the mark to
+  /// fill a slot rather than sit at the size its aspect ratio gives it. The
+  /// image keeps its own ratio inside that box (`BoxFit.contain`), centred, so
+  /// a portrait mark and a 5:1 wordmark both land in the middle.
+  final double? width;
 
   /// Key given to the inner [Image] (tests find it by key).
   final Key? imageKey;
@@ -40,6 +46,7 @@ class ChannelLogo extends StatelessWidget {
   const ChannelLogo(this.url, {
     super.key,
     required this.height,
+    this.width,
     this.imageKey,
     required this.fallback,
   });
@@ -50,6 +57,8 @@ class ChannelLogo extends StatelessWidget {
       url,
       imageKey: imageKey,
       fit: BoxFit.contain,
+      width: width,
+      height: height,
       headers: OfflineRuntime.current?.api.authHeaders ?? const {},
       fallback: fallback,
     );

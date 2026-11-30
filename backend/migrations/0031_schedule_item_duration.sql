@@ -1,0 +1,14 @@
+-- Issue #120: a schedule item can end by itself, N minutes after its start,
+-- instead of only when the next occurrence begins.
+--
+-- Before: an item had a start and no end, so "this window runs from 21:00 to
+-- 21:30" was authored by planting a second item at 21:30 pointing somewhere
+-- else. The closer owned content it should not, two touching windows could not
+-- be expressed at all, and the guide showed items the operator never authored.
+--
+-- After: duration_minutes is the length of the window this occurrence claims.
+-- The item still stops at its next occurrence; whichever comes first wins.
+--
+-- Nullable and additive: NULL is every existing row and means "no window",
+-- which is exactly today's behaviour.
+ALTER TABLE schedule_item ADD COLUMN duration_minutes INTEGER;
