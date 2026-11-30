@@ -720,6 +720,7 @@ func (m *Materializer) materializeChannel(ctx context.Context, ch domain.Channel
 	var keptUntil time.Time
 	continuousStart := 0
 	continuousVisitDone := 0
+	var continuousVisitStart time.Time
 	continuousStage := stageFresh
 	var continuousID, continuousBlockID string
 	// The continuous item whose rotation is persisted is the one that airs in
@@ -883,6 +884,23 @@ func (m *Materializer) materializeChannel(ctx context.Context, ch domain.Channel
 	}
 
 	if continuousID != "" && !keptUntil.IsZero() {
+		// Where the visit under way began, for a duration budget (issue #122):
+		// the boundary of the previous visit, which is where its closing tail
+		// ended. That is the only anchor a kept head leaves behind, and it is
+		// enough to keep the grid where the previous generation put it instead
+		// of sliding it to the head's end.
+		var starts []int64
+		if err := m.db.Query(ctx, &starts,
+			"SELECT COALESCE(MAX(end_at), 0) FROM epg_entry WHERE channel_id = ? AND kind = ? AND source_schedule_item_id = ? AND end_at <= ?",
+			ch.ID, string(domain.EpgTail), continuousID, keptUntil.UnixMilli(),
+		); err != nil {
+			return fmt.Errorf("read the visit boundary: %w", err)
+		}
+		if len(starts) > 0 && starts[0] > 0 {
+			continuousVisitStart = time.UnixMilli(starts[0])
+		}
+	}
+	if continuousID != "" && !keptUntil.IsZero() {
 		// How far the program unit the kept head ends in had got (see
 		// breakStage): the kind of the continuous item's entry that ends
 		// exactly where the head does.
@@ -900,6 +918,7 @@ func (m *Materializer) materializeChannel(ctx context.Context, ch domain.Channel
 
 	in.ContinuousStart = continuousStart
 	in.ContinuousVisitDone = continuousVisitDone
+	in.ContinuousVisitStart = continuousVisitStart
 	in.ContinuousStage = continuousStage
 	in.KeptUntil = keptUntil
 	generated := expandChannel(in, now, scanFrom, windowEnd, state)

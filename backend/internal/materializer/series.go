@@ -733,8 +733,11 @@ func (r *seriesRun) catchUp(t int64) {
 // the rest of the playback cycle in progress.
 func criteriaWalkSpec(cs domain.CriteriaSpec) domain.SeriesSpec {
 	amount := domain.SeriesAmount{Mode: domain.AmountSeriesEnd}
-	if cs.Amount.Mode == domain.CriteriaAmountCount {
+	switch cs.Amount.Mode {
+	case domain.CriteriaAmountCount:
 		amount = domain.SeriesAmount{Mode: domain.AmountCount, Count: cs.Amount.Count}
+	case domain.CriteriaAmountDuration:
+		amount = domain.SeriesAmount{Mode: domain.AmountDuration, Minutes: cs.Amount.Minutes}
 	}
 	return domain.SeriesSpec{PlaybackOrder: cs.PlaybackOrder, Seed: cs.Seed, Amount: &amount, Interleave: cs.Interleave}
 }

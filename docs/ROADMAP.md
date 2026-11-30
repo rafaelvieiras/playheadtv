@@ -1707,3 +1707,26 @@ repo never contains.
       against the hour it aired at), `TestBreakTemplatesValidation` (window
       matrix, round trip, clearing). Not done: windows on `filler_rule`, a
       "block group" object, per-weekday presentations.
+- [x] A time budget per block item (2026-11-30, #122): `amount`
+      `{"mode":"duration","minutes":N}` (1-1440) for series and criteria items.
+      The visit gets `budgetEnd = visitStart + N`, clamped by the occurrence
+      boundary (the next occurrence reserving postroll, the `duration_minutes` of
+      #120, or the end of the window); after the visit the block's **tail**
+      fills `cursor -> budgetEnd` and the next item starts exactly there, so one
+      block is a fixed grid. An episode starts only if it ends inside the budget;
+      the **first** episode of a visit airs whole (never cut, never an empty
+      window), logs a warning and slips the grid once, then the next item
+      realigns to its own budget. Midroll and cuts stay inside the visit. Resume
+      adds no column: a manual block's visit start is recomputed from the
+      occurrence start, and in an endless walk the budget is anchored to the last
+      boundary the previous generation left (`continuousVisitStart`, derived from
+      the tail rows), with the head's leftovers closed before the next visit.
+      Tests: `duration_amount_test.go` (padding, budget anchored at the visit's
+      start when mixed with `count`, overrun slip, clamp by the slot, endless
+      cadence, `count` regression, 7 days of half-hour starts, midroll and cuts
+      inside the budget, criteria spec mapping, end-to-end regeneration of a
+      grid), `series/amount_test.go`, criteria and API validation matrices, MCP
+      round trip. Web UI: "Minutes per visit" in both amount controls and the
+      block airtime estimate. Not done: a budget on a plain catalog item (it
+      would mean cutting it), cutting an episode to fit, splitting an item
+      across slots.

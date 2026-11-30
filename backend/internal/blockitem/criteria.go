@@ -24,8 +24,9 @@ const DefaultCriteriaOrder = domain.OrderTitle
 
 // NewCriteriaAmount validates a client-supplied amount of a criteria item.
 // The amount is required, and "all matches" must be chosen explicitly:
-// mode "count" with a positive count, or mode "all" without one. An empty
-// mode with a count means "count".
+// mode "count" with a positive count, mode "all" without one, or mode
+// "duration" with minutes (issue #122). An empty mode with a count means
+// "count".
 func NewCriteriaAmount(in *domain.SeriesAmountInput) (domain.CriteriaAmount, error) {
 	if in == nil {
 		return domain.CriteriaAmount{}, errors.New("criteria.amount is required: set mode count with a count, or mode all to air every match")
@@ -42,14 +43,31 @@ func NewCriteriaAmount(in *domain.SeriesAmountInput) (domain.CriteriaAmount, err
 		if *in.Count < 1 {
 			return domain.CriteriaAmount{}, errors.New("criteria.amount.count must be a positive integer")
 		}
+		if in.Minutes != nil {
+			return domain.CriteriaAmount{}, errors.New("criteria.amount.minutes is only valid with mode duration")
+		}
 		return domain.CriteriaAmount{Mode: mode, Count: *in.Count}, nil
 	case domain.CriteriaAmountAll:
 		if in.Count != nil {
 			return domain.CriteriaAmount{}, errors.New("criteria.amount.count is only valid with mode count")
 		}
+		if in.Minutes != nil {
+			return domain.CriteriaAmount{}, errors.New("criteria.amount.minutes is only valid with mode duration")
+		}
 		return domain.CriteriaAmount{Mode: mode}, nil
+	case domain.CriteriaAmountDuration:
+		if in.Count != nil {
+			return domain.CriteriaAmount{}, errors.New("criteria.amount.count is only valid with mode count")
+		}
+		if in.Minutes == nil {
+			return domain.CriteriaAmount{}, errors.New("criteria.amount.minutes is required with mode duration")
+		}
+		if *in.Minutes < domain.AmountMinutesMin || *in.Minutes > domain.AmountMinutesMax {
+			return domain.CriteriaAmount{}, fmt.Errorf("criteria.amount.minutes must be between %d and %d", domain.AmountMinutesMin, domain.AmountMinutesMax)
+		}
+		return domain.CriteriaAmount{Mode: mode, Minutes: *in.Minutes}, nil
 	}
-	return domain.CriteriaAmount{}, errors.New("criteria.amount.mode must be count or all")
+	return domain.CriteriaAmount{}, errors.New("criteria.amount.mode must be count, all or duration")
 }
 
 func parseOrder(order string) (string, error) {

@@ -489,7 +489,8 @@ startup.
 Criteria block items (`item_type = 'criteria'`, `block_item.spec` =
 `{collection_id, playback_order, seed, amount}`; see "Collections") live in manual blocks next to catalog
 and series items. A visit airs `amount` matches (`{mode: count, count: N}`,
-required, or `{mode: all}`, which must be chosen explicitly: every match once),
+required, `{mode: all}`, which must be chosen explicitly: every match once, or
+`{mode: duration, minutes: N}` for a time budget, exactly as a series item),
 then the rotation moves on. Orders: `title` (the default), `release_date`,
 `random`, `shuffle`. The materializer walks them with the same cursor as a
 series (`seriesRun`: `series_cursor`, `epg_entry.source_block_item_id` and
@@ -632,13 +633,15 @@ edges):
   change leaves the slice with no episode, the item is skipped like an empty
   series.
   A series item airs, per visit of the block rotation, the amount in its
-  spec `amount` `{mode, count?}`: `count` (N >= 1 episodes; 1 for an item
-  created without an amount), `slot_end` (until its boundary, the next
+  spec `amount` `{mode, count?, minutes?}`: `count` (N >= 1 episodes; 1 for an
+  item created without an amount), `slot_end` (until its boundary, the next
   schedule occurrence reserving postroll or the end of the window, cycle after
   cycle, so items after it in the block never air; in a continuous block the
-  rotation stays on it) or `series_end` (the rest of the playback cycle in
+  rotation stays on it), `series_end` (the rest of the playback cycle in
   progress, then the rotation moves on and the next visit opens a new cycle; a
-  `random` series, which has no cycles, airs as many episodes as it holds).
+  `random` series, which has no cycles, airs as many episodes as it holds) or
+  `duration` (a time budget of `minutes` per visit, see "A time budget per
+  block item" below).
   The cursor is shared across visits, so one-episode visits walk the series
   across rotation loops, days and regenerations. The end of the slot always
   wins: an episode that would not end before it is not scheduled, the visit
@@ -790,6 +793,64 @@ the reason a migration becomes a script nobody can reuse".
 
 None of the above is ever read directly by a client. It's authoring input to
 EPG materialization.
+
+### A time budget per block item (issue #122)
+
+A block is a rotation, and `amount` counted items: there was no way to say "this
+show owns 30 minutes". So a fixed grid (a 30-minute sitcom strand, a
+half-hour news block) had to be authored as one block per show plus one
+`schedule_item` per slot — the grid lived in the schedule, outside the block,
+and the strand's block-scoped break templates stopped matching (the workaround
+was one cloned template per block).
+
+`amount` gains a fourth mode, `{"mode": "duration", "minutes": N}` (1 to 1440),
+for series and criteria items. The visit then has a **hard end of its own**:
+`budgetEnd = min(visitStart + N, the visit's boundary)`, where the boundary is
+the same one every other amount already respects (the next occurrence with
+postroll reserved, the `duration_minutes` of issue #120, or the end of the
+window). One manual block with six budgeted series items is the grid, and the
+strand keeps its identity, so its bumpers keep working untouched.
+
+- **Who owns the boundary.** The budget owns the *item*'s end; the occurrence
+  boundary still owns the block's. When the budget runs past the boundary the
+  boundary wins (`min` above), exactly as an item that does not fit is dropped
+  today (issue #10): a schedule item's nominal start is never delayed.
+- **The remainder is filled per item, not per occurrence.** That is the part
+  that did not exist: after the visit, the block's own **tail** rule fills
+  `cursor -> budgetEnd`, and the next item starts exactly on `budgetEnd`. Filler
+  inside a 30-minute window is the normal case (8 minutes of bumpers after a
+  22-minute episode), not a leftover. A tail rule that cannot fill the whole
+  remainder leaves the usual short gap; the next item still starts on the
+  boundary, so the grid does not drift.
+- **Episodes are never cut and never straddle a budget.** An episode starts
+  only if it ends at or before `budgetEnd`; the visit then stops there and the
+  tail closes the rest. The single exception is the **first** episode of a
+  visit: an item that aired nothing would leave its whole window to filler on
+  every occurrence, so that episode airs in full, a warning names the item and
+  the channel, and the grid slips once. The next item budgets from its own
+  start, so one overrun does not accumulate. (Skipping the episode instead
+  would say the show is not on tonight, which is worse than 15 minutes late.)
+- **Midroll, preroll, postroll and cuts are unchanged.** A midroll goes between
+  two episodes of the visit and between the visit and the next item, subject to
+  the same fit rule; a cut episode takes the breaks' time inside the visit. The
+  postroll of the *block* is still reserved before the boundary, so the last
+  budgeted item's `budgetEnd` is already inside what the block can use.
+- **Resume needs nothing new.** `series_round`/`series_cycle` already rebuild the
+  walk from the rows that aired, and a manual block's visit start is recomputed
+  from the occurrence start on every run (the walk is deterministic from the
+  block's first item), so the budget is `visitStart + N` on the regenerated run
+  too. No column was added: `epg_entry` keeps what it has, and a kept head
+  cannot strand a half-spent budget because the run recomputes it.
+- **Preview agrees with the committed run** by construction: `?preview=true`
+  calls the same `expandChannel`; nothing about the budget is time-of-run.
+- **`count` stays exactly as it is.** A block that mixes `count` and `duration`
+  items works: the counted visit hands over where it always did, the budgeted
+  one hands over on its boundary. In a looping block (continuous item, dynamic
+  block) a budgeted visit also ends on its budget and the tail closes it, so an
+  endless walk keeps the same cadence instead of drifting.
+- **Not in scope.** A budget on a plain catalog item (it has no episodes to
+  stop between, so it would mean cutting it), cutting an episode to fit, and
+  splitting a block item across slots.
 
 ## EPG materialization
 

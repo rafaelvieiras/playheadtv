@@ -319,18 +319,22 @@ export const PLAYBACK_ORDER_LABELS: Record<PlaybackOrder, string> = {
 // Mirrors backend/internal/domain.SeriesAmount: how much of a series one visit
 // of the block rotation airs. `count` is only set (and at least 1) for mode
 // 'count'; 'slot_end' airs until the end of the schedule slot (items after it
-// never air); 'series_end' airs the rest of the playback cycle in progress.
-export type SeriesAmountMode = 'count' | 'slot_end' | 'series_end'
+// never air); 'series_end' airs the rest of the playback cycle in progress;
+// 'duration' gives the visit a time budget (`minutes`, 1-1440) and closes it
+// with the block's tail, so one block can be a fixed grid.
+export type SeriesAmountMode = 'count' | 'slot_end' | 'series_end' | 'duration'
 
 export interface SeriesAmount {
   mode: SeriesAmountMode
   count?: number
+  minutes?: number
 }
 
 export const SERIES_AMOUNT_LABELS: Record<SeriesAmountMode, string> = {
   count: 'Number of episodes',
   slot_end: 'Until the end of the slot',
   series_end: 'Until the series ends',
+  duration: 'Minutes per visit',
 }
 
 // Mirrors backend/internal/domain.SeriesSlice: the part of a series a series
@@ -401,11 +405,13 @@ export const CRITERIA_ORDER_LABELS: Record<CriteriaOrder, string> = {
 
 // How many matches one visit of the block rotation airs: N of them, or every
 // match once. Required; "all" must be chosen explicitly.
-export type CriteriaAmountMode = 'count' | 'all'
+// 'duration' is a time budget per visit, as for a series item.
+export type CriteriaAmountMode = 'count' | 'all' | 'duration'
 
 export interface CriteriaAmount {
   mode: CriteriaAmountMode
   count?: number
+  minutes?: number
 }
 
 // Mirrors backend/internal/domain.CriteriaItemView: the query and order of a
