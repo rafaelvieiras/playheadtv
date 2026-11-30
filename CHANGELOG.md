@@ -11,6 +11,12 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-11-30
+
+Two migrations apply on start (a schedule item's `duration_minutes`, a break
+template's daypart window): back up the data volume first (see
+`deploy/README.md`).
+
 ### Added
 
 - `amount` gains a fourth mode, `{"mode":"duration","minutes":N}` (1 to 1440),
