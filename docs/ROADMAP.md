@@ -1730,3 +1730,24 @@ repo never contains.
       block airtime estimate. Not done: a budget on a plain catalog item (it
       would mean cutting it), cutting an episode to fit, splitting an item
       across slots.
+- [x] Pull sweep: budget, retries, incrementality and sync health (2026-11-30,
+      #115): a sweep's budget grows with the catalog (5 min floor, 15s per page
+      once `TotalRecordCount` is known), `PLAYHEADTV_PULLSYNC_TIMEOUT` overrides
+      it, pages are retried (3 attempts, doubling delay, never on a 401) and
+      name themselves in the error, an expired budget says which phase ran out
+      and how far it got, and the apply runs in ONE transaction (it used to be
+      ~15,000 serialized commits, and a failure halfway left a half-applied
+      catalog). Watermarks on `media_source` (migration `0033`:
+      `last_sync_started_at`, `last_sync_error`, `last_full_sync_at`) make an
+      incremental sweep possible — `MinDateLastSaved` with a 5-minute overlap —
+      and decide when a full one is due (6h cadence, the first sweep, or
+      `?full=1`), which is what removes items deleted remotely. The failure
+      reason is exposed in `GET /media-sources` and the web UI. Tests:
+      `sweep_test.go` (incremental filter and its overlap, the 6h cadence,
+      transient-failure retry, giving up with the page named, no retry on 401,
+      the failure recorded on the row, transactional rollback, budget
+      derivation and messages, the env override), plus the API matrix for
+      `full=1` and the mode in the response. Not done: applying page by page as
+      it streams (the transaction is what makes an all-or-nothing sweep
+      affordable), and a "diff after a full id-only listing" pass, which would
+      find deletions without the 6h cadence.

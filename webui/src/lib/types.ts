@@ -527,7 +527,10 @@ export interface ScheduleItemInput {
 }
 
 // Mirrors backend/internal/domain.SourceType.
-export type SourceType = 'jellyfin' | 'plex' | 'local_folder'
+// 'plugin' is a source whose catalog comes from an installed plugin
+// (docs/PLUGINS.md); the web UI does not create them, but the row can exist and
+// a pull sync applies to it exactly as it does to Jellyfin (issue #115).
+export type SourceType = 'jellyfin' | 'plex' | 'local_folder' | 'plugin'
 
 // Mirrors backend/internal/domain.SyncMode.
 export type SyncMode = 'pull' | 'push'
@@ -545,6 +548,14 @@ export interface MediaSource {
   last_probe_at: number | null
   last_probe_ok: boolean | null
   last_synced_at: number | null
+  // Pull-sync health (issue #115): the start of
+  // the current or last sweep, why the last one failed (null once a sweep
+  // succeeds), and when a sweep last listed the whole remote catalog — an
+  // incremental sweep only fetches what changed and never deletes, so deletions
+  // wait for the next full one.
+  last_sync_started_at: number | null
+  last_sync_error: string | null
+  last_full_sync_at: number | null
   created_at: number
   updated_at: number
 }
@@ -553,6 +564,9 @@ export interface MediaSource {
 // /media-sources/{id}/pull-sync response body's "result" field.
 export interface PullSyncResult {
   media_source_id: string
+  // What the sweep listed: "full" checked deletions, "incremental" only
+  // fetched what changed.
+  mode: 'full' | 'incremental'
   items_upserted: number
   items_deleted: number
   synced_at: number

@@ -18,7 +18,7 @@ import (
 // mediaSourceColumns mirrors internal/api/media_sources.go's
 // mediaSourceColumns constant — duplicated rather than imported, see
 // mcpserver.go's package comment.
-const mediaSourceColumns = "id, tenant_id, type, name, base_url, credential_cipher, sync_mode, plugin_id, plugin_min_version, plugin_config_json, last_probe_at, last_probe_ok, last_synced_at, created_at, updated_at"
+const mediaSourceColumns = "id, tenant_id, type, name, base_url, credential_cipher, sync_mode, plugin_id, plugin_min_version, plugin_config_json, last_probe_at, last_probe_ok, last_synced_at, last_sync_started_at, last_sync_error, last_full_sync_at, created_at, updated_at"
 
 // probeClient is a short-timeout HTTP client for the registration probe,
 // mirroring internal/api/media_sources.go's probeClient.

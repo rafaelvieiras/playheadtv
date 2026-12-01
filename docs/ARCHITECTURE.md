@@ -309,18 +309,16 @@ authentication" below), maps `Movie`/`Episode` items into `catalog_item`
 (no dedicated item type for that kind of clip) — mapped to
 `CatalogOther`, with no genre/series metadata to speak of, good enough for
 curating into a `filler_pool` by hand (e.g. a network's bumpers/
-interstitials/promos). Pull sync also
-deletes any `catalog_item` row whose `external_id` no longer appears in the
-response — no incremental checkpoint like push's `DateModified` diffing, a
-self-hosted library is small enough that a full re-list every sync is
-simpler and always correct. Runs on a fixed 15-minute periodic tick
+interstitials/promos). Runs on a fixed 15-minute periodic tick
 (`pullInterval`, not configurable — same rationale as
 `materializer.tickInterval`) plus an opportunistic, non-blocking trigger
 right after `POST`/`PUT /media-sources` results in a jellyfin source in pull
 mode, and a manual "Sync now" button in the web UI
 (`POST /media-sources/{id}/pull-sync`, synchronous — returns the item
 upsert/delete counts directly). The upsert/delete/`last_synced_at` SQL is
-shared between push and pull via `internal/catalogsync`, not duplicated.
+shared between push and pull via `internal/catalogsync`, not duplicated. See
+"Pull sweep: budget, retries and incrementality" below for how a sweep decides
+what to list and what it costs.
 Also captures `genres`/`production_year` on every item: for a Movie both come
 straight off the item itself, but an Episode's own `Genres` always comes back
 empty from Jellyfin, so its genre is inherited from the parent series via one
@@ -330,6 +328,68 @@ from the first entry of `GET /Users`).
 Both syncs have an MCP tool (`sync_media_source_catalog`,
 `pull_sync_media_source`) for parity with the web UI.
 
+
+#### Pull sweep: budget, retries and incrementality (migration `0033`, issue #115)
+
+A sweep used to be one unconditional thing: list the whole remote catalog under
+a fixed 5-minute budget, then write. A ~15,000 item library needs ~300s for the
+listing alone, so it failed permanently as soon as it grew or the remote disks
+got busy, and the error it produced (`decode jellyfin /Items response: context
+deadline exceeded`) was the same text the per-request 10s timeout produced, so
+nothing said which limit had expired or how far the sweep got.
+
+Four things changed, none of them altering what a successful sweep produces:
+
+- **The budget grows with the work.** `sweepFloor` (5 min) is the smallest
+  budget; once the first page reports `TotalRecordCount`, the ceiling becomes
+  `pages × perPageBudget` (15s per page, covering the request, its retries and
+  the apply behind it). A catalog of 15,400 items gets 77 × 15s ≈ 19 min, and a
+  small one keeps the floor. `PLAYHEADTV_PULLSYNC_TIMEOUT` replaces the
+  derivation with a fixed value — the escape hatch for an operator who would
+  rather set it by hand; an unparsable value is logged and ignored rather than
+  turning every sweep into an instant failure.
+- **A page is retried.** `pageAttempts` (3) with a doubling `pageRetryDelay`,
+  but only for failures that can improve: a timeout, a reset connection, a 5xx,
+  a 429. A 401 fails at once — retrying a rejected key only delays the message
+  the operator has to act on. A page that still fails names itself: `page 70
+  (StartIndex 13800): ... status 503`.
+- **An expired budget says so and reports progress**: `sweep budget 19m15s
+  expired while listing: 70/77 pages, 14,000/15,400 items`, or `... while
+  applying: 9,000 items after 77/77 pages`. The budget is checked between pages
+  and every `applyBatch` (200) writes rather than by a context deadline, because
+  the limit is not known when the sweep starts.
+- **The apply is one transaction.** It used to be one implicit transaction per
+  item on a single connection: ~15,000 serialized commits, the largest cost of a
+  sweep, and a failure in the middle left a catalog that was neither the old one
+  nor the new one. Now a sweep either lands whole or leaves everything as it
+  was, which is the property the operator assumed it had.
+
+What a sweep lists is decided by `scopeFor` from the row's watermarks, read from
+the database rather than from the caller's copy (a stale copy made every sweep
+full):
+
+| state | scope | deletes |
+|---|---|---|
+| operator asked for `full`, or no `last_synced_at`, or no `last_full_sync_at` | full | yes |
+| `last_full_sync_at` older than `fullSweepInterval` (6h) | full | yes |
+| otherwise | incremental | no |
+
+An incremental sweep sends `MinDateLastSaved` — `last_synced_at` minus
+`incrementalOverlap` (5 min), because the filter is a timestamp on a server whose
+clock is not ours and an item saved while the previous sweep ran must not fall
+between the two. Jellyfin answering the whole catalog because it ignores the
+filter stays correct (it just costs what it used to). Because an incremental
+sweep cannot see what left the library, deletions wait for the next full one —
+which is what `fullSweepInterval` and `POST /media-sources/{id}/pull-sync?full=1`
+exist for. `SyncResult.mode` says which one ran, so "0 removed" is never
+ambiguous.
+
+The row records how the sweep went (migration `0033`): `last_sync_started_at` is
+stamped before the listing (a sweep that hangs is visible), `last_sync_error`
+holds why the last one failed and is cleared by `catalogsync.TouchLastSynced` on
+success, and `last_full_sync_at` is stamped by a successful full sweep. A
+plugin-backed source has no remote filter to hand over, so its sweeps are always
+full.
 
 #### Jellyfin authentication
 

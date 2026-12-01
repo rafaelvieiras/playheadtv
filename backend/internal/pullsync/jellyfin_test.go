@@ -220,7 +220,7 @@ func TestFetchAllItems_Pagination(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	items, err := fetchAllItems(context.Background(), srv.Client(), srv.URL, "token")
+	items, err := fetchAllItems(context.Background(), srv.Client(), srv.URL, "token", nil, nil)
 	if err != nil {
 		t.Fatalf("fetchAllItems: %v", err)
 	}
@@ -247,14 +247,14 @@ func TestFetchAllItems_AuthHeader(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	_, err := fetchAllItems(context.Background(), srv.Client(), srv.URL, "wrong-token")
+	_, err := fetchAllItems(context.Background(), srv.Client(), srv.URL, "wrong-token", nil, nil)
 	if err == nil {
 		t.Fatal("fetchAllItems with wrong token succeeded, want error (401)")
 	}
 	if !errors.Is(err, ErrJellyfinAuth) {
 		t.Errorf("a 401 must wrap ErrJellyfinAuth, got %v", err)
 	}
-	if _, err := fetchAllItems(context.Background(), srv.Client(), srv.URL, "the-real-token"); err != nil {
+	if _, err := fetchAllItems(context.Background(), srv.Client(), srv.URL, "the-real-token", nil, nil); err != nil {
 		t.Errorf("fetchAllItems with correct token: %v", err)
 	}
 }
@@ -271,7 +271,7 @@ func TestFetchAllItems_PaginationGuardAgainstRunawayServer(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	if _, err := fetchAllItems(context.Background(), srv.Client(), srv.URL, "token"); err == nil {
+	if _, err := fetchAllItems(context.Background(), srv.Client(), srv.URL, "token", nil, nil); err == nil {
 		t.Error("fetchAllItems against a runaway server succeeded, want a maxPages error")
 	}
 }

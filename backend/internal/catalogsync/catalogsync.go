@@ -166,11 +166,12 @@ func Delete(ctx context.Context, db storage.DB, mediaSourceID, externalID string
 }
 
 // TouchLastSynced stamps media_source.last_synced_at and updated_at with
-// now. Called once per sync pass, after every Upsert/Delete for that source
-// — same statement catalogSync used to run inline at the end.
+// now, and clears last_sync_error: this pass is the one that worked. Called
+// once per sync pass, after every Upsert/Delete for that source — same
+// statement catalogSync used to run inline at the end.
 func TouchLastSynced(ctx context.Context, db storage.DB, tenantID, mediaSourceID string, now int64) error {
 	return db.Exec(ctx,
-		"UPDATE media_source SET last_synced_at = ?, updated_at = ? WHERE tenant_id = ? AND id = ?",
+		"UPDATE media_source SET last_synced_at = ?, last_sync_error = NULL, updated_at = ? WHERE tenant_id = ? AND id = ?",
 		now, now, tenantID, mediaSourceID,
 	)
 }

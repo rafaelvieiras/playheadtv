@@ -48,11 +48,27 @@ type MediaSource struct {
 	PluginMinVersion *string `json:"plugin_min_version,omitempty"`
 	PluginConfigJSON *string `json:"plugin_config_json,omitempty"`
 
-	LastProbeAt      *int64 `json:"last_probe_at"`
-	LastProbeOK      *bool    `json:"last_probe_ok"`
-	LastSyncedAt     *int64   `json:"last_synced_at"` // last successful sync, push or pull
-	CreatedAt        int64    `json:"created_at"`
-	UpdatedAt        int64    `json:"updated_at"`
+	LastProbeAt  *int64 `json:"last_probe_at"`
+	LastProbeOK  *bool  `json:"last_probe_ok"`
+	LastSyncedAt *int64 `json:"last_synced_at"` // last successful sync, push or pull
+
+	// Pull-sync health (issue #115, migration 0033). Kept on the row so a
+	// periodic sweep that keeps failing is visible in GET /media-sources
+	// instead of only in the container log.
+	//
+	// LastSyncStartedAt is stamped before the remote listing begins, so a
+	// sweep that never finishes is distinguishable from one that has not run.
+	LastSyncStartedAt *int64 `json:"last_sync_started_at"`
+	// LastSyncError is why the last sweep failed, cleared by the next
+	// success. Truncated to a length that fits a UI cell.
+	LastSyncError *string `json:"last_sync_error"`
+	// LastFullSyncAt is when a sweep last listed the whole remote catalog.
+	// An incremental sweep only fetches what changed after LastSyncedAt and
+	// never deletes, so deletions are found by the next full sweep.
+	LastFullSyncAt *int64 `json:"last_full_sync_at"`
+
+	CreatedAt int64 `json:"created_at"`
+	UpdatedAt int64 `json:"updated_at"`
 }
 
 type CatalogItemKind string

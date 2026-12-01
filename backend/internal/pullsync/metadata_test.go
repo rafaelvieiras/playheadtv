@@ -200,9 +200,10 @@ func TestSyncOneStoresMetadataOneSeriesFetchAndResyncUpdates(t *testing.T) {
 		`{"Name": "New Actor", "Role": "Sidekick", "Type": "Actor"}`, 1),
 		`"Chapters": [{"Name": "Intro", "StartPositionTicks": 0}, {"Name": "Act 1", "StartPositionTicks": 600000000}],`, "", 1))
 	items = items[:2]
-	res, err := s.SyncOne(context.Background(), ms)
+	// Full, so the item dropped from the remote library is deleted here.
+	res, err := s.SyncOneFull(context.Background(), ms)
 	if err != nil {
-		t.Fatalf("SyncOne #2: %v", err)
+		t.Fatalf("SyncOneFull #2: %v", err)
 	}
 	if res.ItemsDeleted != 1 {
 		t.Errorf("ItemsDeleted = %d, want 1", res.ItemsDeleted)

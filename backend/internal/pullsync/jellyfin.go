@@ -42,13 +42,39 @@ func jellyfinAuthorization(apiKey string) string {
 	return `MediaBrowser Token="` + apiKey + `"`
 }
 
-// jellyfinStatusError describes a non-200 answer to what (e.g. "GET /Items").
-// A 401 wraps ErrJellyfinAuth, with a message an operator can act on.
+// jellyfinHTTPError describes a non-200 answer to what (e.g. "GET /Items"). A
+// 401 wraps ErrJellyfinAuth, with a message an operator can act on. It is a
+// type rather than a formatted error so a retry can tell a transient status
+// (5xx, 429) from one that will never succeed.
+type jellyfinHTTPError struct {
+	what   string
+	status int
+}
+
 func jellyfinStatusError(what string, status int) error {
-	if status == http.StatusUnauthorized {
-		return fmt.Errorf("jellyfin %s: status %d: %w (check the API key of this media source; it must be a server API key from the Jellyfin dashboard)", what, status, ErrJellyfinAuth)
+	return &jellyfinHTTPError{what: what, status: status}
+}
+
+func (e *jellyfinHTTPError) Error() string {
+	if e.status == http.StatusUnauthorized {
+		return fmt.Sprintf("jellyfin %s: status %d: %v (check the API key of this media source; it must be a server API key from the Jellyfin dashboard)",
+			e.what, e.status, ErrJellyfinAuth)
 	}
-	return fmt.Errorf("jellyfin %s: status %d", what, status)
+	return fmt.Sprintf("jellyfin %s: status %d", e.what, e.status)
+}
+
+func (e *jellyfinHTTPError) Unwrap() error {
+	if e.status == http.StatusUnauthorized {
+		return ErrJellyfinAuth
+	}
+	return nil
+}
+
+// retryable reports whether re-requesting can plausibly succeed. Auth failures
+// and other 4xx answers will not; a timeout, a dropped connection, a 5xx or a
+// 429 will.
+func (e *jellyfinHTTPError) retryable() bool {
+	return e.status >= 500 || e.status == http.StatusTooManyRequests
 }
 
 // jellyfinItem is the subset of Jellyfin's BaseItemDto (GET /Items) this
@@ -168,18 +194,41 @@ const seriesFields = "Genres,Studios,Tags,People,ProductionLocations"
 // 200 items = 100k items, far beyond any real self-hosted library.
 const maxPages = 500
 
+// pagesFor is the number of pages a catalog of total items takes, which is
+// what the sweep budget is derived from.
+func pagesFor(total int) int {
+	if total <= 0 {
+		return 0
+	}
+	return (total + jellyfinPageSize - 1) / jellyfinPageSize
+}
+
 // fetchAllItems pages through GET {baseURL}/Items until every movie/episode
 // is fetched, authenticating via the Authorization header (see newJellyfinRequest) — no userId
 // required, matching a server-scoped API key with library read access.
-func fetchAllItems(ctx context.Context, client *http.Client, baseURL, apiKey string) ([]jellyfinItem, error) {
+//
+// since, when set, becomes MinDateLastSaved: Jellyfin then only returns items
+// saved after that instant, which is what makes an incremental sweep cost the
+// size of the change instead of the size of the library (issue #115). A page
+// that fails is retried (pageAttempts, doubling delay) as long as the failure
+// looks transient, and the budget is checked between pages.
+func fetchAllItems(ctx context.Context, client *http.Client, baseURL, apiKey string, since *int64, budget *sweepBudget) ([]jellyfinItem, error) {
+	if budget == nil {
+		budget = newSweepBudget(0)
+	}
 	var all []jellyfinItem
 	start := 0
 	for page := 0; page < maxPages; page++ {
-		items, total, err := fetchItemsPage(ctx, client, baseURL, apiKey, start, jellyfinPageSize)
+		if budget.expired() {
+			budget.items = len(all)
+			return nil, budget.spent("listing")
+		}
+		items, total, err := fetchItemsPageWithRetry(ctx, client, baseURL, apiKey, start, jellyfinPageSize, since, page, budget)
 		if err != nil {
 			return nil, err
 		}
 		all = append(all, items...)
+		budget.pageSeen(pageLen(items), total)
 		start += len(items)
 		if len(items) == 0 || start >= total {
 			return all, nil
@@ -188,7 +237,52 @@ func fetchAllItems(ctx context.Context, client *http.Client, baseURL, apiKey str
 	return all, fmt.Errorf("pullsync: jellyfin /Items pagination exceeded %d pages", maxPages)
 }
 
-func fetchItemsPage(ctx context.Context, client *http.Client, baseURL, apiKey string, startIndex, limit int) ([]jellyfinItem, int, error) {
+// pageLen is len() spelled out so pageSeen's two counters cannot be swapped by
+// accident.
+func pageLen(items []jellyfinItem) int { return len(items) }
+
+// fetchItemsPageWithRetry asks for one page up to pageAttempts times. It stops
+// early when the failure cannot improve (auth, other 4xx), when the caller is
+// already gone, or when the sweep budget is spent — the last one reported as
+// the budget error, not as the transport error it caused.
+func fetchItemsPageWithRetry(ctx context.Context, client *http.Client, baseURL, apiKey string, startIndex, limit int, since *int64, page int, budget *sweepBudget) ([]jellyfinItem, int, error) {
+	var lastErr error
+	for attempt := 1; attempt <= pageAttempts; attempt++ {
+		items, total, err := fetchItemsPage(ctx, client, baseURL, apiKey, startIndex, limit, since)
+		if err == nil {
+			return items, total, nil
+		}
+		lastErr = err
+		if ctx.Err() != nil || !isRetryable(err) || attempt == pageAttempts {
+			break
+		}
+		if budget.expired() {
+			return nil, 0, budget.spent("listing")
+		}
+		select {
+		case <-time.After(pageRetryDelay << (attempt - 1)):
+		case <-ctx.Done():
+			return nil, 0, fmt.Errorf("pullsync: page %d (StartIndex %d): %w", page+1, startIndex, ctx.Err())
+		}
+	}
+	return nil, 0, fmt.Errorf("pullsync: page %d (StartIndex %d): %w", page+1, startIndex, lastErr)
+}
+
+// isRetryable says whether another attempt at the same request can succeed.
+func isRetryable(err error) bool {
+	if errors.Is(err, ErrJellyfinAuth) {
+		return false
+	}
+	var statusErr *jellyfinHTTPError
+	if errors.As(err, &statusErr) {
+		return statusErr.retryable()
+	}
+	// Anything else here is transport-level: a timeout, a reset connection, a
+	// body cut short. Those are exactly what a retry is for.
+	return true
+}
+
+func fetchItemsPage(ctx context.Context, client *http.Client, baseURL, apiKey string, startIndex, limit int, since *int64) ([]jellyfinItem, int, error) {
 	req, err := newJellyfinRequest(ctx, baseURL, "/Items", apiKey)
 	if err != nil {
 		return nil, 0, err
@@ -203,6 +297,12 @@ func fetchItemsPage(ctx context.Context, client *http.Client, baseURL, apiKey st
 	q.Set("Fields", itemFields)
 	q.Set("StartIndex", strconv.Itoa(startIndex))
 	q.Set("Limit", strconv.Itoa(limit))
+	// Incremental: only what the remote server saved after this instant. A
+	// Jellyfin that ignores the filter answers with the whole catalog, which
+	// stays correct — it just costs what it used to.
+	if since != nil {
+		q.Set("MinDateLastSaved", time.UnixMilli(*since).UTC().Format(time.RFC3339))
+	}
 	req.URL.RawQuery = q.Encode()
 
 	resp, err := client.Do(req)

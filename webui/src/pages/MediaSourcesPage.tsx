@@ -21,12 +21,14 @@ import { PageHeader } from '@/components/PageHeader'
 import { Loading, QueryError } from '@/components/QueryError'
 import { formatDateTime, formatMaybeDateTime, tzLabel } from '@/lib/format'
 import { api } from '@/lib/http'
+import { canPull, pullSyncPath, syncHealth } from '@/lib/mediaSource'
 import type { MediaSource, PullSyncResponse, SourceType } from '@/lib/types'
 
 const TYPE_LABELS: Record<SourceType, string> = {
   jellyfin: 'Jellyfin',
   plex: 'Plex',
   local_folder: 'Local folder',
+  plugin: 'Plugin',
 }
 
 const RELATIVE_TIME = new Intl.RelativeTimeFormat('en-US', { numeric: 'auto' })
@@ -80,6 +82,31 @@ function HealthBadge({ source }: { source: MediaSource }) {
     )
   }
   return <Badge variant="secondary">Not probed</Badge>
+}
+
+// The last-sync cell: when it worked, or why it did not. A failing periodic
+// sweep used to be invisible here — the cell showed a stale timestamp and the
+// reason existed only in the container log (issue #115).
+function SyncCell({ source }: { source: MediaSource }) {
+  const health = syncHealth(source)
+  if (health.kind === 'failed') {
+    return (
+      <div className="flex flex-col items-start gap-1" data-testid="source-sync-error">
+        <span className="text-xs font-medium text-destructive">Last sync failed</span>
+        <span className="max-w-72 truncate text-xs text-muted-foreground" title={health.error}>
+          {health.error}
+        </span>
+        <span className="text-xs text-muted-foreground">
+          {health.at === null ? 'Never succeeded' : `Tried ${formatDateTime(health.at)}`}
+        </span>
+      </div>
+    )
+  }
+  return (
+    <span className="text-muted-foreground">
+      {health.kind === 'ok' ? formatMaybeDateTime(health.at) : 'Never synced'}
+    </span>
+  )
 }
 
 function StatusBadge({ source }: { source: MediaSource }) {
@@ -138,15 +165,21 @@ export function MediaSourcesPage() {
   })
 
   const pullSyncMutation = useMutation({
-    mutationFn: (id: string) => api.post<PullSyncResponse>(`/media-sources/${id}/pull-sync`),
+    mutationFn: ({ id, full }: { id: string; full: boolean }) =>
+      api.post<PullSyncResponse>(pullSyncPath(id, full)),
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ['media-sources'] })
+      // The mode is worth saying out loud: an incremental sweep never deletes,
+      // so "0 removed" means "not checked", not "nothing to remove".
+      const scope = data.result.mode === 'full' ? 'full sweep' : 'incremental sweep'
       toast.success(
-        `Synced: ${data.result.items_upserted} item(s) updated, ${data.result.items_deleted} removed.`,
+        `Synced (${scope}): ${data.result.items_upserted} item(s) updated, ${data.result.items_deleted} removed.`,
       )
     },
     onError: () => {
-      toast.error('Could not sync with Jellyfin.')
+      // The reason is on the row now, so the toast does not have to carry it.
+      queryClient.invalidateQueries({ queryKey: ['media-sources'] })
+      toast.error('Could not sync the media source; the last error column has the reason.')
     },
   })
 
@@ -229,21 +262,34 @@ export function MediaSourcesPage() {
                     <TableCell>
                       <StatusBadge source={source} />
                     </TableCell>
-                    <TableCell className="text-muted-foreground">
-                      {formatMaybeDateTime(source.last_synced_at)}
+                    <TableCell>
+                      <SyncCell source={source} />
                     </TableCell>
                     <TableCell>
                       <div className="flex flex-wrap justify-end gap-2">
-                        {source.type === 'jellyfin' && source.sync_mode === 'pull' && (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => pullSyncMutation.mutate(source.id)}
-                            disabled={pullSyncMutation.isPending}
-                          >
-                            <RefreshCw className="size-4" />
-                            Sync now
-                          </Button>
+                        {canPull(source) && (
+                          <>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => pullSyncMutation.mutate({ id: source.id, full: false })}
+                              disabled={pullSyncMutation.isPending}
+                            >
+                              <RefreshCw className="size-4" />
+                              Sync now
+                            </Button>
+                            {/* The full sweep is the one that removes items
+                                deleted remotely; the plain sync is incremental
+                                when the source allows one. */}
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => pullSyncMutation.mutate({ id: source.id, full: true })}
+                              disabled={pullSyncMutation.isPending}
+                            >
+                              Full sync
+                            </Button>
+                          </>
                         )}
                         {/* The disclosure stays inside the cell: it used to be
                             a plain flex child, which made the actions cell the

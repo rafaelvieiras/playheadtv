@@ -117,6 +117,23 @@ The backend logs as it always has. Set `PLAYHEADTV_LOG_LEVEL` (`error`, `warn`, 
 own log file and Settings -> Diagnostics screen to attach to a bug report; see
 [`client/README.md`](client/README.md#logging).
 
+### Pull sync
+
+A Jellyfin source in pull mode is swept every 15 minutes. A sweep is
+incremental once it has synced before: it asks Jellyfin only for what was saved
+since the last success, and it never deletes, so an unchanged library costs one
+empty page. Every 6 hours (and on the first sweep) it lists the whole catalog
+instead, which is what removes items that left the library. `POST
+/media-sources/{id}/pull-sync?full=1` (or `full` on the `pull_sync_media_source`
+MCP tool) forces that now; the web UI has a "Full sync" button for it.
+
+Each sweep gets a time budget that grows with the catalog, and each page is
+retried before a sweep gives up. Set `PLAYHEADTV_PULLSYNC_TIMEOUT` (a Go
+duration such as `20m`) to fix the budget by hand instead. When a sweep fails,
+the reason is stored on the media source (`last_sync_error`, shown in the web
+UI) and cleared by the next success, so a library that stopped updating does not
+require reading the container log.
+
 ### Encryption key
 
 Media source credentials (e.g. a Jellyfin API key) are stored encrypted at
