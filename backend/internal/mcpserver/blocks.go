@@ -20,7 +20,8 @@ import (
 const blockColumns = "id, tenant_id, name, description, collection_id, " +
 	"(SELECT c.name FROM collection c WHERE c.tenant_id = block.tenant_id AND c.id = block.collection_id) AS collection_name, " +
 	"(collection_id IS NOT NULL OR criteria IS NOT NULL) AS dynamic, " +
-	"playback_order, list_mode, include_specials, interleave_spec, playback_seed, created_at, updated_at"
+	"playback_order, list_mode, include_specials, interleave_spec, playback_seed, created_at, updated_at, " +
+	"tail_policy, COALESCE(tail_cut_limit_ms, 0) AS tail_cut_limit_ms"
 const blockItemColumns = "id, block_id, position, item_type, COALESCE(catalog_item_id, '') AS catalog_item_id, trim_duration_ms, spec"
 
 func registerBlockTools(s *mcp.Server, db storage.DB, mat *materializer.Materializer) {
@@ -126,6 +127,8 @@ type createBlockInput struct {
 	Interleave      *blockInterleaveInput `json:"interleave,omitempty" jsonschema:"parameters of the interleaved order; only with playback_order interleaved"`
 	ListMode        string                `json:"list_mode,omitempty" jsonschema:"manual blocks only: repeat (default; the list starts over when it ends, until the next timed item or indefinitely for a continuous item) or once; on update, omitting it keeps the stored mode"`
 	IncludeSpecials *bool                 `json:"include_specials,omitempty" jsonschema:"let season 0 (specials) episodes of a series into what the block selects (dynamic matches, criteria items, series items); default false; on update, omitting it keeps the stored value"`
+	TailPolicy      string                `json:"tail_policy,omitempty" jsonschema:"what covers the end of a slot where no whole programme fits: filler (default; the tail filler covers it with whole pool items), cut (the next programme of the block airs cut at the boundary, up to tail_cut_limit_ms off its end) or skip (nothing covers it and the guide reports the hole); on update, omitting it keeps the stored policy"`
+	TailCutLimitMs  *int64                `json:"tail_cut_limit_ms,omitempty" jsonschema:"how much of a cut programme tail_policy=cut may cut off its end, in milliseconds; 0 or absent means the default 15 minutes"`
 }
 
 // blockCollection validates the optional collection_id of a block write (nil:
@@ -160,6 +163,10 @@ func createBlockHandler(db storage.DB, mat *materializer.Materializer) mcp.ToolH
 		if err != nil {
 			return nil, domain.Block{}, err
 		}
+		tailPolicy, tailCutMs, err := blockitem.NewTailPolicy(in.TailPolicy, in.TailCutLimitMs, nil)
+		if err != nil {
+			return nil, domain.Block{}, err
+		}
 		now := nowMillis()
 		b := domain.Block{
 			ID:             uuid.NewString(),
@@ -171,13 +178,15 @@ func createBlockHandler(db storage.DB, mat *materializer.Materializer) mcp.ToolH
 			PlaybackOrder:  playback.Order,
 			InterleaveSpec: playback.InterleaveSpec,
 			PlaybackSeed:   playback.Seed,
+			TailPolicy:     tailPolicy,
+			TailCutLimitMs: tailCutMs,
 			CreatedAt:      now,
 			UpdatedAt:      now,
 		}
 		b.FillInterleave()
 		err = db.Exec(ctx,
-			"INSERT INTO block (id, tenant_id, name, description, collection_id, playback_order, list_mode, include_specials, interleave_spec, playback_seed, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-			b.ID, b.TenantID, b.Name, b.Description, b.CollectionID, b.PlaybackOrder, listMode, in.IncludeSpecials != nil && *in.IncludeSpecials, b.InterleaveSpec, b.PlaybackSeed, b.CreatedAt, b.UpdatedAt,
+			"INSERT INTO block (id, tenant_id, name, description, collection_id, playback_order, list_mode, include_specials, interleave_spec, playback_seed, created_at, updated_at, tail_policy, tail_cut_limit_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+			b.ID, b.TenantID, b.Name, b.Description, b.CollectionID, b.PlaybackOrder, listMode, in.IncludeSpecials != nil && *in.IncludeSpecials, b.InterleaveSpec, b.PlaybackSeed, b.CreatedAt, b.UpdatedAt, tailPolicy, tailCutMs,
 		)
 		if err != nil {
 			return nil, domain.Block{}, err
@@ -193,6 +202,7 @@ func createBlockHandler(db storage.DB, mat *materializer.Materializer) mcp.ToolH
 			return nil, domain.Block{}, err
 		}
 		created.FillInterleave()
+		created.FillTailPolicy()
 		return nil, created, nil
 	}
 }
@@ -212,6 +222,7 @@ func updateBlockHandler(db storage.DB, mat *materializer.Materializer) mcp.ToolH
 			return nil, domain.Block{}, err
 		}
 		prev.FillInterleave()
+		prev.FillTailPolicy()
 		collection, err := blockCollection(ctx, db, in.CollectionID)
 		if err != nil {
 			return nil, domain.Block{}, err
@@ -224,13 +235,17 @@ func updateBlockHandler(db storage.DB, mat *materializer.Materializer) mcp.ToolH
 		if err != nil {
 			return nil, domain.Block{}, err
 		}
+		tailPolicy, tailCutMs, err := blockitem.NewTailPolicy(in.TailPolicy, in.TailCutLimitMs, &prev)
+		if err != nil {
+			return nil, domain.Block{}, err
+		}
 		includeSpecials := prev.IncludeSpecials
 		if in.IncludeSpecials != nil {
 			includeSpecials = *in.IncludeSpecials
 		}
 		if err := db.Exec(ctx,
-			"UPDATE block SET name = ?, description = ?, collection_id = ?, criteria = CASE WHEN ? IS NULL THEN NULL ELSE criteria END, playback_order = ?, list_mode = ?, include_specials = ?, interleave_spec = ?, playback_seed = ?, updated_at = ? WHERE tenant_id = ? AND id = ?",
-			in.Name, in.Description, collection, collection, playback.Order, listMode, includeSpecials, playback.InterleaveSpec, playback.Seed, nowMillis(), defaultTenantID, in.BlockID,
+			"UPDATE block SET name = ?, description = ?, collection_id = ?, criteria = CASE WHEN ? IS NULL THEN NULL ELSE criteria END, playback_order = ?, list_mode = ?, include_specials = ?, interleave_spec = ?, playback_seed = ?, updated_at = ?, tail_policy = ?, tail_cut_limit_ms = ? WHERE tenant_id = ? AND id = ?",
+			in.Name, in.Description, collection, collection, playback.Order, listMode, includeSpecials, playback.InterleaveSpec, playback.Seed, nowMillis(), tailPolicy, tailCutMs, defaultTenantID, in.BlockID,
 		); err != nil {
 			return nil, domain.Block{}, err
 		}
@@ -258,6 +273,7 @@ func updateBlockHandler(db storage.DB, mat *materializer.Materializer) mcp.ToolH
 			return nil, domain.Block{}, err
 		}
 		b.FillInterleave()
+		b.FillTailPolicy()
 		return nil, b, nil
 	}
 }

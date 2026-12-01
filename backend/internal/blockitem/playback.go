@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/rafaelvieiras/playheadtv/backend/internal/domain"
@@ -138,6 +139,38 @@ func NewListMode(dynamic bool, mode string, prev *domain.Block) (resolved string
 		return prev.ListMode, false, nil
 	}
 	return domain.ListModeRepeat, false, nil
+}
+
+// NewTailPolicy resolves and validates a block's tail policy (issue #108):
+// what covers the leftover of a slot no whole programme fits. An empty policy
+// keeps the stored one and defaults to filler, so a PUT that does not mention it
+// leaves the block alone; a limit of 0 means "unset" and becomes the default.
+func NewTailPolicy(policy string, cutLimitMs *int64, prev *domain.Block) (string, int64, error) {
+	switch policy {
+	case "", domain.TailPolicyFiller, domain.TailPolicyCut, domain.TailPolicySkip:
+	default:
+		return "", 0, fmt.Errorf("tail_policy must be %s, %s or %s", domain.TailPolicyFiller, domain.TailPolicyCut, domain.TailPolicySkip)
+	}
+	resolved := policy
+	if resolved == "" {
+		resolved = domain.TailPolicyFiller
+		if prev != nil && prev.TailPolicy != "" {
+			resolved = prev.TailPolicy
+		}
+	}
+	limit := int64(0)
+	if cutLimitMs != nil {
+		limit = *cutLimitMs
+	} else if prev != nil {
+		limit = prev.TailCutLimitMs
+	}
+	if limit < 0 || limit > domain.MaxTailCutMs {
+		return "", 0, fmt.Errorf("tail_cut_limit_ms must be between 0 and %d", domain.MaxTailCutMs)
+	}
+	if limit == 0 {
+		limit = domain.DefaultTailCutMs
+	}
+	return resolved, limit, nil
 }
 
 // ClearListModeReview removes a block from the migration review list (its mode

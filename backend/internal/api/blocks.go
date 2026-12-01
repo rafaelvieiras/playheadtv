@@ -45,7 +45,8 @@ func registerBlocks(mux Router, db storage.DB, mat *materializer.Materializer) {
 const blockColumns = "id, tenant_id, name, description, collection_id, " +
 	"(SELECT c.name FROM collection c WHERE c.tenant_id = block.tenant_id AND c.id = block.collection_id) AS collection_name, " +
 	"(collection_id IS NOT NULL OR criteria IS NOT NULL) AS dynamic, " +
-	"playback_order, list_mode, include_specials, interleave_spec, playback_seed, created_at, updated_at"
+	"playback_order, list_mode, include_specials, interleave_spec, playback_seed, created_at, updated_at, " +
+	"tail_policy, COALESCE(tail_cut_limit_ms, 0) AS tail_cut_limit_ms"
 
 // blockItemColumns reads the typed block_item: a series item has a NULL
 // catalog_item_id, read back as the empty string.
@@ -75,6 +76,13 @@ type blockRequest struct {
 	// season-based the block selects (dynamic matches, criteria items, series
 	// items). Off by default; on a PUT, omitting it keeps the stored value.
 	IncludeSpecials *bool `json:"include_specials"`
+	// TailPolicy is what covers a slot leftover no whole programme fits
+	// (issue #108): filler (the default), cut or skip. On a PUT, omitting it
+	// keeps the stored policy.
+	TailPolicy string `json:"tail_policy"`
+	// TailCutLimitMs bounds how much of a cut programme TailPolicyCut may cut
+	// off its end; 0 or absent means the default (15 minutes).
+	TailCutLimitMs *int64 `json:"tail_cut_limit_ms"`
 }
 
 func fetchBlock(db storage.DB, r *http.Request, id string) (domain.Block, error) {
@@ -84,6 +92,7 @@ func fetchBlock(db storage.DB, r *http.Request, id string) (domain.Block, error)
 		DefaultTenantID, id,
 	)
 	b.FillInterleave()
+	b.FillTailPolicy()
 	return b, err
 }
 
@@ -117,6 +126,11 @@ func createBlock(db storage.DB, mat *materializer.Materializer) http.HandlerFunc
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
+		tailPolicy, tailCutMs, err := blockitem.NewTailPolicy(req.TailPolicy, req.TailCutLimitMs, nil)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
 		now := time.Now().UnixMilli()
 		b := domain.Block{
 			ID:              uuid.NewString(),
@@ -130,13 +144,15 @@ func createBlock(db storage.DB, mat *materializer.Materializer) http.HandlerFunc
 			PlaybackSeed:    playback.Seed,
 			ListMode:        listMode,
 			IncludeSpecials: req.IncludeSpecials != nil && *req.IncludeSpecials,
+			TailPolicy:      tailPolicy,
+			TailCutLimitMs:  tailCutMs,
 			CreatedAt:       now,
 			UpdatedAt:       now,
 		}
 		b.FillInterleave()
 		err = db.Exec(r.Context(),
-			"INSERT INTO block (id, tenant_id, name, description, collection_id, playback_order, list_mode, include_specials, interleave_spec, playback_seed, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-			b.ID, b.TenantID, b.Name, b.Description, b.CollectionID, b.PlaybackOrder, listMode, b.IncludeSpecials, b.InterleaveSpec, b.PlaybackSeed, b.CreatedAt, b.UpdatedAt,
+			"INSERT INTO block (id, tenant_id, name, description, collection_id, playback_order, list_mode, include_specials, interleave_spec, playback_seed, created_at, updated_at, tail_policy, tail_cut_limit_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+			b.ID, b.TenantID, b.Name, b.Description, b.CollectionID, b.PlaybackOrder, listMode, b.IncludeSpecials, b.InterleaveSpec, b.PlaybackSeed, b.CreatedAt, b.UpdatedAt, tailPolicy, tailCutMs,
 		)
 		if err != nil {
 			handleDBError(w, err)
@@ -176,6 +192,7 @@ func listBlocks(db storage.DB) http.HandlerFunc {
 		}
 		for i := range blocks {
 			blocks[i].FillInterleave()
+			blocks[i].FillTailPolicy()
 			if u, ok := usage[blocks[i].ID]; ok {
 				blocks[i].UsageItems, blocks[i].UsageSchedules = u.items, u.schedules
 			}
@@ -273,6 +290,11 @@ func updateBlock(db storage.DB, mat *materializer.Materializer) http.HandlerFunc
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
+		tailPolicy, tailCutMs, err := blockitem.NewTailPolicy(req.TailPolicy, req.TailCutLimitMs, &prev)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
 		includeSpecials := prev.IncludeSpecials
 		if req.IncludeSpecials != nil {
 			includeSpecials = *req.IncludeSpecials
@@ -281,8 +303,8 @@ func updateBlock(db storage.DB, mat *materializer.Materializer) http.HandlerFunc
 			// The deprecated criteria snapshot is kept while the block references a
 			// collection (the way back from the migration) and cleared when the
 			// block reverts to manual, so it cannot read as a legacy dynamic row.
-			"UPDATE block SET name = ?, description = ?, collection_id = ?, criteria = CASE WHEN ? IS NULL THEN NULL ELSE criteria END, playback_order = ?, list_mode = ?, include_specials = ?, interleave_spec = ?, playback_seed = ?, updated_at = ? WHERE tenant_id = ? AND id = ?",
-			req.Name, req.Description, collection, collection, playback.Order, listMode, includeSpecials, playback.InterleaveSpec, playback.Seed, time.Now().UnixMilli(), DefaultTenantID, id,
+			"UPDATE block SET name = ?, description = ?, collection_id = ?, criteria = CASE WHEN ? IS NULL THEN NULL ELSE criteria END, playback_order = ?, list_mode = ?, include_specials = ?, interleave_spec = ?, playback_seed = ?, updated_at = ?, tail_policy = ?, tail_cut_limit_ms = ? WHERE tenant_id = ? AND id = ?",
+			req.Name, req.Description, collection, collection, playback.Order, listMode, includeSpecials, playback.InterleaveSpec, playback.Seed, time.Now().UnixMilli(), tailPolicy, tailCutMs, DefaultTenantID, id,
 		)
 		if err != nil {
 			handleDBError(w, err)
@@ -297,6 +319,10 @@ func updateBlock(db storage.DB, mat *materializer.Materializer) http.HandlerFunc
 			}
 		}
 		if listMode != prev.ListMode && collection == nil {
+			mat.Trigger()
+		}
+		// What covers a slot's leftover is part of the grid (issue #108).
+		if tailPolicy != prev.TailPolicy || tailCutMs != prev.TailCutLimitMs {
 			mat.Trigger()
 		}
 		// Changing the option moves the set of episodes the block selects the

@@ -492,6 +492,9 @@ func (m *Materializer) loadChannelInput(ctx context.Context, ch domain.Channel, 
 	dynamicWalks := make(map[string]dynamicWalk)
 	// repeatBlockIDs holds the manual blocks set to repeat their list.
 	repeatBlockIDs := make(map[string]bool, len(blockIDs))
+	// tailPolicies holds each block's policy for a slot leftover no whole
+	// programme fits (issue #108): filler, cut or skip. See tailPolicy.
+	tailPolicies := make(map[string]tailPolicy, len(blockIDs))
 	// includeSpecials holds the blocks that let season 0 episodes in.
 	includeSpecials := make(map[string]bool, len(blockIDs))
 	if len(blockIDs) > 0 {
@@ -528,6 +531,20 @@ func (m *Materializer) loadChannelInput(ctx context.Context, ch domain.Channel, 
 		}
 		for _, id := range repeating {
 			repeatBlockIDs[id] = true
+		}
+		var policies []struct {
+			ID       string `db:"id"`
+			TailPoli string `db:"tail_policy"`
+			CutLimit int64  `db:"tail_cut_limit_ms"`
+		}
+		policyQuery := fmt.Sprintf("SELECT id, tail_policy, COALESCE(tail_cut_limit_ms, 0) AS tail_cut_limit_ms FROM block WHERE tenant_id = ? AND id IN (%s)", placeholders)
+		if err := m.db.Query(ctx, &policies, policyQuery, args...); err != nil {
+			return channelInput{}, fmt.Errorf("list block tail policies: %w", err)
+		}
+		for _, p := range policies {
+			block := domain.Block{TailPolicy: p.TailPoli, TailCutLimitMs: p.CutLimit}
+			block.FillTailPolicy()
+			tailPolicies[p.ID] = tailPolicy{Kind: block.TailPolicy, CutLimit: time.Duration(block.TailCutLimitMs) * time.Millisecond}
 		}
 		var withSpecials []string
 		specialsQuery := fmt.Sprintf("SELECT id FROM block WHERE tenant_id = ? AND include_specials = 1 AND id IN (%s)", placeholders)
@@ -712,6 +729,7 @@ func (m *Materializer) loadChannelInput(ctx context.Context, ch domain.Channel, 
 		CatalogDuration:        catalogDuration,
 		CutPlanner:             m.cutsForPass(ctx, tenantID),
 		DynamicBlockIDs:        dynamicBlockIDs,
+		TailPolicies:           tailPolicies,
 		Warnings:               warnings,
 	}
 	in.Warnings = append(in.Warnings, in.fillerRatioWarnings()...)
@@ -1108,11 +1126,13 @@ func (m *Materializer) PreviewResetWithWarnings(ctx context.Context, tenantID st
 	if err != nil {
 		return nil, nil, err
 	}
-	// The budget sink is armed here too: the preview is what an author looks
-	// at before saving, so a programme squeezed to fit the grid has to show up
-	// there and not only after a reset (issue #132).
-	findings := newBudgetFindings()
-	in.Budget = findings
+	// The sinks are armed here too: the preview is what an author looks at
+	// before saving, so a programme squeezed to fit the grid, a slot left empty
+	// and a slot covered by tail filler all have to show up there and not only
+	// after a reset (issues #132, #135, #108). The same channelWarnings renders
+	// them as the run and the endpoint, so the three cannot disagree.
+	sinks := newWarningSinks()
+	sinks.arm(&in)
 	generated := expandChannel(in, now, now.Add(-scanLookback), now.Add(m.window), newSelectionState())
 	out := make([]domain.EpgEntry, 0, len(generated))
 	for _, e := range generated {
@@ -1128,11 +1148,7 @@ func (m *Materializer) PreviewResetWithWarnings(ctx context.Context, tenantID st
 		out = append(out, e)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].StartAt < out[j].StartAt })
-	warnings := append(in.Warnings, findings.warnings(in.blockOfBlockItem())...)
-	if warnings == nil {
-		warnings = []Warning{}
-	}
-	return out, warnings, nil
+	return out, channelWarnings(in, sinks), nil
 }
 
 // bumpRevision upserts the tenant's epg_revision row, same ON CONFLICT
