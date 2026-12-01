@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rafaelvieiras/playheadtv/backend/internal/coverage"
 	"github.com/rafaelvieiras/playheadtv/backend/internal/storage"
 	"github.com/rafaelvieiras/playheadtv/backend/migrations"
 )
@@ -59,6 +60,11 @@ func planDB(t *testing.T, items, entriesPerItem int) *storage.SQLite {
 	}); err != nil {
 		t.Fatalf("seed window: %v", err)
 	}
+	// The listings read the published digest, so the fixture publishes it the way
+	// a materialization would.
+	if err := coverage.Refresh(ctx, db, "t", 0); err != nil {
+		t.Fatalf("refresh coverage: %v", err)
+	}
 	return db
 }
 
@@ -82,40 +88,47 @@ func planFor(t *testing.T, db storage.DB, query string, args ...any) string {
 	return strings.Join(steps, "\n")
 }
 
-// TestListingQueryReadsTheWindowInItemOrder is the regression test for the
-// index of migration 0035 (issue #142): the listing aggregates the whole window
-// by catalog_item_id, and without idx_epg_entry_catalog_item SQLite builds a
-// temporary B-tree for the group. With it, the pass is an ordered index scan.
-func TestListingQueryReadsTheWindowInItemOrder(t *testing.T) {
+// TestListingReadsTheDigestByItem is the regression test for the digest cache
+// (issue #142): the listing joins catalog_coverage by (tenant_id,
+// catalog_item_id), which is its primary key, and never touches epg_entry. The
+// window itself is aggregated once per materialization, by
+// internal/coverage.Refresh — where migration 0035's index is the thing that
+// keeps the pass ordered.
+func TestListingReadsTheDigestByItem(t *testing.T) {
 	db := planDB(t, 50, 40)
 
 	f := ListingFilter{TenantID: "t", Limit: 50, Now: 5000}
 	query, args := f.SQL()
 	plan := planFor(t, db, query, args...)
-	if !strings.Contains(plan, "idx_epg_entry_catalog_item") {
-		t.Fatalf("the plan does not read the window through idx_epg_entry_catalog_item:\n%s", plan)
+	if !strings.Contains(plan, "catalog_coverage") {
+		t.Fatalf("the listing does not read the digest:\n%s", plan)
 	}
-	if strings.Contains(plan, "USE TEMP B-TREE FOR GROUP BY") {
-		t.Fatalf("the group is not satisfied by the index:\n%s", plan)
+	if strings.Contains(plan, "epg_entry") {
+		t.Fatalf("the listing still reads the window per request:\n%s", plan)
+	}
+	// The temp B-tree is the ORDER BY, and it is inherent to COUNT(*) OVER ():
+	// the total of the whole filtered set cannot be known before the last row is
+	// read, so no page can stop early. It sorts 15,000 rows, not the window.
+	if !strings.Contains(plan, "sqlite_autoindex_catalog_coverage_1 (tenant_id=? AND catalog_item_id=?)") {
+		t.Fatalf("the digest is not probed by primary key:\n%s", plan)
 	}
 }
 
-// TestListingFiltersNeverOnlyScanTheCatalogue: `airing=never` is the expensive
-// one, because it has to look at every item. It joins the pre-aggregated window,
-// so it stays one pass over the window plus one over the catalogue — never a
-// scan of the window per item, which is what made this an hour on production.
-func TestListingFiltersNeverOnlyScanTheCatalogue(t *testing.T) {
+// TestListingFiltersNeverOnlyScansTheCatalogue: `airing=never` is the expensive
+// one, because it has to look at every item. It is the catalogue scan plus a
+// primary-key probe per row into the digest — never a scan of the window, which
+// is what made this an hour on production before the digest existed.
+func TestListingFiltersNeverOnlyScansTheCatalogue(t *testing.T) {
 	db := planDB(t, 50, 40)
 
 	f := ListingFilter{TenantID: "t", Airing: AiringNever, Limit: 50, Now: 5000}
 	query, args := f.SQL()
 	plan := planFor(t, db, query, args...)
-	// The window is aggregated once, so the CTE is scanned a single time.
-	if n := strings.Count(plan, "SEARCH aired"); n > 1 {
-		t.Fatalf("the window is read %d times, want 1:\n%s", n, plan)
+	if strings.Contains(plan, "epg_entry") {
+		t.Fatalf("airing=never reads the window:\n%s", plan)
 	}
-	if strings.Contains(plan, "CORRELATED") {
-		t.Fatalf("the airing filter became a per-item lookup:\n%s", plan)
+	if !strings.Contains(plan, "catalog_coverage") {
+		t.Fatalf("airing=never does not probe the digest:\n%s", plan)
 	}
 }
 
@@ -129,6 +142,9 @@ func TestListingReturnsEveryItemWithItsSummary(t *testing.T) {
 	// Drop the window of one item: it stops airing without leaving the catalogue.
 	if err := db.Exec(ctx, `DELETE FROM epg_entry WHERE catalog_item_id = 'item0002'`); err != nil {
 		t.Fatal(err)
+	}
+	if err := coverage.Refresh(ctx, db, "t", 0); err != nil {
+		t.Fatalf("refresh coverage: %v", err)
 	}
 
 	f := ListingFilter{TenantID: "t", Limit: 2, Now: 0}
@@ -175,14 +191,13 @@ func TestListingReturnsEveryItemWithItsSummary(t *testing.T) {
 }
 
 // TestListingFitsTheSecondOnAProductionSizeCatalogue is the acceptance criterion
-// of issue #142 phase 1 measured on a catalogue the size of production
-// (15,000 items, 60,000 entries in the window): "airing=never" — the expensive
-// one, since it has to look at every item — must come back in under a second.
+// of issue #142 phase 1 measured on a catalogue the size of production (15,000
+// items, 60,000 entries in the window): "airing=never" — the expensive one, since
+// it has to look at every item — must come back in under a second.
 //
-// The engine is the shape of the query, not the machine: one pass over the window
-// and one over the catalogue. A per-item NOT EXISTS would be 900M comparisons
-// here and an hour on the box, which is why it is pinned by a measurement and not
-// only by the plan.
+// What it measures now is the read, because the read is what a page pays: the
+// aggregate moved to the end of a materialization (the publication below, timed
+// and logged rather than asserted, since it runs off the request path).
 func TestListingFitsTheSecondOnAProductionSizeCatalogue(t *testing.T) {
 	if testing.Short() {
 		t.Skip("seeds a production-size catalogue")
@@ -193,6 +208,12 @@ func TestListingFitsTheSecondOnAProductionSizeCatalogue(t *testing.T) {
 	if err := db.Exec(ctx, `DELETE FROM epg_entry WHERE catalog_item_id >= 'item12000'`); err != nil {
 		t.Fatalf("empty part of the window: %v", err)
 	}
+
+	start := time.Now()
+	if err := coverage.Refresh(ctx, db, "t", 0); err != nil {
+		t.Fatalf("refresh coverage: %v", err)
+	}
+	t.Logf("publishing the digest: %s", time.Since(start))
 
 	for _, airing := range []AiringFilter{AiringNever, AiringAirs, AiringAny} {
 		f := ListingFilter{TenantID: "t", Airing: airing, Limit: 50, Now: 0}

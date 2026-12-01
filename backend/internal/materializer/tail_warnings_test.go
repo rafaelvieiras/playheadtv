@@ -152,3 +152,55 @@ func TestTheRunPublishesTheStretchTheTailFilled(t *testing.T) {
 	}
 	t.Fatalf("no %s warning for blk2: %+v", WarningTailFiller, served)
 }
+
+// TestTheRunPublishesTheCoverageDigest: the listings of issue #142 read a digest
+// of the guide, and the run that writes the guide is the only thing that can
+// change it, so the run publishes it. The check is the item that airs and the item
+// that does not: one has a digest row, the other must not.
+func TestTheRunPublishesTheCoverageDigest(t *testing.T) {
+	f, _, mat := warningsFixture(t)
+	ctx := context.Background()
+	f.createCatalogItem(t, "movie1", 25*60*1000)
+	f.createCatalogItem(t, "movie2", 25*60*1000)
+	f.createBlock(t, "blk2")
+	f.addBlockItem(t, "bi2", "blk2", 0, "movie1")
+	f.createMultiDayScheduleItem(t, "w2", "sched1", "blk2", domain.Weekdays{0, 1, 2, 3, 4, 5, 6}, "03:00")
+	f.setScheduleItemDuration(t, "w2", 60)
+
+	if err := mat.ResetChannel(ctx, f.tenantID, channelByID(t, f, "chan1")); err != nil {
+		t.Fatal(err)
+	}
+
+	var aired []struct {
+		CatalogItemID string
+		Airings       int64
+		Channels      int64
+	}
+	if err := f.db.Query(ctx, &aired,
+		`SELECT catalog_item_id, airings, channels FROM catalog_coverage WHERE tenant_id = ? ORDER BY catalog_item_id`,
+		f.tenantID); err != nil {
+		t.Fatalf("read digest: %v", err)
+	}
+	byID := make(map[string]int64, len(aired))
+	for _, r := range aired {
+		byID[r.CatalogItemID] = r.Airings
+		if r.Channels != 1 {
+			t.Errorf("%s airs on %d channels, want 1", r.CatalogItemID, r.Channels)
+		}
+	}
+	if byID["movie1"] == 0 {
+		t.Errorf("the scheduled movie has no digest row: %+v", aired)
+	}
+	if _, ok := byID["movie2"]; ok {
+		t.Errorf("the movie that never airs has a digest row: %+v", aired)
+	}
+
+	// The catalogue still holds the movie that never airs, and the digest does not.
+	var missing []string
+	if err := f.db.Query(ctx, &missing, `SELECT id FROM catalog_item WHERE id = 'movie2'`); err != nil {
+		t.Fatalf("read catalogue: %v", err)
+	}
+	if len(missing) != 1 {
+		t.Fatalf("movie2 is not in the catalogue")
+	}
+}

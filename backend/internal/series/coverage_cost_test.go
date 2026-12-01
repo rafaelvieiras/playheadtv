@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/rafaelvieiras/playheadtv/backend/internal/catalogsync"
+	"github.com/rafaelvieiras/playheadtv/backend/internal/coverage"
 	"github.com/rafaelvieiras/playheadtv/backend/internal/storage"
 )
 
@@ -28,6 +29,12 @@ func windowDB(t *testing.T, seriesCount, episodesPerSeries int) *storage.SQLite 
 			t.Fatalf("seed window: %v", err)
 		}
 	}
+	// The rollup reads the digest a materialization publishes (issue #142).
+	start := time.Now()
+	if err := coverage.Refresh(ctx, db, "t", 1); err != nil {
+		t.Fatalf("refresh coverage: %v", err)
+	}
+	t.Logf("publishing the digest: %s", time.Since(start))
 	return db
 }
 

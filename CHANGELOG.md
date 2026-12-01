@@ -11,6 +11,18 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+### Changed
+
+- The catalogue coverage the listings report is now a digest a materialization
+  publishes (migration `0036`: `catalog_coverage`, `series_coverage`), not an
+  aggregate computed inside each request. Measured on the production box, the
+  aggregate cost 0.5–1.8 s per page — the catalogue listing without any filter
+  included — because it read the whole window every time; the publication is one
+  ordered pass at the end of a run (20,000 entries in 60 ms), and every read is a
+  primary-key probe. `airing=never` stays a `LEFT JOIN … IS NULL` against
+  `catalog_coverage`, so an item that airs and an item that never airs are told
+  apart without a second scan.
+
 ## [0.6.10] - 2026-12-01
 
 ### Added

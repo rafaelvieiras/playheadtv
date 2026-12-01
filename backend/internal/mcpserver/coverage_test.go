@@ -9,6 +9,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/rafaelvieiras/playheadtv/backend/internal/catalogsync"
+	"github.com/rafaelvieiras/playheadtv/backend/internal/coverage"
 	"github.com/rafaelvieiras/playheadtv/backend/internal/series"
 	"github.com/rafaelvieiras/playheadtv/backend/internal/storage"
 )
@@ -64,6 +65,11 @@ func seedWindow(t *testing.T, db *storage.SQLite, now int64) {
 		SELECT 'a1', 'default', 'ch1', 'program', id, ?, ?, ? FROM catalog_item WHERE external_id = 'ep1'`,
 		now+3_600_000, now+4_900_000, now); err != nil {
 		t.Fatalf("seed airing: %v", err)
+	}
+	// The listings read the digest a materialization publishes, so the fixture
+	// publishes it the same way.
+	if err := coverage.Refresh(ctx, db, "default", now); err != nil {
+		t.Fatalf("refresh coverage: %v", err)
 	}
 }
 

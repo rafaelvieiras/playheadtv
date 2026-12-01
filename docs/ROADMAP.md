@@ -141,6 +141,11 @@ actionable checklist.
       block editor "Add a series". Not yet: series items in
       filler pools are not decided.
 - [x] Catalogue coverage, phase 1 of #142 (2026-12-01): the catalogue and the
+- [x] The coverage the listings report is published by the run (2026-12-01,
+  #142): migration `0036` adds `catalog_coverage` and `series_coverage`,
+  `internal/coverage.Refresh` fills them once per materialization, and the two
+  listings became lookups — the per-request aggregate cost 0.5–1.8 s on the
+  production box.
       series have a screen each (`/catalog`, `/series`) and a listing that says
       what airs. `GET /catalog-items` gains `airing` (`any|airs|never`), `genre`
       (one whole genre of the comma-separated column, not a substring),
