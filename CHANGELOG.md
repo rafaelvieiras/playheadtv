@@ -29,9 +29,11 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ### Fixed
 
-- `GET /channels/{id}/epg-preview` renders its warnings with the same code as
-  the run and `epg-warnings`, so the list an author sees before saving carries
-  `unfilled-slot` and `tail-filler` too instead of only `budget-fit`.
+- The `preview_channel_grid_reset` MCP tool renders its warnings with the same
+  code as the run and `GET /channels/{id}/epg-warnings`, so the list an author
+  sees before saving carries `unfilled-slot` and `tail-filler` too instead of
+  only `budget-fit`. (`GET /channels/{id}/epg-preview` returns the grid, not the
+  warnings; it is unchanged.)
 
 ## [0.6.7] - 2026-12-01
 
