@@ -3,6 +3,7 @@ package materializer
 import (
 	"context"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -151,10 +152,13 @@ func TestAmountDuration_MixedWithCountStartsFromWhereTheVisitStarts(t *testing.T
 	assertContinuous(t, entries, start, end)
 }
 
-// An episode longer than the whole budget is the one overrun tolerated: it
-// airs whole (content is never cut), the grid slips once, and the next item
-// realigns to its own budget.
-func TestAmountDuration_OverrunEpisodeAirsWholeAndTheNextItemRealigns(t *testing.T) {
+// An episode longer than its budget is cut at the budget's end, not aired
+// whole: a slip moves every following item, so a 30-minute budget that gave a
+// 45-minute show 45 minutes stopped being a grid at all (issue #127). The
+// warning names the show so whoever authored the block can give it a budget
+// that fits.
+func TestAmountDuration_OverrunEpisodeIsCutAtTheBudgetSoTheGridHolds(t *testing.T) {
+	logs := captureLog(t)
 	runs := map[string]*seriesRun{
 		"sa": seriesWalk("a", 1, 45*60*1000, amtDuration(30)),
 		"sb": seriesWalk("b", 4, ep22, amtDuration(30)),
@@ -175,14 +179,30 @@ func TestAmountDuration_OverrunEpisodeAirsWholeAndTheNextItemRealigns(t *testing
 	}
 	from := time.Date(2026, 9, 30, 0, 0, 0, 0, time.UTC)
 	entries := expandChannel(in, from, from, from.Add(48*time.Hour), newSelectionState())
-	// a01 airs whole (45 min) instead of being cut to 30: b01 then starts at
-	// 21:45 (its own visit, its own 30-minute budget) and the slot ends with
-	// the tail.
-	want := []string{"a01@21:00", "b01@21:45"}
+	// a01 is cut at its own budget, so b01 starts on the half hour instead of
+	// inheriting a 15-minute slip.
+	want := []string{"a01@21:00", "b01@21:30"}
 	if got := programsByID(entries); !equalStrings(got, want) {
 		t.Fatalf("programs = %v, want %v", got, want)
 	}
 	assertContinuous(t, entries, start, end)
+
+	var a01 *domain.EpgEntry
+	for i := range entries {
+		if entries[i].CatalogItemID == "a01" && entries[i].Kind == domain.EpgProgram {
+			a01 = &entries[i]
+			break
+		}
+	}
+	if a01 == nil {
+		t.Fatal("a01 did not air at all")
+	}
+	if got, want := a01.EndAt-a01.StartAt, int64(30*60*1000); got != want {
+		t.Errorf("a01 aired %d ms, want %d (cut at the budget)", got, want)
+	}
+	if !strings.Contains(logs.String(), "it is cut 900 s short") {
+		t.Errorf("log = %q, want the warning naming the 900 s the budget cut", logs.String())
+	}
 }
 
 // A budget longer than the slot is clamped by the slot: the item does not
@@ -586,5 +606,88 @@ func TestAmountDuration_ExitBreakLivesInsideTheBudget(t *testing.T) {
 					time.UnixMilli(boundary).UTC().Format("01 15:04"), prev)
 			}
 		}
+	}
+}
+
+// TestAmountDuration_MidrollsGiveWayToTheEpisode is what the deployed grid
+// actually showed (issue #127, channel 101): a 25-minute episode split by cuts
+// into 7-8 minute segments carries ~5 minutes of midrolls inside itself, so
+// episode plus breaks (30 minutes) no longer fits the 28 minutes the budget has
+// left after its exit break. The breaks give way, the episode still airs whole,
+// and every visit stays on the half hour; the author gets told how many
+// midrolls the budget could not pay for.
+func TestAmountDuration_MidrollsGiveWayToTheEpisode(t *testing.T) {
+	logs := captureLog(t)
+	names := []string{"a", "b", "c", "d", "e", "f", "g", "h"}
+	runs := map[string]*seriesRun{}
+	var items []domain.BlockItem
+	for _, n := range names {
+		// One 25-minute episode per visit, cut at 7, 12 and 19 minutes: three
+		// cuts, three midrolls of ~2 minutes each inside the episode.
+		runs["s"+n] = seriesWalk(n, 7, 25*60*1000, amtDuration(30))
+		items = append(items, seriesBI("s"+n, "blk"))
+	}
+	slot := domain.ScheduleItem{
+		ID: "night", BlockID: "blk", Recurrence: domain.RecurrenceWeekly,
+		DaysOfWeek: domain.Weekdays{0, 1, 2, 3, 4, 5, 6}, StartTimeLocal: strPtr("21:00"),
+		DurationMinutes: intPtr(240), Active: true,
+	}
+	in := channelInput{
+		ChannelID: "chan1", TenantID: "t", Timezone: "UTC",
+		ScheduleItems: []domain.ScheduleItem{slot},
+		BlockItems:    map[string][]domain.BlockItem{"blk": items},
+		FillerRules:   []domain.FillerRule{budgetTail("blk"), midrollRule("blk", "short")},
+		PoolItems:     map[string][]domain.FillerPoolItem{"bumpers": tailPool["bumpers"], "short": shortBreakPool["short"]},
+		CatalogDuration: map[string]int64{
+			"bumper1": 2 * 60 * 1000, "bumper2": 4 * 60 * 1000,
+		},
+		CutPlanner: FixedCuts(7*60*1000, 12*60*1000, 19*60*1000),
+		Series:     runs,
+	}
+	from := time.Date(2026, 9, 28, 0, 0, 0, 0, time.UTC) // a Monday
+	entries := expandChannel(in, from, from, from.AddDate(0, 0, 7), newSelectionState())
+
+	var got []string
+	for _, e := range entries {
+		if e.Kind == domain.EpgProgram && e.ItemOffsetMs == 0 {
+			got = at(got, e)
+		}
+	}
+	var want []string
+	for day := 0; day < 7; day++ {
+		base := time.Date(2026, 9, 28, 21, 0, 0, 0, time.UTC).AddDate(0, 0, day)
+		for i, n := range names {
+			want = append(want, fmt.Sprintf("%s%02d@%s", n, day+1, base.Add(time.Duration(i)*30*time.Minute).Format("15:04")))
+		}
+	}
+	if !equalStrings(got, want) {
+		t.Fatalf("programs = %v, want %v", got, want)
+	}
+	// Every visit airs the whole 25 minutes: dropping midrolls is what made it
+	// fit, so no segment was cut short.
+	for day := 0; day < 7; day++ {
+		base := time.Date(2026, 9, 28, 21, 0, 0, 0, time.UTC).AddDate(0, 0, day)
+		for i, n := range names {
+			visit := base.Add(time.Duration(i) * 30 * time.Minute)
+			var aired int64
+			for _, e := range entries {
+				if e.Kind != domain.EpgProgram || e.CatalogItemID == "bumper1" || e.CatalogItemID == "bumper2" {
+					continue
+				}
+				if e.StartAt >= visit.UnixMilli() && e.EndAt <= visit.Add(30*time.Minute).UnixMilli() {
+					aired += e.EndAt - e.StartAt
+				}
+			}
+			// The whole 25-minute episode, in segments, and nothing of it cut.
+			if want := int64(25 * 60 * 1000); aired != want {
+				t.Fatalf("%s%02d aired %d ms of episode, want the whole %d", n, day+1, aired, want)
+			}
+		}
+	}
+	if !strings.Contains(logs.String(), "midroll(s) are skipped") {
+		t.Errorf("log = %q, want the author-facing warning about skipped midrolls", logs.String())
+	}
+	if strings.Contains(logs.String(), "cut") {
+		t.Errorf("log = %q, the episode was cut when dropping midrolls was enough", logs.String())
 	}
 }

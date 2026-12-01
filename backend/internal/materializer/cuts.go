@@ -2,6 +2,7 @@ package materializer
 
 import (
 	"fmt"
+	"math"
 	"sort"
 	"time"
 
@@ -114,18 +115,105 @@ type segmenter struct {
 // unmergeable with the ones already aired. When there is nothing to cut, prog
 // comes back alone, untouched.
 func (s segmenter) split(prog domain.EpgEntry) []domain.EpgEntry {
-	if s.planner == nil || prog.Kind != domain.EpgProgram || prog.ItemOffsetMs != 0 {
-		return []domain.EpgEntry{prog}
+	return s.splitSegments(prog, time.Time{}, false, false).entries
+}
+
+// splitResult is what splitting under a deadline reports about the airing.
+type splitResult struct {
+	entries []domain.EpgEntry
+	// skipped counts the midrolls left out to keep the airing inside the
+	// deadline: the episode plays on through those cuts instead of breaking.
+	skipped int
+	// cutShort is how much of the item the deadline trimmed off its end.
+	cutShort time.Duration
+	// aired is false when nothing of the item fits before the deadline, so the
+	// caller ends the visit and its tail fills what is left.
+	aired bool
+}
+
+// splitWithin is split with a deadline: the airing, breaks included, must end by
+// deadline. A duration visit's budget is a hard end and a visit that overruns it
+// moves every item after it, which is what makes a fixed grid drift (issue
+// #127).
+//
+// It gives up the breaks before it gives up the programme. A midroll is skipped
+// when airing it would push the earliest possible end — the rest of the item,
+// with no further break — past the deadline; the cuts after that one fail the
+// same test, so a tight visit simply stops breaking.
+//
+// With cut, an item that still does not fit is cut short at the deadline, and a
+// remainder too small to air (minSegmentMs) is dropped instead of aired as a
+// sliver; without it, an item that does not fit is not aired at all (aired
+// false) and the caller applies its own overrun policy. The first airing of a
+// visit is the one that gets cut: dropping it would hand the whole budget to
+// filler and push every following item late, which is the drift this exists to
+// stop. A later episode is still dropped rather than aired as a sliver of a
+// show, which is what issue #122 chose.
+func (s segmenter) splitWithin(prog domain.EpgEntry, deadline time.Time, cut bool) splitResult {
+	return s.splitSegments(prog, deadline, true, cut)
+}
+
+// splitSegments is the one implementation behind split and splitWithin:
+// bounded says whether deadline applies, cut whether the deadline may trim the
+// item (see splitWithin).
+func (s segmenter) splitSegments(prog domain.EpgEntry, deadline time.Time, bounded, cut bool) splitResult {
+	whole := splitResult{entries: []domain.EpgEntry{prog}, aired: true}
+	if prog.Kind != domain.EpgProgram || prog.ItemOffsetMs != 0 {
+		return whole
 	}
 	durMs := prog.EndAt - prog.StartAt
-	cuts := normalizeCuts(s.planner.PlanCuts(CutItem{CatalogItemID: prog.CatalogItemID, DurationMs: durMs, ChannelID: s.channelID, BlockID: s.blockID}), durMs)
-	if len(cuts) == 0 {
-		return []domain.EpgEntry{prog}
+	var cuts []int64
+	if s.planner != nil {
+		cuts = normalizeCuts(s.planner.PlanCuts(CutItem{CatalogItemID: prog.CatalogItemID, DurationMs: durMs, ChannelID: s.channelID, BlockID: s.blockID}), durMs)
 	}
-	group := splitGroupFor(prog)
+	if len(cuts) == 0 && !bounded {
+		return whole
+	}
+
+	// Where the breaks would go if all of them aired. Their instant is wall
+	// clock (a break template can change with the clock, issue #121), so each
+	// one is resolved on that timeline and not on the one that dropping a
+	// later break would rewrite.
+	type plannedBreak struct {
+		cut   int64
+		parts breakParts
+	}
+	var planned []plannedBreak
+	at, segFrom := prog.StartAt, int64(0)
+	for _, c := range cuts {
+		parts := s.mid.pickBreak(time.UnixMilli(at).UTC())
+		if len(parts) == 0 {
+			continue // nothing to air at this cut: the segment just goes on
+		}
+		planned = append(planned, plannedBreak{cut: c, parts: parts})
+		at += (c - segFrom) + parts.total()
+		segFrom = c
+	}
+
+	// What the airing needs, and how much the deadline refuses to give it. The
+	// breaks go first, last one first: the last ad before the end is the one a
+	// tight window can do without, and dropping it leaves every earlier break
+	// exactly where it was planned.
+	keep := len(planned)
+	spanned := int64(0)
+	for _, b := range planned {
+		spanned += b.parts.total()
+	}
+	deadlineMs := int64(math.MaxInt64)
+	if bounded {
+		deadlineMs = deadline.UnixMilli()
+	}
+	need := prog.StartAt + durMs + spanned
+	res := splitResult{}
+	for keep > 0 && need > deadlineMs {
+		keep--
+		need -= planned[keep].parts.total()
+		res.skipped++
+	}
+
 	var out []domain.EpgEntry
-	at := prog.StartAt // wall-clock position of the next entry
-	segFrom := int64(0)
+	group := splitGroupFor(prog)
+	at, segFrom = prog.StartAt, int64(0)
 	closeSegment := func(to int64) {
 		seg := prog
 		if len(out) > 0 {
@@ -139,13 +227,9 @@ func (s segmenter) split(prog domain.EpgEntry) []domain.EpgEntry {
 		at = seg.EndAt
 		segFrom = to
 	}
-	for _, cut := range cuts {
-		parts := s.mid.pickBreak(time.UnixMilli(at).UTC())
-		if len(parts) == 0 {
-			continue // nothing to air at this cut: the segment just goes on
-		}
-		closeSegment(cut)
-		for _, p := range parts {
+	for _, b := range planned[:keep] {
+		closeSegment(b.cut)
+		for _, p := range b.parts {
 			m := domain.EpgEntry{
 				ID:                   uuid.NewString(),
 				TenantID:             prog.TenantID,
@@ -162,11 +246,35 @@ func (s segmenter) split(prog domain.EpgEntry) []domain.EpgEntry {
 			at = m.EndAt
 		}
 	}
-	if len(out) == 0 {
-		return []domain.EpgEntry{prog}
+
+	// The end of the item: either it fits, or the deadline takes it from here.
+	if at+(durMs-segFrom) <= deadlineMs {
+		if len(out) == 0 {
+			return splitResult{entries: whole.entries, aired: true, skipped: res.skipped}
+		}
+		closeSegment(durMs)
+		res.entries, res.aired = out, true
+		return res
 	}
-	closeSegment(durMs)
-	return out
+	if !cut {
+		// Nothing aired: the caller drops the episode instead of shortening it.
+		return splitResult{skipped: res.skipped}
+	}
+	to := segFrom + (deadlineMs - at)
+	if to-segFrom < minSegmentMs {
+		// Not even the shortest segment is left: what aired stands (ending a
+		// visit on a break is what a postroll does anyway), and an airing that
+		// aired nothing says so.
+		if len(out) == 0 {
+			return splitResult{skipped: res.skipped}
+		}
+		res.entries, res.aired = out, true
+		return res
+	}
+	res.cutShort = time.Duration(durMs-to) * time.Millisecond
+	closeSegment(to)
+	res.entries, res.aired = out, true
+	return res
 }
 
 // splitGroupFor is the split_group of one airing: an opaque value every pass

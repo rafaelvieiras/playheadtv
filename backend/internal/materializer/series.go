@@ -62,13 +62,14 @@ type seriesRun struct {
 	// playedIn counts the episodes of the walk (not ones the catalog lost)
 	// in played, and firstFree is no later than the first unplayed one in
 	// canonical order: both keep a step O(1) instead of a scan of the series.
-	playedIn  int
-	firstFree int
-	ordinal   int
-	emitted   int
-	skipped   int // slots that emit nothing that will air: before the origin, or already over
-	nowMs     int64
-	capLogged bool // the cap warning is logged once per run
+	playedIn      int
+	firstFree     int
+	ordinal       int
+	emitted       int
+	skipped       int // slots that emit nothing that will air: before the origin, or already over
+	nowMs         int64
+	capLogged     bool // the cap warning is logged once per run
+	squeezeLogged bool // the budget squeeze warning is logged once per run
 
 	// Interleaved walks (il != nil, order == OrderInterleaved): the series the
 	// items group into, the group each episode belongs to, and the position in
