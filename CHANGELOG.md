@@ -11,6 +11,8 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+## [0.6.13] - 2026-12-01
+
 ### Changed
 
 - `GET /catalog-items` counts the filtered set in its own statement instead of
