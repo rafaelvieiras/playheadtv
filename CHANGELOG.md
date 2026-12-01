@@ -11,6 +11,8 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+## [0.6.8] - 2026-12-01
+
 ### Added
 
 - `block.tail_policy` (issue #108), what covers the end of a slot where no whole
@@ -24,6 +26,12 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 - `tail_policy` and `tail_cut_limit_ms` on `POST`/`PUT /blocks` and on the
   `create_block`/`update_block` MCP tools; omitting them keeps the stored
   policy, as `list_mode` does.
+
+### Fixed
+
+- `GET /channels/{id}/epg-preview` renders its warnings with the same code as
+  the run and `epg-warnings`, so the list an author sees before saving carries
+  `unfilled-slot` and `tail-filler` too instead of only `budget-fit`.
 
 ## [0.6.7] - 2026-12-01
 
