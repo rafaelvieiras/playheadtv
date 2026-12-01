@@ -1834,3 +1834,10 @@ repo never contains.
       answer is memoized per channel until the next write or run. Measured, not
       assumed: the issue's own candidates (the 168-hour expansion, per-lap state)
       were 10 ms of the 7.3 s.
+- [x] The run publishes the list, so reading it is free (2026-12-01, #135): the
+      pass arms `channelInput.Budget`/`.Residuals` before its own expansion —
+      it was already re-walking every channel, so the answer costs nothing extra
+      — and `publishWarnings` stores it under the revision it just bumped. One
+      definition (`channelWarnings`) for both the published and the computed
+      path, so they cannot drift; `TestTheRunPublishesTheListSoReadingItCostsNothing`
+      pins that a read after a run costs exactly one row.

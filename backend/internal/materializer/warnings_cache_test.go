@@ -3,6 +3,8 @@ package materializer
 import (
 	"context"
 	"fmt"
+	"sort"
+	"strings"
 	"testing"
 	"time"
 
@@ -151,5 +153,126 @@ func TestWarningsIsNotCachedWithoutARevision(t *testing.T) {
 	}
 	if counter.queries < 10 {
 		t.Fatalf("%d queries for two calls, want both computed", counter.queries)
+	}
+}
+
+// renderedWarnings is a stable, order-insensitive view of a list, for comparing
+// two answers about the same configuration.
+func renderedWarnings(warnings []Warning) []string {
+	out := make([]string, 0, len(warnings))
+	for _, w := range warnings {
+		out = append(out, w.Kind+"|"+w.BlockID+"|"+w.BlockItemID+"|"+w.Message)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// TestTheRunPublishesTheListSoReadingItCostsNothing: the materialization pass
+// already loads the channel and already knows which visits it had to squeeze, so
+// it publishes what it found and the read the admin UI makes afterwards is a map
+// hit (issue #135). The list is the same one a compute would produce — one
+// definition, so a cached answer and a fresh one cannot drift apart.
+func TestTheRunPublishesTheListSoReadingItCostsNothing(t *testing.T) {
+	f, counter, mat := warningsFixture(t)
+	ctx := context.Background()
+	ch := channelByID(t, f, "chan1")
+
+	if err := mat.ResetChannel(ctx, f.tenantID, ch); err != nil {
+		t.Fatal(err)
+	}
+
+	counter.queries = 0
+	served, err := mat.Warnings(ctx, f.tenantID, ch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if counter.queries != 1 {
+		t.Fatalf("the read after a run made %d queries, want 1 (the revision lookup)", counter.queries)
+	}
+	if len(served) == 0 {
+		t.Fatal("the run published no warnings for a channel whose visits squeeze their budget")
+	}
+
+	mat.warnings.dropAll()
+	computed, err := mat.Warnings(ctx, f.tenantID, ch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, want := renderedWarnings(served), renderedWarnings(computed)
+	if len(got) != len(want) {
+		t.Fatalf("the run published %d warnings, a compute produced %d:\n%v\n%v", len(got), len(want), got, want)
+	}
+	for i := range got {
+		if got[i] != want[i] {
+			t.Fatalf("published and computed lists differ:\n%v\n%v", got, want)
+		}
+	}
+}
+
+// TestAChannelTheRunDidNotReachIsComputedOnDemand: the revision only matches for
+// channels whose list the run published, so a channel that failed or was cut off
+// by the run budget still answers — it just pays for the load.
+func TestAChannelTheRunDidNotReachIsComputedOnDemand(t *testing.T) {
+	f, counter, mat := warningsFixture(t)
+	ctx := context.Background()
+	ch := channelByID(t, f, "chan1")
+	if err := mat.ResetChannel(ctx, f.tenantID, ch); err != nil {
+		t.Fatal(err)
+	}
+	// A channel created after the run: its id was never published.
+	f.createChannelWithNumber(t, "chan2", 2, "UTC")
+	mat.warnings.dropAll()
+	counter.queries = 0
+	if _, err := mat.Warnings(ctx, f.tenantID, channelByID(t, f, "chan2")); err != nil {
+		t.Fatal(err)
+	}
+	if counter.queries <= 1 {
+		t.Fatalf("%d queries, want the list computed", counter.queries)
+	}
+}
+
+// TestTheRunReportsAnUnfilledSlotItLeftOpen: the empty stretches the pass leaves
+// behind are collected by the expansion that produced them, so a slot the block
+// cannot fill is reported by the run without a second week-long scan.
+func TestTheRunReportsAnUnfilledSlotItLeftOpen(t *testing.T) {
+	f, _, mat := warningsFixture(t)
+	ctx := context.Background()
+	// A block airing one 25-minute programme once inside a 60-minute slot, with
+	// no tail and no fallback rule: 35 minutes stay empty before the next
+	// occurrence.
+	f.createCatalogItem(t, "movie1", 25*60*1000)
+	f.createBlock(t, "blk2")
+	f.addBlockItem(t, "bi2", "blk2", 0, "movie1")
+	// Every day, so the occurrence after the one the residual is measured in is
+	// inside the window.
+	f.createMultiDayScheduleItem(t, "w2", "sched1", "blk2", domain.Weekdays{0, 1, 2, 3, 4, 5, 6}, "03:00")
+	f.setScheduleItemDuration(t, "w2", 60)
+
+	ch := channelByID(t, f, "chan1")
+	if err := mat.ResetChannel(ctx, f.tenantID, ch); err != nil {
+		t.Fatal(err)
+	}
+	served, err := mat.Warnings(ctx, f.tenantID, ch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, w := range served {
+		got = append(got, w.Kind+" "+w.BlockItemID)
+	}
+	if len(served) == 0 {
+		t.Fatal("the run published nothing")
+	}
+	found := false
+	for _, w := range served {
+		if w.Kind == WarningUnfilledSlot && w.BlockID == "blk2" {
+			found = true
+			if !strings.Contains(w.Message, "35.0 min") {
+				t.Errorf("message does not name the stretch: %q", w.Message)
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("no unfilled-slot warning for blk2: %v", got)
 	}
 }

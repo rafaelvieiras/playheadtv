@@ -15,6 +15,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -306,6 +307,9 @@ func (m *Materializer) runTenant(ctx context.Context, tenantID string, now, scan
 	}
 	m.orderByCoverage(ctx, tenantID, channels, now.UnixMilli())
 
+	// The warnings each channel's pass produced, published once the revision is
+	// what the run leaves behind.
+	collected := make(map[string][]Warning, len(channels))
 	pending := 0
 	for _, ch := range channels {
 		if err := ctx.Err(); err != nil {
@@ -317,8 +321,11 @@ func (m *Materializer) runTenant(ctx context.Context, tenantID string, now, scan
 			break
 		}
 		chCtx, cancel := context.WithTimeout(ctx, channelTimeout)
-		err := m.materializeChannel(chCtx, ch, tenantID, now, scanFrom, windowEnd, cache, state)
+		warnings, err := m.materializeChannel(chCtx, ch, tenantID, now, scanFrom, windowEnd, cache, state)
 		cancel()
+		if err == nil {
+			collected[ch.ID] = warnings
+		}
 		if err != nil {
 			if ctx.Err() != nil {
 				pending = countPending(channels, ch.ID)
@@ -331,7 +338,9 @@ func (m *Materializer) runTenant(ctx context.Context, tenantID string, now, scan
 
 	if err := m.bumpRevision(ctx, tenantID, now, windowEnd); err != nil {
 		logging.Errorf("materializer: tenant %s: bump epg_revision: %v", tenantID, err)
+		return
 	}
+	m.publishWarnings(ctx, tenantID, collected)
 }
 
 // ResetChannel force-resets one channel's grid: it discards the channel's
@@ -389,6 +398,7 @@ func (m *Materializer) resetChannels(ctx context.Context, tenantID string, chann
 	nowMs := now.UnixMilli()
 	windowEnd := now.Add(m.window)
 
+	collected := make(map[string][]Warning, len(channels))
 	for _, ch := range channels {
 		if err := m.db.Exec(ctx, "UPDATE epg_entry SET rotation_next = NULL WHERE channel_id = ?", ch.ID); err != nil {
 			return fmt.Errorf("clear rotation: %w", err)
@@ -408,11 +418,17 @@ func (m *Materializer) resetChannels(ctx context.Context, tenantID string, chann
 		if err := m.db.Exec(ctx, "UPDATE schedule_item_cursor SET origin_ms = ? WHERE tenant_id = ? AND channel_id = ?", nowMs, tenantID, ch.ID); err != nil {
 			return fmt.Errorf("reset schedule item cursor: %w", err)
 		}
-		if err := m.materializeChannel(ctx, ch, tenantID, now, now.Add(-scanLookback), windowEnd, newCatalogDurationCache(m.db), newSelectionState()); err != nil {
+		warnings, err := m.materializeChannel(ctx, ch, tenantID, now, now.Add(-scanLookback), windowEnd, newCatalogDurationCache(m.db), newSelectionState())
+		if err != nil {
 			return err
 		}
+		collected[ch.ID] = warnings
 	}
-	return m.bumpRevision(ctx, tenantID, now, windowEnd)
+	if err := m.bumpRevision(ctx, tenantID, now, windowEnd); err != nil {
+		return err
+	}
+	m.publishWarnings(ctx, tenantID, collected)
+	return nil
 }
 
 // loadChannelInput reads everything expandChannel needs for one channel from
@@ -712,11 +728,30 @@ func (m *Materializer) cutsForPass(ctx context.Context, tenantID string) CutPlan
 	return m.cuts
 }
 
-func (m *Materializer) materializeChannel(ctx context.Context, ch domain.Channel, tenantID string, now, scanFrom, windowEnd time.Time, cache *catalogDurationCache, state *selectionState) error {
+// materializeChannel loads the channel and regenerates its grid, returning the
+// list of configuration problems the pass found. The run stores that list so
+// reading it afterwards is a map lookup instead of a load (issue #135): the
+// pass already has everything the list needs in hand.
+func (m *Materializer) materializeChannel(ctx context.Context, ch domain.Channel, tenantID string, now, scanFrom, windowEnd time.Time, cache *catalogDurationCache, state *selectionState) ([]Warning, error) {
 	in, err := m.loadChannelInput(ctx, ch, tenantID, cache, now, scanFrom, false)
 	if err != nil {
-		return err
+		return nil, err
 	}
+	// Armed before the expansion: the budget findings and the empty stretches are
+	// what the pass itself had to cut, skip or leave open, not a simulation of it
+	// (issues #132, #135). It collects nothing unless someone reads it.
+	findings := newBudgetFindings()
+	in.Budget = findings
+	var residuals []residual
+	in.Residuals = &residuals
+	if err := m.materializeLoaded(ctx, ch, tenantID, in, now, scanFrom, windowEnd, state); err != nil {
+		return nil, err
+	}
+	return channelWarnings(in, findings, residuals), nil
+}
+
+// materializeLoaded is the pass itself, over an input the caller already read.
+func (m *Materializer) materializeLoaded(ctx context.Context, ch domain.Channel, tenantID string, in channelInput, now, scanFrom, windowEnd time.Time, state *selectionState) error {
 	m.setNotices(ch.ID, in.Warnings)
 	scheduleItems := in.ScheduleItems
 
@@ -954,7 +989,7 @@ func (m *Materializer) materializeChannel(ctx context.Context, ch domain.Channel
 	// row (a capped expansion writes ~20k rows), and a failure or timeout
 	// midway leaves the channel's previous materialization untouched instead
 	// of half-rewritten.
-	err = m.db.Transact(ctx, func(tx storage.DB) error {
+	err := m.db.Transact(ctx, func(tx storage.DB) error {
 		if err := tx.Exec(ctx, deleteSQL, ch.ID, deleteArg); err != nil {
 			return fmt.Errorf("delete stale epg_entry: %w", err)
 		}
@@ -1215,6 +1250,37 @@ func repeatWarnings(items []domain.ScheduleItem, blockItems map[string][]domain.
 	return out
 }
 
+// channelWarnings is the complete list for a channel whose input is already
+// loaded: what the loader found, the empty stretches the expansion reported and
+// the budget findings it produced. One definition, so the list a run publishes
+// and the list computed on demand say the same things about the same
+// configuration.
+func channelWarnings(in channelInput, findings *budgetFindings, residuals []residual) []Warning {
+	warnings := append(slices.Clone(in.Warnings), residualWarnings(residuals)...)
+	warnings = append(warnings, findings.warnings(in.blockOfBlockItem())...)
+	if warnings == nil {
+		warnings = []Warning{}
+	}
+	return warnings
+}
+
+// publishWarnings stores the lists a pass just produced, keyed on the revision
+// the run left behind, so the next read is a map hit. A channel the pass did
+// not reach keeps whatever it had; the revision it was stored under no longer
+// matches, so the read computes that one on demand.
+func (m *Materializer) publishWarnings(ctx context.Context, tenantID string, collected map[string][]Warning) {
+	if len(collected) == 0 {
+		return
+	}
+	rev, hasRev := m.warningsRevision(ctx, tenantID)
+	if !hasRev {
+		return
+	}
+	for channelID, warnings := range collected {
+		m.warnings.put(tenantID, channelID, rev, warnings)
+	}
+}
+
 // Warnings evaluates the channel's stored configuration read-only and returns
 // what would leave holes in its grid (see Warning). It runs the same loader
 // as the real materialization, so it reports exactly what a run would skip.
@@ -1238,14 +1304,11 @@ func (m *Materializer) Warnings(ctx context.Context, tenantID string, ch domain.
 	// the sink is armed before it: a visit squeezed to fit the grid has to reach
 	// the operator, not only the log (issue #132).
 	findings := newBudgetFindings()
-	in.Budget = findings
-	// Last: the expansion behind it consumes the loaded series runs, and
-	// nothing reads them afterwards.
-	warnings := append(in.Warnings, in.unfilledSlotWarnings(now, residualScanWindow)...)
-	warnings = append(warnings, findings.warnings(in.blockOfBlockItem())...)
-	if warnings == nil {
-		warnings = []Warning{}
-	}
+	// The scan is the only expansion behind this answer, so it is also what the
+	// list describes — and it consumes the loaded series runs, which nothing
+	// reads afterwards.
+	residuals := in.residualScan(now, residualScanWindow, findings)
+	warnings := channelWarnings(in, findings, residuals)
 	if hasRev {
 		m.warnings.put(tenantID, ch.ID, rev, warnings)
 	}

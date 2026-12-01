@@ -1935,15 +1935,23 @@ rules (list, rule editor and a live preview for sample items).
   to the other block warnings, and `preview_channel_grid_reset` returns the same
   list as `warnings`.
 
-  Cost (issue #135): one channel load plus one residual expansion over
-  `residualScanWindow` (a week, because a shorter horizon could miss a weekly
-  item entirely and report nothing). The answer is memoized per channel in
-  `Materializer.warnings` until the configuration changes: `Trigger` (which every
-  authoring write calls) drops the entries, and each entry carries the tenant
-  `epg_revision.revision` it was computed under, which the materializer bumps on
-  every run — so a change that somehow misses the trigger is still picked up
-  within one tick. The endpoint is therefore a load, not a week of simulation
-  per call, and repeated calls after a single edit cost one row read.
+  Cost (issue #135): normally nothing. Every materialization pass already loads
+  the channel, already knows which visits it had to squeeze (`budget-fit`) and
+  already collects the stretches its slots were left with, because the expansion
+  that writes the grid is the one that fills `channelInput.Budget` and
+  `.Residuals`. The pass publishes that list (`publishWarnings`) keyed on the
+  `epg_revision` it just bumped, so a read is a map hit — one row for the
+  revision. `Trigger` (which every authoring write calls) drops the entries, so
+  the list an operator sees after saving describes the configuration they saved,
+  and the revision catches anything that misses the trigger within one tick.
+
+  A channel the pass did not reach (it failed, or the run budget cut it off) has
+  no published entry, and neither has a tenant that was never materialized: the
+  read then computes the list, loading the channel and expanding
+  `residualScanWindow` — a week, because a shorter horizon could miss a weekly
+  item entirely and report nothing. Both paths assemble the answer through
+  `channelWarnings`, one definition, so a published list and a computed one
+  cannot drift apart. Nothing is written either way.
 
   What decided the cost was not the horizon but the query plan of the series
   load: `ORDER BY id` on `catalog_item` is satisfied for free by

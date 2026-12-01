@@ -11,6 +11,15 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+### Changed
+
+- The materialization pass publishes the channel's warnings
+  (`publishWarnings`), using the expansion it was already running: the budget
+  findings and the empty stretches come from the pass that writes the grid, not
+  from a second simulation of it. `GET /channels/{id}/epg-warnings` is then a map
+  hit keyed on the `epg_revision` the pass bumped; only a channel the pass did
+  not reach falls back to a load plus the week-long residual scan.
+
 ## [0.6.5] - 2026-12-01
 
 ### Fixed
