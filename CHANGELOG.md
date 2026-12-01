@@ -11,6 +11,8 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+## [0.6.3] - 2026-12-01
+
 ### Fixed
 
 - A budgeted visit no longer overruns when the episode's own midrolls are what
