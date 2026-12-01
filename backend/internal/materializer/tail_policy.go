@@ -49,9 +49,9 @@ func (in channelInput) tailPolicyOf(blockID string) tailPolicy {
 // cut is no longer than the block's limit and whose remaining part is worth
 // airing. The entry ends exactly at end, so the boundary stays the boundary.
 //
-// A series item, a walked item or anything carrying its own budget is not cut:
-// which episode to cut and how the visit's budget absorbs it is a question this
-// setting does not answer, so it keeps the filler behaviour.
+// A series item is not cut by tailCutEntry: which episode to cut and how the
+// visit's budget absorbs it is a different question, answered by
+// tailCutSeries (issue #145). This one keeps the filler behaviour for them.
 func (in channelInput) tailCutEntry(bi domain.BlockItem, policy tailPolicy, start, end time.Time, sourceScheduleItemID *string, generatedAt int64) (domain.EpgEntry, bool) {
 	if policy.Kind != domain.TailPolicyCut || bi.IsWalked() || bi.CatalogItemID == "" {
 		return domain.EpgEntry{}, false
@@ -83,24 +83,115 @@ func (in channelInput) tailCutEntry(bi domain.BlockItem, policy tailPolicy, star
 	}, true
 }
 
+// tailCutSeries airs the next episode of a series item cut at the boundary,
+// when the block's tail policy allows it. It is the series half of
+// tailCutEntry: a block of series items is the normal way a channel is
+// authored, and until it reached them 'cut' was a no-op on the block that
+// needed it most (issue #145).
+//
+// The episode cannot end at an arbitrary instant: it ends on the last cut its
+// planner planned that still fits, so the airing stops at an authored boundary
+// and never mid-scene (the shared primitive is segmenter.trimAtCuts). The
+// episode counts as aired, so the next visit of the series starts after it.
+//
+// It refuses — and the block keeps the filler behaviour — when the policy is
+// not cut, the item is not a series, the leftover is shorter than
+// minTailCutAir, the cut would take more than the block's limit off the end,
+// or the episode has no planned cut before the boundary.
+func (in channelInput) tailCutSeries(bi domain.BlockItem, mid *midrollSource, rotIdx *int, start, end time.Time, policy tailPolicy, sourceScheduleItemID *string, generatedAt int64) ([]domain.EpgEntry, bool) {
+	if policy.Kind != domain.TailPolicyCut || !bi.IsWalked() {
+		return nil, false
+	}
+	run := in.Series[bi.ID]
+	if run == nil || run.empty() {
+		return nil, false
+	}
+	if end.Sub(start) < minTailCutAir {
+		return nil, false
+	}
+	slot, ok := run.plan(start.UnixMilli())
+	if !ok || slot.Skip {
+		return nil, false
+	}
+	durMs := slot.Episode.DurationMs
+	if durMs <= end.Sub(start).Milliseconds() {
+		// It fits whole: not this policy's business.
+		return nil, false
+	}
+	cycle := slot.Cycle
+	var round *int
+	if run.il != nil {
+		rd := slot.Round
+		round = &rd
+	}
+	itemID := bi.ID
+	prog := domain.EpgEntry{
+		ID:                   uuid.NewString(),
+		TenantID:             in.TenantID,
+		ChannelID:            in.ChannelID,
+		Kind:                 domain.EpgProgram,
+		CatalogItemID:        slot.Episode.ID,
+		StartAt:              start.UnixMilli(),
+		EndAt:                start.Add(time.Duration(durMs) * time.Millisecond).UnixMilli(),
+		SourceScheduleItemID: sourceScheduleItemID,
+		GeneratedAt:          generatedAt,
+		SourceBlockItemID:    &itemID,
+		SeriesCycle:          &cycle,
+		SeriesRound:          round,
+	}
+	if rotIdx != nil {
+		r := *rotIdx
+		prog.RotationNext = &r
+	}
+	seg := segmenter{planner: in.CutPlanner, mid: mid, channelID: in.ChannelID, blockID: bi.BlockID}
+	res := seg.trimAtCuts(prog, end)
+	if !res.aired || len(res.entries) == 0 {
+		return nil, false
+	}
+	if spanEnd(res.entries).Sub(start) < minTailCutAir {
+		return nil, false
+	}
+	if res.cutShort > policy.CutLimit {
+		return nil, false
+	}
+	run.commit(start.UnixMilli(), slot)
+	return res.entries, true
+}
+
+// loopTail is what a looping block's tail policy airs at the boundary: the
+// entries, and where the rotation stands after them.
+type loopTail struct {
+	entries []domain.EpgEntry
+	// next is the rotation position the next pass resumes from. A cut catalog
+	// item has aired, so the loop moves past it; a cut episode leaves the loop
+	// on its item (the episode-level rotation advanced on its own, through the
+	// rows this airing writes).
+	next int
+}
+
 // cutLoopTail is tailCutEntry for a looping block, which knows the next
 // programme by its rotation cursor rather than by a list position. It returns
-// nil when the policy, the item or the cut does not qualify, and the caller
+// false when the policy, the item or the cut does not qualify, and the caller
 // falls back to whatever covers the leftover otherwise.
-func (in channelInput) cutLoopTail(items []domain.BlockItem, cursorIdx int, start, end time.Time, policy tailPolicy, sourceScheduleItemID *string, generatedAt int64) *domain.EpgEntry {
-	if policy.Kind != domain.TailPolicyCut || len(items) == 0 {
-		return nil
-	}
-	if cursorIdx < 0 {
-		return nil
+func (in channelInput) cutLoopTail(items []domain.BlockItem, cursorIdx int, mid *midrollSource, start, end time.Time, policy tailPolicy, sourceScheduleItemID *string, generatedAt int64) (loopTail, bool) {
+	if policy.Kind != domain.TailPolicyCut || len(items) == 0 || cursorIdx < 0 {
+		return loopTail{}, false
 	}
 	// The rotation cursor is stored unwrapped (a one-item block has to tell a
 	// finished visit from a running one), so it wraps here, exactly as
 	// fillLoopingBlock reads it.
 	idx := cursorIdx % len(items)
-	entry, ok := in.tailCutEntry(items[idx], policy, start, end, sourceScheduleItemID, generatedAt)
-	if !ok {
-		return nil
+	bi := items[idx]
+	if bi.IsWalked() {
+		rot := idx
+		if entries, ok := in.tailCutSeries(bi, mid, &rot, start, end, policy, sourceScheduleItemID, generatedAt); ok {
+			return loopTail{entries: entries, next: cursorIdx}, true
+		}
+		return loopTail{}, false
 	}
-	return &entry
+	entry, ok := in.tailCutEntry(bi, policy, start, end, sourceScheduleItemID, generatedAt)
+	if !ok {
+		return loopTail{}, false
+	}
+	return loopTail{entries: []domain.EpgEntry{entry}, next: cursorIdx + 1}, true
 }

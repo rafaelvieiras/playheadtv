@@ -1857,4 +1857,10 @@ repo never contains.
       which `unfilled-slot` reports). Web UI field in the block editor, REST and
       MCP on the block write, and the cut is refused — falling back to filler —
       when it would leave less than two minutes of programme.
+- [x] The tail policy reaches a series item (2026-12-01, #145): a block of
+      series was the shape `cut` could not touch, so the block that most needed
+      the setting kept airing twenty minutes of bumpers. The next episode of the
+      rotation now airs cut at the boundary, ending on the last cut its planner
+      planned that fits (never mid-scene), counting as aired so the visit after
+      it starts from the next episode. Same primitive as #141's `trim`.
 

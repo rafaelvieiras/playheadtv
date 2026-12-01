@@ -1588,20 +1588,30 @@ last round lands on the boundary, its pool decides what fills the gap):
 Where the cut happens differs by block shape, because that is where each one
 learns that nothing fits:
 
-- a manual block cuts at the last `!fits` of its walk, so the cut programme airs
-  **before** the postroll and the sign-off still has room inside
-  `itemsCutoff`;
+- a manual block cuts at the last `!fits` of its walk and when a series visit
+  cannot finish before the boundary, so the cut programme airs **before** the
+  postroll and the sign-off still has room inside `itemsCutoff`;
 - a dynamic block cuts after the loop stops, taking the next programme from its
   rotation cursor (`state.seqCursor`), which the loop left pointing at the item
   that did not fit. Interleaved blocks cut whatever the walk would have played
-  next;
+  next, and a cut catalog item advances the cursor past it;
 - a continuous item has no next programme (it is one item airing until the
   boundary), so it honours `skip` and treats `cut` as `filler`.
 
-Not cut, by design: a series item or a walked item (which episode, and how the
-visit's budget absorbs a partial episode, is a question this setting does not
-answer) and an item whose span includes cut-rule segments. Those keep the filler
-behaviour, and `tail-filler` still reports the run.
+A **series item** is cut too, as long as its next episode has a planned cut to
+end on (issue #145): the episode cannot end at an arbitrary instant, so the
+airing stops at the last cut its planner planned that still fits, the breaks
+before it air, nothing of the episode after it airs, and the episode counts as
+aired — the following visit of the series starts from the next one. Both the
+tail policy and a `duration` amount's `trim` (issue #141) use one primitive,
+`segmenter.trimAtCuts`, because "shorten this programme at an authored boundary"
+is one question with two triggers. The episode has no planned cut before the
+boundary, or the cut takes more than `tail_cut_limit_ms` off its end: the block
+falls back to `filler`, and `tail-filler` reports the run.
+
+Not cut, by design: a walked item of any other shape, and an item whose span
+includes cut-rule segments. Those keep the filler behaviour, and `tail-filler`
+still reports the run.
 
 The policy is read once per pass (`channelInput.TailPolicies`, loaded with the
 rest of the channel) and applies to the tail only: the fills inside a budgeted

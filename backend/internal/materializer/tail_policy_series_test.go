@@ -1,0 +1,212 @@
+package materializer
+
+import (
+	"testing"
+	"time"
+
+	"github.com/rafaelvieiras/playheadtv/backend/internal/domain"
+)
+
+// seriesCutShape is the shape issue #145 describes: a block of series items
+// whose round does not close the slot, so the next episode of the rotation is
+// what the block's tail policy has to work with. The slot is 60 minutes, the
+// episodes are 25, and ep25's planner visible through cutOffsets puts a break
+// every five minutes — the cuts the airing may end on.
+func seriesCutShape(dynamic bool, policy tailPolicy, cuts fixedCuts) channelInput {
+	end := t0.Add(60 * time.Minute)
+	items := []domain.BlockItem{seriesBI("sa", "blk")}
+	return channelInput{
+		ChannelID: "chan1", TenantID: "t", Timezone: "UTC",
+		ScheduleItems: []domain.ScheduleItem{
+			{ID: "s1", BlockID: "blk", Recurrence: domain.RecurrenceOnce, StartAt: int64Ptr(t0.UnixMilli()), Active: true},
+			{ID: "s2", BlockID: "blk2", Recurrence: domain.RecurrenceOnce, StartAt: int64Ptr(end.UnixMilli()), Active: true},
+		},
+		BlockItems: map[string][]domain.BlockItem{
+			"blk":  items,
+			"blk2": {{ID: "b3", BlockID: "blk2", Position: 0, CatalogItemID: "p60"}},
+		},
+		CatalogDuration: map[string]int64{"p60": 60 * minMs, "filla": 5 * minMs, "fillb": 5 * minMs},
+		DynamicBlockIDs: map[string]bool{"blk": dynamic},
+		Series:          map[string]*seriesRun{"sa": seriesWalk("a", 4, 25*minMs, domain.SeriesAmount{Mode: domain.AmountCount, Count: 3})},
+		CutPlanner:      cuts,
+		FillerRules:     []domain.FillerRule{tailRule(1)},
+		PoolItems: map[string][]domain.FillerPoolItem{"tailpool": {
+			{ID: "x1", FillerPoolID: "tailpool", CatalogItemID: "filla"},
+			{ID: "x2", FillerPoolID: "tailpool", CatalogItemID: "fillb"},
+		}},
+		TailPolicies: map[string]tailPolicy{"blk": policy},
+	}
+}
+
+// cutOffsets are the planner's cuts for a 25-minute episode: one every five
+// minutes, all of them authored boundaries.
+var cutOffsets = fixedCuts{5 * minMs, 10 * minMs, 15 * minMs, 20 * minMs}
+
+func TestTailPolicy_CutReachesASeriesItem(t *testing.T) {
+	for _, dynamic := range []bool{false, true} {
+		name := "manual"
+		if dynamic {
+			name = "dynamic"
+		}
+		t.Run(name, func(t *testing.T) {
+			in := seriesCutShape(dynamic, tailPolicy{Kind: domain.TailPolicyCut, CutLimit: 20 * time.Minute}, cutOffsets)
+			var runs []tailRun
+			in.TailRuns = &runs
+			entries := entriesInWindow(expandChannel(in, t0, t0, t0.Add(7*24*time.Hour), newSelectionState()), t0, t0.Add(60*time.Minute))
+
+			last := entries[len(entries)-1]
+			if last.Kind != domain.EpgProgram || last.CatalogItemID != "a03" {
+				t.Fatalf("got %+v as the last entry, want the third episode as programming", last)
+			}
+			if last.StartAt != t0.Add(50*time.Minute).UnixMilli() || last.EndAt != t0.Add(60*time.Minute).UnixMilli() {
+				t.Fatalf("the cut airing covers %s..%s, want the leftover ending on the boundary",
+					time.UnixMilli(last.StartAt).UTC().Format("15:04"), time.UnixMilli(last.EndAt).UTC().Format("15:04"))
+			}
+			for _, e := range entries {
+				if e.Kind == domain.EpgTail {
+					t.Fatalf("the cut left filler in the slot: %+v", e)
+				}
+			}
+			if len(runs) != 0 {
+				t.Fatalf("the slot still reports a tail run: %+v", runs)
+			}
+			if !in.Series["sa"].played["a03"] {
+				t.Fatalf("the cut episode was not counted as aired, so the rotation would air it again")
+			}
+		})
+	}
+}
+
+// The cut costs as much of the programme as the block allows, and no more: a
+// limit smaller than what the boundary would cut leaves the tail to filler.
+func TestTailPolicy_CutDoesNotCutMoreThanItsLimit(t *testing.T) {
+	in := seriesCutShape(false, tailPolicy{Kind: domain.TailPolicyCut, CutLimit: 5 * time.Minute}, cutOffsets)
+	var runs []tailRun
+	in.TailRuns = &runs
+	entries := entriesInWindow(expandChannel(in, t0, t0, t0.Add(7*24*time.Hour), newSelectionState()), t0, t0.Add(60*time.Minute))
+
+	for _, e := range entries {
+		if e.Kind == domain.EpgProgram && e.CatalogItemID == "a03" {
+			t.Fatalf("a 20-minute cut aired with a 5-minute limit: %+v", e)
+		}
+	}
+	if len(runs) == 0 {
+		t.Fatalf("the leftover was not reported as a tail run")
+	}
+	if in.Series["sa"].played["a03"] {
+		t.Fatalf("an episode that did not air was counted as aired")
+	}
+}
+
+// Without a planned cut before the boundary there is nothing to end on: the cut
+// never lands mid-scene, so the block keeps the filler behaviour.
+func TestTailPolicy_CutNeedsAPlannedCutBeforeTheBoundary(t *testing.T) {
+	in := seriesCutShape(false, tailPolicy{Kind: domain.TailPolicyCut, CutLimit: 30 * time.Minute}, fixedCuts{20 * minMs})
+	var runs []tailRun
+	in.TailRuns = &runs
+	entries := entriesInWindow(expandChannel(in, t0, t0, t0.Add(7*24*time.Hour), newSelectionState()), t0, t0.Add(60*time.Minute))
+
+	for _, e := range entries {
+		if e.Kind == domain.EpgProgram && e.CatalogItemID == "a03" {
+			t.Fatalf("an episode aired without a planned cut to end on: %+v", e)
+		}
+	}
+	if len(runs) == 0 {
+		t.Fatalf("the leftover was not reported as a tail run")
+	}
+}
+
+// A leftover too short to be television is not cut either: the floor is the
+// two-minute minimum, so 'cut' never turns a slot into a title card.
+func TestTailPolicy_CutRefusesAStretchShorterThanTheFloor(t *testing.T) {
+	// The block is 46 minutes long: two whole episodes leave one minute.
+	end := t0.Add(46 * time.Minute)
+	in := seriesCutShape(false, tailPolicy{Kind: domain.TailPolicyCut, CutLimit: 30 * time.Minute}, cutOffsets)
+	in.ScheduleItems[1].StartAt = int64Ptr(end.UnixMilli())
+	entries := entriesInWindow(expandChannel(in, t0, t0, t0.Add(7*24*time.Hour), newSelectionState()), t0, end)
+
+	for _, e := range entries {
+		if e.Kind == domain.EpgProgram && e.CatalogItemID == "a03" {
+			t.Fatalf("a one-minute leftover aired as a programme: %+v", e)
+		}
+	}
+}
+
+// The default policy keeps 0.6.8 behaviour exactly: the leftover is filler, and
+// the episode that did not fit is not aired and not counted.
+func TestTailPolicy_FillerStillCoversASeriesTail(t *testing.T) {
+	in := seriesCutShape(false, tailPolicy{Kind: domain.TailPolicyFiller}, cutOffsets)
+	var runs []tailRun
+	in.TailRuns = &runs
+	entries := entriesInWindow(expandChannel(in, t0, t0, t0.Add(7*24*time.Hour), newSelectionState()), t0, t0.Add(60*time.Minute))
+
+	tails := 0
+	for _, e := range entries {
+		if e.Kind == domain.EpgTail {
+			tails++
+		}
+		if e.Kind == domain.EpgProgram && e.CatalogItemID == "a03" {
+			t.Fatalf("the default policy aired the next episode: %+v", e)
+		}
+	}
+	if tails == 0 {
+		t.Fatalf("the leftover aired nothing")
+	}
+	if len(runs) == 0 {
+		t.Fatalf("the filler run was not reported")
+	}
+	if in.Series["sa"].played["a03"] {
+		t.Fatalf("an episode that did not air was counted as aired")
+	}
+}
+
+// trimAtCuts is the primitive both triggers use: it airs the segments up to the
+// last cut that fits, airs the breaks before it, and airs no break after it (the
+// airing ends where the segment does).
+func TestTrimAtCuts_EndsOnTheLastCutThatFits(t *testing.T) {
+	in := channelInput{
+		ChannelID: "chan1", TenantID: "t",
+		FillerRules: []domain.FillerRule{{
+			ID: "mid", Scope: domain.ScopeBlock, ScopeID: "blk", Kind: domain.FillerMidRoll,
+			FillerPoolID: "mids", Selection: domain.SelectionSequential,
+		}},
+		PoolItems:       map[string][]domain.FillerPoolItem{"mids": {{ID: "m1", FillerPoolID: "mids", CatalogItemID: "ad"}}},
+		CatalogDuration: map[string]int64{"ad": minMs},
+	}
+	mid := in.breakSource(domain.FillerMidRoll, "blk", time.UTC, newSelectionState())
+	seg := segmenter{planner: cutOffsets, mid: mid, channelID: "chan1", blockID: "blk"}
+	prog := domain.EpgEntry{
+		ID: "x", TenantID: "t", ChannelID: "chan1", Kind: domain.EpgProgram, CatalogItemID: "ep",
+		StartAt: t0.UnixMilli(), EndAt: t0.Add(25 * time.Minute).UnixMilli(),
+	}
+
+	// A 12-minute deadline: the cut at 5 fits, its one-minute break pushes the
+	// cut at 10 to minute 11, which still fits; the cut at 15 lands on 17.
+	res := seg.trimAtCuts(prog, t0.Add(12*time.Minute))
+	if !res.aired || len(res.entries) != 3 {
+		t.Fatalf("got aired=%v with %d entries, want a segment, its break and the next segment", res.aired, len(res.entries))
+	}
+	if res.cutShort != 15*time.Minute {
+		t.Fatalf("cutShort = %s, want 15m (the item ends at its 10-minute cut)", res.cutShort)
+	}
+	last := res.entries[len(res.entries)-1]
+	if last.EndAt != t0.Add(11*time.Minute).UnixMilli() {
+		t.Fatalf("the airing ends at %s, want 12:11", time.UnixMilli(last.EndAt).UTC().Format("15:04"))
+	}
+	if res.entries[1].Kind != domain.EpgMidRoll {
+		t.Fatalf("the break before the last cut did not air: %+v", res.entries)
+	}
+}
+
+// Without a cut before the deadline the item is not aired at all, so the caller
+// keeps its own behaviour (filler, or the programme whole).
+func TestTrimAtCuts_ReportsNothingWhenNoCutFits(t *testing.T) {
+	seg := segmenter{planner: cutOffsets, channelID: "chan1"}
+	prog := domain.EpgEntry{
+		ID: "x", TenantID: "t", ChannelID: "chan1", Kind: domain.EpgProgram, CatalogItemID: "ep",
+		StartAt: t0.UnixMilli(), EndAt: t0.Add(25 * time.Minute).UnixMilli(),
+	}
+	if res := seg.trimAtCuts(prog, t0.Add(4*time.Minute)); res.aired || len(res.entries) != 0 {
+		t.Fatalf("got %+v, want nothing aired", res)
+	}
+}
