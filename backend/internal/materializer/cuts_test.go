@@ -447,3 +447,70 @@ func TestHealSplitGroups_MidAiringRunKeepsOneGroup(t *testing.T) {
 		}
 	}
 }
+
+// TestSplitWithin_GivesUpBreaksBeforeContent is the deadline contract in one
+// place (issue #127): a midroll that would push the airing past its deadline is
+// left out and the item plays on through that cut; the item itself is only cut
+// at the deadline when it cannot fit even with no break at all.
+func TestSplitWithin_GivesUpBreaksBeforeContent(t *testing.T) {
+	const min = int64(60 * 1000)
+	pool, dur := gapPool([]string{"ad"}, []int64{120}) // one 2-minute ad per break
+	src := templateSource(fillRule("pool", 2*60*sec, 1), pool, dur)
+	t0 := time.Date(2026, 9, 30, 21, 0, 0, 0, time.UTC)
+	seg := segmenter{planner: FixedCuts(10*min, 20*min, 30*min), mid: src, channelID: "chan1"}
+	prog := domain.EpgEntry{
+		ID: "e", TenantID: "t", ChannelID: "chan1", Kind: domain.EpgProgram,
+		CatalogItemID: "film", StartAt: t0.UnixMilli(), EndAt: t0.Add(40 * time.Minute).UnixMilli(),
+	}
+
+	// 40 minutes plus three breaks of 2 = 46, and the visit has 45: one break
+	// goes — the last one — and the episode still airs whole.
+	res := seg.splitWithin(prog, t0.Add(45*time.Minute), true)
+	if !res.aired || res.skipped != 1 || res.cutShort != 0 {
+		t.Fatalf("res = %+v, want aired with 1 skipped break and nothing cut", res)
+	}
+	if got, want := spanEnd(res.entries), t0.Add(44*time.Minute); !got.Equal(want) {
+		t.Fatalf("airing ends at %s, want %s (the last break dropped)", got, want)
+	}
+
+	// A window too tight for any break at all plays the episode straight
+	// through.
+	res = seg.splitWithin(prog, t0.Add(41*time.Minute), true)
+	if !res.aired || res.skipped != 3 || res.cutShort != 0 {
+		t.Fatalf("res = %+v, want aired with 3 skipped breaks and nothing cut", res)
+	}
+	for _, e := range res.entries {
+		if e.Kind != domain.EpgProgram {
+			t.Fatalf("entry %+v: a break aired when the deadline could not pay for it", e)
+		}
+	}
+
+	// The same item with room for the breaks keeps them all.
+	res = seg.splitWithin(prog, t0.Add(46*time.Minute), true)
+	if !res.aired || res.skipped != 0 || res.cutShort != 0 || len(res.entries) != 7 {
+		t.Fatalf("res = %+v (%d entries), want the 3 breaks aired", res, len(res.entries))
+	}
+
+	// A deadline the item cannot meet without breaks trims it, and says by how
+	// much.
+	res = seg.splitWithin(prog, t0.Add(25*time.Minute), true)
+	if !res.aired || res.cutShort != 15*time.Minute {
+		t.Fatalf("res = %+v, want 15 minutes cut off the end", res)
+	}
+	if got, want := spanEnd(res.entries), t0.Add(25*time.Minute); !got.Equal(want) {
+		t.Fatalf("airing ends at %s, want the deadline %s", got, want)
+	}
+
+	// Without cut (a later episode of the same visit) it is not aired at all,
+	// which is the overrun policy issue #122 chose.
+	res = seg.splitWithin(prog, t0.Add(25*time.Minute), false)
+	if res.aired || len(res.entries) != 0 {
+		t.Fatalf("res = %+v, want nothing aired", res)
+	}
+
+	// A sliver too small to air is dropped instead of aired.
+	res = seg.splitWithin(prog, t0.Add(500*time.Millisecond), true)
+	if res.aired {
+		t.Fatalf("res = %+v, want nothing aired (no room for even a second)", res)
+	}
+}

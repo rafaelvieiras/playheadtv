@@ -890,14 +890,31 @@ strand keeps its identity, so its bumpers keep working untouched.
   22-minute episode), not a leftover. A tail rule that cannot fill the whole
   remainder leaves the usual short gap; the next item still starts on the
   boundary, so the grid does not drift.
-- **Episodes are never cut and never straddle a budget.** An episode starts
-  only if it ends at or before `budgetEnd`; the visit then stops there and the
-  tail closes the rest. The single exception is the **first** episode of a
-  visit: an item that aired nothing would leave its whole window to filler on
-  every occurrence, so that episode airs in full, a warning names the item and
-  the channel, and the grid slips once. The next item budgets from its own
-  start, so one overrun does not accumulate. (Skipping the episode instead
-  would say the show is not on tonight, which is worse than 15 minutes late.)
+- **An episode never straddles a budget, and the budget gives before the
+  programme does (issue #127).** An episode starts only if it ends at or before
+  `budgetEnd`; the visit then stops there and the tail closes the rest. Two
+  things give way, in this order, so that the grid holds:
+  1. **The midrolls inside the episode.** A cut episode carries the breaks
+     between its segments, and those breaks are part of what has to fit: an
+     airing that would end past `budgetEnd` because of a break drops that break
+     (the last one first) and plays through the cut instead. This is the case
+     that showed up in production — a 25-minute episode plus its three midrolls
+     is 30 minutes and did not fit the 28 the budget had left, and dropping the
+     breaks kept both the episode and the grid.
+  2. **The episode's own tail, and only for the visit's first airing.** If the
+     item does not fit even with no break at all, the first airing of the visit
+     is cut at `budgetEnd` instead of airing whole: an item that aired nothing
+     would leave its whole window to filler and push every following item late,
+     which is exactly the drift this section exists to prevent. A later episode
+     of the same visit is dropped as before — a 6-minute sliver of a show is
+     worse than not airing it.
+
+  Both are logged once per block item per pass (`warnBudgetSqueeze`), naming how
+  many midrolls were skipped and how many seconds were cut, because the grid no
+  longer says anything about a show that does not fit its slot: whoever authored
+  the block has to see it. A **unit** (a programme with its preroll and
+  postroll, in a continuous block) cannot be cut, so its first airing keeps the
+  old tolerated overrun (`warnBudgetSlip`).
 - **The break between two items belongs to the visit it closes (issue
   #127).** `emitSeries` airs a midroll between two episodes of the visit; the
   break that separates the visit from the *next item* of the block is its exit
@@ -907,7 +924,8 @@ strand keeps its identity, so its bumpers keep working untouched.
   break aired *after* `budgetEnd` and every visit overran by its length, so the
   whole grid slid 2-3 minutes per item.
 - **Preroll, postroll and cuts are unchanged.** A cut episode takes the breaks'
-  time inside the visit. The postroll of the *block* is still reserved before
+  time inside the visit, and `segmenter.splitWithin` is what keeps that time
+  inside the deadline (see the two steps above). The postroll of the *block* is still reserved before
   the occurrence boundary (issue #10), so a budgeted item's `budgetEnd` is
   already inside what the block can use and its own exit break needs no further
   reservation. A budget too short to hold the break and anything else stops the

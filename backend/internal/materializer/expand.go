@@ -2,6 +2,7 @@ package materializer
 
 import (
 	"encoding/binary"
+	"fmt"
 	"hash/fnv"
 	"sort"
 	"time"
@@ -771,8 +772,8 @@ func emitSeries(
 	if budgeted && budgetEnd.After(limit) {
 		budgetEnd = limit
 	}
-	// slipped reports the one overrun the budget tolerates: the first episode
-	// of a visit, which never gets cut and never leaves the window empty.
+	// slipped reports the one overrun the budget tolerates: the first airing of
+	// a unit, which is a whole programme with its own filler and cannot be cut.
 	slipped := false
 	reached := func() bool {
 		switch visit.Amount.Mode {
@@ -801,13 +802,16 @@ func emitSeries(
 		if !ok {
 			break
 		}
-		// epLimit is what this episode (and the break before it) must fit in.
-		// The first episode of a budgeted visit is bounded only by the real
-		// boundary: an item that aired nothing would hand its whole window to
-		// filler on every occurrence, so its episode airs whole instead and
-		// the grid slips once (see the warning below).
+		// epLimit is what this episode (and the break before it) must fit in. A
+		// budgeted visit's end is a boundary of its own and is honoured exactly:
+		// an episode that does not fit it loses the midrolls it cannot pay for,
+		// and the visit's first airing is cut short instead of allowed to
+		// overrun, because a slip moves every item after it (issue #127). A unit
+		// is a programme with its preroll and postroll and cannot be cut, so its
+		// first airing keeps the one tolerated overrun instead of leaving the
+		// window to the tail.
 		epLimit := limit
-		if budgeted && aired > 0 && budgetEnd.Before(epLimit) {
+		if budgeted && (visit.Unit == nil || aired > 0) {
 			epLimit = budgetEnd
 		}
 		if visit.Unit != nil {
@@ -960,7 +964,28 @@ func emitSeries(
 			e.RotationNext = &r
 		}
 		// An episode cut into segments (cuts.go) takes the breaks' time too.
-		epEntries := segmenter{planner: visit.Cuts, mid: visit.Mid, channelID: channelID, blockID: visit.BlockID}.split(e)
+		seg := segmenter{planner: visit.Cuts, mid: visit.Mid, channelID: channelID, blockID: visit.BlockID}
+		var epEntries []domain.EpgEntry
+		if budgeted && visit.Unit == nil {
+			// The budget is the visit's own end, so the episode is made to fit
+			// it rather than allowed to overrun it: midrolls it cannot pay for
+			// are dropped, and the visit's first airing is cut short instead of
+			// slipping (a later one is dropped as issue #122 chose).
+			fitted := seg.splitWithin(e, epLimit, aired == 0)
+			if !fitted.aired {
+				completed = true
+				break
+			}
+			epEntries = fitted.entries
+			if fitted.skipped > 0 || fitted.cutShort > 0 {
+				if !run.squeezeLogged {
+					run.squeezeLogged = true
+					warnBudgetSqueeze(blockItemID, channelID, budget, fitted.skipped, fitted.cutShort)
+				}
+			}
+		} else {
+			epEntries = seg.split(e)
+		}
 		epEnd = spanEnd(epEntries)
 		if strict && epEnd.After(epLimit) {
 			// Stopping because the budget is spent is the visit ending, so the
@@ -1008,13 +1033,33 @@ func emitSeries(
 // would otherwise fill a whole window with millions of rows.
 const maxRepeatEntries = maxSeriesEntries
 
-// warnBudgetSlip names the one overrun a duration amount tolerates: an episode
-// longer than the whole budget, aired whole instead of cut, which pushes every
-// following item of that occurrence late (issue #122). The next item budgets
-// from its own start, so the slip does not accumulate.
+// warnBudgetSlip names the one overrun a duration amount tolerates: a unit
+// (a programme with its preroll and postroll) longer than the whole budget,
+// aired whole instead of cut, which pushes every following item of that
+// occurrence late (issue #122). The next item budgets from its own start, so
+// the slip does not accumulate. Episodes, which can be cut, no longer slip:
+// see warnBudgetSqueeze.
 func warnBudgetSlip(blockItemID, channelID string, budget time.Duration, over time.Duration) {
 	logging.Warnf("materializer: block item %s on channel %s: an episode does not fit its %d-minute budget and airs whole, so the grid slips %d s (the next item realigns to its own budget)",
 		blockItemID, channelID, int(budget.Minutes()), int(over.Seconds()))
+}
+
+// warnBudgetSqueeze tells whoever authored the block what the budget did to the
+// programme it holds: the midrolls it gave up and the seconds it cut off the
+// end. It is the author-facing half of issue #127 — the grid no longer says
+// anything about a show that does not fit its slot, so the log has to.
+func warnBudgetSqueeze(blockItemID, channelID string, budget time.Duration, skipped int, cutShort time.Duration) {
+	var what string
+	switch {
+	case skipped > 0 && cutShort > 0:
+		what = fmt.Sprintf("%d midroll(s) are skipped and the last segment is cut %d s short", skipped, int(cutShort.Seconds()))
+	case skipped > 0:
+		what = fmt.Sprintf("%d midroll(s) are skipped", skipped)
+	default:
+		what = fmt.Sprintf("it is cut %d s short", int(cutShort.Seconds()))
+	}
+	logging.Warnf("materializer: block item %s on channel %s: an episode does not fit its %d-minute budget, so %s (give the item a budget that fits its own length, or shorten its breaks, to air it whole)",
+		blockItemID, channelID, int(budget.Minutes()), what)
 }
 
 // fillLoopingBlock inserts, starting at cursor, entries drawn from a

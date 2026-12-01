@@ -1797,3 +1797,18 @@ repo never contains.
       `TestSweepLogSaysWhatItListed`. Open: find out whether this server
       (`Tinyfin`) supports the filter at all — if it does not, the incremental
       mode is only correct, never faster, on this deployment.
+- [x] The budget gives before the programme does (2026-12-01, follow-up of #127):
+      measured on the deployed grid, the two visits that still drifted (+1:10
+      and +3:11) were not shows longer than their slot — the episode always fit
+      (24:49 in a 27:11 window). The breaks inside the split did not (5:33), and
+      the first-episode exception was being spent on them. `segmenter.splitWithin`
+      now plans the breaks on the all-breaks timeline and drops them last-first
+      until the airing fits the deadline, truncating the item only when it does
+      not fit break-free — and only for the visit's first airing, since a later
+      episode is still dropped instead of aired as a sliver (#122). Logged once
+      per block item per pass (`warnBudgetSqueeze`), naming skipped midrolls and
+      seconds cut. Tests: `TestSplitWithin_GivesUpBreaksBeforeContent`,
+      `TestAmountDuration_MidrollsGiveWayToTheEpisode`,
+      `TestAmountDuration_OverrunEpisodeIsCutAtTheBudgetSoTheGridHolds` (which
+      replaces the test that pinned the old slip). Not done: airing a *shorter*
+      cut of the same show (skip a segment) when even break-free it does not fit.

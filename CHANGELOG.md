@@ -11,6 +11,18 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+### Fixed
+
+- A budgeted visit no longer overruns when the episode's own midrolls are what
+  push it past the budget. The episode keeps airing whole and the breaks it
+  cannot pay for are dropped (last one first), and only the visit's first airing
+  is cut short at the budget when even a break-free episode does not fit — the
+  case measured in production, where a 25-minute episode plus three midrolls is
+  30 minutes and did not fit the 28 a 30-minute budget leaves after its exit
+  break, so every visit slid 1-3 minutes further off the half hour. A later
+  episode of the same visit is still dropped rather than aired as a sliver
+  (issue #122), and each squeeze is logged once per block item per pass.
+
 ## [0.6.2] - 2026-12-01
 
 ### Added
