@@ -29,19 +29,17 @@ const residualScanWindow = 7 * 24 * time.Hour
 // channel's configuration read-only, so it reports what a regeneration would
 // really leave, per block with the longest stretch seen. Nothing is blocked.
 func (in channelInput) unfilledSlotWarnings(now time.Time, horizon time.Duration) []Warning {
-	return residualWarnings(in.residualScan(now, horizon, newBudgetFindings()))
+	return residualWarnings(in.residualScan(now, horizon, newWarningSinks()))
 }
 
-// residualScan expands horizon of the channel's configuration read-only and
-// returns the stretches its slots were left with. findings collects the budget
-// findings of that expansion — the same walk that airs the programs knows which
-// ones it had to squeeze — and must not be nil.
-func (in channelInput) residualScan(now time.Time, horizon time.Duration, findings *budgetFindings) []residual {
-	var found []residual
-	in.Residuals = &found
-	in.Budget = findings
+// residualScan expands horizon of the channel's configuration read-only with
+// sinks armed, so the caller gets every warning the run collects (the budget
+// findings, the empty stretches, the stretches the tail filled) out of that one
+// walk, and returns the stretches its slots were left with.
+func (in channelInput) residualScan(now time.Time, horizon time.Duration, sinks *warningSinks) []residual {
+	sinks.arm(&in)
 	expandChannel(in, now, now, now.Add(horizon), newSelectionState())
-	return found
+	return sinks.residuals
 }
 
 // residualWarnings renders one warning per block, with the longest stretch of

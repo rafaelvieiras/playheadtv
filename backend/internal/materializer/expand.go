@@ -99,6 +99,11 @@ type channelInput struct {
 	// unit it let slip — for the budget warning. Collection is off in the
 	// normal materialization, as Residuals is.
 	Budget *budgetFindings
+	// TailRuns, when non-nil, collects the stretches a slot's leftover was
+	// covered by tail filler, for the tail-filler warning (issue #108): the
+	// filler does fill them, so Residuals cannot see them. Collection is off in
+	// the normal materialization too.
+	TailRuns *[]tailRun
 }
 
 // residual is a stretch of a slot that no entry covers although a real
@@ -107,6 +112,17 @@ type channelInput struct {
 type residual struct {
 	BlockID string
 	Length  time.Duration
+}
+
+// tailRun is a stretch of a slot that tail filler covered because no whole
+// programme fitted it (issue #108): Length is the whole stretch, Items how
+// many filler entries went into it. A run of many short items reads as a loop
+// of idents; one long item reads as a break that overstayed. Both are filler
+// where a programme was supposed to be, and the guide does not say so.
+type tailRun struct {
+	BlockID string
+	Length  time.Duration
+	Items   int
 }
 
 // selectionState carries the mutable, ephemeral bookkeeping a single Run()
@@ -1373,6 +1389,7 @@ func expandLayer(in channelInput, now, scanFrom, windowEnd time.Time, state *sel
 		baseIn.BaseScheduleItems = nil
 		baseIn.HasBase = false
 		baseIn.Residuals = nil
+		baseIn.TailRuns = nil
 		// Its own selection state: the base layer's rotations and filler
 		// cursors must not start where the pinned layer's ended.
 		baseEntries = expandLayer(baseIn, now, scanFrom, windowEnd, newSelectionState())
@@ -1417,6 +1434,19 @@ func expandLayer(in channelInput, now, scanFrom, windowEnd time.Time, state *sel
 			return
 		}
 		*in.Residuals = append(*in.Residuals, residual{BlockID: blockID, Length: to.Sub(from)})
+	}
+
+	// noteTailRun records a slot's leftover that the tail filler covered, so a
+	// slot that turns into a run of filler is visible to its author and not only
+	// to a viewer at midnight (issue #108). None of this is a gap, which is why
+	// noteResidual above cannot see it: the filler fills it.
+	noteTailRun := func(blockID string, from, to time.Time, filled []domain.EpgEntry) {
+		if in.TailRuns == nil || len(filled) == 0 {
+			return
+		}
+		if length := to.Sub(from); length >= tailRunMin {
+			*in.TailRuns = append(*in.TailRuns, tailRun{BlockID: blockID, Length: length, Items: len(filled)})
+		}
 	}
 
 	baseHoleIsResidual := false
@@ -1494,6 +1524,7 @@ func expandLayer(in channelInput, now, scanFrom, windowEnd time.Time, state *sel
 			tailRule := resolveFillerRule(in.FillerRules, domain.FillerTail, continuous.RunKey(), in.ChannelID)
 			tailEntries, tailEnd := fillGap(tailRule, in.PoolItems, in.CatalogDuration, end, to, domain.EpgTail, in.TenantID, in.ChannelID, generatedAt, &continuous.ID, state, false)
 			entries = append(entries, tailEntries...)
+			noteTailRun(continuous.RunKey(), end, tailEnd, tailEntries)
 			end = tailEnd
 		}
 		if end.Before(to) {
@@ -1607,6 +1638,7 @@ func expandLayer(in channelInput, now, scanFrom, windowEnd time.Time, state *sel
 			if cursor.Before(nominalNextStart) && tailRule != nil {
 				tailEntries, tailEnd := fillGap(tailRule, in.PoolItems, in.CatalogDuration, cursor, nominalNextStart, domain.EpgTail, in.TenantID, in.ChannelID, generatedAt, &scheduleItemID, state, true)
 				entries = append(entries, tailEntries...)
+				noteTailRun(occ.BlockID, cursor, tailEnd, tailEntries)
 				cursor = tailEnd
 			}
 			if hasNextOccurrence {
@@ -1828,6 +1860,7 @@ func expandLayer(in channelInput, now, scanFrom, windowEnd time.Time, state *sel
 		if postActualEnd.Before(nominalNextStart) && tailRule != nil {
 			tailEntries, tailEnd := fillGap(tailRule, in.PoolItems, in.CatalogDuration, postActualEnd, nominalNextStart, domain.EpgTail, in.TenantID, in.ChannelID, generatedAt, &scheduleItemID, state, true)
 			entries = append(entries, tailEntries...)
+			noteTailRun(occ.BlockID, postActualEnd, tailEnd, tailEntries)
 			cursor = tailEnd
 		} else {
 			cursor = postActualEnd

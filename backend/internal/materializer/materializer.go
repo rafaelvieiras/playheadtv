@@ -737,17 +737,15 @@ func (m *Materializer) materializeChannel(ctx context.Context, ch domain.Channel
 	if err != nil {
 		return nil, err
 	}
-	// Armed before the expansion: the budget findings and the empty stretches are
-	// what the pass itself had to cut, skip or leave open, not a simulation of it
-	// (issues #132, #135). It collects nothing unless someone reads it.
-	findings := newBudgetFindings()
-	in.Budget = findings
-	var residuals []residual
-	in.Residuals = &residuals
+	// Armed before the expansion: the budget findings, the empty stretches and the
+	// stretches the tail filled are what the pass itself did, not a simulation of
+	// it (issues #132, #135, #108). It collects nothing unless someone reads it.
+	sinks := newWarningSinks()
+	sinks.arm(&in)
 	if err := m.materializeLoaded(ctx, ch, tenantID, in, now, scanFrom, windowEnd, state); err != nil {
 		return nil, err
 	}
-	return channelWarnings(in, findings, residuals), nil
+	return channelWarnings(in, sinks), nil
 }
 
 // materializeLoaded is the pass itself, over an input the caller already read.
@@ -1201,6 +1199,11 @@ const (
 	// grid holds and the programme simply airs shorter than authored
 	// (issue #132).
 	WarningBudgetFit = "budget-fit"
+	// WarningTailFiller: no whole programme fits the end of a block's slot, so
+	// its tail filler covers tailRunMin or more there — a run of filler where a
+	// programme was supposed to be, which the guide does not distinguish from
+	// programming (issue #108). Informational.
+	WarningTailFiller = "tail-filler"
 )
 
 // Warning is a problem found in a channel's stored configuration that makes
@@ -1251,13 +1254,13 @@ func repeatWarnings(items []domain.ScheduleItem, blockItems map[string][]domain.
 }
 
 // channelWarnings is the complete list for a channel whose input is already
-// loaded: what the loader found, the empty stretches the expansion reported and
-// the budget findings it produced. One definition, so the list a run publishes
-// and the list computed on demand say the same things about the same
-// configuration.
-func channelWarnings(in channelInput, findings *budgetFindings, residuals []residual) []Warning {
-	warnings := append(slices.Clone(in.Warnings), residualWarnings(residuals)...)
-	warnings = append(warnings, findings.warnings(in.blockOfBlockItem())...)
+// loaded: what the loader found plus what the expansion that ran collected in
+// its sinks (see warningSinks). One definition, so the list a run publishes and
+// the list computed on demand say the same things about the same configuration.
+func channelWarnings(in channelInput, sinks *warningSinks) []Warning {
+	warnings := append(slices.Clone(in.Warnings), residualWarnings(sinks.residuals)...)
+	warnings = append(warnings, tailRunWarnings(sinks.tailRuns)...)
+	warnings = append(warnings, sinks.findings.warnings(in.blockOfBlockItem())...)
 	if warnings == nil {
 		warnings = []Warning{}
 	}
@@ -1300,15 +1303,14 @@ func (m *Materializer) Warnings(ctx context.Context, tenantID string, ch domain.
 	if err != nil {
 		return nil, err
 	}
-	// Budget findings come from the same expansion the residual scan runs, so
-	// the sink is armed before it: a visit squeezed to fit the grid has to reach
-	// the operator, not only the log (issue #132).
-	findings := newBudgetFindings()
 	// The scan is the only expansion behind this answer, so it is also what the
 	// list describes — and it consumes the loaded series runs, which nothing
-	// reads afterwards.
-	residuals := in.residualScan(now, residualScanWindow, findings)
-	warnings := channelWarnings(in, findings, residuals)
+	// reads afterwards. Its sinks are armed for it, which is what lets a visit
+	// squeezed to fit the grid (issue #132) and a slot covered by filler (issue
+	// #108) reach the operator instead of only the log.
+	sinks := newWarningSinks()
+	in.residualScan(now, residualScanWindow, sinks)
+	warnings := channelWarnings(in, sinks)
 	if hasRev {
 		m.warnings.put(tenantID, ch.ID, rev, warnings)
 	}
