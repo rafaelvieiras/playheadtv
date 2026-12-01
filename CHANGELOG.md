@@ -11,6 +11,11 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-11-30
+
+One migration applies on start (`media_source` gains the three sync-health
+columns): back up the data volume first (see `deploy/README.md`).
+
 ### Added
 
 - A pull sweep reports how it went, and does less work (migration `0033`). The
