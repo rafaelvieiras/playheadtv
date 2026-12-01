@@ -1,0 +1,19 @@
+-- Coverage lookups by catalogue item (issue #142, migration 0035).
+--
+-- All three phases of the issue ask the same shape of question — does this item
+-- air, when, and how often — which is a lookup of epg_entry by catalog_item_id
+-- over the materialised window. Until now the only index on the table starts at
+-- channel_id, so a per-item lookup scanned the whole window: 15,554 items
+-- against a 59,770-entry window is ~900M comparisons, an hour on the box.
+--
+-- The endpoints do not run one lookup per item anyway (see the tests in
+-- internal/catalogsync/plan_test.go): they group the window by item once and
+-- join the catalogue against that result. This index is what makes that one
+-- pass an ordered index scan instead of a scan plus a sort, and it is what keeps
+-- a single-item lookup (GET /catalog-items/{id} with its airing summary) cheap
+-- once phase 2 adds it.
+--
+-- tenant_id leads because the coverage pass groups one tenant's window: with the
+-- equality on tenant_id, the next column already orders the group, so the pass
+-- needs no temporary B-tree. Same shape as idx_catalog_item_series_ext.
+CREATE INDEX IF NOT EXISTS idx_epg_entry_catalog_item ON epg_entry(tenant_id, catalog_item_id, start_at);

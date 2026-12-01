@@ -89,7 +89,13 @@ export function safeRouterPath(value: string | null | undefined): string | null 
   return path
 }
 
-async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+// captured lets a caller keep the Response of a request it also wants the body
+// of, without a second fetch. It is how getPage reads X-Total-Count.
+interface captured {
+  response?: Response
+}
+
+async function request<T>(path: string, options: RequestInit = {}, capture?: captured): Promise<T> {
   const token = useAuthStore.getState().token
 
   const headers = new Headers(options.headers)
@@ -101,6 +107,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   }
 
   const res = await fetch(path, { ...options, headers })
+  if (capture) capture.response = res
 
   if (res.status === 401) {
     // Session expired or was revoked server-side: drop the stale token (this
@@ -130,6 +137,24 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   }
 
   return body as T
+}
+
+/**
+ * One page of a listing that also reports how many rows the filters match:
+ * the catalogue and series listings send it in X-Total-Count, because the
+ * number is the same on every row and a page needs it for "1-50 of 15,554".
+ */
+export interface Paged<T> {
+  items: T
+  total: number | null
+}
+
+export async function getPage<T>(path: string): Promise<Paged<T>> {
+  const capture: captured = {}
+  const items = await request<T>(path, {}, capture)
+  const raw = capture.response?.headers.get('X-Total-Count')
+  const total = raw === undefined || raw === null || raw === '' ? null : Number(raw)
+  return { items, total: total !== null && Number.isFinite(total) ? total : null }
 }
 
 export const api = {

@@ -3,6 +3,7 @@ import { Navigate, createBrowserRouter } from 'react-router-dom'
 import { Layout } from '@/components/Layout'
 import { RequireAuth } from '@/components/RequireAuth'
 import { BlockEditorPage } from '@/pages/BlockEditorPage'
+import { CatalogPage } from '@/pages/CatalogPage'
 import { BlocksPage } from '@/pages/BlocksPage'
 import { ChannelPage } from '@/pages/ChannelPage'
 import { ChannelsPage } from '@/pages/ChannelsPage'
@@ -22,6 +23,7 @@ import { LoginPage } from '@/pages/LoginPage'
 import { ResetPasswordPage } from '@/pages/ResetPasswordPage'
 import { MediaSourcesPage } from '@/pages/MediaSourcesPage'
 import { PluginsPage } from '@/pages/PluginsPage'
+import { SeriesPage } from '@/pages/SeriesPage'
 import { StreamSelectorPage } from '@/pages/StreamSelectorPage'
 
 // A data router, not `<BrowserRouter>`: the editors guard a dirty form with
@@ -44,6 +46,8 @@ export const router = createBrowserRouter(
         { path: '/channels/:id', element: <ChannelPage /> },
         { path: '/blocks', element: <BlocksPage /> },
         { path: '/blocks/:id', element: <BlockEditorPage /> },
+        { path: '/catalog', element: <CatalogPage /> },
+        { path: '/series', element: <SeriesPage /> },
         { path: '/collections', element: <CollectionsPage /> },
         { path: '/collections/:id', element: <CollectionEditorPage /> },
         { path: '/filler-pools', element: <FillerPoolsPage /> },

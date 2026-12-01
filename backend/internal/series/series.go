@@ -35,13 +35,31 @@ type Episode struct {
 	GroupTitle string
 }
 
-// Summary is one series of the catalog, as GET /series lists it.
+// Summary is one series of the catalog, as GET /series lists it: the episodes
+// the source holds and, since issue #142, how much of the series the
+// materialised guide actually shows.
 type Summary struct {
 	MediaSourceID    string  `json:"media_source_id"`
 	SeriesExternalID *string `json:"series_external_id"`
 	SeriesTitle      string  `json:"series_title"`
 	EpisodeCount     int     `json:"episode_count"`
 	TotalDurationMs  int64   `json:"total_duration_ms"`
+
+	// EpisodesAiring is how many distinct episodes of the series have an entry
+	// in the materialised window: the unit that matters, since a long series in
+	// rotation cannot show every episode in a week.
+	EpisodesAiring int `json:"episodes_airing"`
+	// Airings is how many entries those episodes add up to.
+	Airings int `json:"airings"`
+	// NextAiringAt is the start of the next entry of any episode, nil when the
+	// series is not scheduled from now on.
+	NextAiringAt *int64 `json:"next_airing_at"`
+	// Channels is how many channels air at least one episode of the series.
+	Channels int `json:"channels"`
+	// TotalMatches is the number of series the filters match, carried by every
+	// row of a page (COUNT(*) OVER ()) so a listing can page without a second
+	// call.
+	TotalMatches int64 `json:"-"`
 }
 
 // NewAmount validates a client-supplied amount. No amount (nil) means one
@@ -291,26 +309,88 @@ func Decorate(ctx context.Context, db storage.DB, tenantID string, items []domai
 // List returns the series of the catalog (episodes grouped by media source,
 // external id and title), ordered by title. q matches the series title
 // accent- and case-insensitively; mediaSourceID narrows to one source.
-func List(ctx context.Context, db storage.DB, tenantID, q, mediaSourceID string, limit, offset int) ([]Summary, error) {
-	query := "SELECT media_source_id, series_external_id, series_title, COUNT(*) AS episode_count, SUM(duration_ms) AS total_duration_ms " +
-		"FROM catalog_item WHERE tenant_id = ? AND kind = 'episode' AND series_title IS NOT NULL AND duration_ms > 0"
-	args := []any{tenantID}
-	if q != "" {
-		// search_text is "folded title \n folded series title": match after the newline.
-		query += " AND search_text LIKE ?"
-		args = append(args, "%\n%"+catalogsync.FoldText(q)+"%")
-	}
-	if mediaSourceID != "" {
-		query += " AND media_source_id = ?"
-		args = append(args, mediaSourceID)
-	}
-	query += " GROUP BY media_source_id, series_external_id, series_title ORDER BY series_title, media_source_id LIMIT ? OFFSET ?"
-	args = append(args, limit, offset)
+// List lists the series a page at a time, filtered and ordered the way the
+// catalogue listing is (catalogsync.ListingFilter), with the coverage rollup of
+// issue #142 on each row.
+//
+// An empty Airing counts them all; "airs" keeps the series with at least one
+// episode in the materialised window, "never" the ones with none. That is a
+// HAVING and not a WHERE: it is a property of the group, not of a row.
+func List(ctx context.Context, db storage.DB, f catalogsync.ListingFilter) ([]Summary, error) {
+	query, args := seriesListingSQL(f)
 	var out []Summary
 	if err := db.Query(ctx, &out, query, args...); err != nil {
 		return nil, err
 	}
 	return out, nil
+}
+
+// seriesListingSQL builds the rollup query: the catalogue grouped by series,
+// left-joined to the per-item airing summary and to the channels that air the
+// series.
+//
+// Both guide CTEs aggregate before the join, so the episode count and the total
+// duration stay per-episode numbers instead of multiplying by the number of
+// airings or channels.
+func seriesListingSQL(f catalogsync.ListingFilter) (string, []any) {
+	args := []any{f.Now, f.TenantID}
+
+	// The channels a series reaches are per series, not per episode, so they are
+	// aggregated once over the window and joined on the series key.
+	query := catalogsync.AiredCTE + `,
+channels AS (
+	SELECT c.media_source_id AS media_source_id, c.series_external_id AS series_external_id,
+	       c.series_title AS series_title, COUNT(DISTINCT e.channel_id) AS channels
+	FROM epg_entry e JOIN catalog_item c ON c.id = e.catalog_item_id AND c.tenant_id = e.tenant_id
+	WHERE c.tenant_id = ? AND c.kind = 'episode'
+	GROUP BY c.media_source_id, c.series_external_id, c.series_title
+)
+SELECT c.media_source_id, c.series_external_id, c.series_title,
+       COUNT(*) AS episode_count, SUM(c.duration_ms) AS total_duration_ms,
+       COALESCE(SUM(a.airings), 0) AS airings,
+       COUNT(DISTINCT CASE WHEN a.catalog_item_id IS NOT NULL THEN c.id END) AS episodes_airing,
+       MIN(a.next_airing_at) AS next_airing_at,
+       COALESCE(MAX(ch.channels), 0) AS channels,
+       COUNT(*) OVER () AS total_matches
+FROM catalog_item c
+LEFT JOIN aired a ON a.catalog_item_id = c.id
+LEFT JOIN channels ch ON ch.media_source_id = c.media_source_id AND ch.series_title = c.series_title
+	AND ch.series_external_id IS c.series_external_id
+WHERE c.tenant_id = ? AND c.kind = 'episode' AND c.series_title IS NOT NULL AND c.duration_ms > 0`
+	args = append(args, f.TenantID, f.TenantID)
+
+	// The airing filter is the group's, so it does not go through Where; the query
+	// is the series title's, not the episode's.
+	shared := f
+	shared.Airing = catalogsync.AiringAny
+	shared.SeriesTitleOnly = true
+	query, args = shared.Where(query, args)
+
+	query += " GROUP BY c.media_source_id, c.series_external_id, c.series_title"
+
+	switch f.Airing {
+	case catalogsync.AiringAirs:
+		query += " HAVING COUNT(a.catalog_item_id) > 0"
+	case catalogsync.AiringNever:
+		query += " HAVING COUNT(a.catalog_item_id) = 0"
+	}
+	query += " ORDER BY " + seriesOrderBy(f.Sort) + " LIMIT ? OFFSET ?"
+	return query, append(args, f.Limit, f.Offset)
+}
+
+// seriesOrderBy is the page order, with the series title as the tie-break every
+// sort keeps so that pagination is stable.
+func seriesOrderBy(s catalogsync.ListingSort) string {
+	switch s {
+	case catalogsync.SortDuration:
+		return "total_duration_ms DESC, c.series_title, c.media_source_id"
+	case catalogsync.SortAdded:
+		return "MAX(c.date_added) DESC, c.series_title, c.media_source_id"
+	case catalogsync.SortAirings:
+		return "airings DESC, c.series_title, c.media_source_id"
+	default:
+		return "c.series_title, c.media_source_id"
+	}
 }
 
 // Exists reports whether the media source holds at least one episode of the series.

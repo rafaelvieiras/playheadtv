@@ -3,7 +3,9 @@ package api
 import (
 	"net/http"
 	"strconv"
+	"time"
 
+	"github.com/rafaelvieiras/playheadtv/backend/internal/catalogsync"
 	"github.com/rafaelvieiras/playheadtv/backend/internal/domain"
 	"github.com/rafaelvieiras/playheadtv/backend/internal/series"
 	"github.com/rafaelvieiras/playheadtv/backend/internal/storage"
@@ -15,37 +17,41 @@ func registerSeries(mux Router, db storage.DB) {
 }
 
 // listSeries lists the series the catalog holds (episodes grouped by media
-// source, external id and title) with their episode count and total duration:
-// what a series picker needs to add a series item to a block. q matches the
-// series title accent- and case-insensitively.
+// source, external id and title) with their episode count, total duration, and
+// how much of each series the materialised guide actually shows (issue #142).
+// The filters and the order are the catalogue listing's: q, media_source_id,
+// genre, series_external_id, airing (any|airs|never) and
+// sort (title|duration|added|airings).
 func listSeries(db storage.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
-		limit := defaultCatalogItemLimit
-		if v := q.Get("limit"); v != "" {
-			n, err := strconv.Atoi(v)
-			if err != nil || n <= 0 {
-				writeError(w, http.StatusBadRequest, "limit must be a positive integer")
-				return
-			}
-			limit = n
+		limit, offset, ok := parsePage(w, q)
+		if !ok {
+			return
 		}
-		if limit > maxCatalogItemLimit {
-			limit = maxCatalogItemLimit
+		filter := catalogsync.ListingFilter{
+			TenantID:         DefaultTenantID,
+			Query:            q.Get("q"),
+			MediaSourceID:    q.Get("media_source_id"),
+			Genre:            q.Get("genre"),
+			SeriesExternalID: q.Get("series_external_id"),
+			Airing:           catalogsync.AiringFilter(q.Get("airing")),
+			Sort:             catalogsync.ListingSort(q.Get("sort")),
+			Limit:            limit,
+			Offset:           offset,
+			Now:              time.Now().UnixMilli(),
 		}
-		offset := 0
-		if v := q.Get("offset"); v != "" {
-			n, err := strconv.Atoi(v)
-			if err != nil || n < 0 {
-				writeError(w, http.StatusBadRequest, "offset must be a non-negative integer")
-				return
-			}
-			offset = n
+		if err := filter.Valid(); err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
 		}
-		out, err := series.List(r.Context(), db, DefaultTenantID, q.Get("q"), q.Get("media_source_id"), limit, offset)
+		out, err := series.List(r.Context(), db, filter)
 		if err != nil {
 			handleDBError(w, err)
 			return
+		}
+		if len(out) > 0 {
+			w.Header().Set("X-Total-Count", strconv.FormatInt(out[0].TotalMatches, 10))
 		}
 		if out == nil {
 			out = []series.Summary{}

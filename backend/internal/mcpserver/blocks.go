@@ -3,6 +3,7 @@ package mcpserver
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -503,9 +504,14 @@ func deleteBlockItemHandler(db storage.DB, mat *materializer.Materializer) mcp.T
 }
 
 type searchSeriesInput struct {
-	Query         string `json:"query,omitempty" jsonschema:"series title to search (case- and accent-insensitive substring)"`
-	MediaSourceID string `json:"media_source_id,omitempty" jsonschema:"only series of this media source"`
-	Limit         int    `json:"limit,omitempty" jsonschema:"max results, default 50, capped at 200"`
+	Query            string `json:"query,omitempty" jsonschema:"series title to search (case- and accent-insensitive substring)"`
+	MediaSourceID    string `json:"media_source_id,omitempty" jsonschema:"only series of this media source"`
+	SeriesExternalID string `json:"series_external_id,omitempty" jsonschema:"only the series with this source-native id"`
+	Genre            string `json:"genre,omitempty" jsonschema:"only series with an episode in this genre (one whole genre name)"`
+	Airing           string `json:"airing,omitempty" jsonschema:"any (default), airs (the series has an episode in the materialised guide) or never (it has none)"`
+	Sort             string `json:"sort,omitempty" jsonschema:"title (default), duration, added or airings"`
+	Limit            int    `json:"limit,omitempty" jsonschema:"max results, default 50, capped at 200"`
+	Offset           int    `json:"offset,omitempty" jsonschema:"results to skip, for pagination"`
 }
 
 type searchSeriesOutput struct {
@@ -521,7 +527,26 @@ func searchSeriesHandler(db storage.DB) mcp.ToolHandlerFor[searchSeriesInput, se
 		if limit > 200 {
 			limit = 200
 		}
-		out, err := series.List(ctx, db, defaultTenantID, in.Query, in.MediaSourceID, limit, 0)
+		offset := in.Offset
+		if offset < 0 {
+			offset = 0
+		}
+		filter := catalogsync.ListingFilter{
+			TenantID:         defaultTenantID,
+			Query:            in.Query,
+			MediaSourceID:    in.MediaSourceID,
+			SeriesExternalID: in.SeriesExternalID,
+			Genre:            in.Genre,
+			Airing:           catalogsync.AiringFilter(in.Airing),
+			Sort:             catalogsync.ListingSort(in.Sort),
+			Limit:            limit,
+			Offset:           offset,
+			Now:              time.Now().UnixMilli(),
+		}
+		if err := filter.Valid(); err != nil {
+			return nil, searchSeriesOutput{}, err
+		}
+		out, err := series.List(ctx, db, filter)
 		if err != nil {
 			return nil, searchSeriesOutput{}, err
 		}

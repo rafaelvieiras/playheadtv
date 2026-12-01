@@ -140,6 +140,23 @@ actionable checklist.
       `add_block_item` (with `series`), `delete_block_item`, `search_series`,
       block editor "Add a series". Not yet: series items in
       filler pools are not decided.
+- [x] Catalogue coverage, phase 1 of #142 (2026-12-01): the catalogue and the
+      series have a screen each (`/catalog`, `/series`) and a listing that says
+      what airs. `GET /catalog-items` gains `airing` (`any|airs|never`), `genre`
+      (one whole genre of the comma-separated column, not a substring),
+      `series_external_id` and `sort` (`title|duration|added|airings`), and every
+      row carries `airings` and `next_airing_at`; `GET /series` takes the same
+      filters and rolls up `episode_count`, `episodes_airing`, `airings`,
+      `next_airing_at` and `channels`, with the airing filter as a `HAVING`.
+      Both send `X-Total-Count`, so a page knows the size of the filtered set.
+      Coverage is one aggregate over the materialised window joined to the
+      catalogue — never a `NOT EXISTS` per item — and migration `0035` adds
+      `epg_entry(tenant_id, catalog_item_id, start_at)` so that pass is an
+      ordered index scan; `internal/catalogsync/plan_test.go` pins the plan.
+      MCP `search_catalog`/`search_series` carry the same filters. Not yet:
+      `airing=never` still reads the grid (an item squeezed out of a block's
+      budget looks unreferenced), and the per-item airings and the series
+      coverage projection are phases 2–3.
 - [x] Composable catalog queries, stage 1: `block.criteria` and
       `filler_pool.criteria` hold a versioned JSON condition tree
       (`all`/`any`/`not` over field conditions, strict validation) instead of

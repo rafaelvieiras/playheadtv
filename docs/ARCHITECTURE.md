@@ -621,6 +621,58 @@ regeneration resumes the same sequence, and it mixes the channel id, so two
 channels never shuffle alike. Changing the order (or `per_round`/`series_order`)
 restarts the cursor.
 
+## Catalogue coverage (issue #142)
+
+Two questions the operator could not answer from the application: *what is in my
+catalogue*, and *what of it never airs*. `GET /catalog-items` and `GET /series`
+answer both, the web UI has a page for each (`/catalog` and `/series`), and the
+MCP tools `search_catalog` and `search_series` carry the same filters and the same
+rollup, so an agent and an operator see one answer, not two.
+
+**What a row carries.** Besides the `catalog_item` columns, each item row has
+`airings` (how many entries of the materialised window name the item) and
+`next_airing_at` (the start of the next one, null when nothing is scheduled from
+now on). A series row has `episode_count`, `episodes_airing` (distinct episodes
+the window shows), `airings`, `next_airing_at` and `channels` (how many channels
+air at least one of its episodes). `episodes_airing` is the number that judges a
+series: a long series in rotation cannot show 200 episodes in a week, while a
+series with eight episodes and none airing is not scheduled at all.
+
+**Where it is computed.** On demand, in one aggregate over the window, and never
+with a `NOT EXISTS` per item. `catalogsync.AiredCTE` groups `epg_entry` by
+`catalog_item_id` once and the listing left-joins the catalogue against that
+result; a per-item existence check against a 59,770-entry window is ~900M
+comparisons (an hour on the production box), while the pass is a second. `airing`
+(`any`, `airs`, `never`) is then a join condition and not a second scan, and the
+count of matching items rides along as `COUNT(*) OVER ()` in the `X-Total-Count`
+header, so a page knows the size of the whole filtered set without asking again.
+
+Migration `0035` adds `idx_epg_entry_catalog_item (tenant_id, catalog_item_id,
+start_at)`: `tenant_id` first so the equality keeps the group order, which is what
+turns the pass into an ordered covering index scan instead of an index scan plus a
+temporary B-tree for the `GROUP BY`. `TestListingQueryReadsTheWindowInItemOrder`
+pins that plan, the way `TestEpisodesQueryUsesTheSeriesIndex` pins the series one
+(issue #135) — the same trap: an index that satisfies the `ORDER BY` for free
+makes the planner read the whole tenant.
+
+The series rollup aggregates before it joins (`aired` per item, a `channels` CTE
+per series) so that `episode_count` and `total_duration_ms` stay per-episode
+numbers instead of multiplying by the number of airings or channels, and its
+`airing` filter is a `HAVING` because "the series airs" is a property of the group.
+
+**What `airing=never` means here.** It reads the grid: the items with no entry in
+the materialised window. That is not yet the same as "nothing can ever air this" —
+an item inside a block whose budget squeezes it out airs in no window, and so does
+one that is only eligible as filler of a pool whose rules are never used. Telling
+those apart needs the authoring configuration, not the grid, which is phase 3 of
+the issue; phase 1 says what is *not being shown*, and the copy on both pages says
+so.
+
+The openings a series reaches are also a phase 2 question: `GET
+/catalog-items/{id}/airings` and `GET /series/{source}/{id}/coverage` (with the
+"every episode shown by" projection from the rotation actually in force) are not
+built yet.
+
 ## Scheduling model
 
 Loosely inspired by ErsatzTV's Block Schedule + filler model
