@@ -909,10 +909,13 @@ strand keeps its identity, so its bumpers keep working untouched.
      of the same visit is dropped as before — a 6-minute sliver of a show is
      worse than not airing it.
 
-  Both are logged once per block item per pass (`warnBudgetSqueeze`), naming how
-  many midrolls were skipped and how many seconds were cut, because the grid no
-  longer says anything about a show that does not fit its slot: whoever authored
-  the block has to see it. A **unit** (a programme with its preroll and
+  Both are logged once per block item per pass (`warnBudgetSqueeze`) and
+  reported as a `budget-fit` warning on `GET /channels/{id}/epg-warnings`,
+  naming how many midrolls were skipped and how many seconds were cut, because
+  the grid no longer says anything about a show that does not fit its slot:
+  whoever authored the block has to see it, in the page where they author it
+  and not only in a log they do not read (issue #132). The collector keeps the
+  worst case per block item, since the warning path expands a week at a time. A **unit** (a programme with its preroll and
   postroll, in a continuous block) cannot be cut, so its first airing keeps the
   old tolerated overrun (`warnBudgetSlip`).
 - **The break between two items belongs to the visit it closes (issue
@@ -1920,9 +1923,13 @@ rules (list, rule editor and a live preview for sample items).
   configuration that leave parts of its grid silently empty, as
   `[{kind, block_id, block_item_id?, message}]` (empty list when none). Today:
   `criteria-error` (a criteria item or dynamic block whose query fails to
-  evaluate), `series-error` (an unreadable series spec) and `filler-ratio` (the
+  evaluate), `series-error` (an unreadable series spec), `filler-ratio` (the
   fillers configured between two programs of a continuous item or dynamic block
-  can exceed half of its shortest program; informational). It runs the
+  can exceed half of its shortest program; informational) and `budget-fit` (a
+  duration amount's budget cannot hold the programme it was given, so the visit
+  gave up midrolls, ended short of the authored programme, or — for a unit,
+  which cannot be cut — slipped past its boundary; the message names what the
+  budget took and what to change). It runs the
   materializer's own loader, which also logs each such item as an error with
   its ids; the item airs nothing until fixed. The admin guide shows them next
   to the other block warnings, and `preview_channel_grid_reset` returns the same

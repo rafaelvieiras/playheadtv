@@ -1812,3 +1812,14 @@ repo never contains.
       `TestAmountDuration_OverrunEpisodeIsCutAtTheBudgetSoTheGridHolds` (which
       replaces the test that pinned the old slip). Not done: airing a *shorter*
       cut of the same show (skip a segment) when even break-free it does not fit.
+- [x] What a budget does to a programme is visible where it is authored
+      (2026-12-01, item 4 of #132): the squeeze (midrolls skipped, seconds cut)
+      and the unit slip now reach `GET /channels/{id}/epg-warnings` as
+      `budget-fit`, one warning per block item with the worst case of the week
+      the collector expands, and `GET /channels/{id}/epg-preview` carries the
+      same list. The web guide gives it its own title instead of folding it into
+      `criteria-error`. Not done: the grid anchor #132 proposed — after v0.6.3 a
+      budgeted visit in a manual block cannot overrun at all (`epLimit` is the
+      budget and `splitWithin` guarantees it), so anchoring the budget to the
+      lap grid would be code no test could observe; the invariant is pinned by
+      `TestAmountDuration_NoEntryCrossesAGridBoundary` instead.

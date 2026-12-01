@@ -1066,6 +1066,11 @@ func (m *Materializer) PreviewResetWithWarnings(ctx context.Context, tenantID st
 	if err != nil {
 		return nil, nil, err
 	}
+	// The budget sink is armed here too: the preview is what an author looks
+	// at before saving, so a programme squeezed to fit the grid has to show up
+	// there and not only after a reset (issue #132).
+	findings := newBudgetFindings()
+	in.Budget = findings
 	generated := expandChannel(in, now, now.Add(-scanLookback), now.Add(m.window), newSelectionState())
 	out := make([]domain.EpgEntry, 0, len(generated))
 	for _, e := range generated {
@@ -1081,7 +1086,7 @@ func (m *Materializer) PreviewResetWithWarnings(ctx context.Context, tenantID st
 		out = append(out, e)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].StartAt < out[j].StartAt })
-	warnings := in.Warnings
+	warnings := append(in.Warnings, findings.warnings(in.blockOfBlockItem())...)
 	if warnings == nil {
 		warnings = []Warning{}
 	}
@@ -1145,6 +1150,13 @@ const (
 	// more that no item, tail filler or channel fallback rule covers, so the
 	// guide has a gap before the next timed item. Informational.
 	WarningUnfilledSlot = "unfilled-slot"
+	// WarningBudgetFit: a block item's duration budget cannot hold the
+	// programme it was given, so the visit gave up breaks, ended short of the
+	// authored programme, or (for a unit) slipped past the boundary. It names
+	// what the budget took, because nothing else in the guide shows it: the
+	// grid holds and the programme simply airs shorter than authored
+	// (issue #132).
+	WarningBudgetFit = "budget-fit"
 )
 
 // Warning is a problem found in a channel's stored configuration that makes
@@ -1203,9 +1215,15 @@ func (m *Materializer) Warnings(ctx context.Context, tenantID string, ch domain.
 	if err != nil {
 		return nil, err
 	}
+	// Budget findings come from the same expansion the residual scan runs, so
+	// the sink is armed before it: a visit squeezed to fit the grid has to reach
+	// the operator, not only the log (issue #132).
+	findings := newBudgetFindings()
+	in.Budget = findings
 	// Last: the expansion behind it consumes the loaded series runs, and
 	// nothing reads them afterwards.
 	warnings := append(in.Warnings, in.unfilledSlotWarnings(now)...)
+	warnings = append(warnings, findings.warnings(in.blockOfBlockItem())...)
 	if warnings == nil {
 		return []Warning{}, nil
 	}

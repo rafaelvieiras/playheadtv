@@ -94,6 +94,11 @@ type channelInput struct {
 	// and fallback, for the unfilled-slot warning. Collection is off in the
 	// normal materialization.
 	Residuals *[]residual
+	// Budget, when non-nil, collects what a duration budget did to the
+	// programmes it holds — the breaks it gave up, the seconds it cut, the
+	// unit it let slip — for the budget warning. Collection is off in the
+	// normal materialization, as Residuals is.
+	Budget *budgetFindings
 }
 
 // residual is a stretch of a slot that no entry covers although a real
@@ -649,6 +654,10 @@ type seriesVisit struct {
 	// in an endless walk started before the kept head ends. Zero for every
 	// other amount.
 	BudgetEnd time.Time
+	// Report, when set, collects what the budget did to this visit's programme
+	// for the channel's warnings (issue #132). Nil in the normal run, where
+	// the same facts only reach the log.
+	Report *budgetFindings
 }
 
 // midrollSource is what a midroll break needs: the resolved midroll rule and
@@ -874,7 +883,7 @@ func emitSeries(
 			cursor = unitEnd
 			if budgeted && !slipped && cursor.After(budgetEnd) {
 				slipped = true
-				warnBudgetSlip(blockItemID, channelID, budget, cursor.Sub(budgetEnd))
+				warnBudgetSlip(visit.Report, blockItemID, channelID, budget, cursor.Sub(budgetEnd))
 			}
 			if completed {
 				break
@@ -980,7 +989,7 @@ func emitSeries(
 			if fitted.skipped > 0 || fitted.cutShort > 0 {
 				if !run.squeezeLogged {
 					run.squeezeLogged = true
-					warnBudgetSqueeze(blockItemID, channelID, budget, fitted.skipped, fitted.cutShort)
+					warnBudgetSqueeze(visit.Report, blockItemID, channelID, budget, fitted.skipped, fitted.cutShort)
 				}
 			}
 		} else {
@@ -1000,7 +1009,7 @@ func emitSeries(
 		prevEpisode = true
 		if budgeted && !slipped && cursor.After(budgetEnd) {
 			slipped = true
-			warnBudgetSlip(blockItemID, channelID, budget, cursor.Sub(budgetEnd))
+			warnBudgetSlip(visit.Report, blockItemID, channelID, budget, cursor.Sub(budgetEnd))
 		}
 		completed = reached()
 		if completed && visit.RotIdx != nil && visit.RotNext != nil {
@@ -1039,16 +1048,17 @@ const maxRepeatEntries = maxSeriesEntries
 // occurrence late (issue #122). The next item budgets from its own start, so
 // the slip does not accumulate. Episodes, which can be cut, no longer slip:
 // see warnBudgetSqueeze.
-func warnBudgetSlip(blockItemID, channelID string, budget time.Duration, over time.Duration) {
+func warnBudgetSlip(report *budgetFindings, blockItemID, channelID string, budget time.Duration, over time.Duration) {
 	logging.Warnf("materializer: block item %s on channel %s: an episode does not fit its %d-minute budget and airs whole, so the grid slips %d s (the next item realigns to its own budget)",
 		blockItemID, channelID, int(budget.Minutes()), int(over.Seconds()))
+	report.slip(blockItemID, budget, over)
 }
 
 // warnBudgetSqueeze tells whoever authored the block what the budget did to the
 // programme it holds: the midrolls it gave up and the seconds it cut off the
 // end. It is the author-facing half of issue #127 — the grid no longer says
 // anything about a show that does not fit its slot, so the log has to.
-func warnBudgetSqueeze(blockItemID, channelID string, budget time.Duration, skipped int, cutShort time.Duration) {
+func warnBudgetSqueeze(report *budgetFindings, blockItemID, channelID string, budget time.Duration, skipped int, cutShort time.Duration) {
 	var what string
 	switch {
 	case skipped > 0 && cutShort > 0:
@@ -1060,6 +1070,7 @@ func warnBudgetSqueeze(blockItemID, channelID string, budget time.Duration, skip
 	}
 	logging.Warnf("materializer: block item %s on channel %s: an episode does not fit its %d-minute budget, so %s (give the item a budget that fits its own length, or shorten its breaks, to air it whole)",
 		blockItemID, channelID, int(budget.Minutes()), what)
+	report.squeeze(blockItemID, budget, skipped, cutShort)
 }
 
 // fillLoopingBlock inserts, starting at cursor, entries drawn from a
@@ -1108,6 +1119,7 @@ func fillLoopingBlock(
 	visitAnchor time.Time,
 	once bool,
 	state *selectionState,
+	report *budgetFindings,
 ) ([]domain.EpgEntry, time.Time) {
 	if len(items) == 0 {
 		return nil, cursor
@@ -1167,7 +1179,7 @@ func fillLoopingBlock(
 			emptySeries = 0
 			run.catchUp(cursor.UnixMilli())
 			rot, nxt := idx, idx+1
-			visit := seriesVisit{Amount: run.amount, Done: resumeDone, RotIdx: &rot, RotNext: &nxt, Unit: br}
+			visit := seriesVisit{Amount: run.amount, Done: resumeDone, RotIdx: &rot, RotNext: &nxt, Unit: br, Report: report}
 			// The first visit of the walk is the one a kept head may have cut
 			// short: its budget is anchored to the last boundary the previous
 			// generation left behind, advanced to the boundary the head reaches.
@@ -1474,7 +1486,7 @@ func expandLayer(in channelInput, now, scanFrom, windowEnd time.Time, state *sel
 		if start.Equal(in.KeptUntil) {
 			anchor = in.ContinuousVisitStart
 		}
-		loopEntries, end := fillLoopingBlock(in.BlockItems[continuous.RunKey()], in.Series, in.CatalogDuration, start, to, domain.EpgProgram, in.TenantID, in.ChannelID, generatedAt, &continuous.ID, continuousKey, resume, br, resolveFillerRule(in.FillerRules, domain.FillerTail, continuous.RunKey(), in.ChannelID), in.PoolItems, anchor, playOnce(continuous.RunKey()), state)
+		loopEntries, end := fillLoopingBlock(in.BlockItems[continuous.RunKey()], in.Series, in.CatalogDuration, start, to, domain.EpgProgram, in.TenantID, in.ChannelID, generatedAt, &continuous.ID, continuousKey, resume, br, resolveFillerRule(in.FillerRules, domain.FillerTail, continuous.RunKey(), in.ChannelID), in.PoolItems, anchor, playOnce(continuous.RunKey()), state, in.Budget)
 		entries = append(entries, loopEntries...)
 		// Whole programs no longer fit: the tail covers the leftover
 		// before the fallback does.
@@ -1589,7 +1601,7 @@ func expandLayer(in channelInput, now, scanFrom, windowEnd time.Time, state *sel
 			pre, mid, post := in.breakSources(occ.BlockID, loc, state)
 			br := newBreakLoop(pre, mid, post, stageFresh, in.TenantID, in.ChannelID, generatedAt, &scheduleItemID)
 			br.cuts, br.blockID = in.CutPlanner, occ.BlockID
-			loopEntries, newCursor := fillLoopingBlock(items, in.Series, in.CatalogDuration, cursor, nominalNextStart, domain.EpgProgram, in.TenantID, in.ChannelID, generatedAt, &scheduleItemID, cursorKey, 0, br, tailRule, in.PoolItems, time.Time{}, false, state)
+			loopEntries, newCursor := fillLoopingBlock(items, in.Series, in.CatalogDuration, cursor, nominalNextStart, domain.EpgProgram, in.TenantID, in.ChannelID, generatedAt, &scheduleItemID, cursorKey, 0, br, tailRule, in.PoolItems, time.Time{}, false, state, in.Budget)
 			entries = append(entries, loopEntries...)
 			cursor = newCursor
 			if cursor.Before(nominalNextStart) && tailRule != nil {
@@ -1713,7 +1725,7 @@ func expandLayer(in channelInput, now, scanFrom, windowEnd time.Time, state *sel
 					if run == nil || run.empty() {
 						continue
 					}
-					visit := seriesVisit{Amount: run.amount, Mid: midSrc, Cuts: in.CutPlanner, BlockID: occ.BlockID}
+					visit := seriesVisit{Amount: run.amount, Mid: midSrc, Cuts: in.CutPlanner, BlockID: occ.BlockID, Report: in.Budget}
 					// A duration amount gives the visit a hard end of its own
 					// (issue #122): the block's tail fills what the episodes
 					// left and the next item starts on that boundary, so the

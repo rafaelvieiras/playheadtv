@@ -11,6 +11,17 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+### Added
+
+- `GET /channels/{id}/epg-warnings` reports `budget-fit` when a duration
+  amount's budget cannot hold the programme it was given: the visit gave up
+  midrolls, ended short of the authored programme, or — for a unit, which cannot
+  be cut — slipped past its boundary. The message names what the budget took
+  (how many breaks, how many seconds) and what to change, so an operator no
+  longer has to read the server log to learn that a 30-minute slot is really a
+  25-minute show plus five minutes of ads. One warning per block item, worst
+  case, and the channel preview carries it too (issue #132).
+
 ## [0.6.3] - 2026-12-01
 
 ### Fixed
