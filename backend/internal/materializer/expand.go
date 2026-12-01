@@ -1650,10 +1650,10 @@ func expandLayer(in channelInput, now, scanFrom, windowEnd time.Time, state *sel
 			// cover it with filler (the default), or leave the hole and let the
 			// guide report it.
 			policy := in.tailPolicyOf(occ.BlockID)
-			if cut := in.cutLoopTail(items, state.seqCursor[cursorKey], cursor, nominalNextStart, policy, &scheduleItemID, generatedAt); cut != nil {
-				entries = append(entries, *cut)
-				state.seqCursor[cursorKey]++
-				cursor = nominalNextStart
+			if tail, ok := in.cutLoopTail(items, state.seqCursor[cursorKey], midSrc, cursor, nominalNextStart, policy, &scheduleItemID, generatedAt); ok {
+				entries = append(entries, tail.entries...)
+				state.seqCursor[cursorKey] = tail.next
+				cursor = spanEnd(tail.entries)
 			}
 			if cursor.Before(nominalNextStart) && tailRule != nil && policy.Kind != domain.TailPolicySkip {
 				tailEntries, tailEnd := fillGap(tailRule, in.PoolItems, in.CatalogDuration, cursor, nominalNextStart, domain.EpgTail, in.TenantID, in.ChannelID, generatedAt, &scheduleItemID, state, true)
@@ -1814,6 +1814,18 @@ func expandLayer(in channelInput, now, scanFrom, windowEnd time.Time, state *sel
 					}
 					cursor = end
 					if !completed || blockEnds {
+						// The visit could not air its episodes whole before the
+						// boundary: the block's tail policy may still cut the next
+						// one at a planned break instead of handing the leftover to
+						// filler (issue #145). A budgeted visit is out: its own
+						// boundary already closed the tail, and its exit break has
+						// to land there.
+						if !blockEnds && !budgeted {
+							if cut, ok := in.tailCutSeries(bi, midSrc, nil, cursor, itemsCutoff, in.tailPolicyOf(occ.BlockID), &scheduleItemID, generatedAt); ok {
+								entries = append(entries, cut...)
+								cursor = spanEnd(cut)
+							}
+						}
 						break listLoop
 					}
 					if budgeted {

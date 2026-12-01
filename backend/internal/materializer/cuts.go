@@ -153,6 +153,128 @@ func (s segmenter) splitWithin(prog domain.EpgEntry, deadline time.Time, cut boo
 	return s.splitSegments(prog, deadline, true, cut)
 }
 
+// plannedBreak is one cut of an airing, resolved: cut is its offset in the
+// item and at is the wall clock it lands on once every earlier break has aired.
+// Their instant is wall clock (a break template can change with the clock,
+// issue #121), so each one is resolved on that timeline and not on the one that
+// dropping a later break would rewrite. parts is empty when nothing airs at
+// this cut, which turns the cut into a plain segment boundary.
+type plannedBreak struct {
+	cut   int64
+	at    int64
+	parts breakParts
+}
+
+// planBreaks resolves the cuts of an airing against the midroll source. A cut
+// whose break resolves to nothing is kept (with no parts): it is still a
+// boundary the cut planner authored, which is what lets an airing end on it.
+func (s segmenter) planBreaks(prog domain.EpgEntry, cuts []int64) []plannedBreak {
+	planned := make([]plannedBreak, 0, len(cuts))
+	segStart, segFrom := prog.StartAt, int64(0)
+	for _, c := range cuts {
+		// The template is resolved at the start of the segment the cut closes,
+		// as it always was: a daypart template changes with the clock, and the
+		// segment started then.
+		parts := s.mid.pickBreak(time.UnixMilli(segStart).UTC())
+		cutAt := segStart + (c - segFrom)
+		planned = append(planned, plannedBreak{cut: c, at: cutAt, parts: parts})
+		segStart = cutAt + parts.total()
+		segFrom = c
+	}
+	return planned
+}
+
+// trimAtCuts ends prog at the last cut of the item that lands before deadline,
+// never mid-scene: the airing keeps every segment it can pay for, the breaks
+// before that cut air, and nothing of the item after it does (issue #141's
+// `trim`, and the tail policy of a block cutting the next programme of its
+// rotation at the boundary, issue #145 — one implementation, two triggers).
+//
+// It reports aired=false when the item has no cut before the deadline at all,
+// so the caller falls back to what it did before: the budget keeps the
+// programme whole, the block fills the tail with filler.
+func (s segmenter) trimAtCuts(prog domain.EpgEntry, deadline time.Time) splitResult {
+	whole := splitResult{entries: []domain.EpgEntry{prog}, aired: true}
+	if prog.Kind != domain.EpgProgram || prog.ItemOffsetMs != 0 {
+		return whole
+	}
+	durMs := prog.EndAt - prog.StartAt
+	var cuts []int64
+	if s.planner != nil {
+		cuts = normalizeCuts(s.planner.PlanCuts(CutItem{CatalogItemID: prog.CatalogItemID, DurationMs: durMs, ChannelID: s.channelID, BlockID: s.blockID}), durMs)
+	}
+	if n := len(cuts); n > 0 && cuts[n-1] == durMs {
+		// A cut at the very end is the end of the item, not a trim.
+		cuts = cuts[:n-1]
+	}
+	if len(cuts) == 0 {
+		// Nothing authored to end on, and the whole item does not fit.
+		return splitResult{}
+	}
+	planned := s.planBreaks(prog, cuts)
+
+	// The last cut that lands before the deadline. Every earlier break aired
+	// (it is on the way), so its instant already pays for them.
+	deadlineMs := deadline.UnixMilli()
+	keep := 0
+	for i, b := range planned {
+		if b.at > deadlineMs {
+			break
+		}
+		keep = i + 1
+	}
+	if keep == 0 {
+		return splitResult{}
+	}
+
+	var out []domain.EpgEntry
+	group := splitGroupFor(prog)
+	at, segFrom := prog.StartAt, int64(0)
+	closeSegment := func(to int64) {
+		seg := prog
+		if len(out) > 0 {
+			seg.ID = uuid.NewString()
+		}
+		seg.StartAt = at
+		seg.EndAt = at + (to - segFrom)
+		seg.ItemOffsetMs = segFrom
+		seg.SplitGroup = &group
+		out = append(out, seg)
+		at = seg.EndAt
+		segFrom = to
+	}
+	for i, b := range planned[:keep] {
+		if i == keep-1 {
+			// The last kept cut is where the airing ends: nothing of the item
+			// after it airs, and neither does the break planned there.
+			closeSegment(b.cut)
+			break
+		}
+		if len(b.parts) == 0 {
+			// Nothing airs at this cut, so the programme runs through it: it is
+			// not a segment boundary.
+			continue
+		}
+		closeSegment(b.cut)
+		for _, p := range b.parts {
+			out = append(out, domain.EpgEntry{
+				ID:                   uuid.NewString(),
+				TenantID:             prog.TenantID,
+				ChannelID:            prog.ChannelID,
+				Kind:                 domain.EpgMidRoll,
+				CatalogItemID:        p.item.CatalogItemID,
+				StartAt:              at,
+				EndAt:                at + p.dur,
+				SourceScheduleItemID: prog.SourceScheduleItemID,
+				GeneratedAt:          prog.GeneratedAt,
+				RotationNext:         prog.RotationNext,
+			})
+			at += p.dur
+		}
+	}
+	return splitResult{entries: out, aired: true, cutShort: time.Duration(durMs-planned[keep-1].cut) * time.Millisecond}
+}
+
 // splitSegments is the one implementation behind split and splitWithin:
 // bounded says whether deadline applies, cut whether the deadline may trim the
 // item (see splitWithin).
@@ -170,25 +292,16 @@ func (s segmenter) splitSegments(prog domain.EpgEntry, deadline time.Time, bound
 		return whole
 	}
 
-	// Where the breaks would go if all of them aired. Their instant is wall
-	// clock (a break template can change with the clock, issue #121), so each
-	// one is resolved on that timeline and not on the one that dropping a
-	// later break would rewrite.
-	type plannedBreak struct {
-		cut   int64
-		parts breakParts
-	}
-	var planned []plannedBreak
-	at, segFrom := prog.StartAt, int64(0)
-	for _, c := range cuts {
-		parts := s.mid.pickBreak(time.UnixMilli(at).UTC())
-		if len(parts) == 0 {
-			continue // nothing to air at this cut: the segment just goes on
+	planned := s.planBreaks(prog, cuts)
+	// A cut with nothing to air at it is not a break here: the programme runs
+	// through it, so the airing keeps one segment across it.
+	withParts := make([]plannedBreak, 0, len(planned))
+	for _, b := range planned {
+		if len(b.parts) > 0 {
+			withParts = append(withParts, b)
 		}
-		planned = append(planned, plannedBreak{cut: c, parts: parts})
-		at += (c - segFrom) + parts.total()
-		segFrom = c
 	}
+	planned = withParts
 
 	// What the airing needs, and how much the deadline refuses to give it. The
 	// breaks go first, last one first: the last ad before the end is the one a
@@ -213,7 +326,7 @@ func (s segmenter) splitSegments(prog domain.EpgEntry, deadline time.Time, bound
 
 	var out []domain.EpgEntry
 	group := splitGroupFor(prog)
-	at, segFrom = prog.StartAt, int64(0)
+	at, segFrom := prog.StartAt, int64(0)
 	closeSegment := func(to int64) {
 		seg := prog
 		if len(out) > 0 {

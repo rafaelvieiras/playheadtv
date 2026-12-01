@@ -11,6 +11,19 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+### Added
+
+- `block.tail_policy: "cut"` now reaches a **series item** (issue #145): when
+  the block cannot place another whole episode before the boundary, the next
+  episode of the rotation airs cut at the boundary instead of handing the
+  leftover to filler. The airing ends on the last cut the item's plan produces
+  that still fits — never mid-scene — the breaks before it air, and the episode
+  counts as aired, so the following visit of the series starts from the next
+  one. Refused, and the block keeps the filler behaviour, when the episode has
+  no planned cut before the boundary or the cut would take more than
+  `tail_cut_limit_ms` off its end. The cut and #141's `trim` share one
+  implementation (`segmenter.trimAtCuts`).
+
 ## [0.6.8] - 2026-12-01
 
 ### Added
