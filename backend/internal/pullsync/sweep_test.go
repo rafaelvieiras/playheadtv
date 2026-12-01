@@ -1,11 +1,14 @@
 package pullsync
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"log"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -411,4 +414,47 @@ func shortenRetryDelay(t *testing.T) {
 // an assertion can read.
 func unescapeQuery(raw string) string {
 	return strings.NewReplacer("%3A", ":", "%2C", ",", "%2B", "+", "%40", "@").Replace(raw)
+}
+
+// TestSweepLogSaysWhatItListed pins the diagnostic line #115 needed: what the
+// sweep asked the remote for, what came back, and whether the filter reduced
+// anything. Before it, telling a working incremental sweep from a remote that
+// ignores the filter meant timing the run and counting rows afterwards.
+func TestSweepLogSaysWhatItListed(t *testing.T) {
+	var buf bytes.Buffer
+	log.SetOutput(&buf)
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+
+	db := newTestDB(t)
+	jf := &jellyfinServer{items: []jellyfinItem{
+		{Id: "m1", Name: "One", Type: "Movie", RunTimeTicks: 60_000_000_000},
+	}}
+	srv := newJellyfinServer(t, jf)
+	ms := seedJellyfinSource(t, db, "src-log", srv.URL, "token")
+	s := newSyncer(db)
+
+	if _, err := s.SyncOne(context.Background(), ms); err != nil {
+		t.Fatalf("SyncOne (full): %v", err)
+	}
+	fullLine := buf.String()
+	if !strings.Contains(fullLine, "full sweep asked for the whole catalog and listed 1 item(s)") {
+		t.Errorf("log = %q, want the full sweep line", fullLine)
+	}
+	if strings.Contains(fullLine, "ignored the filter") {
+		t.Error("a full sweep claimed the remote ignored the filter")
+	}
+
+	// This fake server answers the whole library whatever the query says, which
+	// is what a real one did in production: the line must say so.
+	buf.Reset()
+	if _, err := s.SyncOne(context.Background(), ms); err != nil {
+		t.Fatalf("SyncOne (incremental): %v", err)
+	}
+	incLine := buf.String()
+	if !strings.Contains(incLine, "incremental sweep asked for everything saved since") {
+		t.Errorf("log = %q, want the incremental sweep line", incLine)
+	}
+	if !strings.Contains(incLine, "the remote ignored the filter") {
+		t.Errorf("log = %q, want the note that the filter reduced nothing", incLine)
+	}
 }
