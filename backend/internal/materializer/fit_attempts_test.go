@@ -296,7 +296,7 @@ func TestExpand_UnfilledSlotResidualIsReportedOnlyWithoutFallback(t *testing.T) 
 
 func TestUnfilledSlotWarnings_OnePerBlockWithTheLongestResidual(t *testing.T) {
 	in := slotInput(true)
-	ws := in.unfilledSlotWarnings(t0)
+	ws := in.unfilledSlotWarnings(t0, residualScanWindow)
 	if len(ws) != 1 || ws[0].Kind != WarningUnfilledSlot || ws[0].BlockID != "blk" {
 		t.Fatalf("got %+v", ws)
 	}

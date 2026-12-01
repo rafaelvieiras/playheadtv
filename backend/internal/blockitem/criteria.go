@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sort"
 
 	"github.com/rafaelvieiras/playheadtv/backend/internal/catalogsync"
 	"github.com/rafaelvieiras/playheadtv/backend/internal/domain"
@@ -307,10 +308,14 @@ func Episodes(ctx context.Context, db storage.DB, tenantID string, spec domain.C
 	}
 	var rows []row
 	if err := db.Query(ctx, &rows,
-		"SELECT id, title, duration_ms, season_number, episode_number, premiere_date, kind, media_source_id, series_external_id, series_title FROM catalog_item WHERE "+where+" ORDER BY id", args...,
+		"SELECT id, title, duration_ms, season_number, episode_number, premiere_date, kind, media_source_id, series_external_id, series_title FROM catalog_item WHERE "+where, args...,
 	); err != nil {
 		return nil, err
 	}
+	// Sorted in memory, not by the query: see the note in series.AllEpisodes —
+	// an ORDER BY id sends the planner to idx_catalog_item_tenant_id and a full
+	// scan of the tenant (issue #135).
+	sort.Slice(rows, func(i, j int) bool { return rows[i].ID < rows[j].ID })
 	out := make([]series.Episode, len(rows))
 	for i, r := range rows {
 		e := series.Episode{ID: r.ID, Title: r.Title, DurationMs: r.DurationMs, SeasonNumber: r.SeasonNumber, EpisodeNumber: r.EpisodeNumber, PremiereDate: r.PremiereDate}

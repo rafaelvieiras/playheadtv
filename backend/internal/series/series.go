@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sort"
 
 	"github.com/rafaelvieiras/playheadtv/backend/internal/catalogsync"
 	"github.com/rafaelvieiras/playheadtv/backend/internal/domain"
@@ -184,9 +185,18 @@ func Episodes(ctx context.Context, db storage.DB, tenantID string, s domain.Seri
 	return ApplySlice(eps, s.Slice, s.SliceSeed), nil
 }
 
+// episodesSQL is the statement AllEpisodes runs. It is a function of its own so
+// a test can EXPLAIN it: the plan is what decides whether a series load reads
+// eighty rows or the whole tenant (issue #135).
+func episodesSQL(tenantID string, s domain.SeriesSpec) (string, []any) {
+	where, args := episodeWhere(s)
+	return "SELECT id, title, duration_ms, season_number, episode_number, episode_number_end, premiere_date FROM catalog_item WHERE tenant_id = ? AND " + where,
+		append([]any{tenantID}, args...)
+}
+
 // AllEpisodes loads every schedulable episode of the series, slice ignored.
 func AllEpisodes(ctx context.Context, db storage.DB, tenantID string, s domain.SeriesSpec) ([]Episode, error) {
-	where, args := episodeWhere(s)
+	query, args := episodesSQL(tenantID, s)
 	type row struct {
 		ID               string
 		Title            string
@@ -197,12 +207,17 @@ func AllEpisodes(ctx context.Context, db storage.DB, tenantID string, s domain.S
 		PremiereDate     *int64
 	}
 	var rows []row
-	err := db.Query(ctx, &rows,
-		"SELECT id, title, duration_ms, season_number, episode_number, episode_number_end, premiere_date FROM catalog_item WHERE tenant_id = ? AND "+where+" ORDER BY id",
-		append([]any{tenantID}, args...)...)
-	if err != nil {
+	if err := db.Query(ctx, &rows, query, args...); err != nil {
 		return nil, err
 	}
+	// Sorted here rather than by the query: an ORDER BY id is satisfied for
+	// free by idx_catalog_item_tenant_id (tenant_id, id), so the planner picks
+	// that index and reads every row of the tenant — 15k rows and ~440 ms on a
+	// network filesystem, per series item, against ~1 ms for the partial index
+	// on (tenant_id, media_source_id, series_external_id). A series has a few
+	// hundred episodes at most; sorting them in memory costs microseconds
+	// (issue #135).
+	sort.Slice(rows, func(i, j int) bool { return rows[i].ID < rows[j].ID })
 	out := make([]Episode, len(rows))
 	for i, r := range rows {
 		out[i] = Episode{ID: r.ID, Title: r.Title, DurationMs: r.DurationMs, SeasonNumber: r.SeasonNumber, EpisodeNumber: r.EpisodeNumber, EpisodeNumberEnd: r.EpisodeNumberEnd, PremiereDate: r.PremiereDate}

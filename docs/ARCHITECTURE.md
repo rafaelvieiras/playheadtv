@@ -1934,6 +1934,28 @@ rules (list, rule editor and a live preview for sample items).
   its ids; the item airs nothing until fixed. The admin guide shows them next
   to the other block warnings, and `preview_channel_grid_reset` returns the same
   list as `warnings`.
+
+  Cost (issue #135): one channel load plus one residual expansion over
+  `residualScanWindow` (a week, because a shorter horizon could miss a weekly
+  item entirely and report nothing). The answer is memoized per channel in
+  `Materializer.warnings` until the configuration changes: `Trigger` (which every
+  authoring write calls) drops the entries, and each entry carries the tenant
+  `epg_revision.revision` it was computed under, which the materializer bumps on
+  every run — so a change that somehow misses the trigger is still picked up
+  within one tick. The endpoint is therefore a load, not a week of simulation
+  per call, and repeated calls after a single edit cost one row read.
+
+  What decided the cost was not the horizon but the query plan of the series
+  load: `ORDER BY id` on `catalog_item` is satisfied for free by
+  `idx_catalog_item_tenant_id (tenant_id, id)`, so the planner picked that index
+  and read every row of the tenant instead of the few dozen of the series
+  (15,554 rows, ~440 ms per series item on a network filesystem; 16 series items
+  made `/epg-warnings` take minutes). `series.AllEpisodes` and
+  `blockitem.Episodes` sort the rows in memory instead, which keeps the query on
+  the partial indexes `idx_catalog_item_series_ext` / `idx_catalog_item_series_title`;
+  `TestEpisodesQueryUsesTheSeriesIndex` pins the plan. Any new catalog query that
+  wants a partial index should avoid an `ORDER BY` the tenant index can satisfy,
+  or it will read the whole tenant.
 - MCP equivalents: `update_block_item`, `update_filler_pool_item`,
   `preview_criteria`, `preview_channel_grid_reset`.
 

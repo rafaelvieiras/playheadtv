@@ -1823,3 +1823,14 @@ repo never contains.
       budget and `splitWithin` guarantees it), so anchoring the budget to the
       lap grid would be code no test could observe; the invariant is pinned by
       `TestAmountDuration_NoEntryCrossesAGridBoundary` instead.
+- [x] Reading the warnings costs what reading the guide costs (2026-12-01,
+      #135): `GET /channels/{id}/epg-warnings` was 235 s in the report because
+      the series load ran `ORDER BY id`, which the planner satisfies from
+      `idx_catalog_item_tenant_id` — a full scan of the tenant per series item.
+      Sorted in Go instead (`series.AllEpisodes`, `blockitem.Episodes`), plan
+      pinned by `TestEpisodesQueryUsesTheSeriesIndex`; 7.3 s → 74 ms on the
+      production database, of which the expansion is 10 ms. The residual horizon
+      is `residualScanWindow` (a week, named, chosen by the caller) and the
+      answer is memoized per channel until the next write or run. Measured, not
+      assumed: the issue's own candidates (the 168-hour expansion, per-lap state)
+      were 10 ms of the 7.3 s.

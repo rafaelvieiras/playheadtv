@@ -11,6 +11,21 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+### Fixed
+
+- `GET /channels/{id}/epg-warnings` no longer takes minutes: the series load
+  asked for `ORDER BY id`, which the planner satisfied from
+  `idx_catalog_item_tenant_id` by reading every row of the tenant (15.5k rows,
+  ~440 ms per series item on a network filesystem, 16 items per channel) instead
+  of the few dozen rows of the series. The ordering moved into Go, the query
+  stayed on the partial index, and the endpoint went from 7.3 s to 74 ms on the
+  same production database (issue #135). The unfilled-slot scan's horizon is now
+  `residualScanWindow` — named, and the caller's to choose — instead of a literal
+  `7*24h` inside the scan, and `Warnings` memoizes its answer per channel until
+  the configuration changes (dropped by `Trigger`, keyed on the tenant's
+  `epg_revision`), so the call the admin UI makes after every authoring edit
+  costs one row read instead of a full load.
+
 ## [0.6.4] - 2026-12-01
 
 ### Added

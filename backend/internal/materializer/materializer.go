@@ -91,12 +91,15 @@ type Materializer struct {
 	mu sync.Mutex
 	// noticesMu guards notices, the warnings the last run found in each
 	// channel's stored configuration (an empty block, a series with no
-	// airable episode). They cost nothing to keep and let a caller list the
-	// channels that cannot air anything without expanding a week of every
-	// channel first (GET /channels/{id}/epg-warnings does exactly that, and
-	// costs ~30 s per channel).
+	// airable episode). They cost nothing to keep because the run already
+	// loaded them, and they let a caller list the channels that cannot air
+	// anything without loading every channel first.
 	noticesMu sync.RWMutex
 	notices   map[string][]Warning
+	// warnings memoizes Warnings per channel until the configuration changes
+	// (see warningsCache): the endpoint loads a channel and expands a week of
+	// it, which is fine once and wasteful on every authoring edit.
+	warnings *warningsCache
 }
 
 // New creates a Materializer. window is how far ahead of "now" epg_entry is
@@ -105,11 +108,12 @@ type Materializer struct {
 // default.
 func New(db storage.DB, window time.Duration) *Materializer {
 	return &Materializer{
-		db:      db,
-		window:  window,
-		freeze:  DefaultFreezeMargin,
-		trigger: make(chan struct{}, 1),
-		notices: make(map[string][]Warning),
+		db:       db,
+		window:   window,
+		freeze:   DefaultFreezeMargin,
+		trigger:  make(chan struct{}, 1),
+		notices:  make(map[string][]Warning),
+		warnings: newWarningsCache(),
 	}
 }
 
@@ -141,6 +145,11 @@ func (m *Materializer) FreezeMargin() time.Duration { return m.freeze }
 // directly) — it just leaves a signal sitting in the buffered channel that
 // nothing will ever drain, which is harmless.
 func (m *Materializer) Trigger() {
+	// A write is what changes a configuration, so it is also what makes a
+	// cached answer to Warnings stale: drop them before the regeneration even
+	// starts, so the next call reads the configuration the operator just saved
+	// instead of the one before it (issue #135).
+	m.warnings.dropAll()
 	select {
 	case m.trigger <- struct{}{}:
 	default:
@@ -1210,6 +1219,16 @@ func repeatWarnings(items []domain.ScheduleItem, blockItems map[string][]domain.
 // what would leave holes in its grid (see Warning). It runs the same loader
 // as the real materialization, so it reports exactly what a run would skip.
 func (m *Materializer) Warnings(ctx context.Context, tenantID string, ch domain.Channel) ([]Warning, error) {
+	// Cached until the configuration changes: same tenant revision and no write
+	// since. A missing revision row means nothing was ever materialized, so the
+	// cache is bypassed rather than keyed on a zero that would never age.
+	rev, hasRev := m.warningsRevision(ctx, tenantID)
+	if hasRev {
+		if cached, ok := m.warnings.get(tenantID, ch.ID, rev); ok {
+			return cached, nil
+		}
+	}
+
 	now := time.Now().UTC()
 	in, err := m.loadChannelInput(ctx, ch, tenantID, newCatalogDurationCache(m.db), now, now.Add(-scanLookback), true)
 	if err != nil {
@@ -1222,10 +1241,13 @@ func (m *Materializer) Warnings(ctx context.Context, tenantID string, ch domain.
 	in.Budget = findings
 	// Last: the expansion behind it consumes the loaded series runs, and
 	// nothing reads them afterwards.
-	warnings := append(in.Warnings, in.unfilledSlotWarnings(now)...)
+	warnings := append(in.Warnings, in.unfilledSlotWarnings(now, residualScanWindow)...)
 	warnings = append(warnings, findings.warnings(in.blockOfBlockItem())...)
 	if warnings == nil {
-		return []Warning{}, nil
+		warnings = []Warning{}
+	}
+	if hasRev {
+		m.warnings.put(tenantID, ch.ID, rev, warnings)
 	}
 	return warnings, nil
 }
