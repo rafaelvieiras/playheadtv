@@ -492,6 +492,9 @@ func (m *Materializer) loadChannelInput(ctx context.Context, ch domain.Channel, 
 	dynamicWalks := make(map[string]dynamicWalk)
 	// repeatBlockIDs holds the manual blocks set to repeat their list.
 	repeatBlockIDs := make(map[string]bool, len(blockIDs))
+	// tailPolicies holds each block's policy for a slot leftover no whole
+	// programme fits (issue #108): filler, cut or skip. See tailPolicy.
+	tailPolicies := make(map[string]tailPolicy, len(blockIDs))
 	// includeSpecials holds the blocks that let season 0 episodes in.
 	includeSpecials := make(map[string]bool, len(blockIDs))
 	if len(blockIDs) > 0 {
@@ -528,6 +531,20 @@ func (m *Materializer) loadChannelInput(ctx context.Context, ch domain.Channel, 
 		}
 		for _, id := range repeating {
 			repeatBlockIDs[id] = true
+		}
+		var policies []struct {
+			ID       string `db:"id"`
+			TailPoli string `db:"tail_policy"`
+			CutLimit int64  `db:"tail_cut_limit_ms"`
+		}
+		policyQuery := fmt.Sprintf("SELECT id, tail_policy, COALESCE(tail_cut_limit_ms, 0) AS tail_cut_limit_ms FROM block WHERE tenant_id = ? AND id IN (%s)", placeholders)
+		if err := m.db.Query(ctx, &policies, policyQuery, args...); err != nil {
+			return channelInput{}, fmt.Errorf("list block tail policies: %w", err)
+		}
+		for _, p := range policies {
+			block := domain.Block{TailPolicy: p.TailPoli, TailCutLimitMs: p.CutLimit}
+			block.FillTailPolicy()
+			tailPolicies[p.ID] = tailPolicy{Kind: block.TailPolicy, CutLimit: time.Duration(block.TailCutLimitMs) * time.Millisecond}
 		}
 		var withSpecials []string
 		specialsQuery := fmt.Sprintf("SELECT id FROM block WHERE tenant_id = ? AND include_specials = 1 AND id IN (%s)", placeholders)
@@ -712,6 +729,7 @@ func (m *Materializer) loadChannelInput(ctx context.Context, ch domain.Channel, 
 		CatalogDuration:        catalogDuration,
 		CutPlanner:             m.cutsForPass(ctx, tenantID),
 		DynamicBlockIDs:        dynamicBlockIDs,
+		TailPolicies:           tailPolicies,
 		Warnings:               warnings,
 	}
 	in.Warnings = append(in.Warnings, in.fillerRatioWarnings()...)

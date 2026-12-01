@@ -1563,6 +1563,52 @@ residual does not add up to the leftover, one of them is wrong. A long run is
 also the authoring signal that nothing in the pool fits: the tail is doing what
 it was told with the items it has.
 
+### The tail policy of a block (migration `0034`)
+
+`tail-filler` says the leftover is there; `block.tail_policy` decides what
+covers it, because the block is what leaves it (its items decide whether the
+last round lands on the boundary, its pool decides what fills the gap):
+
+- `filler` (the default, and what every block did before the column existed):
+  the tail covers the leftover with whole pool items, however many short ones it
+  takes.
+- `cut`: the next programme of the block airs **cut at the boundary**, as
+  programming, so the slot ends where it should and the filler is not there at
+  all. This is what a channel does when the last episode of the night runs three
+  minutes past the boundary. Two guards keep it from becoming "air the first two
+  minutes of a film": the cut (the part thrown away) may not exceed
+  `block.tail_cut_limit_ms` (default 15 minutes, cap 6 hours), and the part that
+  airs must be at least two minutes (`minTailCutAir`). When either fails, the
+  block falls back to `filler` — a block whose cut is refused still fills its
+  slot.
+- `skip`: nothing covers the leftover. The grid keeps the hole (players hold the
+  last frame or idle until the next item) and `unfilled-slot` reports it, which
+  is the honest version of the same picture.
+
+Where the cut happens differs by block shape, because that is where each one
+learns that nothing fits:
+
+- a manual block cuts at the last `!fits` of its walk, so the cut programme airs
+  **before** the postroll and the sign-off still has room inside
+  `itemsCutoff`;
+- a dynamic block cuts after the loop stops, taking the next programme from its
+  rotation cursor (`state.seqCursor`), which the loop left pointing at the item
+  that did not fit. Interleaved blocks cut whatever the walk would have played
+  next;
+- a continuous item has no next programme (it is one item airing until the
+  boundary), so it honours `skip` and treats `cut` as `filler`.
+
+Not cut, by design: a series item or a walked item (which episode, and how the
+visit's budget absorbs a partial episode, is a question this setting does not
+answer) and an item whose span includes cut-rule segments. Those keep the filler
+behaviour, and `tail-filler` still reports the run.
+
+The policy is read once per pass (`channelInput.TailPolicies`, loaded with the
+rest of the channel) and applies to the tail only: the fills inside a budgeted
+visit (`closeBudget`) still use the tail rule, because a budget promises to fill
+its own boundary. Writing the policy retriggers the materializer like any other
+grid-changing setting.
+
 ### Break templates (migration `0018`)
 
 A `preroll`, `midroll` or `postroll` filler rule inserts one pool item at a
@@ -1944,7 +1990,10 @@ rules (list, rule editor and a live preview for sample items).
   which cannot be cut — slipped past its boundary; the message names what the
   budget took and what to change) and `tail-filler` (no whole programme fits the
   end of a slot, so the tail covers five minutes or more there; the message
-  names the longest run and how many items it took). It runs the
+  names the longest run and how many items it took. A block whose
+  `tail_policy` is `cut` or `skip` reports less of it: `cut` because the
+  programme ends there instead, `skip` because `unfilled-slot` reports the hole).
+  It runs the
   materializer's own loader, which also logs each such item as an error with
   its ids; the item airs nothing until fixed. The admin guide shows them next
   to the other block warnings, and `preview_channel_grid_reset` returns the same

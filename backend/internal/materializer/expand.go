@@ -104,6 +104,11 @@ type channelInput struct {
 	// filler does fill them, so Residuals cannot see them. Collection is off in
 	// the normal materialization too.
 	TailRuns *[]tailRun
+	// TailPolicies is what each block does with a slot leftover no whole
+	// programme fits (issue #108), by block id. A block missing from the map
+	// keeps the default, TailPolicyFiller: the tail covers the leftover with
+	// whole pool items.
+	TailPolicies map[string]tailPolicy
 }
 
 // residual is a stretch of a slot that no entry covers although a real
@@ -1521,11 +1526,16 @@ func expandLayer(in channelInput, now, scanFrom, windowEnd time.Time, state *sel
 		// Whole programs no longer fit: the tail covers the leftover
 		// before the fallback does.
 		if end.Before(to) {
-			tailRule := resolveFillerRule(in.FillerRules, domain.FillerTail, continuous.RunKey(), in.ChannelID)
-			tailEntries, tailEnd := fillGap(tailRule, in.PoolItems, in.CatalogDuration, end, to, domain.EpgTail, in.TenantID, in.ChannelID, generatedAt, &continuous.ID, state, false)
-			entries = append(entries, tailEntries...)
-			noteTailRun(continuous.RunKey(), end, tailEnd, tailEntries)
-			end = tailEnd
+			// A continuous item is one program airing until the boundary, so
+			// its leftovers have no next program to cut: 'skip' leaves the hole,
+			// 'cut' and 'filler' fill it (issue #108).
+			if in.tailPolicyOf(continuous.RunKey()).Kind != domain.TailPolicySkip {
+				tailRule := resolveFillerRule(in.FillerRules, domain.FillerTail, continuous.RunKey(), in.ChannelID)
+				tailEntries, tailEnd := fillGap(tailRule, in.PoolItems, in.CatalogDuration, end, to, domain.EpgTail, in.TenantID, in.ChannelID, generatedAt, &continuous.ID, state, false)
+				entries = append(entries, tailEntries...)
+				noteTailRun(continuous.RunKey(), end, tailEnd, tailEntries)
+				end = tailEnd
+			}
 		}
 		if end.Before(to) {
 			if boundary {
@@ -1635,7 +1645,17 @@ func expandLayer(in channelInput, now, scanFrom, windowEnd time.Time, state *sel
 			loopEntries, newCursor := fillLoopingBlock(items, in.Series, in.CatalogDuration, cursor, nominalNextStart, domain.EpgProgram, in.TenantID, in.ChannelID, generatedAt, &scheduleItemID, cursorKey, 0, br, tailRule, in.PoolItems, time.Time{}, false, state, in.Budget)
 			entries = append(entries, loopEntries...)
 			cursor = newCursor
-			if cursor.Before(nominalNextStart) && tailRule != nil {
+			// The leftover of the last round belongs to the block's tail policy
+			// (issue #108): cut the next program of the loop at the boundary,
+			// cover it with filler (the default), or leave the hole and let the
+			// guide report it.
+			policy := in.tailPolicyOf(occ.BlockID)
+			if cut := in.cutLoopTail(items, state.seqCursor[cursorKey], cursor, nominalNextStart, policy, &scheduleItemID, generatedAt); cut != nil {
+				entries = append(entries, *cut)
+				state.seqCursor[cursorKey]++
+				cursor = nominalNextStart
+			}
+			if cursor.Before(nominalNextStart) && tailRule != nil && policy.Kind != domain.TailPolicySkip {
 				tailEntries, tailEnd := fillGap(tailRule, in.PoolItems, in.CatalogDuration, cursor, nominalNextStart, domain.EpgTail, in.TenantID, in.ChannelID, generatedAt, &scheduleItemID, state, true)
 				entries = append(entries, tailEntries...)
 				noteTailRun(occ.BlockID, cursor, tailEnd, tailEntries)
@@ -1814,6 +1834,14 @@ func expandLayer(in channelInput, now, scanFrom, windowEnd time.Time, state *sel
 					continue
 				}
 				if !fits(dur) {
+					// Nothing whole fits before the boundary: the block's tail
+					// policy decides what covers the rest (issue #108). A cut
+					// airs here, before the postroll, because the sign-off still
+					// has room inside itemsCutoff.
+					if entry, ok := in.tailCutEntry(bi, in.tailPolicyOf(occ.BlockID), cursor, itemsCutoff, &scheduleItemID, generatedAt); ok {
+						entries = append(entries, entry)
+						cursor = itemsCutoff
+					}
 					break listLoop
 				}
 				// An item cut into segments (cuts.go) takes the breaks' time
@@ -1857,7 +1885,7 @@ func expandLayer(in channelInput, now, scanFrom, windowEnd time.Time, state *sel
 
 		postActualEnd := cursor
 
-		if postActualEnd.Before(nominalNextStart) && tailRule != nil {
+		if postActualEnd.Before(nominalNextStart) && tailRule != nil && in.tailPolicyOf(occ.BlockID).Kind != domain.TailPolicySkip {
 			tailEntries, tailEnd := fillGap(tailRule, in.PoolItems, in.CatalogDuration, postActualEnd, nominalNextStart, domain.EpgTail, in.TenantID, in.ChannelID, generatedAt, &scheduleItemID, state, true)
 			entries = append(entries, tailEntries...)
 			noteTailRun(occ.BlockID, postActualEnd, tailEnd, tailEntries)

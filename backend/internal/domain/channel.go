@@ -75,6 +75,16 @@ type Block struct {
 	// which always loops by its own rules; FillInterleave empties it there so
 	// it is not served.
 	ListMode string `json:"list_mode,omitempty"`
+	// TailPolicy is what the block does with a slot leftover that no whole
+	// programme fits (issue #108): TailPolicyFiller (the default: the tail
+	// filler covers it with whole pool items), TailPolicyCut (the next
+	// programme of the block airs, cut at the boundary) or TailPolicySkip
+	// (nothing covers it, and the grid keeps the hole).
+	TailPolicy string `json:"tail_policy"`
+	// TailCutLimitMs is how much of the programme TailPolicyCut may cut off its
+	// end, in milliseconds; normalized to DefaultTailCutMs when unset, and
+	// meaningless for the other policies.
+	TailCutLimitMs int64 `json:"tail_cut_limit_ms"`
 	// IncludeSpecials lets the episodes of season 0 of a series into what the
 	// block selects (dynamic matches, criteria items, series items). Off by
 	// default; see series.DropSpecials for what it does and does not touch. A series
@@ -106,9 +116,37 @@ const (
 	ListModeOnce   = "once"
 )
 
+// Tail policies of a block (Block.TailPolicy).
+const (
+	TailPolicyFiller = "filler"
+	TailPolicyCut    = "cut"
+	TailPolicySkip   = "skip"
+	// DefaultTailCutMs is the longest cut TailPolicyCut accepts when the block
+	// does not set one. A 25-minute episode wants at least ten minutes of
+	// leftover to be worth cutting, which is the shape the default leaves.
+	DefaultTailCutMs = 15 * 60 * 1000
+	// MaxTailCutMs bounds the setting itself: a cut longer than this is not a
+	// cut, it is programming the author should schedule properly.
+	MaxTailCutMs = 6 * 60 * 60 * 1000
+)
+
 // FillInterleave decodes InterleaveSpec into Interleave and normalizes an
 // empty PlaybackOrder to OrderTitle (a row stored before the setting existed).
 // It also drops ListMode from a dynamic block, where it has no meaning.
+// FillTailPolicy normalizes a block read from storage: an empty policy is
+// filler (every block before the column existed) and an unset cut limit is the
+// default one, so a client always sees what the expansion will do.
+func (b *Block) FillTailPolicy() {
+	switch b.TailPolicy {
+	case TailPolicyCut, TailPolicySkip:
+	default:
+		b.TailPolicy = TailPolicyFiller
+	}
+	if b.TailCutLimitMs <= 0 {
+		b.TailCutLimitMs = DefaultTailCutMs
+	}
+}
+
 func (b *Block) FillInterleave() {
 	if b.Dynamic {
 		b.ListMode = ""

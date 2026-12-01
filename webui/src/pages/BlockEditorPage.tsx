@@ -9,6 +9,7 @@ import { CriteriaReviewNotice } from '@/components/CriteriaReviewNotice'
 import { type BlockPlaybackDraft } from '@/components/BlockPlaybackFields'
 import { BlockIncludeSpecialsField } from '@/components/BlockIncludeSpecialsField'
 import { BlockListModeField } from '@/components/BlockListModeField'
+import { BlockTailPolicyField } from '@/components/BlockTailPolicyField'
 import { ListModeReviewNotice } from '@/components/ListModeReviewNotice'
 import { CollectionPicker } from '@/components/CollectionPicker'
 import { DynamicCollectionFields, validateCollectionChoice, type CollectionChoice } from '@/components/DynamicCollectionFields'
@@ -44,6 +45,7 @@ import { SeriesSliceControl } from '@/components/SeriesSliceControl'
 import { sliceKey, sliceSummary } from '@/lib/seriesSlice'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import {
+  DEFAULT_TAIL_CUT_MINUTES,
   PLAYBACK_ORDER_LABELS,
   type Block,
   type BlockInput,
@@ -55,6 +57,7 @@ import {
   type Interleave,
   type ListMode,
   type PlaybackOrder,
+  type TailPolicy,
   type SeriesAmount,
   type SeriesSlice,
   type SeriesSummary,
@@ -130,6 +133,10 @@ function BlockDetailsForm({ block }: { block: Block }) {
   const [listMode, setListMode] = useState<ListMode>(initialListMode)
   const initialIncludeSpecials = block.include_specials ?? false
   const [includeSpecials, setIncludeSpecials] = useState(initialIncludeSpecials)
+  const initialTailPolicy: TailPolicy = block.tail_policy ?? 'filler'
+  const initialTailCut = Math.round((block.tail_cut_limit_ms || DEFAULT_TAIL_CUT_MINUTES * 60000) / 60000)
+  const [tailPolicy, setTailPolicy] = useState<TailPolicy>(initialTailPolicy)
+  const [tailCut, setTailCut] = useState<number>(initialTailCut)
   const [error, setError] = useState<string | null>(null)
   const [nameError, setNameError] = useState<string | undefined>(undefined)
   const isDynamic = block.dynamic
@@ -142,7 +149,9 @@ function BlockDetailsForm({ block }: { block: Block }) {
     draft.keepLegacy !== initial.keepLegacy ||
     (isDynamic && JSON.stringify(playback) !== JSON.stringify(initialPlayback)) ||
     (!isDynamic && listMode !== initialListMode) ||
-    includeSpecials !== initialIncludeSpecials
+    includeSpecials !== initialIncludeSpecials ||
+    tailPolicy !== initialTailPolicy ||
+    tailCut !== initialTailCut
 
   const saveMutation = useMutation({
     mutationFn: () =>
@@ -155,6 +164,9 @@ function BlockDetailsForm({ block }: { block: Block }) {
         // of a block, which a mere rename must not do.
         ...(!isDynamic && listMode !== initialListMode ? { list_mode: listMode } : {}),
         ...(includeSpecials !== initialIncludeSpecials ? { include_specials: includeSpecials } : {}),
+        ...(tailPolicy !== initialTailPolicy || tailCut !== initialTailCut
+          ? { tail_policy: tailPolicy, tail_cut_limit_ms: tailCut * 60000 }
+          : {}),
       } satisfies BlockInput),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['blocks'] })
@@ -223,6 +235,13 @@ function BlockDetailsForm({ block }: { block: Block }) {
         </Field>
         {!isDynamic && <BlockListModeField value={listMode} onChange={setListMode} idPrefix="block-editor" />}
         <BlockIncludeSpecialsField value={includeSpecials} onChange={setIncludeSpecials} idPrefix="block-editor" />
+        <BlockTailPolicyField
+          value={tailPolicy}
+          onChange={setTailPolicy}
+          cutMinutes={tailCut}
+          onCutMinutesChange={setTailCut}
+          idPrefix="block-editor"
+        />
         {isDynamic && !unreviewed && (
           <DynamicCollectionFields
             value={draft.collection}

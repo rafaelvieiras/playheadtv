@@ -11,6 +11,20 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+### Added
+
+- `block.tail_policy` (issue #108), what covers the end of a slot where no whole
+  programme fits: `filler` (the default, unchanged behaviour), `cut` (the next
+  programme of the block airs cut at the boundary, up to `tail_cut_limit_ms` —
+  default 15 minutes — off its end, which the block editor exposes) or `skip`
+  (nothing covers it and `unfilled-slot` reports the hole). A cut that would
+  leave less than two minutes of programme is refused and the block keeps
+  filling the slot: turning `cut` on never turns a slot into a title card.
+  Series items and items with cut-rule segments are not cut.
+- `tail_policy` and `tail_cut_limit_ms` on `POST`/`PUT /blocks` and on the
+  `create_block`/`update_block` MCP tools; omitting them keeps the stored
+  policy, as `list_mode` does.
+
 ## [0.6.7] - 2026-12-01
 
 ### Added

@@ -345,3 +345,50 @@ func TestBlockUsageAndDeleteGuard(t *testing.T) {
 		t.Fatalf("delete refusal must name the schedule: %s", rec.Body.String())
 	}
 }
+
+// The tail policy is part of the block's stored settings (issue #108): a write
+// keeps it, an omitted field keeps the stored one, and an unknown value is a
+// 400 rather than a silently ignored setting.
+func TestBlockTailPolicyRoundTrip(t *testing.T) {
+	_, mux := newTestDB(t)
+
+	rec := doRequest(t, mux, "POST", "/blocks", `{"name":"Late Night","tail_policy":"cut","tail_cut_limit_ms":600000}`)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create: status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	var block domain.Block
+	if err := json.Unmarshal(rec.Body.Bytes(), &block); err != nil {
+		t.Fatal(err)
+	}
+	if block.TailPolicy != domain.TailPolicyCut || block.TailCutLimitMs != 600000 {
+		t.Fatalf("got %q/%d, want cut/600000", block.TailPolicy, block.TailCutLimitMs)
+	}
+
+	// A PUT that says nothing about it keeps what is stored, as list_mode does.
+	rec = doRequest(t, mux, "PUT", "/blocks/"+block.ID, `{"name":"Late Night HD"}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("update: status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	var updated domain.Block
+	if err := json.Unmarshal(rec.Body.Bytes(), &updated); err != nil {
+		t.Fatal(err)
+	}
+	if updated.TailPolicy != domain.TailPolicyCut || updated.TailCutLimitMs != 600000 {
+		t.Fatalf("the update lost the policy: %q/%d", updated.TailPolicy, updated.TailCutLimitMs)
+	}
+
+	rec = doRequest(t, mux, "PUT", "/blocks/"+block.ID, `{"name":"Late Night HD","tail_policy":"trim"}`)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("unknown policy: status = %d, want 400", rec.Code)
+	}
+	rec = doRequest(t, mux, "PUT", "/blocks/"+block.ID, `{"name":"Late Night HD","tail_policy":"skip"}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("skip: status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &updated); err != nil {
+		t.Fatal(err)
+	}
+	if updated.TailPolicy != domain.TailPolicySkip {
+		t.Fatalf("got %q, want skip", updated.TailPolicy)
+	}
+}

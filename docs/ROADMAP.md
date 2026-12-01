@@ -1850,9 +1850,11 @@ repo never contains.
       catalogue: 566 tail runs of four minutes or more in one window (3,915
       minutes of filler, 6,733 items, mean 35 s), one channel repeating a 4-9
       minute run every hour.
-- [ ] A tail policy per block (2026-12-01, #108): `filler` (today), `cut` (cut
-      the next programme of the block at the boundary, up to a limit, the way a
-      channel cuts into a film) and `skip` (leave the latent hole reported
-      instead of airing filler). The warning above makes the case visible; the
-      policy is what lets an author choose the behaviour.
+- [x] A tail policy per block (2026-12-01, #108): `block.tail_policy` in
+      `filler` (the default, and what every block did before), `cut` (the next
+      programme airs cut at the boundary, up to `tail_cut_limit_ms` off its end,
+      and the filler is not there at all) and `skip` (nothing covers the hole,
+      which `unfilled-slot` reports). Web UI field in the block editor, REST and
+      MCP on the block write, and the cut is refused — falling back to filler —
+      when it would leave less than two minutes of programme.
 

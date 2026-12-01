@@ -233,6 +233,12 @@ export interface Block {
   // Whether the episodes of season 0 (specials) of a series can air from this
   // block; off by default.
   include_specials: boolean
+  // What covers the end of a slot where no whole programme fits: 'filler' (the
+  // default), 'cut' or 'skip'.
+  tail_policy: TailPolicy
+  // How much of a cut programme 'cut' may cut off its end, in milliseconds
+  // (default 15 minutes).
+  tail_cut_limit_ms: number
   created_at: number
   updated_at: number
 }
@@ -250,7 +256,23 @@ export interface BlockInput {
   list_mode?: ListMode
   // Omitted on a PUT keeps the stored value; omitted on a POST means off.
   include_specials?: boolean
+  // Omitted on a PUT keeps the stored policy.
+  tail_policy?: TailPolicy
+  // 0 or absent means the default 15 minutes.
+  tail_cut_limit_ms?: number
 }
+
+// Mirrors backend/internal/domain.Block.TailPolicy: what a block does with the
+// end of a slot where no whole programme fits.
+export type TailPolicy = 'filler' | 'cut' | 'skip'
+
+export const TAIL_POLICY_LABELS: Record<TailPolicy, string> = {
+  filler: 'Fill it with filler',
+  cut: 'Cut the next programme',
+  skip: 'Leave it empty',
+}
+
+export const DEFAULT_TAIL_CUT_MINUTES = 15
 
 // Mirrors backend/internal/domain.Block.ListMode.
 export type ListMode = 'repeat' | 'once'
