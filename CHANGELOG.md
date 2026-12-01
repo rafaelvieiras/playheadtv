@@ -11,7 +11,7 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
-## [0.6.11] - 2026-12-01
+## [0.6.12] - 2026-12-01
 
 ### Changed
 
@@ -24,22 +24,6 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
   primary-key probe. `airing=never` stays a `LEFT JOIN … IS NULL` against
   `catalog_coverage`, so an item that airs and an item that never airs are told
   apart without a second scan.
-
-## [0.6.10] - 2026-12-01
-
-### Added
-
-- The catalogue and the series have a screen each (`/catalog`, `/series`), and a
-  listing that says what airs (phase 1 of #142). `GET /catalog-items` gains
-  `airing=any|airs|never`, `genre`, `series_external_id` and
-  `sort=title|duration|added|airings`, and each row carries `airings` and
-  `next_airing_at`; `GET /series` takes the same filters and adds
-  `episodes_airing`, `airings`, `next_airing_at` and `channels`. Both answer
-  `X-Total-Count`, so a page can say "1–50 of 15,554". The airing summary is one
-  aggregate of the materialised window joined to the catalogue (migration `0035`
-  indexes `epg_entry` by item), which is what keeps "never airs" under a second
-  on a production-size catalogue. MCP `search_catalog` and `search_series` carry
-  the same filters.
 
 ## [0.6.11] - 2026-12-01
 
@@ -80,6 +64,22 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
   window it happened in. The guide shows a programme with one break and cannot
   show that three were authored, which is the kind of silent decision the
   warnings exist for.
+
+## [0.6.10] - 2026-12-01
+
+### Added
+
+- The catalogue and the series have a screen each (`/catalog`, `/series`), and a
+  listing that says what airs (phase 1 of #142). `GET /catalog-items` gains
+  `airing=any|airs|never`, `genre`, `series_external_id` and
+  `sort=title|duration|added|airings`, and each row carries `airings` and
+  `next_airing_at`; `GET /series` takes the same filters and adds
+  `episodes_airing`, `airings`, `next_airing_at` and `channels`. Both answer
+  `X-Total-Count`, so a page can say "1–50 of 15,554". The airing summary is one
+  aggregate of the materialised window joined to the catalogue (migration `0035`
+  indexes `epg_entry` by item), which is what keeps "never airs" under a second
+  on a production-size catalogue. MCP `search_catalog` and `search_series` carry
+  the same filters.
 
 ## [0.6.9] - 2026-12-01
 
