@@ -11,6 +11,8 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+## [0.6.9] - 2026-12-01
+
 ### Added
 
 - `block.tail_policy: "cut"` now reaches a **series item** (issue #145): when
