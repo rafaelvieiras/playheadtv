@@ -9,6 +9,8 @@ package materializer
 //   - residuals: the stretches a slot ends with nothing in them (unfilled-slot).
 //   - tailRuns: the stretches a slot's leftover was covered by tail filler
 //     (tail-filler) — the opposite of a residual, and invisible to it.
+//   - sheds: the units that gave breaks up to fit before their slot's boundary
+//     (breaks-shed) — the programme airs whole, so nothing else shows it.
 //
 // A nil sink collects nothing, so the normal materialization can arm only what
 // the caller reads. arm() points a channelInput at the whole set at once, which
@@ -17,10 +19,11 @@ type warningSinks struct {
 	findings  *budgetFindings
 	residuals []residual
 	tailRuns  []tailRun
+	sheds     *shedFindings
 }
 
 func newWarningSinks() *warningSinks {
-	return &warningSinks{findings: newBudgetFindings()}
+	return &warningSinks{findings: newBudgetFindings(), sheds: newShedFindings()}
 }
 
 // arm points in's collectors at the sinks. dot must be the address of the copy
@@ -29,4 +32,5 @@ func (s *warningSinks) arm(dot *channelInput) {
 	dot.Budget = s.findings
 	dot.Residuals = &s.residuals
 	dot.TailRuns = &s.tailRuns
+	dot.Shed = s.sheds
 }

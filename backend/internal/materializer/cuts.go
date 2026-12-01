@@ -124,6 +124,10 @@ type splitResult struct {
 	// skipped counts the midrolls left out to keep the airing inside the
 	// deadline: the episode plays on through those cuts instead of breaking.
 	skipped int
+	// dropped is how much filler those skipped midrolls would have aired: the
+	// cost of fitting the programme, which is what the author of a block that
+	// gives breaks up has to be able to see (issue #147).
+	dropped time.Duration
 	// cutShort is how much of the item the deadline trimmed off its end.
 	cutShort time.Duration
 	// aired is false when nothing of the item fits before the deadline, so the
@@ -320,8 +324,10 @@ func (s segmenter) splitSegments(prog domain.EpgEntry, deadline time.Time, bound
 	res := splitResult{}
 	for keep > 0 && need > deadlineMs {
 		keep--
-		need -= planned[keep].parts.total()
+		dropped := planned[keep].parts.total()
+		need -= dropped
 		res.skipped++
+		res.dropped += time.Duration(dropped) * time.Millisecond
 	}
 
 	var out []domain.EpgEntry
@@ -363,7 +369,7 @@ func (s segmenter) splitSegments(prog domain.EpgEntry, deadline time.Time, bound
 	// The end of the item: either it fits, or the deadline takes it from here.
 	if at+(durMs-segFrom) <= deadlineMs {
 		if len(out) == 0 {
-			return splitResult{entries: whole.entries, aired: true, skipped: res.skipped}
+			return splitResult{entries: whole.entries, aired: true, skipped: res.skipped, dropped: res.dropped}
 		}
 		closeSegment(durMs)
 		res.entries, res.aired = out, true
@@ -371,7 +377,7 @@ func (s segmenter) splitSegments(prog domain.EpgEntry, deadline time.Time, bound
 	}
 	if !cut {
 		// Nothing aired: the caller drops the episode instead of shortening it.
-		return splitResult{skipped: res.skipped}
+		return splitResult{skipped: res.skipped, dropped: res.dropped}
 	}
 	to := segFrom + (deadlineMs - at)
 	if to-segFrom < minSegmentMs {

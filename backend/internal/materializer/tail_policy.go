@@ -143,8 +143,14 @@ func (in channelInput) tailCutSeries(bi domain.BlockItem, mid *midrollSource, ro
 		r := *rotIdx
 		prog.RotationNext = &r
 	}
+	// The airing has to end on the boundary, not as early as a break allows:
+	// ending on the last planned cut leaves up to a segment plus a break of the
+	// slot uncovered, which the filler then covers — the seam this policy
+	// exists to close. splitWithin gives the breaks up first and cuts the item
+	// only when even a break-free airing would run past the boundary, which is
+	// exactly what the same policy does to a catalog item (issue #108/#144).
 	seg := segmenter{planner: in.CutPlanner, mid: mid, channelID: in.ChannelID, blockID: bi.BlockID}
-	res := seg.trimAtCuts(prog, end)
+	res := seg.splitWithin(prog, end, true)
 	if !res.aired || len(res.entries) == 0 {
 		return nil, false
 	}

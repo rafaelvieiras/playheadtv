@@ -27,6 +27,46 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
   on a production-size catalogue. MCP `search_catalog` and `search_series` carry
   the same filters.
 
+## [0.6.11] - 2026-12-01
+
+### Fixed
+
+- A unit that does not fit before the boundary of its slot gives up its breaks
+  instead of being dropped whole (issue #147). It used to be all or nothing: a
+  24-minute episode plus its breaks needed 29.3 minutes and the slot had 26.8,
+  so the episode never aired and the tail filler covered twenty-six minutes of
+  the night with idents. `breakLoop.unit` now sheds the breaks inside the
+  episode last one first (the shared `splitWithin`, which the budget already
+  used), then the unit's postroll, and drops the programme only when it does not
+  fit even with no breaks at all. The programme is never shortened by this path:
+  cutting at the boundary stays `block.tail_policy`'s job.
+- `block.tail_policy` was never read (issue #147): the loader declared its
+  columns as `TailPoli`/`CutLimit` with `db:"…"` tags, and `storage.scan` maps a
+  row by the snake case of the struct field name and ignores struct tags, so both
+  fields scanned nothing and every block fell back to `filler`. The policy was
+  stored, returned by `GET /blocks/{id}` and inert in the materializer from 0.6.8
+  (when it shipped) until now. The fields are named for their columns and a
+  loader test reads a `cut` policy back from the database.
+- `tail_policy: "cut"` reaches a **continuous** item (issue #145): the policy was
+  only consulted for a timed occurrence's leftovers, so the block shape that
+  needed it most — a continuous block of series — kept the filler behaviour. The
+  rotation cursor the loop stopped on is what the cut airs.
+- A series airing the policy cuts ends on the **boundary** of the slot, not on
+  the last planned cut: ending on a break left up to a segment plus a break of
+  the slot uncovered, which the filler then covered — twelve minutes of it on the
+  channel this was written from. It gives its breaks up first and cuts the
+  programme only when a break-free airing would still run past the boundary,
+  which is what the same policy already did to a catalog item.
+
+### Added
+
+- `breaks-shed` warning on `GET /channels/{id}/epg-warnings`: a block whose last
+  programme of a slot airs with fewer breaks than authored is reported with the
+  worst visit's midroll count, how much filler it was and how many slots of the
+  window it happened in. The guide shows a programme with one break and cannot
+  show that three were authored, which is the kind of silent decision the
+  warnings exist for.
+
 ## [0.6.9] - 2026-12-01
 
 ### Added

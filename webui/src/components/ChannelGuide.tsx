@@ -188,6 +188,7 @@ function useBlockWarnings(channel: Channel, timeZone: string | undefined): Block
           w.kind === 'filler-ratio' ||
           w.kind === 'unfilled-slot' ||
           w.kind === 'budget-fit' ||
+          w.kind === 'breaks-shed' ||
           w.kind === 'tail-filler'
             ? w.kind
             : 'criteria-error',
@@ -351,9 +352,11 @@ export function ChannelGuide({ channel, active }: { channel: Channel; active: bo
                         ? 'Slot can end empty'
                         : w.kind === 'budget-fit'
                           ? 'Programme does not fit its budget'
-                          : w.kind === 'tail-filler'
-                            ? 'Slot ends with filler'
-                            : 'Criteria match nothing'
+                          : w.kind === 'breaks-shed'
+                            ? 'Programme airs with fewer breaks'
+                            : w.kind === 'tail-filler'
+                              ? 'Slot ends with filler'
+                              : 'Criteria match nothing'
             }
           >
             {w.message}{' '}

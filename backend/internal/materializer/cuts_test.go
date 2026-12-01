@@ -156,8 +156,14 @@ func TestCuts_NoMidrollMeansNoCut(t *testing.T) {
 func TestCuts_SpanTakenFromTheSlotAndUnitMustFit(t *testing.T) {
 	in := endlessInput(domain.FillerMidRoll)
 	in.CutPlanner = FixedCuts(30 * minMs)
-	// m0 plus its inner break is 62 minutes: it does not fit in 61.
-	if got := seq(runEndless(in, 61*time.Minute)); got != "" {
+	// m0 plus its inner break is 62 minutes: the break does not fit in 61, so
+	// the break is what goes and the film airs whole (issue #147).
+	if got := seq(runEndless(in, 61*time.Minute)); got != "m0" {
+		t.Fatalf("got %q, want the film with no inner break", got)
+	}
+	// The film itself does not fit in 59: shedding breaks is not permission to
+	// air a fragment, so nothing airs.
+	if got := seq(runEndless(in, 59*time.Minute)); got != "" {
 		t.Fatalf("got %q, want nothing", got)
 	}
 	if got := seq(runEndless(in, 62*time.Minute)); got != "m0 mid m0" {

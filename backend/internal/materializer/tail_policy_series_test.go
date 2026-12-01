@@ -98,21 +98,27 @@ func TestTailPolicy_CutDoesNotCutMoreThanItsLimit(t *testing.T) {
 	}
 }
 
-// Without a planned cut before the boundary there is nothing to end on: the cut
-// never lands mid-scene, so the block keeps the filler behaviour.
-func TestTailPolicy_CutNeedsAPlannedCutBeforeTheBoundary(t *testing.T) {
+// The cut ends on the boundary, which is what the slot needs: it gives the
+// breaks up first, and a plan with a single cut still closes the slot instead
+// of leaving a segment's worth of it to the filler (the rule 0.6.9 had — end on
+// the last planned cut — left up to twelve minutes uncovered on the channel
+// this was written for).
+func TestTailPolicy_CutRunsToTheBoundaryWithoutAPlannedCutThere(t *testing.T) {
 	in := seriesCutShape(false, tailPolicy{Kind: domain.TailPolicyCut, CutLimit: 30 * time.Minute}, fixedCuts{20 * minMs})
 	var runs []tailRun
 	in.TailRuns = &runs
 	entries := entriesInWindow(expandChannel(in, t0, t0, t0.Add(7*24*time.Hour), newSelectionState()), t0, t0.Add(60*time.Minute))
 
-	for _, e := range entries {
-		if e.Kind == domain.EpgProgram && e.CatalogItemID == "a03" {
-			t.Fatalf("an episode aired without a planned cut to end on: %+v", e)
-		}
+	last := entries[len(entries)-1]
+	if last.Kind != domain.EpgProgram || last.CatalogItemID != "a03" {
+		t.Fatalf("got %+v as the last entry, want the third episode closing the slot", last)
 	}
-	if len(runs) == 0 {
-		t.Fatalf("the leftover was not reported as a tail run")
+	if last.StartAt != t0.Add(50*time.Minute).UnixMilli() || last.EndAt != t0.Add(60*time.Minute).UnixMilli() {
+		t.Fatalf("the cut airing covers %s..%s, want it to end on the boundary",
+			time.UnixMilli(last.StartAt).UTC().Format("15:04"), time.UnixMilli(last.EndAt).UTC().Format("15:04"))
+	}
+	if len(runs) != 0 {
+		t.Fatalf("the slot still reports a tail run: %+v", runs)
 	}
 }
 

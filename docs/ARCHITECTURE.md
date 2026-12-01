@@ -1052,7 +1052,8 @@ compute ahead to, not a commitment the schedule made, so the last occurrence
 in a window plays out in full exactly as before (the next `Run()` picks up
 the continuation). A dynamic (looping) block never had this problem to begin
 with — `fillLoopingBlock` already stops exactly at the boundary by
-construction (a program unit that does not fit whole before it is not aired).
+construction (a program unit that does not fit whole before it is not aired,
+after giving up its breaks: see "The breaks give before the programme" below).
 
 A schedule item can impose that boundary on itself with
 `duration_minutes` (migration `0031`): see "A window that ends by itself"
@@ -1088,7 +1089,51 @@ guide that showed three items where the operator authored two windows.
   entries, so `GET /epg` and the client need no change.
 - **Not the same as a block-item budget.** A duration ends the *schedule item's*
   airing; how a block spends that time is still its own list (a whole program
-  that does not fit is dropped, never trimmed to fill).
+  that does not fit gives up its breaks first and is dropped only when the
+  programme itself is too long, never trimmed to fill: issue #147, below).
+
+### The breaks give before the programme (issue #147)
+
+A unit — a programme with its preroll and postroll, and the breaks inside it —
+is aired only if the whole of it fits before the limit it has to respect (the
+boundary of its slot, or a budget). That rule alone turned the end of a slot
+into a run of idents: on the channel this was written from, the last unit of a
+night needed 29.3 minutes with its two breaks and the slot had 26.8, so the unit
+was dropped **whole** and the tail filler covered twenty-six minutes — with
+twenty-four-minute episodes in the very same block, and a warning that read "no
+whole programme fits the end of its slot" while a programme plainly did.
+
+`breakLoop.unit` now sheds before it drops, cheapest part first, and only ever
+takes time off the **breaks** — the programme is never shortened by this path:
+
+1. **The breaks inside the episode**, last one first, through the same
+   `splitWithin` the budget uses. The episode plays on through the cut, so it
+   airs whole with fewer midrolls than authored.
+2. **The unit's postroll**, when even a break-free episode does not fit with it.
+3. **The unit itself**, when the programme does not fit before the limit even
+   with no breaks at all: the slot is the tail's, as before.
+
+The preroll and the break owed before the programme are not shed: they decide
+*when* the programme starts, and the episode is planned from that instant, so
+moving them would re-plan the visit. What a visit gave up is reported as
+`breaks-shed` on `GET /channels/{id}/epg-warnings` (block, the worst visit's
+midroll count, how much filler it was, how many slots of the window), because
+the guide shows a programme airing with one break and cannot show that three
+were authored.
+
+Cutting a programme at the boundary stays a different decision, and a different
+policy: `block.tail_policy` (issue #108/#145) airs the *next* programme cut at
+the boundary when no episode fits at all, and `amount.fit` (#141) is what a
+`duration` amount chooses for itself. That policy is read by the loader from
+`block.tail_policy`/`block.tail_cut_limit_ms`, and it applies to a **continuous**
+item's leftover as well as to a timed occurrence's — a block of series airing
+endlessly is the shape that needs it most. The cut airing ends on the boundary,
+not on the last planned break: ending on a break leaves up to a segment plus a
+break uncovered for the filler to cover, which is the seam the policy exists to
+close. Note for anyone touching the loader: `storage.scan` maps a row by the
+snake case of the struct field name and **ignores `db:"…"` tags**, so a field
+named `TailPoli` scans nothing from a `tail_policy` column — silently, with a
+zero value.
 
 ### Season 0 (specials) of a block (migration `0023`)
 

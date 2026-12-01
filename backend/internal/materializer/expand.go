@@ -104,6 +104,10 @@ type channelInput struct {
 	// filler does fill them, so Residuals cannot see them. Collection is off in
 	// the normal materialization too.
 	TailRuns *[]tailRun
+	// Shed, when non-nil, collects the units that gave up breaks to fit before
+	// the boundary of their slot, for the breaks-shed warning (issue #147).
+	// Collection is off in the normal materialization as well.
+	Shed *shedFindings
 	// TailPolicies is what each block does with a slot leftover no whole
 	// programme fits (issue #108), by block id. A block missing from the map
 	// keeps the default, TailPolicyFiller: the tail covers the leftover with
@@ -1512,7 +1516,7 @@ func expandLayer(in channelInput, now, scanFrom, windowEnd time.Time, state *sel
 		}
 		pre, mid, post := in.breakSources(continuous.RunKey(), loc, state)
 		br := newBreakLoop(pre, mid, post, stage, in.TenantID, in.ChannelID, generatedAt, &continuous.ID)
-		br.cuts, br.blockID = in.CutPlanner, continuous.RunKey()
+		br.cuts, br.blockID, br.sheds = in.CutPlanner, continuous.RunKey(), in.Shed
 		// A span that starts exactly where the kept head ends may continue a
 		// visit the head cut short; ContinuousVisitStart is where that visit
 		// began (zero when the head ended between two visits), which is what a
@@ -1523,13 +1527,23 @@ func expandLayer(in channelInput, now, scanFrom, windowEnd time.Time, state *sel
 		}
 		loopEntries, end := fillLoopingBlock(in.BlockItems[continuous.RunKey()], in.Series, in.CatalogDuration, start, to, domain.EpgProgram, in.TenantID, in.ChannelID, generatedAt, &continuous.ID, continuousKey, resume, br, resolveFillerRule(in.FillerRules, domain.FillerTail, continuous.RunKey(), in.ChannelID), in.PoolItems, anchor, playOnce(continuous.RunKey()), state, in.Budget)
 		entries = append(entries, loopEntries...)
-		// Whole programs no longer fit: the tail covers the leftover
-		// before the fallback does.
+		// Whole units no longer fit: the block's tail policy decides what
+		// covers the leftover, and only then does the tail filler (issue #108).
+		policy := in.tailPolicyOf(continuous.RunKey())
 		if end.Before(to) {
-			// A continuous item is one program airing until the boundary, so
-			// its leftovers have no next program to cut: 'skip' leaves the hole,
-			// 'cut' and 'filler' fill it (issue #108).
-			if in.tailPolicyOf(continuous.RunKey()).Kind != domain.TailPolicySkip {
+			// The rotation stopped on the item that did not fit whole, and a
+			// continuous block of series has a next programme to cut exactly
+			// as a looping occurrence does (issue #145): without this the
+			// block that needed the policy most could not use it.
+			if tail, ok := in.cutLoopTail(in.BlockItems[continuous.RunKey()], state.seqCursor[continuousKey], mid, end, to, policy, &continuous.ID, generatedAt); ok {
+				entries = append(entries, tail.entries...)
+				state.seqCursor[continuousKey] = tail.next
+				end = spanEnd(tail.entries)
+			}
+		}
+		if end.Before(to) {
+			// 'skip' leaves the hole, 'cut' and 'filler' fill it (issue #108).
+			if policy.Kind != domain.TailPolicySkip {
 				tailRule := resolveFillerRule(in.FillerRules, domain.FillerTail, continuous.RunKey(), in.ChannelID)
 				tailEntries, tailEnd := fillGap(tailRule, in.PoolItems, in.CatalogDuration, end, to, domain.EpgTail, in.TenantID, in.ChannelID, generatedAt, &continuous.ID, state, false)
 				entries = append(entries, tailEntries...)
@@ -1641,6 +1655,7 @@ func expandLayer(in channelInput, now, scanFrom, windowEnd time.Time, state *sel
 			cursorKey := in.ChannelID + "|" + occ.BlockID
 			pre, mid, post := in.breakSources(occ.BlockID, loc, state)
 			br := newBreakLoop(pre, mid, post, stageFresh, in.TenantID, in.ChannelID, generatedAt, &scheduleItemID)
+			br.sheds = in.Shed
 			br.cuts, br.blockID = in.CutPlanner, occ.BlockID
 			loopEntries, newCursor := fillLoopingBlock(items, in.Series, in.CatalogDuration, cursor, nominalNextStart, domain.EpgProgram, in.TenantID, in.ChannelID, generatedAt, &scheduleItemID, cursorKey, 0, br, tailRule, in.PoolItems, time.Time{}, false, state, in.Budget)
 			entries = append(entries, loopEntries...)

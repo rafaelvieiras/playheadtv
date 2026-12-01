@@ -70,6 +70,10 @@ type breakLoop struct {
 	cuts    CutPlanner
 	blockID string // the block the loop plays, for the planner (see CutItem)
 
+	// sheds, when non-nil, collects the units that gave breaks up to fit before
+	// the limit, for the breaks-shed warning (issue #147).
+	sheds *shedFindings
+
 	// What is still owed before/after the next program.
 	owePre, oweMid, owePost bool
 
@@ -149,6 +153,12 @@ func (b *breakLoop) flushPost(cursor, limit time.Time, rot int) (entries []domai
 // on the prefix fillers. progIdx is the program's index within the returned
 // entries; everything after it is its postroll, and the caller stores the
 // rotation position the program and its postroll leave behind (setRotation).
+//
+// A unit that does not fit is not dropped whole (issue #147): the programme is
+// what airs, so its in-episode breaks go first — last one first, the way
+// splitWithin sheds them — and then its postroll. Only a programme that does
+// not fit even with no breaks at all gives the slot back to the tail, which is
+// what makes a slot end with a programme instead of half an hour of idents.
 func (b *breakLoop) unit(cursor, limit time.Time, rotBefore int, plan func(start time.Time) (domain.EpgEntry, bool)) (entries []domain.EpgEntry, end time.Time, progIdx int, ok bool) {
 	var mid, pre breakParts
 	if b.oweMid {
@@ -164,12 +174,37 @@ func (b *breakLoop) unit(cursor, limit time.Time, rotBefore int, plan func(start
 	}
 	// A program cut into segments (cuts.go) is one unit: its segments and the
 	// breaks between them sit between the preroll and the postroll.
-	progEntries := segmenter{planner: b.cuts, mid: b.mid, channelID: b.channelID, blockID: b.blockID}.split(prog)
-	progEnd := spanEnd(progEntries)
+	seg := segmenter{planner: b.cuts, mid: b.mid, channelID: b.channelID, blockID: b.blockID}
 	post := b.post.pickBreak(cursor)
-	end = progEnd.Add(time.Duration(post.total()) * time.Millisecond)
+	postMs := post.total()
+
+	progEntries := seg.split(prog)
+	shed, postDropped := splitResult{}, false
+	if spanEnd(progEntries).Add(msDuration(postMs)).After(limit) {
+		// The unit as authored does not fit. The episode is not what goes:
+		// its in-episode midrolls do, last one first, and then its postroll.
+		shed = seg.splitWithin(prog, limit.Add(-msDuration(postMs)), false)
+		if !shed.aired {
+			shed = seg.splitWithin(prog, limit, false)
+			if shed.aired {
+				post, postMs, postDropped = breakParts{}, 0, true
+			}
+		}
+		if !shed.aired {
+			// Not even the programme on its own fits: the slot is the tail's.
+			return nil, cursor, 0, false
+		}
+		progEntries = shed.entries
+	}
+	progEnd := spanEnd(progEntries)
+	end = progEnd.Add(msDuration(postMs))
 	if end.After(limit) {
+		// A kept-head continuation (an item that started before this span) is
+		// played from where it is and cannot be re-planned shorter.
 		return nil, cursor, 0, false
+	}
+	if shed.skipped > 0 || postDropped {
+		b.sheds.record(b.blockID, cursor, shed.skipped, shed.dropped, postDropped)
 	}
 
 	entries = append(entries, b.partEntries(domain.EpgMidRoll, mid, cursor, rotBefore)...)

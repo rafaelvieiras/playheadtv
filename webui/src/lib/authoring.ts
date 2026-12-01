@@ -90,6 +90,7 @@ export interface EpgWarning {
     | 'filler-ratio'
     | 'unfilled-slot'
     | 'budget-fit'
+    | 'breaks-shed'
     | 'tail-filler'
   block_id: string
   block_item_id?: string
