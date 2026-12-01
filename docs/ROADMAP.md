@@ -1767,3 +1767,21 @@ repo never contains.
       episode that then does not fit (the "break last" rule of #10) — the budget
       is not consulted there, so a short visit can show a midroll followed by
       the tail; collapsing that is a separate change.
+
+- [x] A weekly `start_time_local` airs in the channel's zone whatever the
+      runtime ships (2026-11-30, #126): `time.LoadLocation` failing made every
+      grid fall back to UTC (3 hours early for `America/Sao_Paulo`) in a
+      runtime without `/usr/share/zoneinfo`. The binary now embeds the zone
+      database (`time/tzdata`, ~450 KB), so the failure mode is gone rather
+      than documented. The two copies of the fallback (the EPG walk, which
+      warned, and the break-template windows, which did not) became
+      `channelLocation` in `internal/materializer/location.go`, which also
+      warns on an EMPTY timezone — `LoadLocation("")` returns UTC with no error,
+      which is exactly how a channel with no zone shifts a week of EPG
+      silently. The warning is once per channel and zone, and it says the zone
+      database is embedded, so an operator does not go looking at the image.
+      Tests: `timezone_test.go` (21:00 in `America/Sao_Paulo` lands on 00:00
+      UTC; empty and unknown zones warn and use UTC; the warning is once per
+      channel; a known zone keeps its -03 offset through the cache). Not done:
+      no change to the client or the web UI — both take the instant the API
+      returns, and the API was never the one shifting it.

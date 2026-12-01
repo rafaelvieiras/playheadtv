@@ -175,7 +175,12 @@ Three more rules keep a screen honest about what it knows:
   channel write is validated in the handler, not only in the form: `number >= 1`
   and a timezone that `time.LoadLocation` resolves (never `Local`), because a
   REST or MCP caller does not go through a form and a timezone typo shifts every
-  future EPG time of that channel.
+  future EPG time of that channel. That validation is not the last line of
+  defence: the materializer resolves the zone through `channelLocation`
+  (`internal/materializer/location.go`), which warns — once per channel and
+  zone — when the stored name is empty or does not resolve, and the binary
+  embeds the zone database (`time/tzdata`), so a runtime without
+  `/usr/share/zoneinfo` cannot shift a grid either (issue #126).
 - **Confirms are named, red and boring.** `components/ConfirmDialog.tsx` is the
   only destructive confirm: the title names the target, the action carries the
   verb and `variant="destructive"`, the pending state replaces the verb, and the
@@ -793,7 +798,10 @@ edges):
   `docs/competitive-analysis/ersatztv.md` section 4): `schedule` is a
   reusable, named group of rules, not tied to any channel. `schedule_item` is
   one rule inside it — when a block airs, either weekly recurring
-  (`days_of_week` + `start_time_local`, resolved against `channel.timezone`)
+  (`days_of_week` + `start_time_local`, resolved against `channel.timezone` —
+  the zone the channel names, never the server's; the zone database ships inside
+  the binary, and an unresolvable name is warned about once, not applied
+  silently)
   or a one-off absolute `start_at` (this is `schedule_entry`'s old shape,
   before this split, minus the `channel_id` it used to carry directly).
   A weekly item holds a *list* of weekdays (0 = Sunday .. 6, at least one, no

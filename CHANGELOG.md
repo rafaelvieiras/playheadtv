@@ -13,6 +13,16 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ### Fixed
 
+- A weekly `start_time_local` can no longer air at the wrong wall clock because
+  of the runtime. The backend now embeds the zone database (`time/tzdata`), so an
+  image or host without `/usr/share/zoneinfo` — which made
+  `time.LoadLocation` fail and every grid fall back to UTC, three hours early for
+  an `America/Sao_Paulo` channel — cannot shift anything. A channel whose
+  timezone is empty or not a real zone is warned about once per channel and zone
+  instead of being applied silently, and Go's `time.LoadLocation("")` returning
+  UTC without an error no longer hides it. The zone resolution moved to one place
+  (`internal/materializer/location.go`): the EPG walk and the break-template
+  windows had separate copies, one with a warning and one without.
 - A `{"mode":"duration","minutes":N}` visit holds its budget. The break that
   separates a visit from the next item of the block was aired *after* the
   boundary, so every visit overran by the break's length (2-3 minutes) and a

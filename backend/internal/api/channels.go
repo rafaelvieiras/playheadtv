@@ -164,7 +164,6 @@ func ValidateChannelSchedules(ctx context.Context, db storage.DB, scheduleID, ba
 	return nil
 }
 
-
 // validateChannelFields rejects a channel write whose fields cannot mean
 // anything. The admin form checks the same two rules, but a REST/MCP caller
 // does not go through a form: a number of 0 collides with the "no channel"
