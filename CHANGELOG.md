@@ -11,7 +11,7 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
-## [0.6.9] - 2026-12-01
+## [0.6.10] - 2026-12-01
 
 ### Added
 
@@ -26,6 +26,11 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
   indexes `epg_entry` by item), which is what keeps "never airs" under a second
   on a production-size catalogue. MCP `search_catalog` and `search_series` carry
   the same filters.
+
+## [0.6.9] - 2026-12-01
+
+### Added
+
 - `block.tail_policy: "cut"` now reaches a **series item** (issue #145): when
   the block cannot place another whole episode before the boundary, the next
   episode of the rotation airs cut at the boundary instead of handing the
