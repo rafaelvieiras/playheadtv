@@ -1785,3 +1785,15 @@ repo never contains.
       channel; a known zone keeps its -03 offset through the cache). Not done:
       no change to the client or the web UI — both take the instant the API
       returns, and the API was never the one shifting it.
+- [x] A pull sweep logs what it listed (2026-12-01, follow-up of #115): measured
+      in production, the incremental sweep re-upserted all 15,373 rows in 65 s
+      against 69 s for the full one — the media server answered the whole
+      library regardless of `MinDateLastSaved`, and the only way to notice was
+      to count rows in the database afterwards. `logListed` now writes one line
+      per sweep (what it asked for, how many items came back, how long it took)
+      and appends `the remote ignored the filter` when an incremental listing
+      came back with the whole library. `SyncOne` also reads the local count
+      before the apply for that comparison. Test:
+      `TestSweepLogSaysWhatItListed`. Open: find out whether this server
+      (`Tinyfin`) supports the filter at all — if it does not, the incremental
+      mode is only correct, never faster, on this deployment.

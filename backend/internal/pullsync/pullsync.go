@@ -308,6 +308,7 @@ func (s *Syncer) syncOne(ctx context.Context, ms domain.MediaSource, forceFull b
 // syncScoped lists what the scope asks for and applies it, holding one budget
 // for both halves so a sweep cannot spend its time twice.
 func (s *Syncer) syncScoped(ctx context.Context, ms domain.MediaSource, forceFull bool) (SyncResult, error) {
+	started := time.Now()
 	scope, since, err := s.scopeFor(ctx, ms, forceFull)
 	if err != nil {
 		return SyncResult{}, err
@@ -330,7 +331,47 @@ func (s *Syncer) syncScoped(ctx context.Context, ms domain.MediaSource, forceFul
 	if err != nil {
 		return SyncResult{}, err
 	}
+	logListed(ms, scope, since, len(items), s.catalogSize(ctx, ms), time.Since(started))
 	return s.apply(ctx, ms, items, scope, budget)
+}
+
+// catalogSize is how many items this source has locally, read before the apply
+// so the sweep's log line can say whether an incremental listing came back with
+// everything (0 when it cannot be read — the line is diagnostic, not a reason
+// to fail a sweep).
+func (s *Syncer) catalogSize(ctx context.Context, ms domain.MediaSource) int {
+	var rows []struct {
+		ItemCount int
+	}
+	if err := s.db.Query(ctx, &rows,
+		"SELECT COUNT(*) AS item_count FROM catalog_item WHERE media_source_id = ?", ms.ID,
+	); err != nil || len(rows) == 0 {
+		return 0
+	}
+	return rows[0].ItemCount
+}
+
+// logListed says what a sweep asked the remote for and what it got back, in one
+// line. Without it the only way to tell a working incremental sweep from a
+// remote that ignores MinDateLastSaved was to time the run and count rows in
+// the database afterwards — a server answering the whole catalog takes as long
+// as before and looks like success (measured on a ~15,000 item library, issue
+// #115).
+func logListed(ms domain.MediaSource, scope listScope, since *int64, listed, local int, took time.Duration) {
+	asked := "the whole catalog"
+	if since != nil {
+		asked = "everything saved since " + time.UnixMilli(*since).UTC().Format(time.RFC3339)
+	}
+	line := fmt.Sprintf("pullsync: media source %s (%s): %s sweep asked for %s and listed %d item(s) in %s",
+		ms.ID, ms.Name, scope, asked, listed, took.Round(time.Second))
+	if since != nil && local > 0 && listed >= local {
+		// The filter reduced nothing: the remote answered the whole library, so
+		// this sweep cost what a full one costs. Deletions still wait for the
+		// six-hour cadence, so nothing is wrong — it is just not faster, and a
+		// reader of the log should not conclude the filter works here.
+		line += " (the remote ignored the filter: it answered the whole library)"
+	}
+	logging.Infof("%s", line)
 }
 
 // listScope is how much of a remote catalog one sweep lists.

@@ -11,6 +11,16 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+### Added
+
+- A pull sweep says what it asked the remote for and what came back, in one log
+  line: `pullsync: media source ... : incremental sweep asked for everything
+  saved since 2026-12-01T01:09:00Z and listed 0 item(s) in 2s`. When an
+  incremental sweep comes back with the whole library it says so (`the remote
+  ignored the filter`), because a remote that does not honour
+  `MinDateLastSaved` costs exactly what the old full sweep cost and otherwise
+  looks like success.
+
 ### Fixed
 
 - A weekly `start_time_local` can no longer air at the wrong wall clock because
