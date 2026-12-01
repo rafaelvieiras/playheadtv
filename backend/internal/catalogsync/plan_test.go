@@ -114,6 +114,26 @@ func TestListingReadsTheDigestByItem(t *testing.T) {
 	}
 }
 
+// TestThePageStopsAtFiftyRows pins what the separate count buys: with the title
+// order served by idx_catalog_item_title and no window function to compute, the
+// planner can stop after the page and never reads the rest of the catalogue. This
+// is the difference between 7 ms and 687 ms on the production catalogue.
+func TestThePageStopsAtFiftyRows(t *testing.T) {
+	db := planDB(t, 50, 40)
+
+	f := ListingFilter{TenantID: "t", Limit: 50, Now: 5000}
+	query, args := f.SQL()
+	plan := planFor(t, db, query, args...)
+	if !strings.Contains(plan, "idx_catalog_item_title") {
+		t.Fatalf("the page order is not served by the title index:\n%s", plan)
+	}
+	for _, bad := range []string{"TEMP B-TREE", "CO-ROUTINE"} {
+		if strings.Contains(plan, bad) {
+			t.Fatalf("the page needs %s, so it cannot stop at the page size:\n%s", bad, plan)
+		}
+	}
+}
+
 // TestListingFiltersNeverOnlyScansTheCatalogue: `airing=never` is the expensive
 // one, because it has to look at every item. It is the catalogue scan plus a
 // primary-key probe per row into the digest — never a scan of the window, which
@@ -156,8 +176,10 @@ func TestListingReturnsEveryItemWithItsSummary(t *testing.T) {
 	if len(rows) != 2 {
 		t.Fatalf("page = %d rows, want 2", len(rows))
 	}
-	if rows[0].TotalMatches != 5 {
-		t.Errorf("TotalMatches = %d, want the whole catalogue (5)", rows[0].TotalMatches)
+	if total, err := Count(ctx, db, f); err != nil {
+		t.Fatalf("count: %v", err)
+	} else if total != 5 {
+		t.Errorf("count = %d, want the whole catalogue (5)", total)
 	}
 	if rows[0].Airings != 3 {
 		t.Errorf("airings of %s = %d, want 3", rows[0].ID, rows[0].Airings)

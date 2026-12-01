@@ -673,11 +673,24 @@ steady state.
 `catalogsync.CoverageJoin` is the join both listings use,
 `LEFT JOIN catalog_coverage v ON v.tenant_id = c.tenant_id AND
 v.catalog_item_id = c.id` — a primary-key probe per row. `airing` (`any`, `airs`,
-`never`) is then a join condition, and the count of matching items rides along as
-`COUNT(*) OVER ()` in the `X-Total-Count` header, so a page knows the size of the
-whole filtered set without asking again. `next_airing_at` is re-checked against the
+`never`) is then a join condition. `next_airing_at` is re-checked against the
 query's own now (`CASE WHEN v.next_airing_at >= ? …`), because the digest is as old
 as the last run and must not claim an airing that has already started.
+
+The size of the filtered set — `X-Total-Count`, the "1–50 of 15,554" of a page —
+is its own statement (`ListingFilter.CountSQL`) and not a `COUNT(*) OVER ()` on the
+page. The window function forces the page query to read and sort **every** matching
+row before returning the first fifty: on the production catalogue that was 687 ms
+against 7 ms for the same page, and it also defeated the title index the page order
+would otherwise use. Counted apart it costs 10–40 ms, and the page stops at fifty
+rows (`TestThePageStopsAtFiftyRows` pins both halves of that: the index, and the
+absence of a sort).
+
+The series rollup keeps its `COUNT(*) OVER ()`, for the opposite reason: it groups
+the whole catalogue anyway, so the total costs nothing on top — measured 0.74 s with
+it against 1.32 s as a page query plus a separate count over the same groups. The
+next step for that page, if the half second ever matters, is publishing the rollup
+the way this section publishes the item digest.
 
 Migration `0035` adds `idx_epg_entry_catalog_item (tenant_id, catalog_item_id,
 start_at)`: `tenant_id` first so the equality keeps the group order, which is what

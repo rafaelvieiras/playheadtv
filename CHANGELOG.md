@@ -11,6 +11,14 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+### Changed
+
+- `GET /catalog-items` counts the filtered set in its own statement instead of
+  carrying a `COUNT(*) OVER ()` on the page. The window function forced the page to
+  read and sort every matching row before returning the first fifty: 687 ms against
+  7 ms on the production catalogue, and it defeated the title index the page order
+  used. `X-Total-Count` is unchanged.
+
 ## [0.6.12] - 2026-12-01
 
 ### Changed
