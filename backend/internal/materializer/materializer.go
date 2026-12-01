@@ -532,17 +532,23 @@ func (m *Materializer) loadChannelInput(ctx context.Context, ch domain.Channel, 
 		for _, id := range repeating {
 			repeatBlockIDs[id] = true
 		}
+		// The fields are named for their columns: storage.scan maps a row by
+		// the snake case of the field name and ignores struct tags, so a
+		// `db:"…"` tag is decoration and `TailPoli` would have scanned nothing
+		// — which is how block.tail_policy stayed inert from 0.6.8 to 0.6.9
+		// (the policy was stored, returned by the API and never read by the
+		// materializer).
 		var policies []struct {
-			ID       string `db:"id"`
-			TailPoli string `db:"tail_policy"`
-			CutLimit int64  `db:"tail_cut_limit_ms"`
+			ID             string
+			TailPolicy     string
+			TailCutLimitMs int64
 		}
 		policyQuery := fmt.Sprintf("SELECT id, tail_policy, COALESCE(tail_cut_limit_ms, 0) AS tail_cut_limit_ms FROM block WHERE tenant_id = ? AND id IN (%s)", placeholders)
 		if err := m.db.Query(ctx, &policies, policyQuery, args...); err != nil {
 			return channelInput{}, fmt.Errorf("list block tail policies: %w", err)
 		}
 		for _, p := range policies {
-			block := domain.Block{TailPolicy: p.TailPoli, TailCutLimitMs: p.CutLimit}
+			block := domain.Block{TailPolicy: p.TailPolicy, TailCutLimitMs: p.TailCutLimitMs}
 			block.FillTailPolicy()
 			tailPolicies[p.ID] = tailPolicy{Kind: block.TailPolicy, CutLimit: time.Duration(block.TailCutLimitMs) * time.Millisecond}
 		}
@@ -1215,6 +1221,12 @@ const (
 	// grid holds and the programme simply airs shorter than authored
 	// (issue #132).
 	WarningBudgetFit = "budget-fit"
+	// WarningBreaksShed: the last programme of a block's slot did not fit with
+	// its breaks, so the breaks were given up instead of the programme: it
+	// airs whole, with fewer midrolls (or without its postroll) than authored.
+	// Nothing in the guide distinguishes a visit with one break from one with
+	// three, which is why it is reported (issue #147). Informational.
+	WarningBreaksShed = "breaks-shed"
 	// WarningTailFiller: no whole programme fits the end of a block's slot, so
 	// its tail filler covers tailRunMin or more there — a run of filler where a
 	// programme was supposed to be, which the guide does not distinguish from
@@ -1276,6 +1288,7 @@ func repeatWarnings(items []domain.ScheduleItem, blockItems map[string][]domain.
 func channelWarnings(in channelInput, sinks *warningSinks) []Warning {
 	warnings := append(slices.Clone(in.Warnings), residualWarnings(sinks.residuals)...)
 	warnings = append(warnings, tailRunWarnings(sinks.tailRuns)...)
+	warnings = append(warnings, sinks.sheds.warnings()...)
 	warnings = append(warnings, sinks.findings.warnings(in.blockOfBlockItem())...)
 	if warnings == nil {
 		warnings = []Warning{}
