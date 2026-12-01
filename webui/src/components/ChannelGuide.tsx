@@ -184,7 +184,10 @@ function useBlockWarnings(channel: Channel, timeZone: string | undefined): Block
     })
     ;(serverWarnings ?? []).forEach((w) => {
       out.push({
-        kind: w.kind === 'filler-ratio' || w.kind === 'unfilled-slot' ? w.kind : 'criteria-error',
+        kind:
+          w.kind === 'filler-ratio' || w.kind === 'unfilled-slot' || w.kind === 'budget-fit'
+            ? w.kind
+            : 'criteria-error',
         key: `${w.kind}-${w.block_id}-${w.block_item_id ?? ''}`,
         blockId: w.block_id,
         blockName: blocksById.get(w.block_id)?.name ?? w.block_id,
@@ -343,7 +346,9 @@ export function ChannelGuide({ channel, active }: { channel: Channel; active: bo
                       ? 'Long fillers between programs'
                       : w.kind === 'unfilled-slot'
                         ? 'Slot can end empty'
-                        : 'Criteria match nothing'
+                        : w.kind === 'budget-fit'
+                          ? 'Programme does not fit its budget'
+                          : 'Criteria match nothing'
             }
           >
             {w.message}{' '}
