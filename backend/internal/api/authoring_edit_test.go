@@ -341,6 +341,13 @@ func TestChannelEPGWarningsReportsAnUnevaluableCriteriaItem(t *testing.T) {
 		block.ID); err != nil {
 		t.Fatal(err)
 	}
+	// The warnings published by the last run describe the configuration as it
+	// was; a row this version understands but the writer did not is picked up by
+	// the next run's revision, so stand that in here (the endpoint does not
+	// re-read the configuration on every call, issue #135).
+	if err := db.Exec(ctx, "UPDATE epg_revision SET revision = revision + 1"); err != nil {
+		t.Fatal(err)
+	}
 
 	rec = doRequest(t, mux, "GET", "/channels/"+ch.ID+"/epg-warnings", "")
 	if rec.Code != http.StatusOK {

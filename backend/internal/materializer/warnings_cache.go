@@ -6,23 +6,25 @@ import (
 	"sync"
 )
 
-// warningsCache remembers the last Warnings answer per channel, so the calls
-// the admin UI makes after every authoring edit do not re-simulate the channel
-// from scratch each time (issue #135: a save invalidates the guide, the guide
-// asks for the warnings again, and the answer only changes when the
-// configuration does).
+// warningsCache holds one answer per channel, so the read the admin UI makes
+// after every authoring edit does not re-simulate the channel (issue #135: a save
+// invalidates the guide, the guide asks for the warnings again, and the answer
+// only changes when the configuration does).
 //
-// It is invalidated two ways, on purpose:
+// Normally nothing misses: a materialization pass fills the entries as it goes
+// (publishWarnings), because it already loads the channel and already knows what
+// its expansion had to cut, skip or leave open. A read is then a map hit. The
+// entries are invalidated two ways, on purpose:
 //   - Trigger drops every entry, since a write is what changes a configuration
 //     and every authoring handler retriggers the materializer. This is the
-//     precise one: the answer is recomputed before the next call, so a save
-//     that breaks a budget shows up immediately instead of after the cache
-//     expires.
-//   - Each entry carries the tenant's epg_revision.revision it was computed
+//     precise one: the next read recomputes, so a save that breaks a budget shows
+//     up immediately instead of after the cache expires.
+//   - Each entry carries the tenant's epg_revision.revision it was published
 //     under, and a hit requires it to be unchanged. The materializer bumps that
-//     revision on every run (the 5-minute tick included), so an entry cannot
-//     outlive a run, and a configuration change that somehow misses Trigger is
-//     still picked up within one tick.
+//     revision on every run (5-minute tick included), so a channel the pass did
+//     not reach — it failed, or the run budget cut it off — is recomputed on the
+//     next read instead of served from a stale entry; a change that somehow
+//     misses Trigger is picked up within one tick for the same reason.
 //
 // The cost of a miss is one channel load plus one residual expansion, which the
 // store keeps as small as it can (see the query-plan note in
