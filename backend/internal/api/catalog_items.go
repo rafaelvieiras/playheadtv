@@ -80,6 +80,11 @@ func listCatalogItems(db storage.DB) http.HandlerFunc {
 			return
 		}
 
+		total, err := catalogsync.Count(r.Context(), db, filter)
+		if err != nil {
+			handleDBError(w, err)
+			return
+		}
 		query, args := filter.SQL()
 		var rows []catalogsync.ItemWithAirings
 		if err := db.Query(r.Context(), &rows, query, args...); err != nil {
@@ -91,10 +96,9 @@ func listCatalogItems(db storage.DB) http.HandlerFunc {
 			return
 		}
 		// The total is the count of the filtered set, not of the page, so a
-		// listing can page without a second call.
-		if len(rows) > 0 {
-			w.Header().Set("X-Total-Count", strconv.FormatInt(rows[0].TotalMatches, 10))
-		}
+		// listing can page without a second call. It is its own query: carrying it
+		// on the page cost the page its ability to stop at the first fifty rows.
+		w.Header().Set("X-Total-Count", strconv.FormatInt(total, 10))
 		if rows == nil {
 			rows = []catalogsync.ItemWithAirings{}
 		}
