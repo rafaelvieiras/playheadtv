@@ -6,7 +6,9 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/url"
 	"strconv"
+	"time"
 
 	"github.com/rafaelvieiras/playheadtv/backend/internal/catalogsync"
 	"github.com/rafaelvieiras/playheadtv/backend/internal/domain"
@@ -24,61 +26,79 @@ const (
 	maxCatalogItemLimit     = 200
 )
 
+// parsePage reads the limit/offset of a listing request, applying the default
+// and the cap. It writes the error itself and reports whether the caller may go
+// on.
+func parsePage(w http.ResponseWriter, q url.Values) (limit, offset int, ok bool) {
+	limit = defaultCatalogItemLimit
+	if v := q.Get("limit"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n <= 0 {
+			writeError(w, http.StatusBadRequest, "limit must be a positive integer")
+			return 0, 0, false
+		}
+		limit = n
+	}
+	if limit > maxCatalogItemLimit {
+		limit = maxCatalogItemLimit
+	}
+	if v := q.Get("offset"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 0 {
+			writeError(w, http.StatusBadRequest, "offset must be a non-negative integer")
+			return 0, 0, false
+		}
+		offset = n
+	}
+	return limit, offset, true
+}
+
 func listCatalogItems(db storage.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
 
-		limit := defaultCatalogItemLimit
-		if v := q.Get("limit"); v != "" {
-			n, err := strconv.Atoi(v)
-			if err != nil || n <= 0 {
-				writeError(w, http.StatusBadRequest, "limit must be a positive integer")
-				return
-			}
-			limit = n
-		}
-		if limit > maxCatalogItemLimit {
-			limit = maxCatalogItemLimit
-		}
-		offset := 0
-		if v := q.Get("offset"); v != "" {
-			n, err := strconv.Atoi(v)
-			if err != nil || n < 0 {
-				writeError(w, http.StatusBadRequest, "offset must be a non-negative integer")
-				return
-			}
-			offset = n
+		limit, offset, ok := parsePage(w, q)
+		if !ok {
+			return
 		}
 
-		query := "SELECT " + catalogsync.ListColumns + " FROM catalog_item WHERE tenant_id = ?"
-		args := []any{DefaultTenantID}
+		filter := catalogsync.ListingFilter{
+			TenantID:         DefaultTenantID,
+			Query:            q.Get("q"),
+			MediaSourceID:    q.Get("media_source_id"),
+			Kind:             q.Get("kind"),
+			Genre:            q.Get("genre"),
+			SeriesExternalID: q.Get("series_external_id"),
+			Airing:           catalogsync.AiringFilter(q.Get("airing")),
+			Sort:             catalogsync.ListingSort(q.Get("sort")),
+			Limit:            limit,
+			Offset:           offset,
+			Now:              time.Now().UnixMilli(),
+		}
+		if err := filter.Valid(); err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
 
-		if title := q.Get("q"); title != "" {
-			clause, arg := catalogsync.SearchClause(title)
-			query += clause
-			args = append(args, arg)
-		}
-		if mediaSourceID := q.Get("media_source_id"); mediaSourceID != "" {
-			query += " AND media_source_id = ?"
-			args = append(args, mediaSourceID)
-		}
-		if kind := q.Get("kind"); kind != "" {
-			query += " AND kind = ?"
-			args = append(args, kind)
-		}
-		query += " ORDER BY title LIMIT ? OFFSET ?"
-		args = append(args, limit, offset)
-
-		var items []domain.CatalogItem
-		if err := db.Query(r.Context(), &items, query, args...); err != nil {
+		query, args := filter.SQL()
+		var rows []catalogsync.ItemWithAirings
+		if err := db.Query(r.Context(), &rows, query, args...); err != nil {
 			handleDBError(w, err)
 			return
 		}
-		if err := catalogsync.LoadRelations(r.Context(), db, DefaultTenantID, items, false); err != nil {
+		if err := catalogsync.LoadListingRelations(r.Context(), db, DefaultTenantID, rows, false); err != nil {
 			handleDBError(w, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, items)
+		// The total is the count of the filtered set, not of the page, so a
+		// listing can page without a second call.
+		if len(rows) > 0 {
+			w.Header().Set("X-Total-Count", strconv.FormatInt(rows[0].TotalMatches, 10))
+		}
+		if rows == nil {
+			rows = []catalogsync.ItemWithAirings{}
+		}
+		writeJSON(w, http.StatusOK, rows)
 	}
 }
 

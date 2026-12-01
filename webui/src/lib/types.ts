@@ -197,7 +197,13 @@ export interface CatalogItem {
   directors?: CatalogPerson[]
   production_locations?: string[]
   chapters?: CatalogChapter[]
+  // Guide summary of the item (issue #142): how many entries the materialised
+  // window holds and when the next one starts. Set by GET /catalog-items only;
+  // zero and null for an item that never airs, and absent elsewhere.
+  airings?: number
+  next_airing_at?: number | null
 }
+
 
 export interface CatalogPerson {
   name: string
@@ -475,13 +481,22 @@ export interface BlockItemInput {
   }
 }
 
-// One row of GET /series (backend/internal/series.Summary).
+// One row of GET /series (backend/internal/series.Summary): the episodes the
+// source holds and, since issue #142, how much of the series the materialised
+// guide actually shows.
 export interface SeriesSummary {
   media_source_id: string
   series_external_id: string | null
   series_title: string
   episode_count: number
   total_duration_ms: number
+  // Distinct episodes with an entry in the guide window, and how many entries
+  // those add up to.
+  episodes_airing: number
+  airings: number
+  next_airing_at: number | null
+  // How many channels air at least one episode.
+  channels: number
 }
 
 // Mirrors backend/internal/domain.RecurrenceType.

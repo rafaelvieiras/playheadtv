@@ -43,6 +43,14 @@ import (
 // below talks real JSON-RPC-over-HTTP, not an in-process fake.
 func newHarness(t *testing.T) *httptest.Server {
 	t.Helper()
+	ts, _ := newHarnessWithDB(t)
+	return ts
+}
+
+// newHarnessWithDB is newHarness that also hands back the database, for tests
+// that have to seed rows the MCP surface cannot write (a materialised window).
+func newHarnessWithDB(t *testing.T) (*httptest.Server, *storage.SQLite) {
+	t.Helper()
 	ctx := context.Background()
 
 	dbPath := filepath.Join(t.TempDir(), "playheadtv.db")
@@ -88,7 +96,7 @@ func newHarness(t *testing.T) *httptest.Server {
 
 	ts := httptest.NewServer(outer)
 	t.Cleanup(ts.Close)
-	return ts
+	return ts, db
 }
 
 // doJSON is a tiny REST helper for the plain HTTP calls this test still

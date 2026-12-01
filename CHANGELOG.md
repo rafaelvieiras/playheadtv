@@ -15,6 +15,17 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ### Added
 
+- The catalogue and the series have a screen each (`/catalog`, `/series`), and a
+  listing that says what airs (phase 1 of #142). `GET /catalog-items` gains
+  `airing=any|airs|never`, `genre`, `series_external_id` and
+  `sort=title|duration|added|airings`, and each row carries `airings` and
+  `next_airing_at`; `GET /series` takes the same filters and adds
+  `episodes_airing`, `airings`, `next_airing_at` and `channels`. Both answer
+  `X-Total-Count`, so a page can say "1–50 of 15,554". The airing summary is one
+  aggregate of the materialised window joined to the catalogue (migration `0035`
+  indexes `epg_entry` by item), which is what keeps "never airs" under a second
+  on a production-size catalogue. MCP `search_catalog` and `search_series` carry
+  the same filters.
 - `block.tail_policy: "cut"` now reaches a **series item** (issue #145): when
   the block cannot place another whole episode before the boundary, the next
   episode of the rotation airs cut at the boundary instead of handing the
