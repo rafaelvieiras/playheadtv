@@ -28,7 +28,7 @@ func registerMediaSources(mux Router, db storage.DB, mat *materializer.Materiali
 	mux.HandleFunc("POST /media-sources/{id}/pull-sync", pullSyncHandler(db, sync))
 }
 
-const mediaSourceColumns = "id, tenant_id, type, name, base_url, credential_cipher, sync_mode, plugin_id, plugin_min_version, plugin_config_json, last_probe_at, last_probe_ok, last_synced_at, created_at, updated_at"
+const mediaSourceColumns = "id, tenant_id, type, name, base_url, credential_cipher, sync_mode, plugin_id, plugin_min_version, plugin_config_json, last_probe_at, last_probe_ok, last_synced_at, last_sync_started_at, last_sync_error, last_full_sync_at, created_at, updated_at"
 
 // probeClient is a short-timeout HTTP client for the real registration
 // probe; tests inject their own client/base URL instead of relying on it.
@@ -37,6 +37,16 @@ var probeClient = &http.Client{Timeout: 5 * time.Second}
 // probeJellyfin checks whether baseURL's public Jellyfin endpoint answers
 // 200 OK. Any error, timeout, or non-200 status counts as unreachable —
 // callers fall back to sync_mode "push" in that case.
+// isTruthy reads a boolean query parameter: 1, true, yes and on (any case)
+// are true; everything else, including empty, is false.
+func isTruthy(raw string) bool {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "1", "true", "yes", "on":
+		return true
+	}
+	return false
+}
+
 func probeJellyfin(baseURL string, client *http.Client) bool {
 	url := strings.TrimRight(baseURL, "/") + "/System/Info/Public"
 	resp, err := client.Get(url)
@@ -471,14 +481,22 @@ func pullSyncHandler(db storage.DB, sync *pullsync.Syncer) http.HandlerFunc {
 			return
 		}
 
-		result, err := sync.SyncOne(r.Context(), ms)
+		// full=1 asks for the whole catalog, which is the only sweep that also
+		// removes items deleted remotely; without it a sweep is incremental
+		// when the source's state allows one (issue #115).
+		syncOne := sync.SyncOne
+		if isTruthy(r.URL.Query().Get("full")) {
+			syncOne = sync.SyncOneFull
+		}
+		result, err := syncOne(r.Context(), ms)
 		if err != nil {
 			logging.Errorf("api: pull-sync media source %s: %v", id, err)
 			writeError(w, http.StatusBadGateway, "failed to sync the media source: "+err.Error())
 			return
 		}
 
-		ms, err = fetchMediaSource(db, r, id) // refetch: last_synced_at/updated_at just changed
+		// refetch: last_synced_at/updated_at/last_sync_error just changed
+		ms, err = fetchMediaSource(db, r, id)
 		if err != nil {
 			handleDBError(w, err)
 			return

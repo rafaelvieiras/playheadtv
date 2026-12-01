@@ -295,9 +295,11 @@ func TestPullSyncEndpointSuccess(t *testing.T) {
 		t.Fatalf("pull-sync: status = %d, body = %s", rec.Code, rec.Body.String())
 	}
 	var resp struct {
-		Result struct {
-			ItemsUpserted int `json:"items_upserted"`
-			ItemsDeleted  int `json:"items_deleted"`
+		MediaSource domain.MediaSource `json:"media_source"`
+		Result      struct {
+			Mode          string `json:"mode"`
+			ItemsUpserted int    `json:"items_upserted"`
+			ItemsDeleted  int    `json:"items_deleted"`
 		} `json:"result"`
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
@@ -305,6 +307,34 @@ func TestPullSyncEndpointSuccess(t *testing.T) {
 	}
 	if resp.Result.ItemsUpserted != 2 {
 		t.Errorf("items_upserted = %d, want 2", resp.Result.ItemsUpserted)
+	}
+	// A source that has never synced sweeps in full, so deletions were checked.
+	if resp.Result.Mode != "full" {
+		t.Errorf("mode = %q, want full on a source with no watermark", resp.Result.Mode)
+	}
+	// The response carries the row after the sweep, which is where an operator
+	// reads whether the last one worked (issue #115).
+	if resp.MediaSource.LastSyncedAt == nil || resp.MediaSource.LastFullSyncAt == nil {
+		t.Errorf("media_source = %+v, want last_synced_at and last_full_sync_at set", resp.MediaSource)
+	}
+	if resp.MediaSource.LastSyncError != nil {
+		t.Errorf("last_sync_error = %q, want null after a success", *resp.MediaSource.LastSyncError)
+	}
+
+	// The same source now sweeps incrementally, and full=1 overrides that.
+	rec = doRequest(t, mux, "POST", "/media-sources/"+ms.ID+"/pull-sync", "")
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("unmarshal (second): %v", err)
+	}
+	if resp.Result.Mode != "incremental" {
+		t.Errorf("mode (second) = %q, want incremental", resp.Result.Mode)
+	}
+	rec = doRequest(t, mux, "POST", "/media-sources/"+ms.ID+"/pull-sync?full=1", "")
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("unmarshal (full=1): %v", err)
+	}
+	if resp.Result.Mode != "full" {
+		t.Errorf("mode (full=1) = %q, want full", resp.Result.Mode)
 	}
 
 	rec = doRequest(t, mux, "GET", "/catalog-items?media_source_id="+ms.ID, "")

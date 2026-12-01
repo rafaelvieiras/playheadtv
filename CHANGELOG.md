@@ -11,6 +11,41 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+### Added
+
+- A pull sweep reports how it went, and does less work (migration `0033`). The
+  reason a periodic sync failed is now stored on the media source
+  (`last_sync_error`, cleared by the next success) and shown in the web UI's
+  "Last synced" column, instead of existing only in the container log;
+  `last_sync_started_at` records the attempt, so a sweep that hangs is
+  distinguishable from one that never ran. `GET /media-sources` carries all
+  three timestamps. A sweep is also **incremental** now: after the first
+  success it asks Jellyfin only for what was saved since the last one
+  (`MinDateLastSaved`, reaching back 5 minutes for clock skew), so an unchanged
+  library costs one empty page instead of a full re-list. Because an incremental
+  sweep cannot know what left the library, every 6 hours (and on the first
+  sweep) it lists everything and removes the difference; `POST
+  /media-sources/{id}/pull-sync?full=1` and the `full` argument of
+  `pull_sync_media_source` force that on demand, and the web UI has a "Full
+  sync" button for it. `SyncResult.mode` says which sweep ran.
+
+### Fixed
+
+- A pull sync of a large Jellyfin library no longer fails for good as the
+  library grows. The sweep had a single fixed 5-minute budget for the whole
+  listing, so a ~15,000 item catalog — which needs ~300s — failed as soon as it
+  grew slightly or the remote disks were busy, and the error was the same
+  "context deadline exceeded" a slow page produced. The budget now grows with
+  the catalog (5 minutes minimum, 15s per page once the remote count is known),
+  `PLAYHEADTV_PULLSYNC_TIMEOUT` fixes it by hand instead, a failing page is
+  retried (3 attempts, doubling delay, no retry for a rejected key) and names
+  itself in the error, and an expired budget reports which phase ran out and how
+  far the sweep got (`70/77 pages, 14,000/15,400 items`).
+- A pull sync applies its catalog in one transaction. It used to commit each of
+  the ~15,000 upserts separately on a single connection, which was the largest
+  cost of a sweep and meant a failure halfway left a catalog that was neither the
+  old one nor the new one; now it lands whole or not at all.
+
 ## [0.6.0] - 2026-11-30
 
 Two migrations apply on start (a schedule item's `duration_minutes`, a break

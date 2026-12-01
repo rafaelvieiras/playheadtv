@@ -28,6 +28,9 @@ const TYPE_LABELS: Record<SourceType, string> = {
   jellyfin: 'Jellyfin',
   plex: 'Plex',
   local_folder: 'Local folder',
+  // Never offered by this dialog (a plugin source is created by installing a
+  // plugin), but it can be edited here when one exists.
+  plugin: 'Plugin',
 }
 
 // Internal form shape. base_url is kept as a plain string (never null) so a

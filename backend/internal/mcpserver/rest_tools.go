@@ -25,6 +25,13 @@ type (
 	idArgs struct {
 		ID string `json:"id" jsonschema:"the id of the resource"`
 	}
+	// pullSyncArgs is the manual pull sync, with the one knob it has: whether to
+	// list the whole remote catalog (which is also the only sweep that deletes
+	// what left it) instead of only what changed.
+	pullSyncArgs struct {
+		ID   string `json:"id" jsonschema:"the media source id"`
+		Full bool   `json:"full,omitempty" jsonschema:"list the whole remote catalog, so items deleted remotely are removed locally; omitted lists only what changed since the last sweep (incremental)"`
+	}
 	idConfirmArgs struct {
 		ID string `json:"id" jsonschema:"the id of the resource"`
 		Confirmation
@@ -288,8 +295,11 @@ func registerRESTTools(s *mcp.Server, db storage.DB, mux http.Handler) {
 		"Delete a media source; what references it follows the database foreign-key rules, so a source still in use may be refused.", true)
 	addREST[catalogSyncArgs](s, rc, "sync_media_source_catalog", "POST /media-sources/{id}/catalog-sync",
 		"Push catalog items to a push-mode media source (upsert items, remove deleted_external_ids). Triggers EPG regeneration.", false)
-	addREST[idArgs](s, rc, "pull_sync_media_source", "POST /media-sources/{id}/pull-sync",
-		"Run a pull sync of a Jellyfin or plugin source in pull mode now and wait for it; returns the media source and the sync result.", false)
+	addREST[pullSyncArgs](s, rc, "pull_sync_media_source", "POST /media-sources/{id}/pull-sync",
+		"Run a pull sync of a Jellyfin or plugin source in pull mode now and wait for it; returns the media source and "+
+			"the sync result, whose mode says whether the sweep listed everything (full) or only what changed (incremental). "+
+			"An incremental sweep never deletes: set full to also remove items that left the remote library.", false,
+		asQuery("full"))
 
 	// Plugins (docs/PLUGINS.md). The core has no site-specific code: it installs
 	// an artifact from the configured registry, verifies its hash, runs it and

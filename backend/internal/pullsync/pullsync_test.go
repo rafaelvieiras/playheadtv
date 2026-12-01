@@ -144,29 +144,53 @@ func TestSyncOneUpsertAndDelete(t *testing.T) {
 		t.Errorf("items[1] = %+v, want episode/series \"Show\"", items[1])
 	}
 
+	// The second sweep is incremental — the source has both watermarks now — so
+	// it upserts what changed and deletes nothing: only a full sweep can know
+	// an item left the remote library (issue #115).
 	current = &itemsB
 	result, err = s.SyncOne(context.Background(), ms)
 	if err != nil {
 		t.Fatalf("SyncOne (2nd): %v", err)
 	}
-	if result.ItemsUpserted != 1 || result.ItemsDeleted != 1 {
-		t.Errorf("result (2nd) = %+v, want 1 upserted / 1 deleted", result)
+	if result.Mode != "incremental" || result.ItemsUpserted != 1 || result.ItemsDeleted != 0 {
+		t.Errorf("result (2nd) = %+v, want incremental / 1 upserted / 0 deleted", result)
+	}
+	if items = nil; db.Query(context.Background(), &items, "SELECT id FROM catalog_item WHERE media_source_id = ?", ms.ID) != nil || len(items) != 2 {
+		t.Errorf("catalog_item after the incremental sweep = %d rows, want 2 (nothing deleted)", len(items))
+	}
+
+	// A full sweep is what removes it.
+	result, err = s.SyncOneFull(context.Background(), ms)
+	if err != nil {
+		t.Fatalf("SyncOneFull: %v", err)
+	}
+	if result.Mode != "full" || result.ItemsDeleted != 1 {
+		t.Errorf("result (full) = %+v, want full / 1 deleted", result)
 	}
 
 	items = nil
 	if err := db.Query(context.Background(), &items, "SELECT id, tenant_id, media_source_id, external_id, kind, title, series_title, duration_ms, source_modified_at, synced_at FROM catalog_item WHERE media_source_id = ?", ms.ID); err != nil {
-		t.Fatalf("query catalog_item (2nd): %v", err)
+		t.Fatalf("query catalog_item (full): %v", err)
 	}
 	if len(items) != 1 || items[0].ExternalID != "ext-1" {
-		t.Fatalf("catalog_item after 2nd sync = %+v, want only ext-1", items)
+		t.Fatalf("catalog_item after the full sweep = %+v, want only ext-1", items)
 	}
 
 	var refreshed domain.MediaSource
-	if err := db.Query(context.Background(), &refreshed, "SELECT id, tenant_id, type, name, base_url, credential_cipher, sync_mode, last_probe_at, last_probe_ok, last_synced_at, created_at, updated_at FROM media_source WHERE id = ?", ms.ID); err != nil {
+	if err := db.Query(context.Background(), &refreshed, "SELECT id, tenant_id, type, name, base_url, credential_cipher, sync_mode, last_probe_at, last_probe_ok, last_synced_at, last_sync_started_at, last_sync_error, last_full_sync_at, created_at, updated_at FROM media_source WHERE id = ?", ms.ID); err != nil {
 		t.Fatalf("query media_source: %v", err)
 	}
 	if refreshed.LastSyncedAt == nil {
 		t.Error("LastSyncedAt = nil, want set after sync")
+	}
+	if refreshed.LastFullSyncAt == nil {
+		t.Error("LastFullSyncAt = nil, want set by the full sweep")
+	}
+	if refreshed.LastSyncStartedAt == nil {
+		t.Error("LastSyncStartedAt = nil, want set before the listing")
+	}
+	if refreshed.LastSyncError != nil {
+		t.Errorf("LastSyncError = %q, want cleared by the successful sweep", *refreshed.LastSyncError)
 	}
 }
 
@@ -285,6 +309,7 @@ func TestSyncOneRejectedKeyIsReportedAsSuch(t *testing.T) {
 }
 
 func TestSyncOneNetworkErrorDoesNotPanic(t *testing.T) {
+	shortenRetryDelay(t)
 	db := newTestDB(t)
 	ms := seedJellyfinSource(t, db, "src1", "http://127.0.0.1:1", "token")
 	s := newSyncer(db)
@@ -336,11 +361,12 @@ func TestSyncOneResolvesDynamicPools(t *testing.T) {
 		t.Fatalf("pool items (1st) = %d, want 1 (only the comedy movie)", len(poolItems))
 	}
 
-	// ext-1 (the comedy movie) disappears from Jellyfin on the next sync.
+	// ext-1 (the comedy movie) disappears from Jellyfin on the next sync, which
+	// has to be a full one: an incremental sweep never deletes.
 	remaining := []jellyfinItem{items[1]}
 	current = &remaining
-	if _, err := s.SyncOne(context.Background(), ms); err != nil {
-		t.Fatalf("SyncOne (2nd): %v", err)
+	if _, err := s.SyncOneFull(context.Background(), ms); err != nil {
+		t.Fatalf("SyncOneFull (2nd): %v", err)
 	}
 
 	poolItems = nil
@@ -355,6 +381,7 @@ func TestSyncOneResolvesDynamicPools(t *testing.T) {
 }
 
 func TestRunIsolatesPerSourceFailures(t *testing.T) {
+	shortenRetryDelay(t)
 	db := newTestDB(t)
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
