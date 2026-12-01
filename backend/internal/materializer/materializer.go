@@ -1126,11 +1126,13 @@ func (m *Materializer) PreviewResetWithWarnings(ctx context.Context, tenantID st
 	if err != nil {
 		return nil, nil, err
 	}
-	// The budget sink is armed here too: the preview is what an author looks
-	// at before saving, so a programme squeezed to fit the grid has to show up
-	// there and not only after a reset (issue #132).
-	findings := newBudgetFindings()
-	in.Budget = findings
+	// The sinks are armed here too: the preview is what an author looks at
+	// before saving, so a programme squeezed to fit the grid, a slot left empty
+	// and a slot covered by tail filler all have to show up there and not only
+	// after a reset (issues #132, #135, #108). The same channelWarnings renders
+	// them as the run and the endpoint, so the three cannot disagree.
+	sinks := newWarningSinks()
+	sinks.arm(&in)
 	generated := expandChannel(in, now, now.Add(-scanLookback), now.Add(m.window), newSelectionState())
 	out := make([]domain.EpgEntry, 0, len(generated))
 	for _, e := range generated {
@@ -1146,11 +1148,7 @@ func (m *Materializer) PreviewResetWithWarnings(ctx context.Context, tenantID st
 		out = append(out, e)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].StartAt < out[j].StartAt })
-	warnings := append(in.Warnings, findings.warnings(in.blockOfBlockItem())...)
-	if warnings == nil {
-		warnings = []Warning{}
-	}
-	return out, warnings, nil
+	return out, channelWarnings(in, sinks), nil
 }
 
 // bumpRevision upserts the tenant's epg_revision row, same ON CONFLICT

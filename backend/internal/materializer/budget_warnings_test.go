@@ -228,3 +228,28 @@ func TestWarnings_BudgetSqueezeIsReportedOnTheChannel(t *testing.T) {
 		t.Fatalf("preview warnings = %+v, want the budget warning", preview)
 	}
 }
+
+// The pass publishes the budget findings too (issues #132 + #140): the run is
+// what an operator's read serves, so a squeeze the run performed has to be in
+// the list it publishes, not only in the one computed on demand.
+func TestTheRunPublishesTheBudgetFindings(t *testing.T) {
+	f, _, mat := warningsFixture(t)
+	ctx := context.Background()
+	ch := channelByID(t, f, "chan1")
+	if err := mat.ResetChannel(ctx, f.tenantID, ch); err != nil {
+		t.Fatal(err)
+	}
+	published, err := mat.Warnings(ctx, f.tenantID, ch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, w := range published {
+		if w.Kind == WarningBudgetFit && w.BlockItemID == "sbi" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("the published list lost the budget finding: %+v", published)
+	}
+}
