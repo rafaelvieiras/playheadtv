@@ -19,6 +19,12 @@ import (
 	"syscall"
 	"time"
 
+	// The zone database is embedded in the binary: a weekly start_time_local
+	// resolves to its channel's wall clock whatever the runtime ships. Without
+	// it, an image with no /usr/share/zoneinfo makes time.LoadLocation fail and
+	// every grid airs in UTC, offset early — silently, until issue #126.
+	_ "time/tzdata"
+
 	"github.com/rafaelvieiras/playheadtv/backend/internal/api"
 	"github.com/rafaelvieiras/playheadtv/backend/internal/buildinfo"
 	"github.com/rafaelvieiras/playheadtv/backend/internal/catalogsync"

@@ -1289,11 +1289,9 @@ func baseGapFiller(base []domain.EpgEntry, emit func(domain.EpgEntry), fill func
 // schedule it expands the base layer first (a recursive call on the base
 // items) and fills the pinned layer's gaps from it.
 func expandLayer(in channelInput, now, scanFrom, windowEnd time.Time, state *selectionState) []domain.EpgEntry {
-	loc, err := time.LoadLocation(in.Timezone)
-	if err != nil {
-		logging.Warnf("materializer: channel %s: invalid timezone %q, falling back to UTC: %v", in.ChannelID, in.Timezone, err)
-		loc = time.UTC
-	}
+	// The channel's own zone, not the runtime's: a weekly 21:00 aired in UTC is
+	// three hours early for an author in America/Sao_Paulo (issue #126).
+	loc := in.location()
 
 	occurrences := buildOccurrences(in.ScheduleItems, loc, scanFrom, windowEnd)
 	generatedAt := now.UnixMilli()

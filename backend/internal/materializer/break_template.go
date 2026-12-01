@@ -313,16 +313,6 @@ func (m *midrollSource) templateWorst(tmpl *domain.BreakTemplate) int64 {
 	return sum
 }
 
-// location is the channel's timezone, UTC when the stored name is not a real
-// zone (expandLayer warns about that once per expansion).
-func (in channelInput) location() *time.Location {
-	loc, err := time.LoadLocation(in.Timezone)
-	if err != nil {
-		return time.UTC
-	}
-	return loc
-}
-
 // breakSource resolves the break sources of one boundary kind for a block at the
 // moment they air: the source follows the clock, so a template with a daypart
 // window is picked only while its window is open (issue #121).
