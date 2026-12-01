@@ -23,6 +23,7 @@ import (
 
 	"github.com/rafaelvieiras/playheadtv/backend/internal/blockitem"
 	"github.com/rafaelvieiras/playheadtv/backend/internal/catalogsync"
+	"github.com/rafaelvieiras/playheadtv/backend/internal/coverage"
 	"github.com/rafaelvieiras/playheadtv/backend/internal/domain"
 	"github.com/rafaelvieiras/playheadtv/backend/internal/logging"
 	"github.com/rafaelvieiras/playheadtv/backend/internal/series"
@@ -341,6 +342,7 @@ func (m *Materializer) runTenant(ctx context.Context, tenantID string, now, scan
 		return
 	}
 	m.publishWarnings(ctx, tenantID, collected)
+	m.publishCoverage(ctx, tenantID, now)
 }
 
 // ResetChannel force-resets one channel's grid: it discards the channel's
@@ -428,6 +430,7 @@ func (m *Materializer) resetChannels(ctx context.Context, tenantID string, chann
 		return err
 	}
 	m.publishWarnings(ctx, tenantID, collected)
+	m.publishCoverage(ctx, tenantID, now)
 	return nil
 }
 
@@ -1310,6 +1313,24 @@ func (m *Materializer) publishWarnings(ctx context.Context, tenantID string, col
 	}
 	for channelID, warnings := range collected {
 		m.warnings.put(tenantID, channelID, rev, warnings)
+	}
+}
+
+// publishCoverage recomputes the catalogue coverage digest the listings read
+// (issue #142). It runs after the guide is written, because that is the only
+// thing that changes it, and a page that aggregated epg_entry per request paid
+// one to two seconds of disk on every request instead.
+//
+// A failure is logged, not returned: the run already delivered the guide, and an
+// empty or stale digest only makes the listings report less than what airs.
+func (m *Materializer) publishCoverage(ctx context.Context, tenantID string, now time.Time) {
+	started := time.Now()
+	if err := coverage.Refresh(ctx, m.db, tenantID, now.UnixMilli()); err != nil {
+		logging.Errorf("materializer: tenant %s: refresh catalogue coverage: %v", tenantID, err)
+		return
+	}
+	if elapsed := time.Since(started); elapsed > time.Second {
+		logging.Infof("materializer: tenant %s: catalogue coverage refreshed in %s", tenantID, elapsed.Round(time.Millisecond))
 	}
 }
 

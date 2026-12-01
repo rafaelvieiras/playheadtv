@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/rafaelvieiras/playheadtv/backend/internal/catalogsync"
+	"github.com/rafaelvieiras/playheadtv/backend/internal/coverage"
 	"github.com/rafaelvieiras/playheadtv/backend/internal/series"
 	"github.com/rafaelvieiras/playheadtv/backend/internal/storage"
 )
@@ -78,6 +79,11 @@ func coverageFixture(t *testing.T) (*storage.SQLite, *http.ServeMux) {
 			a.id, a.channel, a.start, a.start+600_000, now, a.externalID); err != nil {
 			t.Fatalf("seed airing %s: %v", a.id, err)
 		}
+	}
+	// The listings read the digest a materialization publishes, so the fixture
+	// publishes it the same way.
+	if err := coverage.Refresh(ctx, db, "default", now); err != nil {
+		t.Fatalf("refresh coverage: %v", err)
 	}
 	return db, mux
 }

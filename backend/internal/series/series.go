@@ -326,38 +326,27 @@ func List(ctx context.Context, db storage.DB, f catalogsync.ListingFilter) ([]Su
 }
 
 // seriesListingSQL builds the rollup query: the catalogue grouped by series,
-// left-joined to the per-item airing summary and to the channels that air the
-// series.
+// left-joined to the coverage digest the materializer publishes (issue #142).
 //
-// Both guide CTEs aggregate before the join, so the episode count and the total
+// The digest aggregates before the join, so the episode count and the total
 // duration stay per-episode numbers instead of multiplying by the number of
-// airings or channels.
+// airings. The channels of a series are their own digest row: two episodes on
+// the same channel are one channel, so they cannot be summed per episode.
 func seriesListingSQL(f catalogsync.ListingFilter) (string, []any) {
-	args := []any{f.Now, f.TenantID}
-
-	// The channels a series reaches are per series, not per episode, so they are
-	// aggregated once over the window and joined on the series key.
-	query := catalogsync.AiredCTE + `,
-channels AS (
-	SELECT c.media_source_id AS media_source_id, c.series_external_id AS series_external_id,
-	       c.series_title AS series_title, COUNT(DISTINCT e.channel_id) AS channels
-	FROM epg_entry e JOIN catalog_item c ON c.id = e.catalog_item_id AND c.tenant_id = e.tenant_id
-	WHERE c.tenant_id = ? AND c.kind = 'episode'
-	GROUP BY c.media_source_id, c.series_external_id, c.series_title
-)
-SELECT c.media_source_id, c.series_external_id, c.series_title,
+	// The next airing is re-checked against the query's now: the digest is as old
+	// as the last run (see catalogsync.CoverageJoin).
+	query := `SELECT c.media_source_id, c.series_external_id, c.series_title,
        COUNT(*) AS episode_count, SUM(c.duration_ms) AS total_duration_ms,
-       COALESCE(SUM(a.airings), 0) AS airings,
-       COUNT(DISTINCT CASE WHEN a.catalog_item_id IS NOT NULL THEN c.id END) AS episodes_airing,
-       MIN(a.next_airing_at) AS next_airing_at,
-       COALESCE(MAX(ch.channels), 0) AS channels,
+       COALESCE(SUM(v.airings), 0) AS airings,
+       COUNT(DISTINCT CASE WHEN v.catalog_item_id IS NOT NULL THEN c.id END) AS episodes_airing,
+       MIN(CASE WHEN v.next_airing_at >= ? THEN v.next_airing_at END) AS next_airing_at,
+       COALESCE(MAX(s.channels), 0) AS channels,
        COUNT(*) OVER () AS total_matches
-FROM catalog_item c
-LEFT JOIN aired a ON a.catalog_item_id = c.id
-LEFT JOIN channels ch ON ch.media_source_id = c.media_source_id AND ch.series_title = c.series_title
-	AND ch.series_external_id IS c.series_external_id
+FROM catalog_item c` + catalogsync.CoverageJoin + `
+LEFT JOIN series_coverage s ON s.tenant_id = c.tenant_id AND s.media_source_id = c.media_source_id
+	AND s.series_title = c.series_title AND s.series_external_id IS c.series_external_id
 WHERE c.tenant_id = ? AND c.kind = 'episode' AND c.series_title IS NOT NULL AND c.duration_ms > 0`
-	args = append(args, f.TenantID, f.TenantID)
+	args := []any{f.Now, f.TenantID}
 
 	// The airing filter is the group's, so it does not go through Where; the query
 	// is the series title's, not the episode's.
@@ -370,9 +359,9 @@ WHERE c.tenant_id = ? AND c.kind = 'episode' AND c.series_title IS NOT NULL AND 
 
 	switch f.Airing {
 	case catalogsync.AiringAirs:
-		query += " HAVING COUNT(a.catalog_item_id) > 0"
+		query += " HAVING COUNT(v.catalog_item_id) > 0"
 	case catalogsync.AiringNever:
-		query += " HAVING COUNT(a.catalog_item_id) = 0"
+		query += " HAVING COUNT(v.catalog_item_id) = 0"
 	}
 	query += " ORDER BY " + seriesOrderBy(f.Sort) + " LIMIT ? OFFSET ?"
 	return query, append(args, f.Limit, f.Offset)

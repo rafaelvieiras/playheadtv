@@ -30,22 +30,22 @@ const (
 	SortAirings  ListingSort = "airings"
 )
 
-// AiredCTE aggregates the materialised window by item: how many entries each
-// catalog_item has and when the next one starts. It takes (now, tenant_id) and
-// yields (catalog_item_id, airings, next_airing_at).
+// CoverageJoin is the LEFT JOIN from the catalogue ("c") to the coverage digest
+// the materializer publishes ("v"), see internal/coverage and migration 0036.
 //
-// The window is aggregated once here instead of asking per item: a NOT EXISTS
-// per item is the difference between a second and an hour on a production-size
-// catalogue (issue #142), and migration 0035 adds the index this pass reads in
-// item order.
-const AiredCTE = `WITH aired AS (
-	SELECT catalog_item_id,
-	       COUNT(*) AS airings,
-	       MIN(CASE WHEN start_at >= ? THEN start_at END) AS next_airing_at
-	FROM epg_entry
-	WHERE tenant_id = ?
-	GROUP BY catalog_item_id
-)`
+// The listings join a table instead of aggregating epg_entry themselves: that
+// aggregate costs one to two seconds of disk on a production catalogue, and the
+// catalogue and series screens ask for it on every request. It is a LEFT JOIN
+// because a row exists only for what airs — an item without one is an item that
+// never airs, which is what airing=never selects.
+const CoverageJoin = ` LEFT JOIN catalog_coverage v ON v.tenant_id = c.tenant_id AND v.catalog_item_id = c.id`
+
+// coverageColumns is what a listing takes from the digest: the airing count and
+// the next airing, re-checked against the query's now because the digest is as
+// old as the last run and must not claim an airing that has already started.
+// It takes (now).
+const coverageColumns = "COALESCE(v.airings, 0) AS airings, " +
+	"CASE WHEN v.next_airing_at >= ? THEN v.next_airing_at END AS next_airing_at, "
 
 // Airings is the guide summary of one item or series, as the listings return it.
 // It is separate from the catalog_item columns because it does not come from the
@@ -144,18 +144,18 @@ func (f ListingFilter) Valid() error {
 // along as total_matches, a window function so that it is the count of the whole
 // filtered set and not of the page.
 func (f ListingFilter) SQL() (string, []any) {
-	query := AiredCTE + "\nSELECT " + PrefixColumns(ListColumns, "c") +
-		", COALESCE(a.airings, 0) AS airings, a.next_airing_at, COUNT(*) OVER () AS total_matches" +
-		"\nFROM catalog_item c LEFT JOIN aired a ON a.catalog_item_id = c.id" +
+	query := "SELECT " + PrefixColumns(ListColumns, "c") + ", " + coverageColumns +
+		"COUNT(*) OVER () AS total_matches" +
+		"\nFROM catalog_item c" + CoverageJoin +
 		"\nWHERE c.tenant_id = ?"
-	args := []any{f.Now, f.TenantID, f.TenantID}
+	args := []any{f.Now, f.TenantID}
 	query, args = f.Where(query, args)
 	query += " ORDER BY " + f.OrderBy() + " LIMIT ? OFFSET ?"
 	return query, append(args, f.Limit, f.Offset)
 }
 
 // Where appends the filters both listings share, against catalog_item aliased as
-// "c" and the aired CTE aliased as "a". The series rollup goes through the same
+// "c" and the coverage digest aliased as "v". The series rollup goes through the same
 // function so that a filter cannot mean one thing for items and another for
 // series.
 func (f ListingFilter) Where(query string, args []any) (string, []any) {
@@ -189,9 +189,9 @@ func (f ListingFilter) Where(query string, args []any) (string, []any) {
 	}
 	switch f.Airing {
 	case AiringAirs:
-		query += " AND a.catalog_item_id IS NOT NULL"
+		query += " AND v.catalog_item_id IS NOT NULL"
 	case AiringNever:
-		query += " AND a.catalog_item_id IS NULL"
+		query += " AND v.catalog_item_id IS NULL"
 	}
 	return query, args
 }
@@ -222,7 +222,7 @@ func genreClause(genre string) (string, any) {
 }
 
 // PrefixColumns qualifies a comma-and-space separated column list with a table
-// alias, so catalog_item's columns stay unambiguous next to the aired CTE.
+// alias, so catalog_item's columns stay unambiguous next to the digest.
 func PrefixColumns(columns, alias string) string {
 	parts := strings.Split(columns, ", ")
 	for i, p := range parts {

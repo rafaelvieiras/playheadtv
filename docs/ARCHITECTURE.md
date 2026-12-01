@@ -638,27 +638,64 @@ air at least one of its episodes). `episodes_airing` is the number that judges a
 series: a long series in rotation cannot show 200 episodes in a week, while a
 series with eight episodes and none airing is not scheduled at all.
 
-**Where it is computed.** On demand, in one aggregate over the window, and never
-with a `NOT EXISTS` per item. `catalogsync.AiredCTE` groups `epg_entry` by
-`catalog_item_id` once and the listing left-joins the catalogue against that
-result; a per-item existence check against a 59,770-entry window is ~900M
-comparisons (an hour on the production box), while the pass is a second. `airing`
-(`any`, `airs`, `never`) is then a join condition and not a second scan, and the
-count of matching items rides along as `COUNT(*) OVER ()` in the `X-Total-Count`
-header, so a page knows the size of the whole filtered set without asking again.
+**Where it is computed: in a published digest, not per request.** The first cut
+of this aggregated the window inside the listing, once per request per page. On a
+seeded catalogue of the production shape that measured 32–63 ms; on the real box,
+with a 139 MB database on `shfs` and a materialization running alongside, it
+measured 0.5–1.8 s — and the catalogue and series screens each asked for it on
+every page, filtered or not. The aggregate moved to the end of a materialization,
+which is the only thing that can change it, and the listings became lookups.
+
+`internal/coverage.Refresh` fills two tables (migration `0036`):
+
+- `catalog_coverage(tenant_id, catalog_item_id, airings, next_airing_at,
+  channels)` — one row per item that airs. An item with no row is an item that
+  never airs, which is what makes `airing=never` a `LEFT JOIN … IS NULL` and not a
+  second scan.
+- `series_coverage(tenant_id, media_source_id, series_external_id, series_title,
+  channels)` — the channels a series reaches, counted over the series: two
+  episodes on the same channel are one channel, so this cannot be summed from the
+  item digest.
+
+The publication is one ordered pass over `epg_entry` (20,000 entries in 60 ms on a
+laptop; the production window is one to two seconds, once per run) inside one
+transaction, so no reader ever sees it half replaced. `Materializer.publishCoverage`
+calls it after `bumpRevision`, in both the scheduled run and `ResetChannel`, and
+logs a failure instead of failing the run: a stale digest under-reports what airs,
+it does not break the guide.
+
+The digest is as fresh as the last run, which is also as fresh as the guide a
+reading of the grid would see. Between the very first start of the server and the
+end of its first run both tables are empty, so every item reads as never airing —
+`Start` runs once immediately, so that is the length of one materialization, not a
+steady state.
+
+`catalogsync.CoverageJoin` is the join both listings use,
+`LEFT JOIN catalog_coverage v ON v.tenant_id = c.tenant_id AND
+v.catalog_item_id = c.id` — a primary-key probe per row. `airing` (`any`, `airs`,
+`never`) is then a join condition, and the count of matching items rides along as
+`COUNT(*) OVER ()` in the `X-Total-Count` header, so a page knows the size of the
+whole filtered set without asking again. `next_airing_at` is re-checked against the
+query's own now (`CASE WHEN v.next_airing_at >= ? …`), because the digest is as old
+as the last run and must not claim an airing that has already started.
 
 Migration `0035` adds `idx_epg_entry_catalog_item (tenant_id, catalog_item_id,
 start_at)`: `tenant_id` first so the equality keeps the group order, which is what
-turns the pass into an ordered covering index scan instead of an index scan plus a
-temporary B-tree for the `GROUP BY`. `TestListingQueryReadsTheWindowInItemOrder`
-pins that plan, the way `TestEpisodesQueryUsesTheSeriesIndex` pins the series one
-(issue #135) — the same trap: an index that satisfies the `ORDER BY` for free
-makes the planner read the whole tenant.
+turns the publication pass into an ordered covering index scan instead of an index
+scan plus a temporary B-tree for the `GROUP BY`. Without that index —
+`(catalog_item_id, start_at)`, as the issue first proposed — the planner satisfied
+the equality from another index and sorted the whole window.
+`TestRefreshGroupsTheWindowInIndexOrder` pins the publication plan and
+`TestListingReadsTheDigestByItem` pins the read plan, the way
+`TestEpisodesQueryUsesTheSeriesIndex` pins the series one (issue #135) — the same
+trap: an index that satisfies the `ORDER BY` for free makes the planner read the
+whole tenant.
 
-The series rollup aggregates before it joins (`aired` per item, a `channels` CTE
-per series) so that `episode_count` and `total_duration_ms` stay per-episode
-numbers instead of multiplying by the number of airings or channels, and its
-`airing` filter is a `HAVING` because "the series airs" is a property of the group.
+The series rollup still groups the catalogue once per request (500 series over
+15,000 episodes: ~70 ms) and joins the digests before aggregating, so
+`episode_count` and `total_duration_ms` stay per-episode numbers instead of
+multiplying by the number of airings or channels; its `airing` filter is a `HAVING`
+because "the series airs" is a property of the group.
 
 **What `airing=never` means here.** It reads the grid: the items with no entry in
 the materialised window. That is not yet the same as "nothing can ever air this" —
