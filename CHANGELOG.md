@@ -11,6 +11,8 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+## [0.6.5] - 2026-12-01
+
 ### Fixed
 
 - `GET /channels/{id}/epg-warnings` no longer takes minutes: the series load
