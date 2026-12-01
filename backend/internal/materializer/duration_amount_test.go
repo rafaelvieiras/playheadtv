@@ -505,3 +505,86 @@ func TestAmountDuration_CutEpisodeStaysInsideTheBudget(t *testing.T) {
 	}
 	assertContinuous(t, entries, start, end)
 }
+
+// midrollRule gives a block the break that separates one item of the block from
+// the next — the break that used to land outside every budget (issue #127).
+func midrollRule(blockID, poolID string) domain.FillerRule {
+	return domain.FillerRule{
+		ID: "mid-" + blockID, Scope: domain.ScopeBlock, ScopeID: blockID,
+		Kind: domain.FillerMidRoll, FillerPoolID: poolID, Selection: domain.SelectionSequential,
+	}
+}
+
+// shortBreakPool is a 2-minute bumper: the real length the reported drift had.
+var shortBreakPool = map[string][]domain.FillerPoolItem{
+	"short": {{ID: "s1", FillerPoolID: "short", CatalogItemID: "bumper1"}},
+}
+
+// TestAmountDuration_ExitBreakLivesInsideTheBudget is issue #127: the break
+// that separates two budgeted items landed after the boundary, so every visit
+// overran by the break's length and the whole grid slid. Eight 30-minute visits
+// in a 4-hour strand must start exactly on :00 and :30 for a week, with the
+// break airing inside the visit that owns it.
+func TestAmountDuration_ExitBreakLivesInsideTheBudget(t *testing.T) {
+	names := []string{"a", "b", "c", "d", "e", "f", "g", "h"}
+	runs := map[string]*seriesRun{}
+	var items []domain.BlockItem
+	for _, n := range names {
+		runs["s"+n] = seriesWalk(n, 14, ep22, amtDuration(30))
+		items = append(items, seriesBI("s"+n, "blk"))
+	}
+	slot := domain.ScheduleItem{
+		ID: "night", BlockID: "blk", Recurrence: domain.RecurrenceWeekly,
+		DaysOfWeek: domain.Weekdays{0, 1, 2, 3, 4, 5, 6}, StartTimeLocal: strPtr("21:00"),
+		DurationMinutes: intPtr(240), Active: true,
+	}
+	in := channelInput{
+		ChannelID: "chan1", TenantID: "t", Timezone: "UTC",
+		ScheduleItems: []domain.ScheduleItem{slot},
+		BlockItems:    map[string][]domain.BlockItem{"blk": items},
+		FillerRules:   []domain.FillerRule{budgetTail("blk"), midrollRule("blk", "short")},
+		PoolItems:     map[string][]domain.FillerPoolItem{"bumpers": tailPool["bumpers"], "short": shortBreakPool["short"]},
+		CatalogDuration: map[string]int64{
+			"bumper1": 2 * 60 * 1000, "bumper2": 4 * 60 * 1000,
+		},
+		Series: runs,
+	}
+	from := time.Date(2026, 9, 28, 0, 0, 0, 0, time.UTC) // a Monday
+	entries := expandChannel(in, from, from, from.AddDate(0, 0, 7), newSelectionState())
+
+	var got []string
+	for _, e := range entries {
+		if e.Kind != domain.EpgProgram {
+			continue
+		}
+		got = at(got, e)
+	}
+	var want []string
+	for day := 0; day < 7; day++ {
+		base := time.Date(2026, 9, 28, 21, 0, 0, 0, time.UTC).AddDate(0, 0, day)
+		for i, n := range names {
+			want = append(want, fmt.Sprintf("%s%02d@%s", n, day+1, base.Add(time.Duration(i)*30*time.Minute).Format("15:04")))
+		}
+	}
+	if !equalStrings(got, want) {
+		t.Fatalf("programs = %v, want %v", got, want)
+	}
+
+	// The break separating two visits belongs to the visit it closes: the entry
+	// that ends where the next visit starts is that break, so its time was
+	// reserved inside the budget instead of pushing the grid.
+	endsAt := map[int64]domain.EpgEntry{}
+	for _, e := range entries {
+		endsAt[e.EndAt] = e
+	}
+	for day := 0; day < 7; day++ {
+		base := time.Date(2026, 9, 28, 21, 0, 0, 0, time.UTC).AddDate(0, 0, day)
+		for i := 1; i < len(names); i++ {
+			boundary := base.Add(time.Duration(i) * 30 * time.Minute).UnixMilli()
+			if prev, ok := endsAt[boundary]; !ok || prev.Kind != domain.EpgMidRoll {
+				t.Errorf("at %s the entry before the visit is %+v, want the reserved midroll break",
+					time.UnixMilli(boundary).UTC().Format("01 15:04"), prev)
+			}
+		}
+	}
+}

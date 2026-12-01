@@ -1622,6 +1622,24 @@ func expandLayer(in channelInput, now, scanFrom, windowEnd time.Time, state *sel
 			return true
 		}
 
+		// exitBreakFor resolves the break that separates a budgeted visit from
+		// whatever follows it in the block: the midroll picked at the visit's
+		// boundary (where it airs, and where the block-scoped break templates
+		// are resolved at, as they were before issue #127), or nothing when the
+		// block ends there. ends reports that the walk stops after this visit,
+		// so there is no break to air.
+		exitBreakFor := func(idx int, at time.Time) (parts breakParts, ends bool) {
+			if repeat && !at.Before(itemsCutoff) {
+				return nil, true
+			}
+			if idx == len(items)-1 && !repeat {
+				// The postroll closes the block and already sits inside the
+				// occurrence boundary the caller reserved for it (issue #10).
+				return nil, false
+			}
+			return midSrc.pickBreak(at), false
+		}
+
 		// A manual block set to repeat starts its list over whenever it ends,
 		// until the boundary (itemsCutoff: the next occurrence, reserving
 		// postroll, or the window's end). Every lap starts from the first
@@ -1658,17 +1676,46 @@ func expandLayer(in channelInput, now, scanFrom, windowEnd time.Time, state *sel
 					// left and the next item starts on that boundary, so the
 					// grid holds whatever lengths the episodes have.
 					budgetEnd, budgeted := budgetEndFor(run.amount, cursor, time.Time{}, itemsCutoff)
+					// The break between this visit and the next item belongs to the
+					// visit, not to the gap after it (issue #127): its time is taken
+					// out of the budget before the episodes air, so the tail closes
+					// up to where it starts and the next item still lands on
+					// budgetEnd. Without the reservation the break aired after the
+					// boundary and every visit overran by its length.
+					contentEnd := budgetEnd
+					var exitParts breakParts
+					blockEnds := false
 					if budgeted {
-						visit.BudgetEnd = budgetEnd
+						exitParts, blockEnds = exitBreakFor(idx, budgetEnd)
+						if len(exitParts) > 0 {
+							reserved := budgetEnd.Add(-time.Duration(exitParts.total()) * time.Millisecond)
+							if reserved.After(cursor) {
+								contentEnd = reserved
+							} else {
+								// A budget too short to hold the break and anything
+								// else: the block stops here, as it does when a break
+								// does not fit before the boundary.
+								exitParts, blockEnds = nil, true
+							}
+						}
+						visit.BudgetEnd = contentEnd
 					}
 					seriesEntries, end, completed := emitSeries(run, bi.ID, visit, cursor, itemsCutoff, hasNextOccurrence, domain.EpgProgram, in.TenantID, in.ChannelID, generatedAt, &scheduleItemID)
 					entries = append(entries, seriesEntries...)
 					if budgeted {
-						end = closeBudget(&entries, tailRule, in.PoolItems, in.CatalogDuration, in.TenantID, in.ChannelID, generatedAt, &scheduleItemID, state, end, budgetEnd, itemsCutoff)
+						end = closeBudget(&entries, tailRule, in.PoolItems, in.CatalogDuration, in.TenantID, in.ChannelID, generatedAt, &scheduleItemID, state, end, contentEnd, itemsCutoff)
 					}
 					cursor = end
-					if !completed {
+					if !completed || blockEnds {
 						break listLoop
+					}
+					if budgeted {
+						// The reserved break airs here, so the next item of the block
+						// starts exactly on budgetEnd. A visit whose episode ran past
+						// its budget (the one overrun emitSeries tolerates) is the
+						// documented exception: the grid slips once, warned there.
+						emitBreak(exitParts, domain.EpgMidRoll)
+						continue
 					}
 					if len(seriesEntries) > 0 && !midBreak(idx) {
 						break listLoop

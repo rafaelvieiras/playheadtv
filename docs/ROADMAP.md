@@ -1751,3 +1751,19 @@ repo never contains.
       it streams (the transaction is what makes an all-or-nothing sweep
       affordable), and a "diff after a full id-only listing" pass, which would
       find deletions without the 6h cadence.
+- [x] A duration budget holds against the exit break (2026-11-30, #127): the
+      midroll that separates a budgeted visit from the next block item used to
+      air AFTER `budgetEnd`, so each visit overran by the break's length and the
+      grid slid ~2.5 min per item (the #122 promise did not hold on a real
+      strand). `listLoop` now resolves that break with `exitBreakFor` before the
+      episodes air, takes its time out of the budget (`contentEnd = budgetEnd -
+      break`, the tail filling up to it), and airs it on the boundary, so the
+      next item starts exactly on `budgetEnd`. The break's template is still
+      resolved at `budgetEnd` (where it airs) so block-scoped windows of #121
+      keep matching. Test: `TestAmountDuration_ExitBreakLivesInsideTheBudget`
+      (eight 30-minute items in a 4-hour weekly strand, seven days, starts on
+      :00/:30, and the entry ending on each boundary is the reserved break).
+      Deliberately unchanged: two cases where a visit's midroll airs just before an
+      episode that then does not fit (the "break last" rule of #10) — the budget
+      is not consulted there, so a short visit can show a midroll followed by
+      the tail; collapsing that is a separate change.
