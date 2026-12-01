@@ -357,8 +357,10 @@ func TestChannelEPGWarningsReportsAnUnevaluableCriteriaItem(t *testing.T) {
 		t.Fatalf("warnings = %+v", warnings)
 	}
 
-	if err := db.Exec(ctx, "DELETE FROM block_item WHERE id = 'crit'"); err != nil {
-		t.Fatal(err)
+	// Deleted through the API, as an operator would: the write is what makes the
+	// cached answer stale, and the handler is what tells the materializer so.
+	if rec := doRequest(t, mux, "DELETE", "/blocks/"+block.ID+"/items/crit", ""); rec.Code != http.StatusNoContent {
+		t.Fatalf("delete block item: %d %s", rec.Code, rec.Body.String())
 	}
 	rec = doRequest(t, mux, "GET", "/channels/"+ch.ID+"/epg-warnings", "")
 	if strings.TrimSpace(rec.Body.String()) != "[]" {

@@ -15,16 +15,23 @@ const fillerRatioLimit = 0.5
 // an unfilled-slot warning (the guide ignores seams under a minute too).
 const unfilledSlotMin = time.Minute
 
+// residualScanWindow is the horizon the unfilled-slot scan expands: one
+// occurrence of every weekly schedule item. It is the caller's to choose and
+// not a property of the channel's EPG window, because "can this slot end with
+// empty time" is a question about one occurrence, and a horizon shorter than a
+// week could miss a weekly item entirely and report nothing at all (issue #135).
+const residualScanWindow = 7 * 24 * time.Hour
+
 // unfilledSlotWarnings flags the blocks whose slot can end with a stretch no
 // entry covers: whole items, the tail rule and then the channel's fallback
 // rule (none applies, or this wouldn't be reported) leave it empty, and the
-// client runs ahead of the guide through it. It expands a week of the
+// client runs ahead of the guide through it. It expands horizon of the
 // channel's configuration read-only, so it reports what a regeneration would
 // really leave, per block with the longest stretch seen. Nothing is blocked.
-func (in channelInput) unfilledSlotWarnings(now time.Time) []Warning {
+func (in channelInput) unfilledSlotWarnings(now time.Time, horizon time.Duration) []Warning {
 	var found []residual
 	in.Residuals = &found
-	expandChannel(in, now, now, now.Add(7*24*time.Hour), newSelectionState())
+	expandChannel(in, now, now, now.Add(horizon), newSelectionState())
 	longest := map[string]time.Duration{}
 	var order []string
 	for _, r := range found {
