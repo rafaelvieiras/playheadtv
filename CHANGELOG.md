@@ -11,6 +11,8 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+## [0.6.11] - 2026-12-01
+
 ### Changed
 
 - The catalogue coverage the listings report is now a digest a materialization
