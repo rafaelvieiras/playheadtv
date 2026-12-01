@@ -11,6 +11,8 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-12-01
+
 ### Added
 
 - A pull sweep says what it asked the remote for and what came back, in one log
