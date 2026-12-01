@@ -11,6 +11,19 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+### Fixed
+
+- A `{"mode":"duration","minutes":N}` visit holds its budget. The break that
+  separates a visit from the next item of the block was aired *after* the
+  boundary, so every visit overran by the break's length (2-3 minutes) and a
+  30-minute strand slid item by item across a whole evening. The break is now
+  reserved inside the visit, the block's tail closes up to where it starts, and
+  the next item lands exactly on the boundary — eight 30-minute items in a
+  4-hour strand start on :00 and :30 for every day of the week, with the break
+  airing inside the visit that owns it. A budget too short to hold the break and
+  anything else stops the block there, as a break that never fits before the
+  boundary already did.
+
 ## [0.6.1] - 2026-11-30
 
 One migration applies on start (`media_source` gains the three sync-health

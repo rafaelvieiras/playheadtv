@@ -890,11 +890,24 @@ strand keeps its identity, so its bumpers keep working untouched.
   the channel, and the grid slips once. The next item budgets from its own
   start, so one overrun does not accumulate. (Skipping the episode instead
   would say the show is not on tonight, which is worse than 15 minutes late.)
-- **Midroll, preroll, postroll and cuts are unchanged.** A midroll goes between
-  two episodes of the visit and between the visit and the next item, subject to
-  the same fit rule; a cut episode takes the breaks' time inside the visit. The
-  postroll of the *block* is still reserved before the boundary, so the last
-  budgeted item's `budgetEnd` is already inside what the block can use.
+- **The break between two items belongs to the visit it closes (issue
+  #127).** `emitSeries` airs a midroll between two episodes of the visit; the
+  break that separates the visit from the *next item* of the block is its exit
+  break, and it is reserved out of the budget **before** the episodes air:
+  `contentEnd = budgetEnd - breakLength`, the tail fills `cursor -> contentEnd`,
+  and the break occupies `contentEnd -> budgetEnd`. Without that reservation the
+  break aired *after* `budgetEnd` and every visit overran by its length, so the
+  whole grid slid 2-3 minutes per item.
+- **Preroll, postroll and cuts are unchanged.** A cut episode takes the breaks'
+  time inside the visit. The postroll of the *block* is still reserved before
+  the occurrence boundary (issue #10), so a budgeted item's `budgetEnd` is
+  already inside what the block can use and its own exit break needs no further
+  reservation. A budget too short to hold the break and anything else stops the
+  block there, as a break that does not fit before the boundary always did.
+- **The budget is a deadline, so the break is resolved at it.** The exit break's
+  template is picked at `budgetEnd` — the instant it airs, and where the
+  block-scoped windows of issue #121 are evaluated — not at `contentEnd`, which
+  is only known once the break's length is.
 - **Resume needs nothing new.** `series_round`/`series_cycle` already rebuild the
   walk from the rows that aired, and a manual block's visit start is recomputed
   from the occurrence start on every run (the walk is deterministic from the
