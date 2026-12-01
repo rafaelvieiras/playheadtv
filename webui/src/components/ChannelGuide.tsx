@@ -185,7 +185,10 @@ function useBlockWarnings(channel: Channel, timeZone: string | undefined): Block
     ;(serverWarnings ?? []).forEach((w) => {
       out.push({
         kind:
-          w.kind === 'filler-ratio' || w.kind === 'unfilled-slot' || w.kind === 'budget-fit'
+          w.kind === 'filler-ratio' ||
+          w.kind === 'unfilled-slot' ||
+          w.kind === 'budget-fit' ||
+          w.kind === 'tail-filler'
             ? w.kind
             : 'criteria-error',
         key: `${w.kind}-${w.block_id}-${w.block_item_id ?? ''}`,
@@ -348,7 +351,9 @@ export function ChannelGuide({ channel, active }: { channel: Channel; active: bo
                         ? 'Slot can end empty'
                         : w.kind === 'budget-fit'
                           ? 'Programme does not fit its budget'
-                          : 'Criteria match nothing'
+                          : w.kind === 'tail-filler'
+                            ? 'Slot ends with filler'
+                            : 'Criteria match nothing'
             }
           >
             {w.message}{' '}

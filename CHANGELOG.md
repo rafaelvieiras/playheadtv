@@ -11,6 +11,16 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+### Added
+
+- `tail-filler` warning (issue #108): a block whose slot ends with five minutes
+  or more covered by its tail filler is reported on
+  `GET /channels/{id}/epg-warnings`, with the longest run and how many filler
+  items it took. It is the mirror of `unfilled-slot` and comes from the same
+  expansion, so a block cannot be reported as full and empty at the same time.
+  Nothing is capped or changed in the grid: the point is that the twenty minutes
+  of bumpers at midnight stop being invisible.
+
 ## [0.6.6] - 2026-12-01
 
 ### Changed

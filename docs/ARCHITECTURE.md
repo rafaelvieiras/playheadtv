@@ -1550,6 +1550,19 @@ channel fallback considered, a real next timed item required). It expands a
 week of the stored configuration read-only to find it, and is informational:
 the web UI shows it in the channel guide next to the other block warnings.
 
+The mirror case is `tail-filler` (issue #108): the leftover **is** covered, by
+the tail, and the guide has no way to say so — which is how a channel ends up
+airing twenty minutes of 30-second idents at midnight with nothing on the page
+or in the log calling it filler. The expansion records each stretch the tail
+filled when it reaches `tailRunMin` (5 minutes), with the number of items, and
+the warning names the longest one per block. Below it a run reads as a normal
+break between programmes. Both warnings come from the same walk and the same
+sinks (`channelInput.Residuals`, `.TailRuns`), so they cannot disagree about how
+much of a slot the block filled: if the count of covered minutes plus the
+residual does not add up to the leftover, one of them is wrong. A long run is
+also the authoring signal that nothing in the pool fits: the tail is doing what
+it was told with the items it has.
+
 ### Break templates (migration `0018`)
 
 A `preroll`, `midroll` or `postroll` filler rule inserts one pool item at a
@@ -1925,21 +1938,25 @@ rules (list, rule editor and a live preview for sample items).
   `criteria-error` (a criteria item or dynamic block whose query fails to
   evaluate), `series-error` (an unreadable series spec), `filler-ratio` (the
   fillers configured between two programs of a continuous item or dynamic block
-  can exceed half of its shortest program; informational) and `budget-fit` (a
+  can exceed half of its shortest program; informational), `budget-fit` (a
   duration amount's budget cannot hold the programme it was given, so the visit
   gave up midrolls, ended short of the authored programme, or — for a unit,
   which cannot be cut — slipped past its boundary; the message names what the
-  budget took and what to change). It runs the
+  budget took and what to change) and `tail-filler` (no whole programme fits the
+  end of a slot, so the tail covers five minutes or more there; the message
+  names the longest run and how many items it took). It runs the
   materializer's own loader, which also logs each such item as an error with
   its ids; the item airs nothing until fixed. The admin guide shows them next
   to the other block warnings, and `preview_channel_grid_reset` returns the same
   list as `warnings`.
 
   Cost (issue #135): normally nothing. Every materialization pass already loads
-  the channel, already knows which visits it had to squeeze (`budget-fit`) and
-  already collects the stretches its slots were left with, because the expansion
-  that writes the grid is the one that fills `channelInput.Budget` and
-  `.Residuals`. The pass publishes that list (`publishWarnings`) keyed on the
+  the channel, already knows which visits it had to squeeze (`budget-fit`),
+  already collects the stretches its slots were left with (`unfilled-slot`) and
+  the ones the tail covered (`tail-filler`), because the expansion that writes
+  the grid is the one that fills the `warningSinks` — `channelInput.Budget`,
+  `.Residuals` and `.TailRuns`. The pass publishes that list
+  (`publishWarnings`) keyed on the
   `epg_revision` it just bumped, so a read is a map hit — one row for the
   revision. `Trigger` (which every authoring write calls) drops the entries, so
   the list an operator sees after saving describes the configuration they saved,

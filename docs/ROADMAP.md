@@ -1841,3 +1841,18 @@ repo never contains.
       definition (`channelWarnings`) for both the published and the computed
       path, so they cannot drift; `TestTheRunPublishesTheListSoReadingItCostsNothing`
       pins that a read after a run costs exactly one row.
+- [x] A slot covered by tail filler says so (2026-12-01, #108): the expansion
+      records every stretch the tail filled when it reaches `tailRunMin` (five
+      minutes) and `GET /channels/{id}/epg-warnings` reports `tail-filler` per
+      block with the longest one and how many items it took. The mirror of
+      `unfilled-slot`, from the same walk and the same sinks, so a block cannot
+      look full and empty at once. Measured before the fix on the production
+      catalogue: 566 tail runs of four minutes or more in one window (3,915
+      minutes of filler, 6,733 items, mean 35 s), one channel repeating a 4-9
+      minute run every hour.
+- [ ] A tail policy per block (2026-12-01, #108): `filler` (today), `cut` (cut
+      the next programme of the block at the boundary, up to a limit, the way a
+      channel cuts into a film) and `skip` (leave the latent hole reported
+      instead of airing filler). The warning above makes the case visible; the
+      policy is what lets an author choose the behaviour.
+

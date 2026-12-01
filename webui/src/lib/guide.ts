@@ -94,6 +94,7 @@ export type BlockWarningKind =
   | 'filler-ratio'
   | 'unfilled-slot'
   | 'budget-fit'
+  | 'tail-filler'
 
 export interface BlockWarning {
   kind: BlockWarningKind
