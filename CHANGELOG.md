@@ -11,6 +11,8 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+## [0.6.23] - 2026-12-02
+
 ### Fixed
 
 - A block whose visit ends by its own amount (a series item with a `count`
