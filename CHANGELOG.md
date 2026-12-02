@@ -11,6 +11,8 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+## [0.6.18] - 2026-12-02
+
 ### Added
 
 - The library screen (issue #153): one grid of covers instead of the catalogue and
