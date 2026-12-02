@@ -22,6 +22,10 @@ import (
 // plugins is the installed-plugin host (docs/PLUGINS.md); its REST surface is
 // mounted here like any other resource.
 func Register(mux Router, db storage.DB, mat *materializer.Materializer, sync *pullsync.Syncer, encKey [32]byte, plugins *pluginhost.Host) {
+	// Cover paths are signed with the same key the credentials are encrypted
+	// with: no second secret, and RequireAuth can accept an image URL without a
+	// session (see imagesig.go).
+	UseImageSigningKey(encKey)
 	registerAuth(mux, db)
 	registerPlugins(mux, db, plugins)
 	registerPluginPlayback(mux, db, plugins)

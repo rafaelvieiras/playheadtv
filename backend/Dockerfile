@@ -28,7 +28,12 @@ COPY --from=webui-build /src/backend/internal/webui/dist ./internal/webui/dist
 # CGO disabled: modernc.org/sqlite is pure Go, so the binary is fully static
 # and runs unmodified on the distroless image below (which is the "cc" variant
 # only for what a plugin needs).
-RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build \
+# nodynamic: the WebP encoder (github.com/gen2brain/webp) would otherwise look for
+# a system libwebp at runtime and only fall back to its pure-Go port when it does
+# not find one. Pinning the pure-Go path means the image does not depend on what
+# the base happens to ship, and that production encodes with the same code the
+# tests did.
+RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -tags nodynamic \
     -ldflags "-s -w \
       -X github.com/rafaelvieiras/playheadtv/backend/internal/buildinfo.Version=${VERSION} \
       -X github.com/rafaelvieiras/playheadtv/backend/internal/buildinfo.Commit=${COMMIT}" \

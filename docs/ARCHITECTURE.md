@@ -821,6 +821,56 @@ card with the wrong art beats a card with none. A card the source has no art for
 carries no `cover_url` at all, and the grid draws a placeholder — not a broken
 image and not an error.
 
+#### The size the page draws, not the size the source holds
+
+A source poster is whatever its owner scanned: 267 x 400 and 47 KB in the
+catalogue this was written against, for a tile drawn at 149 CSS px. The browser
+can scale that down; it cannot make the bytes smaller. So the cover route takes
+`?w=` and answers with a WebP at that width — 24 KB at 240 px, half the source —
+rendered by `internal/imgproxy` and **kept on disk**, not in memory: sixty posters
+a page, sixty more on the next one, and holding them decoded would cost far more
+than the disk they occupy.
+
+Three things bound what this costs:
+
+- **A semaphore around decode-and-encode**, sized `NumCPU/2` capped at 4, which is
+  the only moment a whole image exists in RAM. A 267 x 400 poster decodes to about
+  1 MB; the cap keeps four of them alive at once instead of sixty.
+- **A pixel ceiling** on the source (`MaxSourcePixels`, 40 MP): a file that would
+  decode to hundreds of megabytes is refused before the decoder runs, and the
+  source bytes are served instead.
+- **A disk budget** (`PLAYHEADTV_IMAGE_CACHE_MB`, 256 MiB by default) swept in
+  least-recently-written order, down to 80% of it. The directory lives next to the
+  database (`<dbPath dir>/images`) but is disposable: wiping it costs re-encoding,
+  never data, and the backup script copies the database and the key, not this.
+
+The client opts in and the opt-in is what keeps it honest: without `?w=` and an
+`Accept` that mentions WebP the route returns the source bytes untouched.
+Re-encoding a JPEG the source already optimised makes it *bigger* (measured: 40 KB
+against the 47 KB original for a full-size pass), so anything that is not a
+browser — an MCP tool, a measurement script — gets exactly what the source holds.
+
+#### Why the cover URL is signed
+
+An `<img src>` cannot send `Authorization`, and that is the whole reason the first
+version of this grid fetched sixty posters in JavaScript and held a blob per tile.
+That worked, but it cost a fetch per tile, no `srcset` and no HTTP cache.
+
+The listing therefore signs each cover **path** (HMAC-SHA256 with the same key the
+credentials are encrypted with, six hours, `internal/api/imagesig.go`), and
+`RequireAuth` accepts a valid signature for an image path with no session. What the
+signature grants is one path: a signature copied onto another route, an edited one
+or an expired one is a 401. With that in place the grid is a plain
+`<img srcset sizes loading="lazy">` (`webui/src/lib/coverImage.ts`), the browser
+picks the width from the layout, and the server renders exactly those widths.
+
+The wordmark is the other half of the same idea and it happens at **build** time:
+`npm run build` runs `webui/scripts/brand-images.mjs`, which emits the sizes the UI
+uses (48, 96, 192, 384, 605 px) as 16-colour palette PNGs plus three square icons.
+Palette PNG rather than WebP is a measurement, not a preference: this art is two
+colours, and at 192 px the palette PNG is 5.7 KB against 12.3 KB for WebP at q80.
+Nothing about the logo is resized at request time.
+
 ### What the screen does not do
 
 It does not decide that something is a series. A source may hold a course — a

@@ -18,6 +18,7 @@ import {
 } from 'lucide-react'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 
+import { BrandLockup } from '@/components/Brand'
 import { Button } from '@/components/ui/button'
 import {
   Sheet,
@@ -113,8 +114,10 @@ export function Layout() {
     // h-svh + a scrolling `main`: the shell owns the viewport, so a long page
     // scrolls its own column and the sidebar never scrolls away with it.
     <div className="flex h-svh bg-background text-foreground">
-      <aside className="hidden w-56 shrink-0 flex-col border-r border-border md:flex">
-        <div className="px-4 py-4 text-sm font-semibold">Playhead TV — Admin</div>
+      <aside className="crt-rings-soft hidden w-56 shrink-0 flex-col border-r border-border bg-sidebar md:flex">
+        <div className="px-4 py-4">
+          <BrandLockup />
+        </div>
         <SidebarNav />
         <SidebarFooter onSignOut={handleLogout} />
       </aside>
@@ -129,7 +132,9 @@ export function Layout() {
             </SheetTrigger>
             <SheetContent side="left" className="p-0">
               <SheetHeader className="border-b border-border pr-12">
-                <SheetTitle>Playhead TV — Admin</SheetTitle>
+                <SheetTitle>
+                  <BrandLockup compact />
+                </SheetTitle>
               </SheetHeader>
               <div className="flex flex-1 flex-col overflow-y-auto py-2">
                 <SidebarNav onNavigate={() => setNavOpen(false)} />
@@ -137,7 +142,7 @@ export function Layout() {
               <SidebarFooter onSignOut={handleLogout} />
             </SheetContent>
           </Sheet>
-          <span className="truncate text-sm font-semibold">Playhead TV — Admin</span>
+          <BrandLockup compact className="min-w-0 truncate" />
         </header>
 
         <main className="min-w-0 flex-1 overflow-y-auto px-4 py-6 sm:px-6 sm:py-8">

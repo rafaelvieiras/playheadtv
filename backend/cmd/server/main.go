@@ -30,6 +30,7 @@ import (
 	"github.com/rafaelvieiras/playheadtv/backend/internal/catalogsync"
 	"github.com/rafaelvieiras/playheadtv/backend/internal/crypto"
 	"github.com/rafaelvieiras/playheadtv/backend/internal/domain"
+	"github.com/rafaelvieiras/playheadtv/backend/internal/imgproxy"
 	"github.com/rafaelvieiras/playheadtv/backend/internal/logging"
 	"github.com/rafaelvieiras/playheadtv/backend/internal/materializer"
 	"github.com/rafaelvieiras/playheadtv/backend/internal/mcpserver"
@@ -245,6 +246,17 @@ func run() error {
 	})
 	mux.HandleFunc("GET /version", api.VersionHandler())
 	api.Register(mux, db, mat, sync, encKey, plugins)
+
+	// Rendered cover variants live next to the database, so one backup of that
+	// directory still covers everything the server needs to come back. They are
+	// disposable: a wipe costs re-encoding, never data.
+	imageCacheDir := filepath.Join(filepath.Dir(dbPath), "images")
+	if cache, err := imgproxy.Open(imageCacheDir, imageCacheBudget()); err != nil {
+		logging.Warnf("server: cover resize cache disabled: %v", err)
+	} else {
+		api.UseImageCache(cache)
+		logging.Infof("server: cover resize cache at %s, budget %d MiB", cache.Dir(), cache.Budget()>>20)
+	}
 	// MCP surface (docs/ROADMAP.md Phase 2): same db/mat/encKey as the REST
 	// API above, mounted at /mcp. It falls into RequireAuth's default
 	// session-only branch by exclusion (see internal/mcpserver's package
@@ -295,6 +307,22 @@ func run() error {
 // upgradeBudget bounds the one-time upgrade work at startup (migrations and
 // backfills), independent of the short deadline of the rest of startup.
 const upgradeBudget = 30 * time.Minute
+
+// imageCacheBudget is how much disk the rendered cover variants may occupy. The
+// default holds several thousand posters; a box with a small appdata volume can
+// lower it, and 0 turns eviction off.
+func imageCacheBudget() int64 {
+	raw := os.Getenv("PLAYHEADTV_IMAGE_CACHE_MB")
+	if raw == "" {
+		return 256 << 20
+	}
+	mb, err := strconv.Atoi(raw)
+	if err != nil || mb < 0 {
+		logging.Warnf("server: ignoring invalid PLAYHEADTV_IMAGE_CACHE_MB %q", raw)
+		return 256 << 20
+	}
+	return int64(mb) << 20
+}
 
 func envOrDefault(key, def string) string {
 	if v := os.Getenv(key); v != "" {
