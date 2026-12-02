@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Loading, QueryError } from '@/components/QueryError'
 import { formatDateTime } from '@/lib/format'
+import { useAuthedImageUrl } from '@/lib/storedImage'
 import { formatDurationMs } from '@/lib/filler'
 import {
   EMPTY_LIBRARY,
@@ -203,8 +204,17 @@ export function LibraryPage() {
   )
 }
 
-/** One cover, with the facts that fit under it and nowhere else. */
+/**
+ * One cover, with the facts that fit under it and nowhere else.
+ *
+ * The cover route answers only an authenticated caller, and an `<img src>` cannot
+ * send the session token: the bytes are fetched with it and shown as an object
+ * URL. A source that lost the picture mid-session then falls back to the
+ * placeholder instead of a broken image.
+ */
 function LibraryCardTile({ card, onOpen }: { card: LibraryCard; onOpen: () => void }) {
+  const coverUrl = useAuthedImageUrl(card.cover_url ?? null)
+
   return (
     <button
       type="button"
@@ -213,19 +223,16 @@ function LibraryCardTile({ card, onOpen }: { card: LibraryCard; onOpen: () => vo
       data-testid="library-card"
     >
       <div className="relative aspect-[2/3] w-full overflow-hidden rounded-md border bg-muted">
-        {card.cover_url ? (
+        {coverUrl ? (
           <img
-            src={card.cover_url}
+            src={coverUrl}
             alt=""
-            loading="lazy"
             className="h-full w-full object-cover transition-transform group-hover:scale-105"
             data-testid="library-card-cover"
-            // A source that lost the picture mid-session leaves a broken image
-            // instead of the placeholder, unless the failure hides it.
-            onError={(e) => {
-              e.currentTarget.style.visibility = 'hidden'
-            }}
           />
+        ) : card.cover_url ? (
+          // The bytes are on their way: a still tile, not the "no art" one.
+          <div className="h-full w-full animate-pulse bg-muted-foreground/10" data-testid="library-card-cover-loading" />
         ) : (
           <div className="flex h-full w-full items-center justify-center text-xs text-muted-foreground">no art</div>
         )}

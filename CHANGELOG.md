@@ -11,6 +11,15 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+### Fixed
+
+- Library covers were requested with `<img src>` against a route that answers only
+  an authenticated caller, so every tile was a 401 and a broken image. The bytes
+  now go through `useAuthedImageUrl`, the helper the channel logos already used,
+  with a still tile while they load. `test/authedImages.test.ts` fails on the
+  shape — a response URL put straight into `src` — since no test of a pure module
+  can see that wiring.
+
 ## [0.6.19] - 2026-12-02
 
 ### Fixed
