@@ -1,8 +1,6 @@
 package materializer
 
 import (
-	"fmt"
-	"os"
 	"time"
 
 	"github.com/google/uuid"
@@ -85,52 +83,50 @@ func (in channelInput) tailCutEntry(bi domain.BlockItem, policy tailPolicy, star
 	}, true
 }
 
-// tailCutSeries airs the next episode of a series item cut at the boundary,
-// when the block's tail policy allows it. It is the series half of
-// tailCutEntry: a block of series items is the normal way a channel is
-// authored, and until it reached them 'cut' was a no-op on the block that
-// needed it most (issue #145).
+// seriesTail is one series airing the policy could put at the boundary: the
+// entries, and what the airing costs the series in dropped programme.
 //
-// The episode cannot end at an arbitrary instant: it ends on the last cut its
-// planner planned that still fits, so the airing stops at an authored boundary
-// and never mid-scene (the shared primitive is segmenter.trimAtCuts). The
-// episode counts as aired, so the next visit of the series starts after it.
+// commit is the walk advancing, kept apart from the planning because the policy
+// looks at every item of the block before it spends one: probing must not
+// consume an episode of a series that does not air.
+type seriesTail struct {
+	entries []domain.EpgEntry
+	loss    time.Duration
+	run     *seriesRun
+	slot    seriesSlot
+}
+
+// planTailCutSeries is tailCutSeries without the commit: it says what airing
+// the series would produce at the boundary and what that airing throws away,
+// leaving the walk where it is until the caller picks the airing it wants.
+//
+// The episode cannot end at an arbitrary instant: it ends on the boundary, cut
+// through the last break that still fits, so the airing never stops mid-scene
+// (the shared primitive is segmenter.splitWithin, the one the budget uses).
 //
 // It refuses — and the block keeps the filler behaviour — when the policy is
 // not cut, the item is not a series, the leftover is shorter than
-// minTailCutAir, the cut would take more than the block's limit off the end,
-// or the episode has no planned cut before the boundary.
-func dbgTail(where, why string, bi domain.BlockItem, start, end time.Time, extra string) {
-	if os.Getenv("PH_DEBUG_TAIL") == "" {
-		return
-	}
-	fmt.Fprintf(os.Stderr, "DBGTAIL %s item=%q why=%s left=%v %s\n", where, func() string { if bi.Series != nil { return bi.Series.SeriesTitle }; return bi.CatalogItemID }(), why, end.Sub(start).Round(time.Second), extra)
-}
-
-func (in channelInput) tailCutSeries(bi domain.BlockItem, mid *midrollSource, rotIdx *int, start, end time.Time, policy tailPolicy, sourceScheduleItemID *string, generatedAt int64) ([]domain.EpgEntry, bool) {
+// minTailCutAir, the episode fits whole (the loop's business, not this
+// policy's), or the cut would take more than the block's limit off the end.
+func (in channelInput) planTailCutSeries(bi domain.BlockItem, mid *midrollSource, rotIdx *int, start, end time.Time, policy tailPolicy, sourceScheduleItemID *string, generatedAt int64) (seriesTail, bool) {
 	if policy.Kind != domain.TailPolicyCut || !bi.IsWalked() {
-		dbgTail("series", "not-cut-or-not-walked", bi, start, end, "")
-		return nil, false
+		return seriesTail{}, false
 	}
 	run := in.Series[bi.ID]
 	if run == nil || run.empty() {
-		dbgTail("series", "run-empty", bi, start, end, "")
-		return nil, false
+		return seriesTail{}, false
 	}
 	if end.Sub(start) < minTailCutAir {
-		dbgTail("series", "leftover-too-short", bi, start, end, "")
-		return nil, false
+		return seriesTail{}, false
 	}
 	slot, ok := run.plan(start.UnixMilli())
 	if !ok || slot.Skip {
-		dbgTail("series", "no-plan-or-skip", bi, start, end, "")
-		return nil, false
+		return seriesTail{}, false
 	}
 	durMs := slot.Episode.DurationMs
 	if durMs <= end.Sub(start).Milliseconds() {
 		// It fits whole: not this policy's business.
-		dbgTail("series", "episode-fits-whole", bi, start, end, fmt.Sprintf("ep=%dms title=%q", durMs, slot.Episode.Title))
-		return nil, false
+		return seriesTail{}, false
 	}
 	cycle := slot.Cycle
 	var round *int
@@ -166,19 +162,28 @@ func (in channelInput) tailCutSeries(bi domain.BlockItem, mid *midrollSource, ro
 	seg := segmenter{planner: in.CutPlanner, mid: mid, channelID: in.ChannelID, blockID: bi.BlockID}
 	res := seg.splitWithin(prog, end, true)
 	if !res.aired || len(res.entries) == 0 {
-		dbgTail("series", "split-aired-nothing", bi, start, end, "")
-		return nil, false
+		return seriesTail{}, false
 	}
 	if spanEnd(res.entries).Sub(start) < minTailCutAir {
-		dbgTail("series", "cut-airing-too-short", bi, start, end, "")
-		return nil, false
+		return seriesTail{}, false
 	}
 	if res.cutShort > policy.CutLimit {
-		dbgTail("series", "over-the-limit", bi, start, end, fmt.Sprintf("cutShort=%v limit=%v", res.cutShort, policy.CutLimit))
+		return seriesTail{}, false
+	}
+	return seriesTail{entries: res.entries, loss: res.cutShort, run: run, slot: slot}, true
+}
+
+// tailCutSeries is planTailCutSeries for a caller that has already decided this
+// is the airing it wants: a timed occurrence's leftover, where the item is
+// fixed by the schedule and there is no rotation to look further along. It
+// spends the episode the plan holds.
+func (in channelInput) tailCutSeries(bi domain.BlockItem, mid *midrollSource, rotIdx *int, start, end time.Time, policy tailPolicy, sourceScheduleItemID *string, generatedAt int64) ([]domain.EpgEntry, bool) {
+	cand, ok := in.planTailCutSeries(bi, mid, rotIdx, start, end, policy, sourceScheduleItemID, generatedAt)
+	if !ok {
 		return nil, false
 	}
-	run.commit(start.UnixMilli(), slot)
-	return res.entries, true
+	cand.run.commit(start.UnixMilli(), cand.slot)
+	return cand.entries, true
 }
 
 // loopTail is what a looping block's tail policy airs at the boundary: the
@@ -196,6 +201,14 @@ type loopTail struct {
 // programme by its rotation cursor rather than by a list position. It returns
 // false when the policy, the item or the cut does not qualify, and the caller
 // falls back to whatever covers the leftover otherwise.
+//
+// The item the cursor stopped on does not get the first and only chance: what
+// the boundary needs is a programme that fits, and the rotation is a set of
+// them. A 44-minute episode facing an eight-minute leftover loses 37 minutes of
+// itself to the cut while the next item of the same block may lose three, so
+// every walked item of the block is planned and the least expensive airing is
+// the one that airs — the leftover stays covered by programming and the series
+// that does not air keeps its episode for the next pass (issue #147).
 func (in channelInput) cutLoopTail(items []domain.BlockItem, cursorIdx int, mid *midrollSource, start, end time.Time, policy tailPolicy, sourceScheduleItemID *string, generatedAt int64) (loopTail, bool) {
 	if policy.Kind != domain.TailPolicyCut || len(items) == 0 || cursorIdx < 0 {
 		return loopTail{}, false
@@ -203,14 +216,35 @@ func (in channelInput) cutLoopTail(items []domain.BlockItem, cursorIdx int, mid 
 	// The rotation cursor is stored unwrapped (a one-item block has to tell a
 	// finished visit from a running one), so it wraps here, exactly as
 	// fillLoopingBlock reads it.
-	idx := cursorIdx % len(items)
-	bi := items[idx]
-	fmt.Fprintf(os.Stderr, "DBGTAIL cursor idx=%d of %d item=%q left=%v policy=%s limit=%v\n", idx, len(items), func() string { if bi.Series != nil { return bi.Series.SeriesTitle }; return bi.CatalogItemID }(), end.Sub(start).Round(time.Second), policy.Kind, policy.CutLimit)
-	if bi.IsWalked() {
-		rot := idx
-		if entries, ok := in.tailCutSeries(bi, mid, &rot, start, end, policy, sourceScheduleItemID, generatedAt); ok {
-			return loopTail{entries: entries, next: cursorIdx}, true
+	cursor := cursorIdx % len(items)
+
+	var best *seriesTail
+	for k := 0; k < len(items); k++ {
+		bi := items[(cursor+k)%len(items)]
+		if !bi.IsWalked() {
+			continue
 		}
+		// Whatever airs, the loop resumes on the item it stopped on: the
+		// episodes this airing does not touch were only planned, never spent.
+		rot := cursor
+		cand, ok := in.planTailCutSeries(bi, mid, &rot, start, end, policy, sourceScheduleItemID, generatedAt)
+		if !ok {
+			continue
+		}
+		if best == nil || cand.loss < best.loss {
+			chosen := cand
+			best = &chosen
+		}
+	}
+	if best != nil {
+		best.run.commit(start.UnixMilli(), best.slot)
+		return loopTail{entries: best.entries, next: cursorIdx}, true
+	}
+
+	// Nothing in the rotation survives the cut: a fixed item at the cursor still
+	// gets the chance the loop always gave it.
+	bi := items[cursor]
+	if bi.IsWalked() {
 		return loopTail{}, false
 	}
 	entry, ok := in.tailCutEntry(bi, policy, start, end, sourceScheduleItemID, generatedAt)

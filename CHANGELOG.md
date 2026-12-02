@@ -11,6 +11,26 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+## [0.6.16] - 2026-12-01
+
+### Changed
+
+- A cut tail airs the programme of the block that costs the least, not the one
+  the rotation happened to stop on (issue #147). The leftover is a length and the
+  block is a set of programmes: a 44-minute episode facing an eight-minute
+  leftover loses 37 minutes of itself to the cut, while the next item of the
+  same block loses three. `cutLoopTail` now plans every walked item and airs the
+  one with the smallest `cutShort`, ties going to the earlier item in rotation
+  order. Planning does not advance a series walk, so the series that does not
+  air keeps its episode; the loop resumes on the item it stopped on. On the
+  channel this was written from the last eight minutes before the evening strand
+  went from five promos to an episode of `Ren e Stimpy` cut at the boundary, and
+  the block's filler tail went from 7.4 minutes to zero.
+- A timed occurrence's leftover still cuts only its own item: the schedule fixes
+  which programme is next there, so there is no rotation to look further along.
+- The `PH_DEBUG_TAIL` tracing that 0.6.15 picked up from a working tree is gone:
+  it never should have been committed.
+
 ## [0.6.15] - 2026-12-01
 
 ### Fixed

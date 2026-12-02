@@ -1241,6 +1241,18 @@ snake case of the struct field name and **ignores `db:"…"` tags**, so a field
 named `TailPoli` scans nothing from a `tail_policy` column — silently, with a
 zero value.
 
+**Which programme the cut airs** is not always the one the rotation stopped on.
+A slot's leftover is a length; the block's rotation is a set of programmes, and
+the one that fits it cheapest is what a scheduler would put there. The cursor's
+44-minute episode facing an eight-minute leftover loses 37 minutes of itself to
+the cut, while another item of the same block loses three — so `cutLoopTail`
+plans **every walked item of the block** and airs the one whose `cutShort` is
+smallest, ties going to the earlier item in rotation order. Planning is
+side-effect free (`planTailCutSeries`; the walk only advances on
+`run.commit`), so the series that does not air keeps its episode for the next
+pass, and the loop resumes on the item it stopped on. A timed occurrence's
+leftover does not scan: its item is fixed by the schedule.
+
 ### Season 0 (specials) of a block (migration `0023`)
 
 `block.include_specials` (REST/MCP `include_specials`, default `false`) decides

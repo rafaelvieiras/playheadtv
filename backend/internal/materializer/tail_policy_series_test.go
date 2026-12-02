@@ -216,3 +216,59 @@ func TestTrimAtCuts_ReportsNothingWhenNoCutFits(t *testing.T) {
 		t.Fatalf("got %+v, want nothing aired", res)
 	}
 }
+
+// The rotation is a set of programmes and the boundary only needs one that
+// fits: the item the loop stopped on does not get the first and only chance. A
+// 44-minute episode facing an eight-minute leftover loses 37 minutes of itself
+// to the cut, while the next item of the block loses three — the cheap airing
+// is the one that airs, and the expensive series keeps its episode (issue #147).
+func TestTailPolicy_CutAirsTheProgrammeThatLosesTheLeast(t *testing.T) {
+	end := t0.Add(60 * time.Minute)
+	in := channelInput{
+		ChannelID: "chan1", TenantID: "t", Timezone: "UTC",
+		ScheduleItems: []domain.ScheduleItem{
+			{ID: "s1", BlockID: "blk", Recurrence: domain.RecurrenceOnce, StartAt: int64Ptr(t0.UnixMilli()), Active: true},
+			{ID: "s2", BlockID: "blk2", Recurrence: domain.RecurrenceOnce, StartAt: int64Ptr(end.UnixMilli()), Active: true},
+		},
+		BlockItems: map[string][]domain.BlockItem{
+			"blk":  {seriesBI("long", "blk"), seriesBI("short", "blk")},
+			"blk2": {{ID: "b3", BlockID: "blk2", Position: 0, CatalogItemID: "p60"}},
+		},
+		CatalogDuration: map[string]int64{"p60": 60 * minMs, "filla": 5 * minMs, "fillb": 5 * minMs},
+		Series: map[string]*seriesRun{
+			// 55-minute episodes: the slot holds one, and the leftover is five.
+			"long": seriesWalk("lo", 2, 55*minMs, domain.SeriesAmount{Mode: domain.AmountCount, Count: 1}),
+			// 8-minute episodes: the same leftover costs this one almost nothing.
+			"short": seriesWalk("sh", 3, 8*minMs, domain.SeriesAmount{Mode: domain.AmountCount, Count: 1}),
+		},
+		CutPlanner:   cutOffsets,
+		FillerRules:  []domain.FillerRule{tailRule(1)},
+		PoolItems:    map[string][]domain.FillerPoolItem{"tailpool": {{ID: "x1", FillerPoolID: "tailpool", CatalogItemID: "filla"}}},
+		TailPolicies: map[string]tailPolicy{"blk": {Kind: domain.TailPolicyCut, CutLimit: 30 * time.Minute}},
+	}
+	entries := entriesInWindow(expandChannel(in, t0, t0, t0.Add(7*24*time.Hour), newSelectionState()), t0, end)
+
+	var aired []string
+	for _, e := range entries {
+		if e.Kind == domain.EpgProgram {
+			aired = append(aired, e.CatalogItemID)
+		}
+		if e.Kind == domain.EpgTail {
+			t.Fatalf("the leftover still went to filler: %+v (programmes aired: %v)", e, aired)
+		}
+	}
+	want := []string{"lo01", "sh01"}
+	if len(aired) != len(want) || aired[0] != want[0] || aired[1] != want[1] {
+		t.Fatalf("aired %v, want %v (the cheap airing, not the 55-minute episode)", aired, want)
+	}
+	if in.Series["long"].played["lo02"] {
+		t.Fatalf("the episode that did not air was counted as aired, so the rotation would skip it")
+	}
+	if !in.Series["short"].played["sh01"] {
+		t.Fatalf("the cut episode was not counted as aired")
+	}
+	last := entries[len(entries)-1]
+	if last.Kind != domain.EpgProgram || last.EndAt != end.UnixMilli() {
+		t.Fatalf("the airing ends on %+v, want it to close the slot on the boundary", last)
+	}
+}
