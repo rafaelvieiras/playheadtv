@@ -733,6 +733,12 @@ last aired. Then:
 - no cycle at all is `undetermined`, and a series no block item names is
   `unscheduled` — no date, because there is nothing to measure.
 
+The series-level date is the latest one (a series is only fully shown when the
+slowest walk carrying it has gone round) and its source is the weakest among the
+occurrences that have a date. An occurrence with none — a collection walk, whose
+rotation size the criteria decide — contributes no date, so it does not degrade
+the label of a date another occurrence does measure.
+
 The rotation size is the block item's spec after its slice and the block's season-0
 option, which is what makes the number honest: a `first: 2` slice caps the rotation
 at two episodes, so the answer says the walk will have gone round in two, while the

@@ -237,25 +237,34 @@ ORDER BY e.channel_id, e.source_block_item_id, e.series_cycle`,
 
 	// The series-level wrap is the latest one: a series is fully shown only when
 	// the slowest walk carrying it has gone round. The source is the weakest of
-	// the occurrences, so the date never claims more precision than it has.
+	// the occurrences that have a date at all — an occurrence with none (a
+	// collection walk, whose rotation size the criteria decide) contributes no
+	// date, so it must not degrade the label of the date that is there either.
 	switch {
 	case len(out.Occurrences) == 0:
 		out.ShownBySource = ShownByUnscheduled
 	default:
-		source := ShownByGrid
+		source := ""
 		for i := range out.Occurrences {
 			o := out.Occurrences[i]
-			source = weakerShownBy(source, o.ShownBySource)
+			if o.LastAiringAt > 0 && (out.LastAiringAt == nil || o.LastAiringAt > *out.LastAiringAt) {
+				last := o.LastAiringAt
+				out.LastAiringAt = &last
+			}
 			if o.ShownBy == nil {
 				continue
 			}
 			if out.ShownBy == nil || *o.ShownBy > *out.ShownBy {
 				out.ShownBy = o.ShownBy
 			}
-			if o.LastAiringAt > 0 && (out.LastAiringAt == nil || o.LastAiringAt > *out.LastAiringAt) {
-				last := o.LastAiringAt
-				out.LastAiringAt = &last
+			if source == "" {
+				source = o.ShownBySource
+				continue
 			}
+			source = weakerShownBy(source, o.ShownBySource)
+		}
+		if source == "" {
+			source = ShownByUndetermined
 		}
 		out.ShownBySource = source
 	}

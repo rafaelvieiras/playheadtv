@@ -11,6 +11,14 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+### Fixed
+
+- `GET /series/{media_source_id}/{external_id}/coverage`: an occurrence with no
+  date of its own — a collection walk, whose rotation size the criteria decide —
+  no longer degrades the series-level `shown_by_source`. The series date was
+  printed with the label `undetermined` whenever any occurrence could not measure
+  a rotation, even when another one measured it.
+
 ## [0.6.14] - 2026-12-01
 
 ### Added
