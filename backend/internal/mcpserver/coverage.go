@@ -42,6 +42,10 @@ var RouteTools = map[string]string{
 	"POST /media-sources/{id}/catalog-sync": "sync_media_source_catalog",
 	"POST /media-sources/{id}/pull-sync":    "pull_sync_media_source",
 
+	// Library cards (the browse grid).
+	"GET /library":                          "search_library",
+	"GET /library/{kind}/{group_key}/items": "get_library_card_items",
+
 	// Catalog and series.
 	"GET /catalog-items":                                   "search_catalog",
 	"GET /catalog-items/{id}":                              "get_catalog_item",
@@ -155,6 +159,8 @@ var NoMCPCounterpart = map[string]string{
 	"GET /watermarks/{image_id}/image":       "serves the binary image bytes to the playback client (what the guide's watermark image_id names); an MCP tool result is JSON, and the settings tools already return image_id and content_type",
 	"GET /plugins/{id}/{version}/{platform}": "serves the plugin artifact bytes a client downloads and verifies by sha256 before running them; an MCP tool result is JSON, and list_plugins already returns each artifact's URL, hash and size",
 	"GET /channel-logos/{image_id}/image":    "serves the binary logo bytes to the playback client (what get_channel_logo's image_id names); an MCP tool result is JSON, and get_channel_logo already returns image_id and content_type",
+	"GET /library/{kind}/{group_key}/cover":  "serves the binary poster/thumbnail bytes of a library card to the web UI grid; an MCP tool result is JSON, and search_library already returns each card's cover_url",
+	"GET /catalog-items/{id}/cover":          "serves one catalogue item's own image bytes (the episode thumbnails inside a series card); an MCP tool result is JSON, and get_catalog_item already returns image_primary_tag",
 	"GET /catalog-items/{id}/play":           "returns a short-lived playback URL (a plugin's stream, with its own token) for the device that is about to play the item; a tool result is JSON but the URL is only useful to a player, and it must not be cached or stored by an agent",
 	"GET /stream-preferences/meta":           "the playback client's cheap staleness poll over the preference rows; the preference tools already read the data itself",
 	"POST /pair":                             "an unconfigured device bootstraps its first credential here; minting a PIN for a device that has no session yet is device provisioning, not authoring",

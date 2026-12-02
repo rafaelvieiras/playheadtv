@@ -80,18 +80,18 @@ export function listingQuery(state: ListingState, options: { kind?: boolean } = 
  * total. The grouping is pinned to en-US, like lib/format.ts, so the separator
  * does not follow the machine's locale.
  */
-export function pageSummary(total: number | null, page: number): string | null {
+export function pageSummary(total: number | null, page: number, pageSize = PAGE_SIZE): string | null {
   if (total === null) return null
   if (total === 0) return '0 items'
   const n = (value: number) => value.toLocaleString('en-US')
-  const first = (Math.max(page, 1) - 1) * PAGE_SIZE + 1
-  const last = Math.min(first + PAGE_SIZE - 1, total)
+  const first = (Math.max(page, 1) - 1) * pageSize + 1
+  const last = Math.min(first + pageSize - 1, total)
   return `${n(first)}–${n(last)} of ${n(total)}`
 }
 
 /** Whether the total leaves anything for the next page. */
-export function hasNextPage(total: number | null, page: number): boolean {
-  return total !== null && Math.max(page, 1) * PAGE_SIZE < total
+export function hasNextPage(total: number | null, page: number, pageSize = PAGE_SIZE): boolean {
+  return total !== null && Math.max(page, 1) * pageSize < total
 }
 
 /** The share of a series the guide shows, as a percentage, or null when it holds no episodes. */

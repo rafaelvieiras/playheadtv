@@ -760,6 +760,82 @@ the equality from another index and sorted the whole window.
 trap: an index that satisfies the `ORDER BY` for free makes the planner read the
 whole tenant.
 
+## The library grid (issue #153)
+
+The catalogue and the series view were two screens listing the same thing from
+two angles, and neither was how anyone browses a library. The catalogue listed
+items, so a 262-series library was 13,800 rows of individual episode, and the
+series view listed the rollup — you had to know which question you were asking
+to pick a screen. They are one screen now, and it is a grid of covers.
+
+The unit of that screen is a **card**, published by the run into `library_card`
+(migration `0037`):
+
+- `series` — the episodes grouped by (media source, series external id, or the
+  folded series title when the source has none), with the episode count, the
+  average episode duration, and the genres deduplicated across the episodes;
+- `movie` and `other` — one row per item, because a film is its own card.
+
+Episodes never have a card. That is the whole shape of the screen: a series is
+one thing to programme, and its episodes are what the card opens
+(`GET /library/{kind}/{group_key}/items`).
+
+The publication happens at the end of a materialization, after the coverage
+digests and for the same reason: grouping 13,800 episodes costs about half a
+second of disk (it is the aggregate `GET /series` used to pay on every request),
+and the library is the screen that opens first. A read is an ordered scan of
+~1,700 rows by `idx_library_card_title`. `airings` and `channels` are read off the
+two coverage digests (summed per series, and the channels of the series rather
+than of its episodes), so the two publications must stay in that order: digest
+first, cards second. A failure is logged and leaves the previous cards in place,
+like the digest.
+
+`title_norm` is folded once at publication (`catalogsync.FoldText`) instead of
+folding the table in the query, which is what makes a search for "esponja" find
+"Bob Esponja" as a plain `LIKE` scan over 1,700 rows.
+
+### Where the covers come from
+
+The backend stores Jellyfin **image tags**, never bytes, so the grid has to fetch
+each poster from the media source — and the source's API key must not reach a
+browser. `GET /library/{kind}/{group_key}/cover` therefore proxies it: it reads
+the card's `cover_external_id` and `cover_tag`, decrypts the source credential,
+fetches `Items/{id}/Images/Primary?tag=…&maxHeight=400` with a `MediaBrowser
+Token` header, and streams the bytes back with `Cache-Control: public,
+max-age=86400`.
+
+The tag is the version: a poster replaced at the source changes its tag, the
+card's cover URL carries it, and a browser holding yesterday's picture asks for
+the new one. On top of that the backend keeps a bounded FIFO cache
+(`imageCacheEntries`), because a page asks for sixty posters at once and a scroll
+asks for sixty more. It is a FIFO and not an LRU on purpose: the access pattern is
+"many once, a few again", so recency beyond arrival order buys nothing and a FIFO
+cannot have a subtle bug.
+
+A series card prefers the series' own art and falls back to an episode's
+thumbnail: a source whose series has no poster still has episode stills, and a
+card with the wrong art beats a card with none. A card the source has no art for
+carries no `cover_url` at all, and the grid draws a placeholder — not a broken
+image and not an error.
+
+### What the screen does not do
+
+It does not decide that something is a series. A source may hold a course — a
+folder per module, video files inside — in a library typed as films, and report
+every file as `Movie`. Grouping those by their folder would make this application
+the authority on what a series is, from a heuristic on paths, and it would invent
+series names the source does not have. The right place for that classification is
+the source (a course is not a film, and the media server is what knows it); the
+library screen shows what the source says, and says it plainly.
+
+### Feedback
+
+Filtering never blanks the grid: the page asks React Query to keep the previous
+answer (`placeholderData`) and dims it while the next one loads, with the count
+saying "updating…". The search box is debounced by 300 ms — before this, ten
+keystrokes were ten requests and the grid flickered through nine answers nobody
+asked for. The first load draws twelve skeleton cards.
+
 The series rollup still groups the catalogue once per request (500 series over
 15,000 episodes: ~70 ms) and joins the digests before aggregating, so
 `episode_count` and `total_duration_ms` stay per-episode numbers instead of
@@ -774,10 +850,9 @@ those apart needs the authoring configuration, not the grid, which is phase 3 of
 the issue; phase 1 says what is *not being shown*, and the copy on both pages says
 so.
 
-The openings a series reaches are also a phase 2 question: `GET
-/catalog-items/{id}/airings` and `GET /series/{source}/{id}/coverage` (with the
-"every episode shown by" projection from the rotation actually in force) are not
-built yet.
+The openings a series reaches were the other half of that phase:
+`GET /catalog-items/{id}/airings` and `GET /series/{source}/{id}/coverage` answer
+them from the rotation actually in force (above).
 
 ## Scheduling model
 

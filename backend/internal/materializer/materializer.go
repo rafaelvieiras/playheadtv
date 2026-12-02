@@ -25,6 +25,7 @@ import (
 	"github.com/rafaelvieiras/playheadtv/backend/internal/catalogsync"
 	"github.com/rafaelvieiras/playheadtv/backend/internal/coverage"
 	"github.com/rafaelvieiras/playheadtv/backend/internal/domain"
+	"github.com/rafaelvieiras/playheadtv/backend/internal/library"
 	"github.com/rafaelvieiras/playheadtv/backend/internal/logging"
 	"github.com/rafaelvieiras/playheadtv/backend/internal/series"
 	"github.com/rafaelvieiras/playheadtv/backend/internal/storage"
@@ -1331,6 +1332,27 @@ func (m *Materializer) publishCoverage(ctx context.Context, tenantID string, now
 	}
 	if elapsed := time.Since(started); elapsed > time.Second {
 		logging.Infof("materializer: tenant %s: catalogue coverage refreshed in %s", tenantID, elapsed.Round(time.Millisecond))
+	}
+	m.publishLibrary(ctx, tenantID, now)
+}
+
+// publishLibrary publishes the library screen's cards: one per series, per movie
+// and per other item, built from the catalogue and the coverage digests that
+// were just refreshed (issue #153).
+//
+// It runs here, and not per request, for the reason the coverage digest does:
+// grouping 13,800 episodes into their series costs about half a second of disk,
+// and the library is the screen the operator opens first. Like the digest, a
+// failure is logged and not returned — a stale card list only reports a slightly
+// old library, it does not break the guide.
+func (m *Materializer) publishLibrary(ctx context.Context, tenantID string, now time.Time) {
+	started := time.Now()
+	if err := library.Refresh(ctx, m.db, tenantID, now.UnixMilli()); err != nil {
+		logging.Errorf("materializer: tenant %s: publish library cards: %v", tenantID, err)
+		return
+	}
+	if elapsed := time.Since(started); elapsed > time.Second {
+		logging.Infof("materializer: tenant %s: library cards published in %s", tenantID, elapsed.Round(time.Millisecond))
 	}
 }
 
