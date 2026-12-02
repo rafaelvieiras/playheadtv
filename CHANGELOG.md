@@ -11,6 +11,8 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+## [0.6.14] - 2026-12-01
+
 ### Added
 
 - `GET /catalog-items/{id}/airings` (issue #142, phase 2): every airing of an item
