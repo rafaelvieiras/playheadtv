@@ -11,6 +11,17 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+### Fixed
+
+- A block whose visit ends by its own amount (a series item with a `count`
+  amount, one occurrence per slot) left the rest of the slot to the tail
+  filler even with `tail_policy=cut`: the policy was only consulted when the
+  visit failed to air its episode. The leftover now goes to the policy before
+  the midroll that separated the finished visit from a next episode that could
+  not fit anyway, so a 21-minute episode in a 30-minute slot airs the next one
+  cut at the boundary instead of six minutes of bumpers (#158).
+- The cut still stops at the boundary: the next timed item keeps its own start.
+
 ## [0.6.22] - 2026-12-02
 
 ### Fixed
