@@ -21,6 +21,7 @@ import (
 
 	"github.com/rafaelvieiras/playheadtv/backend/internal/catalogsync"
 	"github.com/rafaelvieiras/playheadtv/backend/internal/crypto"
+	"github.com/rafaelvieiras/playheadtv/backend/internal/imgproxy"
 	"github.com/rafaelvieiras/playheadtv/backend/internal/library"
 	"github.com/rafaelvieiras/playheadtv/backend/internal/logging"
 	"github.com/rafaelvieiras/playheadtv/backend/internal/storage"
@@ -29,7 +30,19 @@ import (
 const (
 	defaultLibraryLimit = 60
 	maxLibraryLimit     = 200
+	// imgproxyMaxWidth mirrors internal/imgproxy's ceiling so a request is clamped
+	// before it costs a decode.
+	imgproxyMaxWidth = imgproxy.MaxWidth
 )
+
+// volumeCoverCache renders cover variants onto disk. It is nil until the server
+// installs one (UseImageCache), which is why every use of it is guarded: a test
+// that does not care about image transforms serves the source bytes.
+var volumeCoverCache *imgproxy.Cache
+
+// UseImageCache installs the disk-backed cover transform cache. The server calls
+// this once at startup; nothing else may.
+func UseImageCache(c *imgproxy.Cache) { volumeCoverCache = c }
 
 func registerLibrary(mux Router, db storage.DB, encKey [32]byte) {
 	mux.HandleFunc("GET /library", listLibraryCards(db))
@@ -80,6 +93,7 @@ func listLibraryCards(db storage.DB) http.HandlerFunc {
 		}
 		// The body is the array, like every other listing in this API; the size of
 		// the set travels in X-Total-Count.
+		signCoverURLs(cards, time.Now())
 		writeJSON(w, http.StatusOK, cards)
 	}
 }
@@ -98,7 +112,32 @@ func listLibraryCardItems(db storage.DB) http.HandlerFunc {
 			writeError(w, http.StatusInternalServerError, "list the card's items: "+err.Error())
 			return
 		}
+		signItemCoverURLs(items, time.Now())
 		writeJSON(w, http.StatusOK, items)
+	}
+}
+
+// signItemCoverURLs is the same for the episodes inside a card.
+func signItemCoverURLs(items []library.CardItem, now time.Time) {
+	for i := range items {
+		if items[i].CoverURL == nil {
+			continue
+		}
+		signed := SignImageURL(*items[i].CoverURL, now)
+		items[i].CoverURL = &signed
+	}
+}
+
+// signCoverURLs rewrites each card's cover URL with a signature, so the browser can
+// load the art with an `<img srcset>` instead of fetching it through JavaScript
+// (see imagesig.go for why).
+func signCoverURLs(cards []library.Card, now time.Time) {
+	for i := range cards {
+		if cards[i].CoverURL == nil {
+			continue
+		}
+		signed := SignImageURL(*cards[i].CoverURL, now)
+		cards[i].CoverURL = &signed
 	}
 }
 
@@ -203,11 +242,50 @@ func serveSourceImage(w http.ResponseWriter, r *http.Request, db storage.DB, enc
 		contentType = "image/jpeg"
 	}
 	imageCachePut(key, cachedImage{body: body, contentType: contentType})
+	writeCoverImage(w, r, key, body, contentType)
+}
+
+// writeCoverImage answers with the source bytes, or with a variant at the width
+// the page asked for. The variant comes from the disk cache in internal/imgproxy,
+// so a poster is decoded once and then served as a file.
+//
+// The client opts in: without ?w= and an Accept that mentions WebP it gets exactly
+// what the source holds. That keeps the proxy honest for anything that is not a
+// browser (the MCP tools, the measurement scripts) and stops a JPEG the source
+// already optimised from being re-encoded into a bigger one.
+func writeCoverImage(w http.ResponseWriter, r *http.Request, key string, body []byte, contentType string) {
+	width := parseImageWidth(r)
+	if volumeCoverCache != nil && width > 0 && acceptsWebP(r) {
+		rendered, err := volumeCoverCache.Render(r.Context(), key, body, width)
+		switch {
+		case err == nil:
+			w.Header().Set("Content-Type", rendered.ContentType)
+			w.Header().Set("Cache-Control", imageCacheControl)
+			w.Header().Set("Vary", "Accept")
+			w.Header().Set("ETag", `"`+rendered.Key+`"`)
+			w.Header().Set("X-Cover-Cache", ternary(rendered.FromCache, "hit", "miss"))
+			w.Header().Set("X-Cover-Width", strconv.Itoa(rendered.Width))
+			_, _ = w.Write(rendered.Body)
+			return
+		case errors.Is(err, imgproxy.ErrTooLarge):
+			// Serve the source rather than nothing: the browser can still scale it.
+			logging.Warnf("api: cover %s is too large to resize", key)
+		default:
+			logging.Errorf("api: resize cover %s: %v", key, err)
+		}
+	}
 
 	w.Header().Set("Content-Type", contentType)
 	w.Header().Set("Cache-Control", imageCacheControl)
 	w.Header().Set("X-Cover-Cache", "miss")
 	_, _ = w.Write(body)
+}
+
+func ternary(cond bool, whenTrue, whenFalse string) string {
+	if cond {
+		return whenTrue
+	}
+	return whenFalse
 }
 
 // coverClient is a short-timeout client for art: a poster is a nicety, and a

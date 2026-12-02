@@ -5,6 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "brand:images": "node scripts/brand-images.mjs",
+    "prebuild": "node scripts/brand-images.mjs",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "test": "node --test \"test/*.test.ts\"",
@@ -34,6 +36,7 @@
     "@types/react-dom": "^19.2.7",
     "@vitejs/plugin-react": "^6.1.1",
     "oxlint": "^1.81.0",
+    "sharp": "^0.35.6",
     "typescript": "~6.0.2",
     "vite": "^8.3.0"
   }

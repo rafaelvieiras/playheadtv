@@ -8,8 +8,8 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Loading, QueryError } from '@/components/QueryError'
+import { COVER_SIZES, coverSrcSet, coverUrlAt } from '@/lib/coverImage'
 import { formatDateTime } from '@/lib/format'
-import { useAuthedImageUrl } from '@/lib/storedImage'
 import { formatDurationMs } from '@/lib/filler'
 import {
   EMPTY_LIBRARY,
@@ -207,14 +207,11 @@ export function LibraryPage() {
 /**
  * One cover, with the facts that fit under it and nowhere else.
  *
- * The cover route answers only an authenticated caller, and an `<img src>` cannot
- * send the session token: the bytes are fetched with it and shown as an object
- * URL. A source that lost the picture mid-session then falls back to the
- * placeholder instead of a broken image.
+ * The listing signs the cover URL, so a plain `<img srcset>` loads it: the browser
+ * picks the width its slot needs (see lib/coverImage.ts), loads it lazily and
+ * caches it. The server renders that width as WebP and keeps it on disk.
  */
 function LibraryCardTile({ card, onOpen }: { card: LibraryCard; onOpen: () => void }) {
-  const coverUrl = useAuthedImageUrl(card.cover_url ?? null)
-
   return (
     <button
       type="button"
@@ -223,16 +220,22 @@ function LibraryCardTile({ card, onOpen }: { card: LibraryCard; onOpen: () => vo
       data-testid="library-card"
     >
       <div className="relative aspect-[2/3] w-full overflow-hidden rounded-md border bg-muted">
-        {coverUrl ? (
+        {card.cover_url ? (
           <img
-            src={coverUrl}
+            src={coverUrlAt(card.cover_url, 240)}
+            srcSet={coverSrcSet(card.cover_url)}
+            sizes={COVER_SIZES}
             alt=""
+            loading="lazy"
+            decoding="async"
             className="h-full w-full object-cover transition-transform group-hover:scale-105"
             data-testid="library-card-cover"
+            // A source that lost the picture leaves a broken image instead of the
+            // placeholder, unless the failure hides it.
+            onError={(e) => {
+              e.currentTarget.style.visibility = 'hidden'
+            }}
           />
-        ) : card.cover_url ? (
-          // The bytes are on their way: a still tile, not the "no art" one.
-          <div className="h-full w-full animate-pulse bg-muted-foreground/10" data-testid="library-card-cover-loading" />
         ) : (
           <div className="flex h-full w-full items-center justify-center text-xs text-muted-foreground">no art</div>
         )}

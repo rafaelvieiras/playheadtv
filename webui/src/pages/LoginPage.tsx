@@ -3,6 +3,7 @@ import { useMutation } from '@tanstack/react-query'
 import { CircleAlert } from 'lucide-react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 
+import { BrandMark } from '@/components/Brand'
 import { InlineWarning } from '@/components/InlineWarning'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -112,11 +113,13 @@ export function LoginPage() {
     mutation.mutate()
   }
 
+  // The sign-off screen, as a page: rings behind, the mark in front of them.
   return (
-    <div className="flex min-h-svh items-center justify-center bg-background px-4">
+    <div className="crt-rings flex min-h-svh flex-col items-center justify-center gap-6 bg-background px-4 py-10">
+      <BrandMark className="h-32 sm:h-40" sizes="(min-width: 640px) 170px, 136px" priority />
       <Card className="w-full max-w-sm">
         <CardHeader>
-          <CardTitle>Playhead TV</CardTitle>
+          <CardTitle className="sr-only">Playhead TV</CardTitle>
           <CardDescription>Sign in to manage channels and schedules.</CardDescription>
         </CardHeader>
         <CardContent>

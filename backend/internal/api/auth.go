@@ -534,6 +534,13 @@ func RequireAuth(db storage.DB, next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
+		// Art is signed per path by the listing that published it, because an
+		// `<img src>` cannot carry the session header (see imagesig.go). This
+		// grants one image, not the API.
+		if isSignedImageRequest(r) {
+			next.ServeHTTP(w, r)
+			return
+		}
 
 		token, ok := bearerToken(r)
 		if !ok {

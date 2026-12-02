@@ -48,76 +48,79 @@
     --radius-4xl: calc(var(--radius) * 2.6);
 }
 
+/* The palette is the vinheta: near-black ink with a navy cast, the white of a
+   CRT's own screen furniture, and one ice-blue beam for focus and links. It is
+   declared once — on :root — because the admin has one look. `class="dark"` on
+   <html> (components/ThemeProvider in main.tsx) only turns on the `dark:`
+   variants shadcn components carry; the tokens do not change with it, so the
+   screen cannot flash a light theme before React runs. */
 :root {
-    --background: oklch(1 0 0);
-    --foreground: oklch(0.145 0 0);
-    --card: oklch(1 0 0);
-    --card-foreground: oklch(0.145 0 0);
-    --popover: oklch(1 0 0);
-    --popover-foreground: oklch(0.145 0 0);
-    --primary: oklch(0.205 0 0);
-    --primary-foreground: oklch(0.985 0 0);
-    --secondary: oklch(0.97 0 0);
-    --secondary-foreground: oklch(0.205 0 0);
-    --muted: oklch(0.97 0 0);
-    --muted-foreground: oklch(0.556 0 0);
-    --accent: oklch(0.97 0 0);
-    --accent-foreground: oklch(0.205 0 0);
-    --destructive: oklch(0.577 0.245 27.325);
-    --border: oklch(0.922 0 0);
-    --input: oklch(0.922 0 0);
-    /* The focus ring is drawn at 50 % alpha by every `ring-ring/50` utility,
-       so the token itself has to be dark to clear the 3:1 non-text contrast
-       minimum on white ((foreground) blended over a card lands at ~3.9:1). */
-    --ring: oklch(0.145 0 0);
-    --chart-1: oklch(0.87 0 0);
-    --chart-2: oklch(0.556 0 0);
-    --chart-3: oklch(0.439 0 0);
-    --chart-4: oklch(0.371 0 0);
-    --chart-5: oklch(0.269 0 0);
-    --radius: 0.625rem;
-    --sidebar: oklch(0.985 0 0);
-    --sidebar-foreground: oklch(0.145 0 0);
-    --sidebar-primary: oklch(0.205 0 0);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.97 0 0);
-    --sidebar-accent-foreground: oklch(0.205 0 0);
-    --sidebar-border: oklch(0.922 0 0);
-    --sidebar-ring: oklch(0.145 0 0);
+    --background: #050b14;
+    --foreground: #eef1f3;
+    --card: #0a1421;
+    --card-foreground: #eef1f3;
+    --popover: #0c1727;
+    --popover-foreground: #eef1f3;
+    --primary: #d9e8ef;
+    --primary-foreground: #050b14;
+    --secondary: #14202f;
+    --secondary-foreground: #eef1f3;
+    --muted: #101c2b;
+    --muted-foreground: #90a4b8;
+    --accent: #16273a;
+    --accent-foreground: #eef1f3;
+    --destructive: #ff5b52;
+    --border: #1c2b3d;
+    --input: #24374d;
+    --ring: #6fa9c4;
+    --chart-1: #cfe6f2;
+    --chart-2: #9fd0e6;
+    --chart-3: #6fa9c4;
+    --chart-4: #3f7690;
+    --chart-5: #274a5e;
+    --sidebar: #03080f;
+    --sidebar-foreground: #eef1f3;
+    --sidebar-primary: #d9e8ef;
+    --sidebar-primary-foreground: #050b14;
+    --sidebar-accent: #16273a;
+    --sidebar-accent-foreground: #eef1f3;
+    --sidebar-border: #16273a;
+    --sidebar-ring: #6fa9c4;
+    --radius: 0.5rem;
+
+    /* Brand extras, not shadcn tokens: the glow behind the wordmark and the
+       concentric rings of the sign-off screen. */
+    --brand-beam: #9fd0e6;
+    --brand-glow: rgba(159, 208, 230, 0.10);
+    --brand-ring: rgba(214, 234, 245, 0.055);
 }
 
-.dark {
-    --background: oklch(0.145 0 0);
-    --foreground: oklch(0.985 0 0);
-    --card: oklch(0.205 0 0);
-    --card-foreground: oklch(0.985 0 0);
-    --popover: oklch(0.205 0 0);
-    --popover-foreground: oklch(0.985 0 0);
-    --primary: oklch(0.922 0 0);
-    --primary-foreground: oklch(0.205 0 0);
-    --secondary: oklch(0.269 0 0);
-    --secondary-foreground: oklch(0.985 0 0);
-    --muted: oklch(0.269 0 0);
-    --muted-foreground: oklch(0.708 0 0);
-    --accent: oklch(0.269 0 0);
-    --accent-foreground: oklch(0.985 0 0);
-    --destructive: oklch(0.704 0.191 22.216);
-    --border: oklch(1 0 0 / 10%);
-    --input: oklch(1 0 0 / 15%);
-    --ring: oklch(0.556 0 0);
-    --chart-1: oklch(0.87 0 0);
-    --chart-2: oklch(0.556 0 0);
-    --chart-3: oklch(0.439 0 0);
-    --chart-4: oklch(0.371 0 0);
-    --chart-5: oklch(0.269 0 0);
-    --sidebar: oklch(0.205 0 0);
-    --sidebar-foreground: oklch(0.985 0 0);
-    --sidebar-primary: oklch(0.488 0.243 264.376);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.269 0 0);
-    --sidebar-accent-foreground: oklch(0.985 0 0);
-    --sidebar-border: oklch(1 0 0 / 10%);
-    --sidebar-ring: oklch(0.556 0 0);
+/* Concentric rings, as on the vinheta: a soft beam in the middle and rings that
+   fade out towards the edges. Decoration only — never behind text that has to
+   be read, which is why the login card sits on top of it. */
+.crt-rings {
+    background-image:
+        radial-gradient(circle at 50% 42%, var(--brand-glow), transparent 62%),
+        repeating-radial-gradient(
+            circle at 50% 42%,
+            var(--brand-ring) 0 1px,
+            transparent 1px 46px
+        );
+    background-attachment: fixed;
+}
+
+/* The ring pattern, quieter, for surfaces inside the app. */
+.crt-rings-soft {
+    background-image: repeating-radial-gradient(
+        circle at 50% 120%,
+        var(--brand-ring) 0 1px,
+        transparent 1px 40px
+    );
+}
+
+/* The wordmark glows the way the art does: white strokes with a beam behind. */
+.crt-glow {
+    filter: drop-shadow(0 0 18px rgba(159, 208, 230, 0.22));
 }
 
 @layer base {

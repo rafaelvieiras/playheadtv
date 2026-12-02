@@ -11,6 +11,23 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+### Added
+
+- The library grid asks for the size it draws: covers are rendered as WebP at
+  `?w=` and kept on disk by `internal/imgproxy` (semaphore around the decode,
+  pixel ceiling on the source, LRU budget from `PLAYHEADTV_IMAGE_CACHE_MB`). A
+  267x400 poster at 240 px goes from 47 KB to 24 KB.
+- Cover URLs are signed for their own path (`internal/api/imagesig.go`), so the
+  grid is a plain `<img srcset sizes loading="lazy">` instead of one JavaScript
+  fetch and one blob per tile.
+- The wordmark is rendered at build time: `scripts/brand-images.mjs` emits the
+  five widths the UI uses plus the app icons, and `<BrandMark>` is a srcset.
+
+### Changed
+
+- The admin UI is dark-only, in the ink palette of the brand's sign-off screen,
+  with the wordmark in the sidebar and on the sign-in screen.
+
 ## [0.6.20] - 2026-12-02
 
 ### Fixed
