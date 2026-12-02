@@ -272,3 +272,66 @@ func TestTailPolicy_CutAirsTheProgrammeThatLosesTheLeast(t *testing.T) {
 		t.Fatalf("the airing ends on %+v, want it to close the slot on the boundary", last)
 	}
 }
+
+// An episode that fits the leftover but not with its breaks is exactly the
+// case the policy used to refuse ("it fits whole: not this policy's business"),
+// because the loop could not air it either way: a 29-minute episode in a
+// 30-minute slot fails on its preroll, two midrolls and postroll, not on its
+// length. The tail airs it whole, with no cut, instead of handing the slot to
+// the bumpers (issue #147 — the shape a Fox Kids channel of one block per show
+// is made of).
+func TestTailPolicy_CutAirsAWholeEpisodeWhenOnlyItsBreaksDoNotFit(t *testing.T) {
+	next := t0.Add(30 * time.Minute)
+	in := channelInput{
+		ChannelID: "chan1", TenantID: "t", Timezone: "UTC",
+		ScheduleItems: []domain.ScheduleItem{
+			{ID: "s1", BlockID: "blk", Recurrence: domain.RecurrenceOnce, StartAt: int64Ptr(t0.UnixMilli()), Active: true},
+			{ID: "s2", BlockID: "cap", Recurrence: domain.RecurrenceOnce, StartAt: int64Ptr(next.UnixMilli()), Active: true},
+		},
+		BlockItems: map[string][]domain.BlockItem{
+			"blk": {seriesBI("sa", "blk")},
+			"cap": {{ID: "b2", BlockID: "cap", Position: 0, CatalogItemID: "cap"}},
+		},
+		CatalogDuration: map[string]int64{
+			"cap": 30 * minMs, "pre": 1 * minMs, "mid": 2 * minMs, "post": 1 * minMs, "tail": 1 * minMs,
+		},
+		Series: map[string]*seriesRun{
+			"sa": seriesWalk("a", 2, 29*minMs, domain.SeriesAmount{Mode: domain.AmountCount, Count: 1}),
+		},
+		CutPlanner: fixedCuts{7 * minMs, 14 * minMs},
+		PoolItems: map[string][]domain.FillerPoolItem{
+			"prepool":  {{ID: "pp", FillerPoolID: "prepool", CatalogItemID: "pre"}},
+			"midpool":  {{ID: "pm", FillerPoolID: "midpool", CatalogItemID: "mid"}},
+			"postpool": {{ID: "po", FillerPoolID: "postpool", CatalogItemID: "post"}},
+			"tailpool": {{ID: "pt", FillerPoolID: "tailpool", CatalogItemID: "tail"}},
+		},
+		FillerRules: []domain.FillerRule{
+			{ID: "rpre", Scope: domain.ScopeBlock, ScopeID: "blk", Kind: domain.FillerPreRoll, FillerPoolID: "prepool", Selection: domain.SelectionSequential},
+			{ID: "rmid", Scope: domain.ScopeBlock, ScopeID: "blk", Kind: domain.FillerMidRoll, FillerPoolID: "midpool", Selection: domain.SelectionSequential},
+			{ID: "rpost", Scope: domain.ScopeBlock, ScopeID: "blk", Kind: domain.FillerPostRoll, FillerPoolID: "postpool", Selection: domain.SelectionSequential},
+			{ID: "rtail", Scope: domain.ScopeBlock, ScopeID: "blk", Kind: domain.FillerTail, FillerPoolID: "tailpool", Selection: domain.SelectionSequential},
+		},
+		TailPolicies: map[string]tailPolicy{"blk": {Kind: domain.TailPolicyCut, CutLimit: 30 * time.Minute}},
+	}
+	entries := entriesInWindow(expandChannel(in, t0, t0, t0.Add(7*24*time.Hour), newSelectionState()), t0, next)
+
+	programs, _, postrolls, tails := byKind(entries)
+	if len(programs) != 1 || programs[0].CatalogItemID != "a01" {
+		t.Fatalf("aired %d programmes, want the 29-minute episode once: %+v", len(programs), programs)
+	}
+	// The slot: the preroll's minute, the episode cut by the one minute the
+	// preroll took, and the postroll closing on the boundary.
+	if programs[0].StartAt != t0.Add(time.Minute).UnixMilli() || programs[0].EndAt != next.Add(-time.Minute).UnixMilli() {
+		t.Fatalf("the airing covers %s..%s, want the slot between the preroll and the postroll",
+			time.UnixMilli(programs[0].StartAt).UTC().Format("15:04"), time.UnixMilli(programs[0].EndAt).UTC().Format("15:04"))
+	}
+	if len(tails) != 0 {
+		t.Fatalf("the slot still ends with %d filler items", len(tails))
+	}
+	if len(postrolls) != 1 || postrolls[0].EndAt != next.UnixMilli() {
+		t.Fatalf("the postroll does not close the slot: %+v", postrolls)
+	}
+	if !in.Series["sa"].played["a01"] {
+		t.Fatalf("the episode that aired was not counted as aired")
+	}
+}

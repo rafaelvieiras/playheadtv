@@ -11,6 +11,21 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+## [0.6.17] - 2026-12-02
+
+### Changed
+
+- A tail episode that fits the leftover but not with its breaks is aired
+  **whole** instead of going to the filler (issue #147). The policy used to
+  refuse it ("it fits whole: not this policy's business") and the refusal was
+  wrong in the case the callers actually ask about: they ask after the block
+  failed to air the programme, and a 29-minute episode in a 30-minute slot fails
+  on its preroll, its midrolls and its postroll — not on its length. The airing
+  now runs from wherever the failed visit stopped to the boundary, cut by the
+  minutes the breaks took, and the postroll closes the slot. On the Fox Kids
+  channel this was measured on, five blocks of one show each went from 5–30
+  minutes of bumpers per slot to none.
+
 ## [0.6.16] - 2026-12-01
 
 ### Changed

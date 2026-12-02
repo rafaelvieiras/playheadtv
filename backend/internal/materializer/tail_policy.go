@@ -124,10 +124,13 @@ func (in channelInput) planTailCutSeries(bi domain.BlockItem, mid *midrollSource
 		return seriesTail{}, false
 	}
 	durMs := slot.Episode.DurationMs
-	if durMs <= end.Sub(start).Milliseconds() {
-		// It fits whole: not this policy's business.
-		return seriesTail{}, false
-	}
+	// An episode that fits the leftover is still this policy's business when the
+	// unit did not: the callers only ask after the block failed to air it, and a
+	// 29-minute episode in a 30-minute slot fails on its breaks, not on its
+	// length. The airing below then returns the whole programme (cutShort zero),
+	// which the scan prefers over any cut. Refusing here is what left a
+	// half-hour of a Fox Kids slot to the bumpers with the episode barely too
+	// long by its own breaks (issue #147).
 	cycle := slot.Cycle
 	var round *int
 	if run.il != nil {
