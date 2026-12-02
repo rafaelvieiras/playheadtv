@@ -1217,3 +1217,36 @@ export interface SeriesCoverage {
   occurrences: SeriesOccurrence[]
   episodes?: SeriesCoverageEpisode[]
 }
+
+/** One card of the library grid: a series (its episodes grouped), a movie, or
+ * another standalone item. GET /library. */
+export interface LibraryCard {
+  kind: 'series' | 'movie' | 'other'
+  media_source_id: string
+  group_key: string
+  title: string
+  episode_count: number
+  duration_ms: number
+  genres: string
+  added_at: number
+  airings: number
+  next_airing_at?: number | null
+  channels: number
+  cover_url?: string | null
+  series_external_id?: string | null
+}
+
+/** One item a card groups: an episode of a series, or the film itself.
+ * GET /library/{kind}/{group_key}/items. */
+export interface LibraryCardItem {
+  id: string
+  title: string
+  duration_ms: number
+  season_number?: number | null
+  episode_number?: number | null
+  airings: number
+  next_airing_at?: number | null
+  cover_url?: string | null
+  external_id: string
+  media_source_id: string
+}

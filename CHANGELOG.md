@@ -11,6 +11,29 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+### Added
+
+- The library screen (issue #153): one grid of covers instead of the catalogue and
+  series screens. A card is a series with its episodes grouped, a film, or a clip;
+  episodes are what a series card opens. `GET /library` (filters `q`, `kind`,
+  `genre`, `airing`, `sort`, `media_source_id`, `X-Total-Count`),
+  `GET /library/{kind}/{group_key}/items`, and `GET /library/{kind}/{group_key}/cover`
+  plus `GET /catalog-items/{id}/cover`, which proxy the media source's art with the
+  API key kept server-side. MCP: `search_library`, `get_library_card_items`.
+- Migration `0037` adds `library_card`, published by the materialization after the
+  coverage digests: the cards are a read, not a query.
+
+### Changed
+
+- `/catalog` and `/series` redirect to `/library`. The evidence pages of issue #142
+  (per-item airings, series coverage) are unchanged.
+
+### Fixed
+
+- Filtering the library never blanks the grid while a page loads, and the search
+  box is debounced: before this, every keystroke was a request and the list
+  flickered through answers nobody asked for.
+
 ## [0.6.17] - 2026-12-02
 
 ### Changed

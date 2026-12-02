@@ -16,11 +16,12 @@ import (
 	"github.com/rafaelvieiras/playheadtv/backend/internal/storage"
 )
 
-func registerCatalogItems(mux Router, db storage.DB) {
+func registerCatalogItems(mux Router, db storage.DB, encKey [32]byte) {
 	mux.HandleFunc("GET /catalog-items", listCatalogItems(db))
 	mux.HandleFunc("POST /catalog-items/preview-criteria", previewCriteria(db))
 	mux.HandleFunc("GET /catalog-items/{id}", getCatalogItem(db))
 	mux.HandleFunc("GET /catalog-items/{id}/airings", listCatalogItemAirings(db))
+	mux.HandleFunc("GET /catalog-items/{id}/cover", serveCatalogItemCover(db, encKey))
 }
 
 const (

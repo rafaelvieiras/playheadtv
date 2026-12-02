@@ -3,6 +3,24 @@
 Design rationale lives in [`ARCHITECTURE.md`](ARCHITECTURE.md); this file is the
 actionable checklist.
 
+## Library grid (issue #153, done)
+
+- [x] One screen instead of two: `GET /library` lists **cards** — a series with its
+      episodes grouped, a film, a clip — so a series is one cover instead of 19 rows,
+      and episodes are what a card opens (`GET /library/{kind}/{group_key}/items`).
+- [x] Cards published by the materialization into `library_card` (migration `0037`),
+      after the coverage digests: grouping 13,800 episodes per request was half a
+      second of disk, and this is the first screen to open.
+- [x] Covers: `GET /library/{kind}/{group_key}/cover` proxies the media source's art
+      (the API key never reaches the browser), with a bounded in-memory cache and the
+      image tag as the version, plus `GET /catalog-items/{id}/cover` for episode
+      stills.
+- [x] `/catalog` and `/series` redirect to `/library`; the series coverage page stays.
+- [x] Feedback: previous page kept and dimmed while the next loads, 300 ms search
+      debounce, skeleton on first load.
+- [ ] Classification of the 82 course files the source reports as `Movie`: belongs to
+      the media source (a course is not a film), not to a path heuristic here.
+
 ## Phase 0 — Technical spike (done)
 
 - [x] Client-side channel assembly validated end-to-end: preload + manual

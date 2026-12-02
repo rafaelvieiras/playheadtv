@@ -3,7 +3,6 @@ import { Navigate, createBrowserRouter } from 'react-router-dom'
 import { Layout } from '@/components/Layout'
 import { RequireAuth } from '@/components/RequireAuth'
 import { BlockEditorPage } from '@/pages/BlockEditorPage'
-import { CatalogPage } from '@/pages/CatalogPage'
 import { BlocksPage } from '@/pages/BlocksPage'
 import { ChannelPage } from '@/pages/ChannelPage'
 import { ChannelsPage } from '@/pages/ChannelsPage'
@@ -19,12 +18,12 @@ import { FillerPoolEditorPage } from '@/pages/FillerPoolEditorPage'
 import { FillerPoolsPage } from '@/pages/FillerPoolsPage'
 import { FillerRuleEditorPage } from '@/pages/FillerRuleEditorPage'
 import { FillerRulesPage } from '@/pages/FillerRulesPage'
+import { LibraryPage } from '@/pages/LibraryPage'
 import { LoginPage } from '@/pages/LoginPage'
 import { ResetPasswordPage } from '@/pages/ResetPasswordPage'
 import { MediaSourcesPage } from '@/pages/MediaSourcesPage'
 import { PluginsPage } from '@/pages/PluginsPage'
 import { SeriesCoveragePage } from '@/pages/SeriesCoveragePage'
-import { SeriesPage } from '@/pages/SeriesPage'
 import { StreamSelectorPage } from '@/pages/StreamSelectorPage'
 
 // A data router, not `<BrowserRouter>`: the editors guard a dirty form with
@@ -47,8 +46,12 @@ export const router = createBrowserRouter(
         { path: '/channels/:id', element: <ChannelPage /> },
         { path: '/blocks', element: <BlocksPage /> },
         { path: '/blocks/:id', element: <BlockEditorPage /> },
-        { path: '/catalog', element: <CatalogPage /> },
-        { path: '/series', element: <SeriesPage /> },
+        { path: '/library', element: <LibraryPage /> },
+        // The catalogue and series screens are one screen now (issue #153): the
+        // catalogue listed items, so a series was 13,800 rows of episode. The old
+        // paths keep working — they live in bookmarks and in links elsewhere.
+        { path: '/catalog', element: <Navigate to="/library" replace /> },
+        { path: '/series', element: <Navigate to="/library" replace /> },
         { path: '/series/:mediaSourceID/:externalID', element: <SeriesCoveragePage /> },
         { path: '/collections', element: <CollectionsPage /> },
         { path: '/collections/:id', element: <CollectionEditorPage /> },
