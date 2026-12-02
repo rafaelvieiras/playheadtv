@@ -197,3 +197,55 @@ func seedSeriesEntry(t *testing.T, db storage.DB, id, item string, start int64, 
 		t.Fatalf("seed series entry %s: %v", id, err)
 	}
 }
+
+// TestSeriesCoverageIgnoresOccurrencesWithoutADate is the label of the answer: an
+// occurrence the criteria decide (a collection walk, no series spec) has no
+// rotation size and so no date — it must not degrade the date another occurrence
+// does have, or the answer would call a projection "undetermined" while printing
+// it.
+func TestSeriesCoverageIgnoresOccurrencesWithoutADate(t *testing.T) {
+	db := digestDB(t)
+	seedSeriesAuthoring(t, db)
+	// The series block item: one cycle in progress, two of three episodes shown,
+	// so there is a date and it is an estimate.
+	seedSeriesEntry(t, db, "e1", "ep1", 1_000_000, 0, 0)
+	seedSeriesEntry(t, db, "e2", "ep2", 2_300_000, 0, 1)
+	// A collection walk that happens to air the same episodes: no block item, no
+	// series spec, so nothing measurable.
+	for i, item := range []string{"ep3"} {
+		if err := db.Exec(context.Background(),
+			`INSERT INTO epg_entry (id, tenant_id, channel_id, kind, catalog_item_id, start_at, end_at,
+			                        source_block_item_id, series_cycle, generated_at)
+			 VALUES (?, 't', 'ch2', 'program', ?, ?, ?, 'coli', 0, 1)`,
+			"c"+string(rune('1'+i)), item, 5_000_000, 6_300_000); err != nil {
+			t.Fatalf("seed collection airing: %v", err)
+		}
+	}
+
+	out, err := LoadSeries(context.Background(), db, "t", "ms", "show", "", 0)
+	if err != nil {
+		t.Fatalf("LoadSeries: %v", err)
+	}
+	if len(out.Occurrences) != 2 {
+		t.Fatalf("occurrences = %d, want the series walk and the collection walk", len(out.Occurrences))
+	}
+	var estimated, undetermined int
+	for _, o := range out.Occurrences {
+		switch o.ShownBySource {
+		case ShownByEstimated:
+			estimated++
+		case ShownByUndetermined:
+			undetermined++
+		}
+	}
+	if estimated != 1 || undetermined != 1 {
+		t.Fatalf("occurrences = %d estimated, %d undetermined, want one of each", estimated, undetermined)
+	}
+	if out.ShownBy == nil {
+		t.Fatal("the series has no shown_by, but one occurrence could measure it")
+	}
+	if out.ShownBySource != ShownByEstimated {
+		t.Errorf("series shown_by_source = %q, want %q: the occurrence without a date must not degrade it",
+			out.ShownBySource, ShownByEstimated)
+	}
+}
