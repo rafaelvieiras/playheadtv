@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/rafaelvieiras/playheadtv/backend/internal/coverage"
+	"github.com/rafaelvieiras/playheadtv/backend/internal/coverage/digest"
 	"github.com/rafaelvieiras/playheadtv/backend/internal/storage"
 	"github.com/rafaelvieiras/playheadtv/backend/migrations"
 )
@@ -62,7 +62,7 @@ func planDB(t *testing.T, items, entriesPerItem int) *storage.SQLite {
 	}
 	// The listings read the published digest, so the fixture publishes it the way
 	// a materialization would.
-	if err := coverage.Refresh(ctx, db, "t", 0); err != nil {
+	if err := digest.Refresh(ctx, db, "t", 0); err != nil {
 		t.Fatalf("refresh coverage: %v", err)
 	}
 	return db
@@ -92,7 +92,7 @@ func planFor(t *testing.T, db storage.DB, query string, args ...any) string {
 // (issue #142): the listing joins catalog_coverage by (tenant_id,
 // catalog_item_id), which is its primary key, and never touches epg_entry. The
 // window itself is aggregated once per materialization, by
-// internal/coverage.Refresh — where migration 0035's index is the thing that
+// internal/coverage/digest.Refresh — where migration 0035's index is the thing that
 // keeps the pass ordered.
 func TestListingReadsTheDigestByItem(t *testing.T) {
 	db := planDB(t, 50, 40)
@@ -163,7 +163,7 @@ func TestListingReturnsEveryItemWithItsSummary(t *testing.T) {
 	if err := db.Exec(ctx, `DELETE FROM epg_entry WHERE catalog_item_id = 'item0002'`); err != nil {
 		t.Fatal(err)
 	}
-	if err := coverage.Refresh(ctx, db, "t", 0); err != nil {
+	if err := digest.Refresh(ctx, db, "t", 0); err != nil {
 		t.Fatalf("refresh coverage: %v", err)
 	}
 
@@ -232,7 +232,7 @@ func TestListingFitsTheSecondOnAProductionSizeCatalogue(t *testing.T) {
 	}
 
 	start := time.Now()
-	if err := coverage.Refresh(ctx, db, "t", 0); err != nil {
+	if err := digest.Refresh(ctx, db, "t", 0); err != nil {
 		t.Fatalf("refresh coverage: %v", err)
 	}
 	t.Logf("publishing the digest: %s", time.Since(start))

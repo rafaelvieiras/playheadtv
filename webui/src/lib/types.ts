@@ -1115,3 +1115,105 @@ export interface PluginSource {
   enabled: boolean
   settings: Record<string, unknown>
 }
+
+/** One airing of a catalogue item in the materialised window (issue #142 phase
+ * 2, GET /catalog-items/{id}/airings): when, where, and which piece of
+ * authoring put it there. */
+export interface CatalogItemAiring {
+  id: string
+  channel: { id: string; number: number; name: string }
+  kind: string
+  start_at: number
+  end_at: number
+  block_id: string | null
+  block_name: string | null
+  block_item_id: string | null
+  schedule_item_id: string | null
+  series_cycle?: number | null
+  series_round?: number | null
+  rotation_next?: number | null
+  item_offset_ms?: number
+  split_group?: string | null
+}
+
+/** The digest summary of one item: how often it airs, when next, how many
+ * channels reach it. Zeroes and nulls mean "never airs". */
+export interface CatalogItemSummary {
+  airings: number
+  next_airing_at: number | null
+  channels: number
+  first_airing_at: number | null
+  last_airing_at: number | null
+}
+
+export interface CatalogItemAirings {
+  catalog_item_id: string
+  summary: CatalogItemSummary
+  total: number
+  airings: CatalogItemAiring[]
+}
+
+/** One place a series reaches the grid, with the rotation state written there. */
+export interface SeriesOccurrence {
+  channel_id: string
+  channel_name: string
+  block_id: string | null
+  block_name: string | null
+  block_item_id: string
+  amount_mode: string
+  amount_count?: number
+  rotation_size: number
+  cycle: number
+  episodes_in_cycle: number
+  airings: number
+  episodes: number
+  first_airing_at: number
+  last_airing_at: number
+  shown_by?: number | null
+  shown_by_source: string
+  schedules?: SeriesCoverageSchedule[]
+}
+
+export interface SeriesCoverageSchedule {
+  schedule_item_id: string
+  channel_id: string
+  channel_number: number
+  channel_name: string
+  recurrence: string
+  days_of_week?: string
+  start_time_local?: string | null
+  start_at?: number | null
+  duration_minutes?: number | null
+}
+
+export interface SeriesCoverageEpisode {
+  id: string
+  title: string
+  season_number?: number | null
+  episode_number?: number | null
+  duration_ms: number
+  airings: number
+  next_airing_at?: number | null
+  channels: number
+}
+
+/** GET /series/{source}/{external_id}/coverage: how much of a series the guide
+ * shows, and when the rotation will have shown all of it. */
+export interface SeriesCoverage {
+  media_source_id: string
+  series_external_id: string | null
+  series_title: string
+  matched_by: 'external_id' | 'title'
+  episode_count: number
+  total_duration_ms: number
+  episodes_airing: number
+  airings: number
+  share_shown: number
+  channels: number
+  next_airing_at?: number | null
+  last_airing_at?: number | null
+  shown_by?: number | null
+  shown_by_source: string
+  occurrences: SeriesOccurrence[]
+  episodes?: SeriesCoverageEpisode[]
+}

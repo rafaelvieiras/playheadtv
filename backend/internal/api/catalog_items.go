@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/rafaelvieiras/playheadtv/backend/internal/catalogsync"
+	"github.com/rafaelvieiras/playheadtv/backend/internal/coverage"
 	"github.com/rafaelvieiras/playheadtv/backend/internal/domain"
 	"github.com/rafaelvieiras/playheadtv/backend/internal/storage"
 )
@@ -19,6 +20,7 @@ func registerCatalogItems(mux Router, db storage.DB) {
 	mux.HandleFunc("GET /catalog-items", listCatalogItems(db))
 	mux.HandleFunc("POST /catalog-items/preview-criteria", previewCriteria(db))
 	mux.HandleFunc("GET /catalog-items/{id}", getCatalogItem(db))
+	mux.HandleFunc("GET /catalog-items/{id}/airings", listCatalogItemAirings(db))
 }
 
 const (
@@ -30,7 +32,13 @@ const (
 // and the cap. It writes the error itself and reports whether the caller may go
 // on.
 func parsePage(w http.ResponseWriter, q url.Values) (limit, offset int, ok bool) {
-	limit = defaultCatalogItemLimit
+	return parsePageWithin(w, q, defaultCatalogItemLimit, maxCatalogItemLimit)
+}
+
+// parsePageWithin is parsePage with the default and the cap of the caller, for
+// listings whose natural page is a different size.
+func parsePageWithin(w http.ResponseWriter, q url.Values, def, max int) (limit, offset int, ok bool) {
+	limit = def
 	if v := q.Get("limit"); v != "" {
 		n, err := strconv.Atoi(v)
 		if err != nil || n <= 0 {
@@ -39,8 +47,8 @@ func parsePage(w http.ResponseWriter, q url.Values) (limit, offset int, ok bool)
 		}
 		limit = n
 	}
-	if limit > maxCatalogItemLimit {
-		limit = maxCatalogItemLimit
+	if limit > max {
+		limit = max
 	}
 	if v := q.Get("offset"); v != "" {
 		n, err := strconv.Atoi(v)
@@ -183,5 +191,96 @@ func getCatalogItem(db storage.DB) http.HandlerFunc {
 			return
 		}
 		writeJSON(w, http.StatusOK, rows[0])
+	}
+}
+
+// itemAiringsResponse is the phase 2 answer of issue #142 for one catalogue
+// item: every airing in the materialised window, and the digest summary so a
+// caller does not have to count them itself.
+type itemAiringsResponse struct {
+	CatalogItemID string `json:"catalog_item_id"`
+	// Summary is what the published digest says: total airings, next one, and
+	// how many channels reach the item. Zeroes mean the item never airs.
+	Summary coverage.ItemSummary `json:"summary"`
+	// Total is the number of airings matching the filters, not of the page.
+	Total   int64             `json:"total"`
+	Airings []coverage.Airing `json:"airings"`
+}
+
+const (
+	defaultAiringLimit = 100
+	maxAiringLimit     = 500
+)
+
+// listCatalogItemAirings answers "how and when does this item appear": every
+// entry of the materialised window that names it, with the channel, the block,
+// the schedule item and the rotation position the materializer wrote (issue
+// #142, phase 2).
+//
+// Filters: channel_id, kind (program, preroll, midroll, postroll, tail,
+// fallback), start/end (epoch millis, overlapping the entry), limit/offset.
+func listCatalogItemAirings(db storage.DB) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		itemID := r.PathValue("id")
+
+		limit, offset, ok := parsePageWithin(w, q, defaultAiringLimit, maxAiringLimit)
+		if !ok {
+			return
+		}
+		filter := coverage.AiringFilter{
+			TenantID:  DefaultTenantID,
+			ItemID:    itemID,
+			ChannelID: q.Get("channel_id"),
+			Kind:      q.Get("kind"),
+			Limit:     limit,
+			Offset:    offset,
+		}
+		for _, p := range []struct {
+			name string
+			dest **int64
+		}{{"start", &filter.StartAt}, {"end", &filter.EndAt}} {
+			v := q.Get(p.name)
+			if v == "" {
+				continue
+			}
+			n, err := strconv.ParseInt(v, 10, 64)
+			if err != nil {
+				writeError(w, http.StatusBadRequest, p.name+" must be an epoch millis integer")
+				return
+			}
+			*p.dest = &n
+		}
+		if err := filter.Valid(); err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		// The item has to exist even when it never airs: an empty list and an
+		// unknown id are different answers.
+		var ids []string
+		if err := db.Query(r.Context(), &ids,
+			"SELECT id FROM catalog_item WHERE tenant_id = ? AND id = ?", DefaultTenantID, itemID); err != nil {
+			handleDBError(w, err)
+			return
+		}
+		if len(ids) == 0 {
+			handleDBError(w, sql.ErrNoRows)
+			return
+		}
+		airings, total, err := coverage.ItemAirings(r.Context(), db, filter)
+		if err != nil {
+			handleDBError(w, err)
+			return
+		}
+		summary, err := coverage.Summary(r.Context(), db, DefaultTenantID, itemID)
+		if err != nil {
+			handleDBError(w, err)
+			return
+		}
+		if airings == nil {
+			airings = []coverage.Airing{}
+		}
+		w.Header().Set("X-Total-Count", strconv.FormatInt(total, 10))
+		writeJSON(w, http.StatusOK, itemAiringsResponse{CatalogItemID: itemID, Summary: summary, Total: total, Airings: airings})
 	}
 }

@@ -141,11 +141,6 @@ actionable checklist.
       block editor "Add a series". Not yet: series items in
       filler pools are not decided.
 - [x] Catalogue coverage, phase 1 of #142 (2026-12-01): the catalogue and the
-- [x] The coverage the listings report is published by the run (2026-12-01,
-  #142): migration `0036` adds `catalog_coverage` and `series_coverage`,
-  `internal/coverage.Refresh` fills them once per materialization, and the two
-  listings became lookups — the per-request aggregate cost 0.5–1.8 s on the
-  production box.
       series have a screen each (`/catalog`, `/series`) and a listing that says
       what airs. `GET /catalog-items` gains `airing` (`any|airs|never`), `genre`
       (one whole genre of the comma-separated column, not a substring),
@@ -154,14 +149,29 @@ actionable checklist.
       filters and rolls up `episode_count`, `episodes_airing`, `airings`,
       `next_airing_at` and `channels`, with the airing filter as a `HAVING`.
       Both send `X-Total-Count`, so a page knows the size of the filtered set.
-      Coverage is one aggregate over the materialised window joined to the
-      catalogue — never a `NOT EXISTS` per item — and migration `0035` adds
-      `epg_entry(tenant_id, catalog_item_id, start_at)` so that pass is an
-      ordered index scan; `internal/catalogsync/plan_test.go` pins the plan.
-      MCP `search_catalog`/`search_series` carry the same filters. Not yet:
-      `airing=never` still reads the grid (an item squeezed out of a block's
-      budget looks unreferenced), and the per-item airings and the series
-      coverage projection are phases 2–3.
+      MCP `search_catalog`/`search_series` carry the same filters.
+- [x] The coverage the listings report is published by the run (2026-12-01,
+      #142): migration `0036` adds `catalog_coverage` and `series_coverage`,
+      `internal/coverage.Refresh` fills them once per materialization, and the
+      listings became lookups — the per-request aggregate cost 0.5–1.8 s on the
+      production box. The page query also stopped carrying its own total as a
+      `COUNT(*) OVER ()` (687 ms against 7 ms without it, and it defeated the
+      title index): `GET /catalog-items` counts in a second statement.
+- [x] Catalogue coverage, phase 2 of #142 (2026-12-01): `GET
+      /catalog-items/{id}/airings` lists every airing of an item in the window
+      with the channel, the block and block item, the schedule item and the
+      rotation position (`series_cycle`, `series_round`, `rotation_next`), plus
+      the digest summary; `GET /series/{media_source_id}/{external_id}/coverage`
+      answers how much of a series the guide shows and when the rotation will
+      have shown all of it, per occurrence and for the series, flagging the date
+      `grid` when a later cycle is already materialised and `estimated` when it
+      is extrapolated from the pace of the cycle in progress. Migration `0035`
+      added `epg_entry(tenant_id, catalog_item_id, start_at)` for exactly these
+      lookups, and `internal/coverage/airings_test.go` pins that plan. Web UI:
+      the item dialog lists the airings, and each series row opens its coverage
+      page. MCP `get_catalog_item_airings`, `get_series_coverage`. Not yet:
+      phase 3 — a trustworthy `airing=never` computed from the authoring
+      (references, criteria, filler pools) with a reason per item.
 - [x] Composable catalog queries, stage 1: `block.criteria` and
       `filler_pool.criteria` hold a versioned JSON condition tree
       (`all`/`any`/`not` over field conditions, strict validation) instead of

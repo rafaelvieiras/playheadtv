@@ -8,6 +8,7 @@ import {
   hasNextPage,
   listingQuery,
   pageSummary,
+  seriesCoveragePath,
   type ListingState,
 } from '../src/lib/listing.ts'
 
@@ -77,4 +78,13 @@ test('the coverage share is the episodes airing over the episodes held', () => {
   assert.equal(coverageShare({ episodes_airing: 0, episode_count: 8 }), 0)
   assert.equal(coverageShare({ episodes_airing: 8, episode_count: 8 }), 100)
   assert.equal(coverageShare({ episodes_airing: 0, episode_count: 0 }), null)
+})
+
+test('a series coverage path carries the external id, or the title when the source has none', () => {
+  assert.equal(seriesCoveragePath('src-1', 'office', 'The Office'), '/series/src-1/office/coverage')
+  assert.equal(
+    seriesCoveragePath('src/2', '', 'The Office'),
+    '/series/src%2F2/-/coverage?title=The%20Office',
+  )
+  assert.equal(seriesCoveragePath('src 1', 'a/b', 'x'), '/series/src%201/a%2Fb/coverage')
 })

@@ -646,7 +646,11 @@ measured 0.5–1.8 s — and the catalogue and series screens each asked for it 
 every page, filtered or not. The aggregate moved to the end of a materialization,
 which is the only thing that can change it, and the listings became lookups.
 
-`internal/coverage.Refresh` fills two tables (migration `0036`):
+`internal/coverage/digest.Refresh` fills two tables (migration `0036`) —
+`internal/coverage` re-exports it as `coverage.Refresh` for the materializer, and
+the publication is its own package because the tests of `internal/series` and
+`internal/catalogsync` need to publish a digest, and `internal/coverage` imports
+both of those packages to size a rotation:
 
 - `catalog_coverage(tenant_id, catalog_item_id, airings, next_airing_at,
   channels)` — one row per item that airs. An item with no row is an item that
@@ -691,6 +695,52 @@ the whole catalogue anyway, so the total costs nothing on top — measured 0.74 
 it against 1.32 s as a page query plus a separate count over the same groups. The
 next step for that page, if the half second ever matters, is publishing the rollup
 the way this section publishes the item digest.
+
+### How and when one item appears (phase 2)
+
+`GET /catalog-items/{id}/airings` is the lookup that index was added for: one page
+of the item's entries, resolved to the channel, the block and block item, the
+schedule item and the rotation position the materializer wrote on the entry.
+
+`epg_entry.source_block_item_id` has two meanings (see migration 0029): a block
+item for a manual or series block, and the schedule item itself for a schedule item
+that walks a collection, which has no block item at all. The query resolves both
+with primary-key joins and coalesces the answer, so a caller does not have to know
+which kind of authoring produced an entry — and a fallback entry, which has
+neither, comes back with nulls instead of a guess. The total is its own statement,
+for the reason above: an item that airs four hundred times must not make the page
+read all four hundred.
+
+### How much of a series airs, and when it will have gone round (phase 2)
+
+`GET /series/{media_source_id}/{external_id}/coverage` answers the question the
+series screen raises: the guide shows 19 of 51 episodes — when will it have shown
+the rest? Identity is (media source, external id); a source that keys series by
+title only passes `-` and `?title=`, and the answer says which one resolved it
+(`matched_by`), because a title match is exactly the ambiguity phase 3 has to
+surface.
+
+The date is computed from the grid, not from a fresh walk of the authoring: the
+materializer writes `series_cycle` on every series entry, so the coverage reads the
+cycle in progress, how many distinct episodes it has shown, and when it started and
+last aired. Then:
+
+- a **later cycle already in the window**, with the previous one having shown the
+  whole rotation, means the wrap is a fact: `shown_by` is the start of that later
+  cycle and the source is `grid`;
+- otherwise the date is extrapolated from the pace of the cycle in progress
+  (`last airing + pace × episodes still to show`) and the source is `estimated`;
+- no cycle at all is `undetermined`, and a series no block item names is
+  `unscheduled` — no date, because there is nothing to measure.
+
+The rotation size is the block item's spec after its slice and the block's season-0
+option, which is what makes the number honest: a `first: 2` slice caps the rotation
+at two episodes, so the answer says the walk will have gone round in two, while the
+share shown stays a share of the series.
+
+The projection is a projection of what the guide does, not of what the authoring
+asks for: a budget that squeezes episodes out slows the pace, and the pace is what
+the estimate uses.
 
 Migration `0035` adds `idx_epg_entry_catalog_item (tenant_id, catalog_item_id,
 start_at)`: `tenant_id` first so the equality keeps the group order, which is what

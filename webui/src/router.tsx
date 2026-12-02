@@ -23,6 +23,7 @@ import { LoginPage } from '@/pages/LoginPage'
 import { ResetPasswordPage } from '@/pages/ResetPasswordPage'
 import { MediaSourcesPage } from '@/pages/MediaSourcesPage'
 import { PluginsPage } from '@/pages/PluginsPage'
+import { SeriesCoveragePage } from '@/pages/SeriesCoveragePage'
 import { SeriesPage } from '@/pages/SeriesPage'
 import { StreamSelectorPage } from '@/pages/StreamSelectorPage'
 
@@ -48,6 +49,7 @@ export const router = createBrowserRouter(
         { path: '/blocks/:id', element: <BlockEditorPage /> },
         { path: '/catalog', element: <CatalogPage /> },
         { path: '/series', element: <SeriesPage /> },
+        { path: '/series/:mediaSourceID/:externalID', element: <SeriesCoveragePage /> },
         { path: '/collections', element: <CollectionsPage /> },
         { path: '/collections/:id', element: <CollectionEditorPage /> },
         { path: '/filler-pools', element: <FillerPoolsPage /> },
