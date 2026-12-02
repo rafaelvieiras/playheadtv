@@ -1851,23 +1851,8 @@ func expandLayer(in channelInput, now, scanFrom, windowEnd time.Time, state *sel
 						emitBreak(exitParts, domain.EpgMidRoll)
 						continue
 					}
-					if len(seriesEntries) > 0 {
-						// The visit ended by its own amount, and the next episode no
-						// longer fits whole before the boundary: the leftover is the
-						// block's tail, and a midroll aired here would eat the time
-						// the tail policy needs to keep the slot in programming
-						// (issue #153). Asking the walk only plans, so the episode is
-						// not spent by the question.
-						if !in.nextEpisodeFitsWhole(run, cursor, itemsCutoff) {
-							if cut, ok := in.tailCutSeries(bi, midSrc, nil, cursor, itemsCutoff, in.tailPolicyOf(occ.BlockID), &scheduleItemID, generatedAt); ok {
-								entries = append(entries, cut...)
-								cursor = spanEnd(cut)
-							}
-							break listLoop
-						}
-						if !midBreak(idx) {
-							break listLoop
-						}
+					if len(seriesEntries) > 0 && !midBreak(idx) {
+						break listLoop
 					}
 					continue
 				}
