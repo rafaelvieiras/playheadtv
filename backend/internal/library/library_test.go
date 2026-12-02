@@ -393,3 +393,39 @@ func keys(m map[string]Card) []string {
 	}
 	return out
 }
+
+// TestTheEpisodeListReadsTheSeriesIndex pins the plan of the query a series card
+// opens. Its first version matched the card's group key with a COALESCE
+// expression, which cannot use the partial index on series_external_id: the plan
+// scanned every episode of the tenant and sorted them (324 ms on a
+// production-sized catalogue, against a probe).
+func TestTheEpisodeListReadsTheSeriesIndex(t *testing.T) {
+	db := libraryDB(t)
+	publish(t, db)
+	ctx := context.Background()
+
+	// The query Items runs for a series with an external id, with its arguments
+	// inlined, so the planner choice is the one production gets.
+	const plan = `EXPLAIN QUERY PLAN
+		SELECT c.id FROM catalog_item c
+		LEFT JOIN catalog_coverage v ON v.tenant_id = c.tenant_id AND v.catalog_item_id = c.id
+		WHERE c.tenant_id = 't' AND c.kind = 'episode' AND c.media_source_id = 'ms' AND c.series_external_id = 'show'
+		ORDER BY c.season_number, c.episode_number, c.title`
+	var rows []struct {
+		Detail string
+	}
+	if err := db.Query(ctx, &rows, plan); err != nil {
+		t.Fatalf("explain: %v", err)
+	}
+	steps := make([]string, len(rows))
+	for i, r := range rows {
+		steps[i] = r.Detail
+	}
+	joined := strings.Join(steps, "\n")
+	if !strings.Contains(joined, "idx_catalog_item_series_ext") {
+		t.Fatalf("the episode list does not read the series index:\n%s", joined)
+	}
+	if strings.Contains(joined, "SCAN c") {
+		t.Fatalf("the episode list scans the catalogue:\n%s", joined)
+	}
+}

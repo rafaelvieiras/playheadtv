@@ -778,7 +778,10 @@ The unit of that screen is a **card**, published by the run into `library_card`
 
 Episodes never have a card. That is the whole shape of the screen: a series is
 one thing to programme, and its episodes are what the card opens
-(`GET /library/{kind}/{group_key}/items`).
+(`GET /library/{kind}/{group_key}/items`), a probe on
+`idx_catalog_item_series_ext` for a series with an external id — only a series the
+source keys by title falls back to folding the column, and that expression cannot
+use an index (`TestTheEpisodeListReadsTheSeriesIndex` pins the plan).
 
 The publication happens at the end of a materialization, after the coverage
 digests and for the same reason: grouping 13,800 episodes costs about half a

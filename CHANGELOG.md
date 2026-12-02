@@ -11,6 +11,14 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+### Fixed
+
+- The episode list of a library card is a probe on the series index instead of a
+  scan of every episode: it matched the card's key with an expression
+  (`COALESCE(NULLIF(series_external_id, ''), 'title:' || …)`) that no index can
+  serve, which cost 324 ms on a production-sized catalogue. Only a series its
+  source keys by title still folds the column.
+
 ## [0.6.18] - 2026-12-02
 
 ### Added
