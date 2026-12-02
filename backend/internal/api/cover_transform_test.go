@@ -170,6 +170,27 @@ func TestTheCoverIsRenderedAsWebP(t *testing.T) {
 	if got := volt.Header().Get("X-Cover-Cache"); got != "hit" {
 		t.Fatalf("second render cache = %q, want hit", got)
 	}
+	// A warm in-memory cache still owes the client the width it asked for: this is
+	// where the source bytes used to leak through, because the memory hit answered
+	// before the proxy was ever consulted.
+	if got := volt.Header().Get("Content-Type"); got != "image/webp" {
+		t.Fatalf("second render content type = %q, want image/webp", got)
+	}
+	if cfg, format, err := image.DecodeConfig(bytes.NewReader(volt.Body.Bytes())); err != nil || format != "webp" || cfg.Width != 200 {
+		t.Fatalf("second render = %s %dpx (%v), want webp 200px", format, cfg.Width, err)
+	}
+
+	// And a different width asked for after the memory hit is rendered, not skipped.
+	wider := httptest.NewRecorder()
+	reqWide := httptest.NewRequest(http.MethodGet, strings.Replace(path, "w=200", "w=300", 1), nil)
+	reqWide.Header.Set("Accept", "image/webp")
+	mux.ServeHTTP(wider, reqWide)
+	if got := wider.Header().Get("X-Cover-Width"); got != "300" {
+		t.Fatalf("X-Cover-Width = %q, want 300", got)
+	}
+	if cfg, format, err := image.DecodeConfig(bytes.NewReader(wider.Body.Bytes())); err != nil || format != "webp" || cfg.Width != 300 {
+		t.Fatalf("wider render = %s %dpx (%v), want webp 300px", format, cfg.Width, err)
+	}
 }
 
 // TestAClientWithoutWebPKeepsTheSourceBytes: re-encoding a JPEG the source already
