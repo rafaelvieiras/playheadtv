@@ -79,6 +79,43 @@ func TestTailPolicy_CutFillsTheSlotAfterACountVisit(t *testing.T) {
 	}
 }
 
+// The guard must not cut what the slot can still hold whole: when the next
+// episode fits, the midroll between the two laps airs as it always did and the
+// episode plays in full, landing on the postroll. Two 12-minute episodes and
+// their breaks fill a 30-minute slot exactly, so there is no leftover to hand to
+// the policy at all.
+func TestTailPolicy_TheMidrollStillAirsWhenTheNextEpisodeFits(t *testing.T) {
+	in := bandSlotInput(30*time.Minute, 12*minMs)
+	entries := entriesInWindow(expandChannel(in, t0, t0, t0.Add(7*24*time.Hour), newSelectionState()), t0, t0.Add(30*time.Minute))
+
+	programs, midrolls, _, tails := byKind(entries)
+	if len(midrolls) < 2 {
+		t.Fatalf("only %d midroll(s) aired, want the breaks inside a01 and between the two episodes", len(midrolls))
+	}
+	if len(tails) != 0 {
+		t.Fatalf("%s of tail filler aired, want the slot closed by programming", span(tails))
+	}
+	// A cut rule splits an episode into segments, so the same id can repeat: what
+	// matters is the order of the episodes and that the last one aired whole.
+	var order []string
+	for _, p := range programs {
+		if len(order) == 0 || order[len(order)-1] != p.CatalogItemID {
+			order = append(order, p.CatalogItemID)
+		}
+	}
+	if len(order) != 2 || order[0] != "a01" || order[1] != "a02" {
+		t.Fatalf("aired %v, want a01 then a02", order)
+	}
+	last := programs[len(programs)-1]
+	if last.EndAt != t0.Add(29*time.Minute).UnixMilli() {
+		t.Fatalf("the last episode ends at %s, want it whole up to the postroll (t0+29m)",
+			time.UnixMilli(last.EndAt).UTC().Format("15:04:05"))
+	}
+	if d := time.Duration(last.EndAt-last.StartAt) * time.Millisecond; d != 12*time.Minute {
+		t.Fatalf("the last episode aired %s, want 12 minutes", d)
+	}
+}
+
 // The same shape with a block that has no tail policy keeps the old behaviour:
 // the leftover is filler. The policy is the block's choice, not a default.
 func TestTailPolicy_FillerCoversTheSlotAfterACountVisit(t *testing.T) {
