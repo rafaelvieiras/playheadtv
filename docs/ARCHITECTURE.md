@@ -1934,6 +1934,11 @@ learns that nothing fits:
 - a manual block cuts at the last `!fits` of its walk and when a series visit
   cannot finish before the boundary, so the cut programme airs **before** the
   postroll and the sign-off still has room inside `itemsCutoff`;
+- a visit that ended on its own amount (`count`, `series_end`) with no item left
+  that could air the next episode — the single-item block, or the last item of a
+  block that plays once — hands the leftover to the policy **before** the midroll
+  that separated it from that episode, so the cut airs where the break used to
+  and the two minutes the break took are the tail's again (issue #158);
 - a dynamic block cuts after the loop stops, taking the next programme from its
   rotation cursor (`state.seqCursor`), which the loop left pointing at the item
   that did not fit. Interleaved blocks cut whatever the walk would have played
