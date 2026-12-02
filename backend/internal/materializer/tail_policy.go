@@ -176,6 +176,22 @@ func (in channelInput) planTailCutSeries(bi domain.BlockItem, mid *midrollSource
 	return seriesTail{entries: res.entries, loss: res.cutShort, run: run, slot: slot}, true
 }
 
+// nextEpisodeFitsWhole reports whether the next episode of run still fits
+// whole before end. It only plans: nextRound and adoptAt move the walk, but the
+// episode is spent by commit alone, so asking here costs the series nothing.
+//
+// It answers the question a visit that ended by its own amount leaves behind —
+// "is there still a programme to air before the boundary?" — so the caller can
+// hand the leftover to the block's tail policy instead of airing a midroll that
+// would eat the time the policy needs (issue #158).
+func (in channelInput) nextEpisodeFitsWhole(run *seriesRun, start, end time.Time) bool {
+	slot, ok := run.plan(start.UnixMilli())
+	if !ok || slot.Skip {
+		return false
+	}
+	return !start.Add(time.Duration(slot.Episode.DurationMs) * time.Millisecond).After(end)
+}
+
 // tailCutSeries is planTailCutSeries for a caller that has already decided this
 // is the airing it wants: a timed occurrence's leftover, where the item is
 // fixed by the schedule and there is no rotation to look further along. It
