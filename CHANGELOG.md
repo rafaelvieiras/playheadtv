@@ -11,6 +11,8 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+## [0.6.20] - 2026-12-02
+
 ### Fixed
 
 - Library covers were requested with `<img src>` against a route that answers only
