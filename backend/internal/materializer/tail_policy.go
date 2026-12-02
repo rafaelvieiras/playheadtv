@@ -1,6 +1,8 @@
 package materializer
 
 import (
+	"fmt"
+	"os"
 	"time"
 
 	"github.com/google/uuid"
@@ -98,24 +100,36 @@ func (in channelInput) tailCutEntry(bi domain.BlockItem, policy tailPolicy, star
 // not cut, the item is not a series, the leftover is shorter than
 // minTailCutAir, the cut would take more than the block's limit off the end,
 // or the episode has no planned cut before the boundary.
+func dbgTail(where, why string, bi domain.BlockItem, start, end time.Time, extra string) {
+	if os.Getenv("PH_DEBUG_TAIL") == "" {
+		return
+	}
+	fmt.Fprintf(os.Stderr, "DBGTAIL %s item=%q why=%s left=%v %s\n", where, func() string { if bi.Series != nil { return bi.Series.SeriesTitle }; return bi.CatalogItemID }(), why, end.Sub(start).Round(time.Second), extra)
+}
+
 func (in channelInput) tailCutSeries(bi domain.BlockItem, mid *midrollSource, rotIdx *int, start, end time.Time, policy tailPolicy, sourceScheduleItemID *string, generatedAt int64) ([]domain.EpgEntry, bool) {
 	if policy.Kind != domain.TailPolicyCut || !bi.IsWalked() {
+		dbgTail("series", "not-cut-or-not-walked", bi, start, end, "")
 		return nil, false
 	}
 	run := in.Series[bi.ID]
 	if run == nil || run.empty() {
+		dbgTail("series", "run-empty", bi, start, end, "")
 		return nil, false
 	}
 	if end.Sub(start) < minTailCutAir {
+		dbgTail("series", "leftover-too-short", bi, start, end, "")
 		return nil, false
 	}
 	slot, ok := run.plan(start.UnixMilli())
 	if !ok || slot.Skip {
+		dbgTail("series", "no-plan-or-skip", bi, start, end, "")
 		return nil, false
 	}
 	durMs := slot.Episode.DurationMs
 	if durMs <= end.Sub(start).Milliseconds() {
 		// It fits whole: not this policy's business.
+		dbgTail("series", "episode-fits-whole", bi, start, end, fmt.Sprintf("ep=%dms title=%q", durMs, slot.Episode.Title))
 		return nil, false
 	}
 	cycle := slot.Cycle
@@ -152,12 +166,15 @@ func (in channelInput) tailCutSeries(bi domain.BlockItem, mid *midrollSource, ro
 	seg := segmenter{planner: in.CutPlanner, mid: mid, channelID: in.ChannelID, blockID: bi.BlockID}
 	res := seg.splitWithin(prog, end, true)
 	if !res.aired || len(res.entries) == 0 {
+		dbgTail("series", "split-aired-nothing", bi, start, end, "")
 		return nil, false
 	}
 	if spanEnd(res.entries).Sub(start) < minTailCutAir {
+		dbgTail("series", "cut-airing-too-short", bi, start, end, "")
 		return nil, false
 	}
 	if res.cutShort > policy.CutLimit {
+		dbgTail("series", "over-the-limit", bi, start, end, fmt.Sprintf("cutShort=%v limit=%v", res.cutShort, policy.CutLimit))
 		return nil, false
 	}
 	run.commit(start.UnixMilli(), slot)
@@ -188,6 +205,7 @@ func (in channelInput) cutLoopTail(items []domain.BlockItem, cursorIdx int, mid 
 	// fillLoopingBlock reads it.
 	idx := cursorIdx % len(items)
 	bi := items[idx]
+	fmt.Fprintf(os.Stderr, "DBGTAIL cursor idx=%d of %d item=%q left=%v policy=%s limit=%v\n", idx, len(items), func() string { if bi.Series != nil { return bi.Series.SeriesTitle }; return bi.CatalogItemID }(), end.Sub(start).Round(time.Second), policy.Kind, policy.CutLimit)
 	if bi.IsWalked() {
 		rot := idx
 		if entries, ok := in.tailCutSeries(bi, mid, &rot, start, end, policy, sourceScheduleItemID, generatedAt); ok {

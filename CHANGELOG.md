@@ -11,6 +11,8 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+## [0.6.15] - 2026-12-01
+
 ### Fixed
 
 - `GET /series/{media_source_id}/{external_id}/coverage`: an occurrence with no
