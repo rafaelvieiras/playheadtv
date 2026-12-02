@@ -11,6 +11,14 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+## [0.6.22] - 2026-12-02
+
+### Fixed
+
+- A cover asked for at a width came back as the source's JPEG once the poster was
+  in the process's memory cache: that cache answered before the proxy ran, so only
+  the first width of a poster was ever rendered and every later one shipped 47 KB.
+
 ## [0.6.21] - 2026-12-02
 
 ### Added

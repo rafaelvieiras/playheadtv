@@ -193,10 +193,10 @@ func serveSourceImage(w http.ResponseWriter, r *http.Request, db storage.DB, enc
 
 	key := cover.MediaSourceID + "/" + cover.ExternalID + "/" + cover.Tag
 	if cached := imageCacheGet(key); cached != nil {
-		w.Header().Set("Content-Type", cached.contentType)
-		w.Header().Set("Cache-Control", imageCacheControl)
-		w.Header().Set("X-Cover-Cache", "hit")
-		_, _ = w.Write(cached.body)
+		// The bytes came from memory, but the size the page asked for is still the
+		// size it must get: this path used to answer with the source and skip the
+		// proxy entirely, which made every width after the first one a 47 KB JPEG.
+		writeCoverImage(w, r, key, cached.body, cached.contentType, "hit")
 		return
 	}
 
@@ -242,7 +242,7 @@ func serveSourceImage(w http.ResponseWriter, r *http.Request, db storage.DB, enc
 		contentType = "image/jpeg"
 	}
 	imageCachePut(key, cachedImage{body: body, contentType: contentType})
-	writeCoverImage(w, r, key, body, contentType)
+	writeCoverImage(w, r, key, body, contentType, "miss")
 }
 
 // writeCoverImage answers with the source bytes, or with a variant at the width
@@ -253,7 +253,7 @@ func serveSourceImage(w http.ResponseWriter, r *http.Request, db storage.DB, enc
 // what the source holds. That keeps the proxy honest for anything that is not a
 // browser (the MCP tools, the measurement scripts) and stops a JPEG the source
 // already optimised from being re-encoded into a bigger one.
-func writeCoverImage(w http.ResponseWriter, r *http.Request, key string, body []byte, contentType string) {
+func writeCoverImage(w http.ResponseWriter, r *http.Request, key string, body []byte, contentType string, memoryStatus string) {
 	width := parseImageWidth(r)
 	if volumeCoverCache != nil && width > 0 && acceptsWebP(r) {
 		rendered, err := volumeCoverCache.Render(r.Context(), key, body, width)
@@ -277,7 +277,7 @@ func writeCoverImage(w http.ResponseWriter, r *http.Request, key string, body []
 
 	w.Header().Set("Content-Type", contentType)
 	w.Header().Set("Cache-Control", imageCacheControl)
-	w.Header().Set("X-Cover-Cache", "miss")
+	w.Header().Set("X-Cover-Cache", memoryStatus)
 	_, _ = w.Write(body)
 }
 
