@@ -11,6 +11,8 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+## [0.6.21] - 2026-12-02
+
 ### Added
 
 - The library grid asks for the size it draws: covers are rendered as WebP at
