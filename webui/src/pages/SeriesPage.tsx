@@ -137,20 +137,23 @@ export function SeriesPage() {
                 return (
                   <TableRow key={`${s.media_source_id}\u0000${s.series_external_id ?? s.series_title}`} data-testid="series-row">
                     <TableCell className="max-w-96">
-                      {s.series_external_id ? (
-                        // The catalogue filters by the source-native series id, so
-                        // the link carries exactly that.
+                      {(
+                        // The coverage page is the answer to "why does this
+                        // series look like this": how much of it airs, where,
+                        // and when the rotation will have gone round. A source
+                        // that keys series by title has no external id, and the
+                        // page takes the title instead.
                         <Link
-                          to={`/catalog?series_external_id=${encodeURIComponent(s.series_external_id)}`}
+                          to={
+                            s.series_external_id
+                              ? `/series/${encodeURIComponent(s.media_source_id)}/${encodeURIComponent(s.series_external_id)}`
+                              : `/series/${encodeURIComponent(s.media_source_id)}/-?title=${encodeURIComponent(s.series_title)}`
+                          }
                           className="truncate hover:underline"
                           data-testid="series-title"
                         >
                           {s.series_title}
                         </Link>
-                      ) : (
-                        <span className="truncate" data-testid="series-title">
-                          {s.series_title}
-                        </span>
                       )}
                       <div className="text-xs text-muted-foreground">
                         {formatDurationMs(s.total_duration_ms)} of episodes

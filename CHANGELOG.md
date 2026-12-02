@@ -11,6 +11,25 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+### Added
+
+- `GET /catalog-items/{id}/airings` (issue #142, phase 2): every airing of an item
+  in the materialised window, with the channel, the block and block item, the
+  schedule item and the rotation position the materializer wrote, plus the digest
+  summary (airings, next airing, channels). Filters: `channel_id`, `kind`,
+  `start`/`end`, `limit`/`offset`; `X-Total-Count` over the filtered set.
+- `GET /series/{media_source_id}/{external_id}/coverage` (issue #142, phase 2):
+  how much of a series the guide shows, and when the rotation will have shown all
+  of it. Per occurrence (channel + block item) it reports the amount per visit,
+  the rotation size after the spec's slice, the cycle in progress and how many
+  episodes it has shown; `shown_by` is the exact cycle boundary when a later cycle
+  is already materialised (`grid`) and an extrapolation from the cycle's pace
+  otherwise (`estimated`). Pass `-` as the external id and `?title=` when the
+  source keys series by title; `matched_by` says which one resolved it.
+- MCP `get_catalog_item_airings` and `get_series_coverage`, mirroring both.
+- Web UI: the catalogue item dialog lists its airings, and each series row opens
+  its coverage page.
+
 ## [0.6.13] - 2026-12-01
 
 ### Changed

@@ -142,3 +142,102 @@ func TestMCPSeriesCoverage(t *testing.T) {
 		t.Fatalf("search_series(airing=never) = %+v, want none", never.Series)
 	}
 }
+
+// TestMCPItemAirings is the phase 2 tool: an agent asking where an item actually
+// lands gets the channel, the authoring behind it and the digest summary in one
+// call (issue #142).
+func TestMCPItemAirings(t *testing.T) {
+	_, session := coverageHarness(t)
+	ctx := context.Background()
+
+	item := callTool[struct {
+		Item struct {
+			ID string `json:"id"`
+		} `json:"item"`
+	}](t, ctx, session, "get_catalog_item", map[string]any{"id": itemIDByTitle(t, ctx, session, "Show S01E01")})
+
+	out := callTool[struct {
+		Summary struct {
+			Airings  int `json:"airings"`
+			Channels int `json:"channels"`
+		} `json:"summary"`
+		Total   int64             `json:"total"`
+		Airings []coverage.Airing `json:"airings"`
+	}](t, ctx, session, "get_catalog_item_airings", map[string]any{"id": item.Item.ID})
+	if out.Total != 1 || len(out.Airings) != 1 {
+		t.Fatalf("airings = %d (total %d), want the one the window holds", len(out.Airings), out.Total)
+	}
+	if out.Airings[0].Channel.Name != "One" || out.Airings[0].Kind != "program" {
+		t.Errorf("airing = %+v, want a program on channel One", out.Airings[0])
+	}
+	if out.Summary.Airings != 1 || out.Summary.Channels != 1 {
+		t.Errorf("summary = %+v, want one airing on one channel", out.Summary)
+	}
+
+	msg := callToolExpectError(t, ctx, session, "get_catalog_item_airings", map[string]any{"id": "nope"})
+	if msg == "" {
+		t.Fatal("an unknown item returned an error without a message")
+	}
+	msg = callToolExpectError(t, ctx, session, "get_catalog_item_airings", map[string]any{"id": item.Item.ID, "kind": "nonsense"})
+	if msg == "" {
+		t.Fatal("an unknown kind returned an error without a message")
+	}
+}
+
+// TestMCPSeriesCoverageTool: the coverage tool answers the phase 2 question for
+// a series, by external id or by title, and says which one it used.
+func TestMCPSeriesCoverageTool(t *testing.T) {
+	_, session := coverageHarness(t)
+	ctx := context.Background()
+
+	source := callTool[struct {
+		Items []struct {
+			ID string `json:"id"`
+		} `json:"items"`
+	}](t, ctx, session, "list_media_sources", map[string]any{})
+	if len(source.Items) != 1 {
+		t.Fatalf("media sources = %d, want the registered one", len(source.Items))
+	}
+	ms := source.Items[0].ID
+
+	out := callTool[coverage.SeriesCoverage](t, ctx, session, "get_series_coverage", map[string]any{
+		"media_source_id": ms, "series_external_id": "show",
+	})
+	if out.MatchedBy != "external_id" || out.SeriesTitle != "Show" {
+		t.Errorf("identity = %q/%q, want external_id/Show", out.MatchedBy, out.SeriesTitle)
+	}
+	if out.EpisodeCount != 2 || out.EpisodesAiring != 1 || out.ShareShown != 0.5 {
+		t.Errorf("coverage = %d airing of %d (share %v), want 1 of 2 (0.5)", out.EpisodesAiring, out.EpisodeCount, out.ShareShown)
+	}
+
+	byTitle := callTool[coverage.SeriesCoverage](t, ctx, session, "get_series_coverage", map[string]any{
+		"media_source_id": ms, "series_title": "Show",
+	})
+	if byTitle.MatchedBy != "title" {
+		t.Errorf("matched_by = %q, want title when no external id is passed", byTitle.MatchedBy)
+	}
+
+	if msg := callToolExpectError(t, ctx, session, "get_series_coverage", map[string]any{"media_source_id": ms}); msg == "" {
+		t.Fatal("a call with neither id nor title returned an error without a message")
+	}
+	if msg := callToolExpectError(t, ctx, session, "get_series_coverage", map[string]any{
+		"media_source_id": ms, "series_external_id": "nope",
+	}); msg == "" {
+		t.Fatal("an unknown series returned an error without a message")
+	}
+}
+
+// itemIDByTitle finds the catalog item id of a title through the search tool.
+func itemIDByTitle(t *testing.T, ctx context.Context, session *mcp.ClientSession, title string) string {
+	t.Helper()
+	out := callTool[struct {
+		Items []struct {
+			ID    string `json:"id"`
+			Title string `json:"title"`
+		} `json:"items"`
+	}](t, ctx, session, "search_catalog", map[string]any{"query": title, "limit": 1})
+	if len(out.Items) == 0 {
+		t.Fatalf("search_catalog(%q) found nothing", title)
+	}
+	return out.Items[0].ID
+}

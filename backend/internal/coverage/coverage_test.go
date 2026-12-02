@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rafaelvieiras/playheadtv/backend/internal/coverage/digest"
 	"github.com/rafaelvieiras/playheadtv/backend/internal/storage"
 	"github.com/rafaelvieiras/playheadtv/backend/migrations"
 )
@@ -181,7 +182,7 @@ func TestRefreshGroupsTheWindowInIndexOrder(t *testing.T) {
 		Detail  string
 	}
 	var rows []planRow
-	if err := db.Query(context.Background(), &rows, "EXPLAIN QUERY PLAN "+itemSQL, int64(0), "t"); err != nil {
+	if err := db.Query(context.Background(), &rows, "EXPLAIN QUERY PLAN "+digest.ItemSQL, int64(0), "t"); err != nil {
 		t.Fatalf("explain: %v", err)
 	}
 	steps := make([]string, len(rows))

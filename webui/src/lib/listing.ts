@@ -99,3 +99,15 @@ export function coverageShare(summary: Pick<SeriesSummary, 'episodes_airing' | '
   if (summary.episode_count <= 0) return null
   return Math.round((summary.episodes_airing / summary.episode_count) * 100)
 }
+
+/**
+ * The path of a series coverage request: media source plus the source-native id,
+ * or the title when the source has none — the backend takes "-" in the id
+ * position and the title as a query parameter, and says in the answer which one
+ * resolved it (issue #142, phase 2).
+ */
+export function seriesCoveragePath(mediaSourceID: string, externalID: string, title: string): string {
+  const source = encodeURIComponent(mediaSourceID)
+  if (externalID) return `/series/${source}/${encodeURIComponent(externalID)}/coverage`
+  return `/series/${source}/-/coverage?title=${encodeURIComponent(title)}`
+}

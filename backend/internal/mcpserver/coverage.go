@@ -43,11 +43,13 @@ var RouteTools = map[string]string{
 	"POST /media-sources/{id}/pull-sync":    "pull_sync_media_source",
 
 	// Catalog and series.
-	"GET /catalog-items":                   "search_catalog",
-	"GET /catalog-items/{id}":              "get_catalog_item",
-	"POST /catalog-items/preview-criteria": "preview_criteria",
-	"GET /series":                          "search_series",
-	"POST /series/slice-preview":           "preview_series_slice",
+	"GET /catalog-items":                                   "search_catalog",
+	"GET /catalog-items/{id}":                              "get_catalog_item",
+	"GET /catalog-items/{id}/airings":                      "get_catalog_item_airings",
+	"POST /catalog-items/preview-criteria":                 "preview_criteria",
+	"GET /series":                                          "search_series",
+	"GET /series/{media_source_id}/{external_id}/coverage": "get_series_coverage",
+	"POST /series/slice-preview":                           "preview_series_slice",
 
 	// Collections and the criteria migration review.
 	"POST /collections":                     "create_collection",

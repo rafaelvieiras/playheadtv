@@ -18,7 +18,7 @@ import {
   type ListingSort,
   type ListingState,
 } from '@/lib/listing'
-import { useCatalogItem, useCatalogItems } from '@/lib/catalogListing'
+import { useCatalogItem, useCatalogItemAirings, useCatalogItems } from '@/lib/catalogListing'
 import { formatDateTime } from '@/lib/format'
 import { formatDurationMs } from '@/lib/filler'
 import type { CatalogItem } from '@/lib/types'
@@ -253,7 +253,12 @@ export function CatalogItemDetail({ id, onClose }: { id: string | undefined; onC
         </DialogHeader>
         {isLoading && <Loading />}
         {isError && <QueryError subject="the item" error={error} onRetry={() => void refetch()} />}
-        {item && <CatalogItemFacts item={item} />}
+        {item && (
+          <>
+            <CatalogItemFacts item={item} />
+            <CatalogItemAirings id={item.id} />
+          </>
+        )}
       </DialogContent>
     </Dialog>
   )
@@ -284,6 +289,60 @@ function CatalogItemFacts({ item }: { item: CatalogItem }) {
           </div>
         ))}
       </dl>
+    </div>
+  )
+}
+
+/**
+ * Every airing of the item in the guide, and the digest summary above it: an
+ * item that never airs says so here, with the count, instead of leaving the
+ * operator to guess from an empty table (issue #142, phase 2).
+ */
+function CatalogItemAirings({ id }: { id: string }) {
+  const { data, isLoading, isError, error, refetch } = useCatalogItemAirings(id)
+  if (isLoading) return <Loading />
+  if (isError) return <QueryError subject="its airings" error={error} onRetry={() => void refetch()} />
+  if (!data) return null
+  return (
+    <div className="flex flex-col gap-2" data-testid="catalog-item-airings">
+      <div className="text-sm">
+        <span className="font-medium">{data.summary.airings}</span> airing(s) in the window on{' '}
+        <span className="font-medium">{data.summary.channels}</span> channel(s)
+        {data.summary.next_airing_at ? (
+          <span className="text-muted-foreground"> · next {formatDateTime(data.summary.next_airing_at)}</span>
+        ) : (
+          <span className="text-muted-foreground"> · nothing scheduled from now on</span>
+        )}
+        {data.total > data.airings.length && (
+          <span className="text-muted-foreground"> · showing the first {data.airings.length}</span>
+        )}
+      </div>
+      {data.summary.airings === 0 ? (
+        <p className="text-sm text-muted-foreground">Nothing in any block, filler pool or criteria item airs it.</p>
+      ) : (
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>When</TableHead>
+              <TableHead>Channel</TableHead>
+              <TableHead>Kind</TableHead>
+              <TableHead>From</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {data.airings.map((a) => (
+              <TableRow key={a.id} data-testid="catalog-item-airing">
+                <TableCell className="whitespace-nowrap">{formatDateTime(a.start_at)}</TableCell>
+                <TableCell className="whitespace-nowrap">{a.channel.name}</TableCell>
+                <TableCell>{a.kind}</TableCell>
+                <TableCell className="max-w-48 truncate text-muted-foreground">
+                  {a.block_name ?? (a.schedule_item_id ? 'schedule item' : '—')}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
     </div>
   )
 }
