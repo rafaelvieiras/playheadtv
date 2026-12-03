@@ -2,6 +2,7 @@ package materializer
 
 import (
 	"encoding/binary"
+	"encoding/json"
 	"fmt"
 	"hash/fnv"
 	"sort"
@@ -737,6 +738,18 @@ type midrollSource struct {
 func seriesOfItem(catalogSeries map[string]domain.SeriesRef, bi domain.BlockItem) domain.SeriesRef {
 	if bi.Series != nil {
 		return domain.SeriesRef{ExternalID: bi.Series.SeriesExternalID, Title: bi.Series.SeriesTitle}
+	}
+	// The materialiser reads block_item rows straight from the table
+	// (blockItemColumns, materializer.go:79), where the series lives in the Spec
+	// JSON and the Series view stays nil — that view is filled by the authoring
+	// queries only. Decoding here is what gives a series item a subject at all;
+	// without it every subject-filtered template was inert on the one kind of
+	// item that uses them (issue #166).
+	if bi.IsSeries() && bi.Spec != nil {
+		var spec domain.SeriesSpec
+		if err := json.Unmarshal([]byte(*bi.Spec), &spec); err == nil {
+			return domain.SeriesRef{ExternalID: spec.SeriesExternalID, Title: spec.SeriesTitle}
+		}
 	}
 	return catalogSeries[bi.CatalogItemID]
 }
