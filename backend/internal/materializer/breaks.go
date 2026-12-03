@@ -196,9 +196,9 @@ func (b *breakLoop) unit(cursor, limit time.Time, rotBefore int, next domain.Ser
 	if spanEnd(progEntries).Add(msDuration(postMs)).After(limit) {
 		// The unit as authored does not fit. The episode is not what goes:
 		// its in-episode midrolls do, last one first, and then its postroll.
-		shed = seg.splitWithin(prog, limit.Add(-msDuration(postMs)), false)
+		shed = seg.splitWithin(prog, limit.Add(-msDuration(postMs)))
 		if !shed.aired {
-			shed = seg.splitWithin(prog, limit, false)
+			shed = seg.splitWithin(prog, limit)
 			if shed.aired {
 				post, postMs, postDropped = breakParts{}, 0, true
 			}

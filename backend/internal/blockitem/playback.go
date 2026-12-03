@@ -141,36 +141,42 @@ func NewListMode(dynamic bool, mode string, prev *domain.Block) (resolved string
 	return domain.ListModeRepeat, false, nil
 }
 
-// NewTailPolicy resolves and validates a block's tail policy (issue #108):
-// what covers the leftover of a slot no whole programme fits. An empty policy
-// keeps the stored one and defaults to filler, so a PUT that does not mention it
-// leaves the block alone; a limit of 0 means "unset" and becomes the default.
-func NewTailPolicy(policy string, cutLimitMs *int64, prev *domain.Block) (string, int64, error) {
+// NewTailPolicy resolves and validates a block's tail policy (issue #108,
+// narrowed by issue #162): what covers the leftover of a slot no whole
+// programme fits. An empty policy keeps the stored one and defaults to filler,
+// so a PUT that does not mention it leaves the block alone.
+//
+// 'cut' is refused rather than silently accepted: a programme airs whole or not
+// at all now, and a client that still sends the retired value has to learn that
+// instead of getting a fragment. A block stored with it is read as filler and
+// reported (see domain.Block.TailPolicyRetired), so an edit through this call
+// is also what clears the retirement.
+func NewTailPolicy(policy string, prev *domain.Block) (string, error) {
 	switch policy {
-	case "", domain.TailPolicyFiller, domain.TailPolicyCut, domain.TailPolicySkip:
+	case "", domain.TailPolicyFiller, domain.TailPolicySkip:
+	case domain.TailPolicyCut:
+		return "", fmt.Errorf("tail_policy %q is retired: a programme now airs whole or does not air at all, so the leftover goes to the tail filler. Use %q or %q", domain.TailPolicyCut, domain.TailPolicyFiller, domain.TailPolicySkip)
 	default:
-		return "", 0, fmt.Errorf("tail_policy must be %s, %s or %s", domain.TailPolicyFiller, domain.TailPolicyCut, domain.TailPolicySkip)
+		return "", fmt.Errorf("tail_policy must be %s or %s", domain.TailPolicyFiller, domain.TailPolicySkip)
 	}
-	resolved := policy
-	if resolved == "" {
-		resolved = domain.TailPolicyFiller
-		if prev != nil && prev.TailPolicy != "" {
-			resolved = prev.TailPolicy
-		}
+	if policy != "" {
+		return policy, nil
 	}
-	limit := int64(0)
-	if cutLimitMs != nil {
-		limit = *cutLimitMs
-	} else if prev != nil {
-		limit = prev.TailCutLimitMs
+	if prev != nil {
+		return prev.EffectiveTailPolicy(), nil
 	}
-	if limit < 0 || limit > domain.MaxTailCutMs {
-		return "", 0, fmt.Errorf("tail_cut_limit_ms must be between 0 and %d", domain.MaxTailCutMs)
+	return domain.TailPolicyFiller, nil
+}
+
+// NewAutoFit resolves a block's auto_fit setting (issue #162): whether the
+// materializer may shed breaks below the authored set to fit one more whole
+// programme in a slot. A nil input keeps the stored value, so a PUT that does
+// not mention it leaves the block alone.
+func NewAutoFit(enabled *bool, prev *domain.Block) bool {
+	if enabled != nil {
+		return *enabled
 	}
-	if limit == 0 {
-		limit = domain.DefaultTailCutMs
-	}
-	return resolved, limit, nil
+	return prev != nil && prev.AutoFit
 }
 
 // ClearListModeReview removes a block from the migration review list (its mode

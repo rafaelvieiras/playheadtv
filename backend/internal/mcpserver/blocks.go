@@ -21,7 +21,7 @@ import (
 const blockColumns = "id, tenant_id, name, description, collection_id, " +
 	"(SELECT c.name FROM collection c WHERE c.tenant_id = block.tenant_id AND c.id = block.collection_id) AS collection_name, " +
 	"(collection_id IS NOT NULL OR criteria IS NOT NULL) AS dynamic, " +
-	"playback_order, list_mode, include_specials, interleave_spec, playback_seed, created_at, updated_at, " +
+	"playback_order, list_mode, include_specials, interleave_spec, playback_seed, auto_fit, created_at, updated_at, " +
 	"tail_policy, COALESCE(tail_cut_limit_ms, 0) AS tail_cut_limit_ms"
 const blockItemColumns = "id, block_id, position, item_type, COALESCE(catalog_item_id, '') AS catalog_item_id, trim_duration_ms, spec"
 
@@ -128,8 +128,9 @@ type createBlockInput struct {
 	Interleave      *blockInterleaveInput `json:"interleave,omitempty" jsonschema:"parameters of the interleaved order; only with playback_order interleaved"`
 	ListMode        string                `json:"list_mode,omitempty" jsonschema:"manual blocks only: repeat (default; the list starts over when it ends, until the next timed item or indefinitely for a continuous item) or once; on update, omitting it keeps the stored mode"`
 	IncludeSpecials *bool                 `json:"include_specials,omitempty" jsonschema:"let season 0 (specials) episodes of a series into what the block selects (dynamic matches, criteria items, series items); default false; on update, omitting it keeps the stored value"`
-	TailPolicy      string                `json:"tail_policy,omitempty" jsonschema:"what covers the end of a slot where no whole programme fits: filler (default; the tail filler covers it with whole pool items), cut (the next programme of the block airs cut at the boundary, up to tail_cut_limit_ms off its end) or skip (nothing covers it and the guide reports the hole); on update, omitting it keeps the stored policy"`
-	TailCutLimitMs  *int64                `json:"tail_cut_limit_ms,omitempty" jsonschema:"how much of a cut programme tail_policy=cut may cut off its end, in milliseconds; 0 or absent means the default 15 minutes"`
+	TailPolicy      string                `json:"tail_policy,omitempty" jsonschema:"what covers the end of a slot where no whole programme fits: filler (default; the tail filler covers it with whole pool items) or skip (nothing covers it and the guide reports the hole). The retired value cut is refused: a programme now airs whole or does not air at all (issue #162). On update, omitting it keeps the stored policy"`
+	TailCutLimitMs  *int64                `json:"tail_cut_limit_ms,omitempty" jsonschema:"retired with tail_policy=cut (issue #162): accepted and stored so an old body round-trips, read by nothing"`
+	AutoFit         *bool                 `json:"auto_fit,omitempty" jsonschema:"whether the materializer may shed breaks below the authored set when that is what fits one more whole programme in a slot (issue #162); off by default, and on update omitting it keeps the stored value"`
 }
 
 // blockCollection validates the optional collection_id of a block write (nil:
@@ -145,6 +146,16 @@ func blockCollection(ctx context.Context, db storage.DB, id string) (*string, er
 		return nil, err
 	}
 	return &id, nil
+}
+
+// cutLimitOrDefault is what goes into the dead block.tail_cut_limit_ms column
+// (its policy was retired by issue #162): the value a body carries, or the
+// historical default so the column keeps a usable number.
+func cutLimitOrDefault(in *int64) int64 {
+	if in == nil || *in <= 0 {
+		return domain.DefaultTailCutMs
+	}
+	return *in
 }
 
 func createBlockHandler(db storage.DB, mat *materializer.Materializer) mcp.ToolHandlerFor[createBlockInput, domain.Block] {
@@ -164,10 +175,11 @@ func createBlockHandler(db storage.DB, mat *materializer.Materializer) mcp.ToolH
 		if err != nil {
 			return nil, domain.Block{}, err
 		}
-		tailPolicy, tailCutMs, err := blockitem.NewTailPolicy(in.TailPolicy, in.TailCutLimitMs, nil)
+		tailPolicy, err := blockitem.NewTailPolicy(in.TailPolicy, nil)
 		if err != nil {
 			return nil, domain.Block{}, err
 		}
+		autoFit := blockitem.NewAutoFit(in.AutoFit, nil)
 		now := nowMillis()
 		b := domain.Block{
 			ID:             uuid.NewString(),
@@ -180,14 +192,15 @@ func createBlockHandler(db storage.DB, mat *materializer.Materializer) mcp.ToolH
 			InterleaveSpec: playback.InterleaveSpec,
 			PlaybackSeed:   playback.Seed,
 			TailPolicy:     tailPolicy,
-			TailCutLimitMs: tailCutMs,
+			TailCutLimitMs: cutLimitOrDefault(in.TailCutLimitMs),
+			AutoFit:        autoFit,
 			CreatedAt:      now,
 			UpdatedAt:      now,
 		}
 		b.FillInterleave()
 		err = db.Exec(ctx,
-			"INSERT INTO block (id, tenant_id, name, description, collection_id, playback_order, list_mode, include_specials, interleave_spec, playback_seed, created_at, updated_at, tail_policy, tail_cut_limit_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-			b.ID, b.TenantID, b.Name, b.Description, b.CollectionID, b.PlaybackOrder, listMode, in.IncludeSpecials != nil && *in.IncludeSpecials, b.InterleaveSpec, b.PlaybackSeed, b.CreatedAt, b.UpdatedAt, tailPolicy, tailCutMs,
+			"INSERT INTO block (id, tenant_id, name, description, collection_id, playback_order, list_mode, include_specials, interleave_spec, playback_seed, auto_fit, created_at, updated_at, tail_policy, tail_cut_limit_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+			b.ID, b.TenantID, b.Name, b.Description, b.CollectionID, b.PlaybackOrder, listMode, in.IncludeSpecials != nil && *in.IncludeSpecials, b.InterleaveSpec, b.PlaybackSeed, b.AutoFit, b.CreatedAt, b.UpdatedAt, tailPolicy, b.TailCutLimitMs,
 		)
 		if err != nil {
 			return nil, domain.Block{}, err
@@ -236,17 +249,22 @@ func updateBlockHandler(db storage.DB, mat *materializer.Materializer) mcp.ToolH
 		if err != nil {
 			return nil, domain.Block{}, err
 		}
-		tailPolicy, tailCutMs, err := blockitem.NewTailPolicy(in.TailPolicy, in.TailCutLimitMs, &prev)
+		tailPolicy, err := blockitem.NewTailPolicy(in.TailPolicy, &prev)
 		if err != nil {
 			return nil, domain.Block{}, err
 		}
+		tailCutMs := cutLimitOrDefault(&prev.TailCutLimitMs)
+		if in.TailCutLimitMs != nil {
+			tailCutMs = cutLimitOrDefault(in.TailCutLimitMs)
+		}
+		autoFit := blockitem.NewAutoFit(in.AutoFit, &prev)
 		includeSpecials := prev.IncludeSpecials
 		if in.IncludeSpecials != nil {
 			includeSpecials = *in.IncludeSpecials
 		}
 		if err := db.Exec(ctx,
-			"UPDATE block SET name = ?, description = ?, collection_id = ?, criteria = CASE WHEN ? IS NULL THEN NULL ELSE criteria END, playback_order = ?, list_mode = ?, include_specials = ?, interleave_spec = ?, playback_seed = ?, updated_at = ?, tail_policy = ?, tail_cut_limit_ms = ? WHERE tenant_id = ? AND id = ?",
-			in.Name, in.Description, collection, collection, playback.Order, listMode, includeSpecials, playback.InterleaveSpec, playback.Seed, nowMillis(), tailPolicy, tailCutMs, defaultTenantID, in.BlockID,
+			"UPDATE block SET name = ?, description = ?, collection_id = ?, criteria = CASE WHEN ? IS NULL THEN NULL ELSE criteria END, playback_order = ?, list_mode = ?, include_specials = ?, interleave_spec = ?, playback_seed = ?, auto_fit = ?, updated_at = ?, tail_policy = ?, tail_cut_limit_ms = ? WHERE tenant_id = ? AND id = ?",
+			in.Name, in.Description, collection, collection, playback.Order, listMode, includeSpecials, playback.InterleaveSpec, playback.Seed, autoFit, nowMillis(), tailPolicy, tailCutMs, defaultTenantID, in.BlockID,
 		); err != nil {
 			return nil, domain.Block{}, err
 		}

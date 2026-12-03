@@ -14,7 +14,8 @@ import (
 // the leftover.
 //
 //	30-minute slot, 21-minute episode, 1-minute preroll, one 2-minute midroll,
-//	1-minute postroll, tail policy cut with a 30-minute limit.
+//	1-minute postroll, and the retired 'cut' still stored on the block, which
+//	reads as filler (issue #162).
 func bandSlotInput(slot time.Duration, epDur int64) channelInput {
 	next := t0.Add(slot)
 	durations := map[string]int64{
@@ -45,37 +46,39 @@ func bandSlotInput(slot time.Duration, epDur int64) channelInput {
 			{ID: "rpost", Scope: domain.ScopeBlock, ScopeID: "blk", Kind: domain.FillerPostRoll, FillerPoolID: "postpool", Selection: domain.SelectionSequential},
 			{ID: "rtail", Scope: domain.ScopeBlock, ScopeID: "blk", Kind: domain.FillerTail, FillerPoolID: "tailpool", Selection: domain.SelectionSequential},
 		},
-		CutPlanner: fixedCuts{7 * minMs, 14 * minMs},
-		Series:     map[string]*seriesRun{"sa": seriesWalk("a", 6, epDur, domain.SeriesAmount{Mode: domain.AmountCount, Count: 1})},
-		TailPolicies: map[string]tailPolicy{
-			"blk": {Kind: domain.TailPolicyCut, CutLimit: 30 * time.Minute},
-		},
+		CutPlanner:   fixedCuts{7 * minMs, 14 * minMs},
+		Series:       map[string]*seriesRun{"sa": seriesWalk("a", 6, epDur, domain.SeriesAmount{Mode: domain.AmountCount, Count: 1})},
+		TailPolicies: map[string]string{"blk": domain.TailPolicyCut},
 	}
 }
 
-// A block whose visit ends by its own amount still owes the slot the tail
-// policy: the leftover goes to the next episode of the series cut at the
-// boundary, not to the bumpers. Cutting is filling here — the airing never
-// reaches past the boundary, so the following occurrence keeps its own start.
-func TestTailPolicy_CutFillsTheSlotAfterACountVisit(t *testing.T) {
+// A block whose visit ends by its own amount still owes the slot something: with
+// the retired 'cut' stored, the leftover is the tail filler's — the next episode
+// no longer airs as its first minutes (issue #162). The occurrence boundary
+// still holds, so the following occurrence keeps its own start.
+func TestTailPolicy_ALeftoverAfterACountVisitGoesToFiller(t *testing.T) {
 	in := bandSlotInput(30*time.Minute, 21*minMs)
 	entries := entriesInWindow(expandChannel(in, t0, t0, t0.Add(7*24*time.Hour), newSelectionState()), t0, t0.Add(30*time.Minute))
 
 	programs, _, _, tails := byKind(entries)
-	if len(tails) != 0 {
-		t.Fatalf("the slot still ends in %d tail filler entries (%s min), want the next episode cut at the boundary",
-			len(tails), span(tails))
+	if len(tails) == 0 {
+		t.Fatalf("the leftover aired no filler (%+v), want the bumpers to cover it", entries)
 	}
-	last := programs[len(programs)-1]
-	if last.CatalogItemID != "a02" {
-		t.Fatalf("the last programme is %s, want the second episode cut at the boundary", last.CatalogItemID)
+	// The episode is split by the planner's cuts, so the same id repeats: what
+	// matters is that nothing of the next episode airs and that the one that did
+	// airs in full.
+	var aired time.Duration
+	for _, p := range programs {
+		if p.CatalogItemID != "a01" {
+			t.Fatalf("aired %s, want nothing of the next episode", p.CatalogItemID)
+		}
+		aired += time.Duration(p.EndAt-p.StartAt) * time.Millisecond
 	}
-	if last.EndAt != t0.Add(29*time.Minute).UnixMilli() {
-		t.Fatalf("the cut airing ends at %s, want it to stop where the postroll starts (t0+29m)",
-			time.UnixMilli(last.EndAt).UTC().Format("15:04:05"))
+	if aired != 21*time.Minute {
+		t.Fatalf("a01 aired %s, want the whole 21-minute episode", aired)
 	}
-	if !in.Series["sa"].played["a02"] {
-		t.Fatalf("the cut episode was not committed, so the rotation would air it again")
+	if in.Series["sa"].played["a02"] {
+		t.Fatalf("an episode that did not air was counted as aired")
 	}
 }
 

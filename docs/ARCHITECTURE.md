@@ -1355,31 +1355,18 @@ midroll count, how much filler it was, how many slots of the window), because
 the guide shows a programme airing with one break and cannot show that three
 were authored.
 
-Cutting a programme at the boundary stays a different decision, and a different
-policy: `block.tail_policy` (issue #108/#145) airs the *next* programme cut at
-the boundary when no episode fits at all, and `amount.fit` (#141) is what a
-`duration` amount chooses for itself. That policy is read by the loader from
-`block.tail_policy`/`block.tail_cut_limit_ms`, and it applies to a **continuous**
-item's leftover as well as to a timed occurrence's — a block of series airing
-endlessly is the shape that needs it most. The cut airing ends on the boundary,
-not on the last planned break: ending on a break leaves up to a segment plus a
-break uncovered for the filler to cover, which is the seam the policy exists to
-close. Note for anyone touching the loader: `storage.scan` maps a row by the
-snake case of the struct field name and **ignores `db:"…"` tags**, so a field
-named `TailPoli` scans nothing from a `tail_policy` column — silently, with a
-zero value.
+The third outcome this shedding left — a **piece** of the programme, either a
+`block.tail_policy` of `cut` airing the next programme's first minutes or a
+budget trimming the last episode — is gone (issue #162). A programme airs whole
+or does not air at all, so a slot's leftover has two outcomes, never three: a
+whole programme, or the tail. What a boundary may take from a block is breaks,
+never minutes of a programme; the policy and `auto_fit` are described under
+"Never air a truncated programme" below.
 
-**Which programme the cut airs** is not always the one the rotation stopped on.
-A slot's leftover is a length; the block's rotation is a set of programmes, and
-the one that fits it cheapest is what a scheduler would put there. The cursor's
-44-minute episode facing an eight-minute leftover loses 37 minutes of itself to
-the cut, while another item of the same block loses three — so `cutLoopTail`
-plans **every walked item of the block** and airs the one whose `cutShort` is
-smallest, ties going to the earlier item in rotation order. Planning is
-side-effect free (`planTailCutSeries`; the walk only advances on
-`run.commit`), so the series that does not air keeps its episode for the next
-pass, and the loop resumes on the item it stopped on. A timed occurrence's
-leftover does not scan: its item is fixed by the schedule.
+Note for anyone touching the loader: `storage.scan` maps a row by the snake case
+of the struct field name and **ignores `db:"…"` tags**, so a field named
+`TailPoli` scans nothing from a `tail_policy` column — silently, with a zero
+value.
 
 ### Season 0 (specials) of a block (migration `0023`)
 
@@ -1906,66 +1893,66 @@ residual does not add up to the leftover, one of them is wrong. A long run is
 also the authoring signal that nothing in the pool fits: the tail is doing what
 it was told with the items it has.
 
-### The tail policy of a block (migration `0034`)
+### Never air a truncated programme (issue #162)
 
-`tail-filler` says the leftover is there; `block.tail_policy` decides what
-covers it, because the block is what leaves it (its items decide whether the
-last round lands on the boundary, its pool decides what fills the gap):
+The `cut` policy aired a piece of the programme that did not fit, and `cut` is
+retired. Two minutes of an episode is not television, and the guide could not
+even say it was a fragment: the entry reads as a two-minute programme.
+
+So a programme airs **whole or does not air at all**, and a slot's leftover has
+two outcomes, never three:
+
+1. **A whole programme with its full break set**, while it fits.
+2. **The same programme with fewer breaks**, when it fits alone but not with its
+   breaks: the in-episode midrolls go, last one first (`splitWithin`), and the
+   programme airs whole. This is `breaks-shed`. It holds on every path that walks
+   a block: the looping unit (`breakLoop.unit`), a pinned occurrence, and a
+   duration visit's own budget.
+3. **The tail**: the block's tail filler covers the leftover with whole pool
+   items, the channel fallback takes whatever the pool cannot, and
+   `tail-filler`/`unfilled-slot` report it.
+
+`block.tail_policy` decides only between covering that leftover and leaving the
+hole:
 
 - `filler` (the default, and what every block did before the column existed):
-  the tail covers the leftover with whole pool items, however many short ones it
-  takes.
-- `cut`: the next programme of the block airs **cut at the boundary**, as
-  programming, so the slot ends where it should and the filler is not there at
-  all. This is what a channel does when the last episode of the night runs three
-  minutes past the boundary. Two guards keep it from becoming "air the first two
-  minutes of a film": the cut (the part thrown away) may not exceed
-  `block.tail_cut_limit_ms` (default 15 minutes, cap 6 hours), and the part that
-  airs must be at least two minutes (`minTailCutAir`). When either fails, the
-  block falls back to `filler` — a block whose cut is refused still fills its
-  slot.
-- `skip`: nothing covers the leftover. The grid keeps the hole (players hold the
-  last frame or idle until the next item) and `unfilled-slot` reports it, which
-  is the honest version of the same picture.
+  the tail covers it with whole pool items, however many short ones it takes.
+- `skip`: nothing covers it. The grid keeps the hole (players hold the last frame
+  or idle until the next item) and `unfilled-slot` reports it, which is the
+  honest version of the same picture.
 
-Where the cut happens differs by block shape, because that is where each one
-learns that nothing fits:
+A row that still stores the retired `cut` reads as `filler` and reports
+`tail-policy-retired`, naming the block: the fragment it used to author no longer
+airs, and editing the block is what stops the warning. The column keeps the value
+and its CHECK constraint so old rows and old JSON bodies round-trip, and
+`block.tail_cut_limit_ms` is dead for the same reason — nothing reads it. Writing
+`cut` through the API or the MCP tool is a **400** carrying the reason, instead of
+storing a value that no longer means what it says.
 
-- a manual block cuts at the last `!fits` of its walk and when a series visit
-  cannot finish before the boundary, so the cut programme airs **before** the
-  postroll and the sign-off still has room inside `itemsCutoff`;
-- a visit that ended on its own amount (`count`, `series_end`) with no item left
-  that could air the next episode — the single-item block, or the last item of a
-  block that plays once — hands the leftover to the policy **before** the midroll
-  that separated it from that episode, so the cut airs where the break used to
-  and the two minutes the break took are the tail's again (issue #158);
-- a dynamic block cuts after the loop stops, taking the next programme from its
-  rotation cursor (`state.seqCursor`), which the loop left pointing at the item
-  that did not fit. Interleaved blocks cut whatever the walk would have played
-  next, and a cut catalog item advances the cursor past it;
-- a continuous item has no next programme (it is one item airing until the
-  boundary), so it honours `skip` and treats `cut` as `filler`.
+`block.auto_fit` (migration `0040`, off by default) lets the materializer go one
+step further than "the programme that does not fit loses its own breaks": it may
+also give up the pending midroll before the next programme, and it may give up
+the block's postroll sign-off — never the preroll, which is what opens the block
+— when that is what fits one more whole programme. The block then ends on the
+programme instead of after it, and `breaks-shed` says so. The programme is never
+what gets traded: the setting trades breaks for programming, not programming for
+a fragment.
 
-A **series item** is cut too, as long as its next episode has a planned cut to
-end on (issue #145): the episode cannot end at an arbitrary instant, so the
-airing stops at the last cut its planner planned that still fits, the breaks
-before it air, nothing of the episode after it airs, and the episode counts as
-aired — the following visit of the series starts from the next one. Both the
-tail policy and a `duration` amount's `trim` (issue #141) use one primitive,
-`segmenter.trimAtCuts`, because "shorten this programme at an authored boundary"
-is one question with two triggers. The episode has no planned cut before the
-boundary, or the cut takes more than `tail_cut_limit_ms` off its end: the block
-falls back to `filler`, and `tail-filler` reports the run.
+**A block that airs mostly filler is reported** (`filler-share`). The measure is
+the slot the block really got: minutes of programme, minutes of filler and the
+slot's own length, taken from the same walk that collects the other warnings
+(`channelInput.Occupancy`, filled per occurrence). The threshold is 40% of the
+slot's airtime and the message carries the numbers — programme, filler, slot, how
+many programmes aired and how much filler each of them took — plus what to
+change: shorter breaks, `auto_fit`, or a longer window. A slot that airs **no**
+programme is not reported by it: `tail-filler` and `unfilled-slot` already say
+that, and repeating it would bury the case this warning exists for, a block that
+has a programme to air and cannot fit the next one.
 
-Not cut, by design: a walked item of any other shape, and an item whose span
-includes cut-rule segments. Those keep the filler behaviour, and `tail-filler`
-still reports the run.
-
-The policy is read once per pass (`channelInput.TailPolicies`, loaded with the
-rest of the channel) and applies to the tail only: the fills inside a budgeted
-visit (`closeBudget`) still use the tail rule, because a budget promises to fill
-its own boundary. Writing the policy retriggers the materializer like any other
-grid-changing setting.
+This is also why a duration budget no longer trims the episode it cannot hold:
+an episode that does not fit even without its breaks does not air, the tail
+covers up to the budget end, and `budget-fit` names it. `segmenter.trimAtCuts`,
+the primitive the retired `cut` and #141's `trim` shared, is gone with them.
 
 ### Break templates (migration `0018`)
 
@@ -2414,13 +2401,17 @@ rules (list, rule editor and a live preview for sample items).
   fillers configured between two programs of a continuous item or dynamic block
   can exceed half of its shortest program; informational), `budget-fit` (a
   duration amount's budget cannot hold the programme it was given, so the visit
-  gave up midrolls, ended short of the authored programme, or — for a unit,
-  which cannot be cut — slipped past its boundary; the message names what the
-  budget took and what to change) and `tail-filler` (no whole programme fits the
-  end of a slot, so the tail covers five minutes or more there; the message
-  names the longest run and how many items it took. A block whose
-  `tail_policy` is `cut` or `skip` reports less of it: `cut` because the
-  programme ends there instead, `skip` because `unfilled-slot` reports the hole).
+  gave up midrolls, ended without airing the episode at all, or — for a unit,
+  which is never shortened or dropped past the boundary — slipped past it; the
+  message names what the budget took and what to change), `tail-filler` (no whole
+  programme fits the end of a slot, so the tail covers five minutes or more
+  there; the message names the longest run and how many items it took. A block
+  whose `tail_policy` is `skip` reports less of it, because `unfilled-slot`
+  reports the hole instead), `breaks-shed` (a programme airs with fewer breaks
+  than authored, because that is what fitted), `filler-share` (a block's slot is
+  more than 40% filler, with the programme, filler and slot lengths in the
+  message) and `tail-policy-retired` (a block still stores the retired `cut`
+  policy; it behaves as filler until the row is edited).
   It runs the
   materializer's own loader, which also logs each such item as an error with
   its ids; the item airs nothing until fixed. The admin guide shows them next

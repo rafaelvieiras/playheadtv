@@ -455,9 +455,10 @@ func TestHealSplitGroups_MidAiringRunKeepsOneGroup(t *testing.T) {
 }
 
 // TestSplitWithin_GivesUpBreaksBeforeContent is the deadline contract in one
-// place (issue #127): a midroll that would push the airing past its deadline is
-// left out and the item plays on through that cut; the item itself is only cut
-// at the deadline when it cannot fit even with no break at all.
+// place (issue #127, narrowed by #162): a midroll that would push the airing
+// past its deadline is left out and the item plays on through that cut; an item
+// that does not fit even with no break at all is not aired, because a piece of a
+// programme is not television any more.
 func TestSplitWithin_GivesUpBreaksBeforeContent(t *testing.T) {
 	const min = int64(60 * 1000)
 	pool, dur := gapPool([]string{"ad"}, []int64{120}) // one 2-minute ad per break
@@ -471,9 +472,9 @@ func TestSplitWithin_GivesUpBreaksBeforeContent(t *testing.T) {
 
 	// 40 minutes plus three breaks of 2 = 46, and the visit has 45: one break
 	// goes — the last one — and the episode still airs whole.
-	res := seg.splitWithin(prog, t0.Add(45*time.Minute), true)
-	if !res.aired || res.skipped != 1 || res.cutShort != 0 {
-		t.Fatalf("res = %+v, want aired with 1 skipped break and nothing cut", res)
+	res := seg.splitWithin(prog, t0.Add(45*time.Minute))
+	if !res.aired || res.skipped != 1 {
+		t.Fatalf("res = %+v, want aired with 1 skipped break", res)
 	}
 	if got, want := spanEnd(res.entries), t0.Add(44*time.Minute); !got.Equal(want) {
 		t.Fatalf("airing ends at %s, want %s (the last break dropped)", got, want)
@@ -481,9 +482,9 @@ func TestSplitWithin_GivesUpBreaksBeforeContent(t *testing.T) {
 
 	// A window too tight for any break at all plays the episode straight
 	// through.
-	res = seg.splitWithin(prog, t0.Add(41*time.Minute), true)
-	if !res.aired || res.skipped != 3 || res.cutShort != 0 {
-		t.Fatalf("res = %+v, want aired with 3 skipped breaks and nothing cut", res)
+	res = seg.splitWithin(prog, t0.Add(41*time.Minute))
+	if !res.aired || res.skipped != 3 {
+		t.Fatalf("res = %+v, want aired with 3 skipped breaks", res)
 	}
 	for _, e := range res.entries {
 		if e.Kind != domain.EpgProgram {
@@ -492,30 +493,20 @@ func TestSplitWithin_GivesUpBreaksBeforeContent(t *testing.T) {
 	}
 
 	// The same item with room for the breaks keeps them all.
-	res = seg.splitWithin(prog, t0.Add(46*time.Minute), true)
-	if !res.aired || res.skipped != 0 || res.cutShort != 0 || len(res.entries) != 7 {
+	res = seg.splitWithin(prog, t0.Add(46*time.Minute))
+	if !res.aired || res.skipped != 0 || len(res.entries) != 7 {
 		t.Fatalf("res = %+v (%d entries), want the 3 breaks aired", res, len(res.entries))
 	}
 
-	// A deadline the item cannot meet without breaks trims it, and says by how
-	// much.
-	res = seg.splitWithin(prog, t0.Add(25*time.Minute), true)
-	if !res.aired || res.cutShort != 15*time.Minute {
-		t.Fatalf("res = %+v, want 15 minutes cut off the end", res)
-	}
-	if got, want := spanEnd(res.entries), t0.Add(25*time.Minute); !got.Equal(want) {
-		t.Fatalf("airing ends at %s, want the deadline %s", got, want)
-	}
-
-	// Without cut (a later episode of the same visit) it is not aired at all,
-	// which is the overrun policy issue #122 chose.
-	res = seg.splitWithin(prog, t0.Add(25*time.Minute), false)
+	// A deadline the item cannot meet even without breaks airs nothing of it,
+	// however little of it would have fitted (issue #162).
+	res = seg.splitWithin(prog, t0.Add(25*time.Minute))
 	if res.aired || len(res.entries) != 0 {
-		t.Fatalf("res = %+v, want nothing aired", res)
+		t.Fatalf("res = %+v, want nothing aired: a 15-minute piece of a 40-minute programme is a fragment", res)
 	}
 
 	// A sliver too small to air is dropped instead of aired.
-	res = seg.splitWithin(prog, t0.Add(500*time.Millisecond), true)
+	res = seg.splitWithin(prog, t0.Add(500*time.Millisecond))
 	if res.aired {
 		t.Fatalf("res = %+v, want nothing aired (no room for even a second)", res)
 	}

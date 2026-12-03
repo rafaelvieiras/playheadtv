@@ -9,6 +9,7 @@ import { CriteriaReviewNotice } from '@/components/CriteriaReviewNotice'
 import { type BlockPlaybackDraft } from '@/components/BlockPlaybackFields'
 import { BlockIncludeSpecialsField } from '@/components/BlockIncludeSpecialsField'
 import { BlockListModeField } from '@/components/BlockListModeField'
+import { BlockAutoFitField } from '@/components/BlockAutoFitField'
 import { BlockTailPolicyField } from '@/components/BlockTailPolicyField'
 import { ListModeReviewNotice } from '@/components/ListModeReviewNotice'
 import { CollectionPicker } from '@/components/CollectionPicker'
@@ -45,7 +46,6 @@ import { SeriesSliceControl } from '@/components/SeriesSliceControl'
 import { sliceKey, sliceSummary } from '@/lib/seriesSlice'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import {
-  DEFAULT_TAIL_CUT_MINUTES,
   PLAYBACK_ORDER_LABELS,
   type Block,
   type BlockInput,
@@ -134,9 +134,9 @@ function BlockDetailsForm({ block }: { block: Block }) {
   const initialIncludeSpecials = block.include_specials ?? false
   const [includeSpecials, setIncludeSpecials] = useState(initialIncludeSpecials)
   const initialTailPolicy: TailPolicy = block.tail_policy ?? 'filler'
-  const initialTailCut = Math.round((block.tail_cut_limit_ms || DEFAULT_TAIL_CUT_MINUTES * 60000) / 60000)
   const [tailPolicy, setTailPolicy] = useState<TailPolicy>(initialTailPolicy)
-  const [tailCut, setTailCut] = useState<number>(initialTailCut)
+  const initialAutoFit = block.auto_fit ?? false
+  const [autoFit, setAutoFit] = useState<boolean>(initialAutoFit)
   const [error, setError] = useState<string | null>(null)
   const [nameError, setNameError] = useState<string | undefined>(undefined)
   const isDynamic = block.dynamic
@@ -151,7 +151,7 @@ function BlockDetailsForm({ block }: { block: Block }) {
     (!isDynamic && listMode !== initialListMode) ||
     includeSpecials !== initialIncludeSpecials ||
     tailPolicy !== initialTailPolicy ||
-    tailCut !== initialTailCut
+    autoFit !== initialAutoFit
 
   const saveMutation = useMutation({
     mutationFn: () =>
@@ -164,9 +164,8 @@ function BlockDetailsForm({ block }: { block: Block }) {
         // of a block, which a mere rename must not do.
         ...(!isDynamic && listMode !== initialListMode ? { list_mode: listMode } : {}),
         ...(includeSpecials !== initialIncludeSpecials ? { include_specials: includeSpecials } : {}),
-        ...(tailPolicy !== initialTailPolicy || tailCut !== initialTailCut
-          ? { tail_policy: tailPolicy, tail_cut_limit_ms: tailCut * 60000 }
-          : {}),
+        ...(tailPolicy !== initialTailPolicy ? { tail_policy: tailPolicy } : {}),
+        ...(autoFit !== initialAutoFit ? { auto_fit: autoFit } : {}),
       } satisfies BlockInput),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['blocks'] })
@@ -235,13 +234,8 @@ function BlockDetailsForm({ block }: { block: Block }) {
         </Field>
         {!isDynamic && <BlockListModeField value={listMode} onChange={setListMode} idPrefix="block-editor" />}
         <BlockIncludeSpecialsField value={includeSpecials} onChange={setIncludeSpecials} idPrefix="block-editor" />
-        <BlockTailPolicyField
-          value={tailPolicy}
-          onChange={setTailPolicy}
-          cutMinutes={tailCut}
-          onCutMinutesChange={setTailCut}
-          idPrefix="block-editor"
-        />
+        <BlockTailPolicyField value={tailPolicy} onChange={setTailPolicy} idPrefix="block-editor" />
+        <BlockAutoFitField value={autoFit} onChange={setAutoFit} idPrefix="block-editor" />
         {isDynamic && !unreviewed && (
           <DynamicCollectionFields
             value={draft.collection}

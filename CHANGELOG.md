@@ -11,6 +11,36 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+### Added
+
+- `block.auto_fit` (migration `0040`, off by default) lets a block give breaks up
+  beyond what fitting the current programme requires — the pending midroll and
+  the postroll sign-off, never the preroll — when that is what fits one more
+  whole programme in its slot. The block then ends on the programme and
+  `breaks-shed` says so (#162).
+- `filler-share`: the channel warnings now measure what each block's slot was
+  made of — programme, filler, the slot itself, how many programmes aired — and
+  report the blocks whose airtime is more than 40% filler, with the numbers and
+  what to change (#162).
+
+### Changed
+
+- A programme now airs whole or does not air at all. `tail_policy: cut` is
+  retired: it aired the first minutes of the programme that did not fit, and the
+  guide could not say it was a fragment. A row that still stores it reads as
+  `filler` and reports `tail-policy-retired` naming the block; writing it through
+  the API or the MCP tool is a 400 with the reason. `tail_cut_limit_ms` is dead
+  and `segmenter.trimAtCuts` is gone with it. A duration budget no longer trims
+  the episode it cannot hold: the episode does not air, the tail covers the
+  budget, and `budget-fit` names it (#162).
+
+### Fixed
+
+- A pinned block no longer drops the item it could fit with fewer breaks: an item
+  that does not fit with its in-episode midrolls, but does fit without them, now
+  airs whole and gives the midrolls up (`breaks-shed`), instead of leaving the
+  slot to the bumpers (#162).
+
 ## [0.7.3] - 2026-12-03
 
 ### Added

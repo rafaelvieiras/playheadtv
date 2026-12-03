@@ -16,8 +16,9 @@ import (
 // the worst thing the budget did, not one warning per occurrence.
 func TestBudgetFindings_OneWarningPerItemWithTheWorstCase(t *testing.T) {
 	f := newBudgetFindings()
-	f.squeeze("sbi", 30*time.Minute, 1, 0)
-	f.squeeze("sbi", 30*time.Minute, 3, 45*time.Second)
+	f.squeeze("sbi", 30*time.Minute, 1)
+	f.squeeze("sbi", 30*time.Minute, 3)
+	f.drop("unit", 30*time.Minute)
 	f.slip("unit", 30*time.Minute, 20*time.Second)
 	f.slip("unit", 30*time.Minute, 41*time.Second)
 
@@ -30,13 +31,18 @@ func TestBudgetFindings_OneWarningPerItemWithTheWorstCase(t *testing.T) {
 		t.Fatalf("first warning = %+v", got[0])
 	}
 	// The worst case is the one reported: 3 midrolls, not the first visit's 1.
-	for _, want := range []string{"3 midroll(s) are skipped", "cut 45 s short", "30-minute budget"} {
+	// The item that lost its episode says so, and the episode is not aired
+	// shorter than authored any more (issue #162).
+	for _, want := range []string{"3 midroll(s) are skipped", "30-minute budget"} {
 		if !strings.Contains(got[0].Message, want) {
 			t.Errorf("squeeze message %q does not say %q", got[0].Message, want)
 		}
 	}
 	if strings.Contains(got[0].Message, "grid slips") {
 		t.Errorf("a squeezed episode does not slip the grid: %q", got[0].Message)
+	}
+	if !strings.Contains(got[1].Message, "does not air") || !strings.Contains(got[1].Message, "filler covers that budget") {
+		t.Errorf("second message = %q, want the dropped episode to be named", got[1].Message)
 	}
 	if !strings.Contains(got[1].Message, "the grid slips 41 s") {
 		t.Errorf("second message = %q, want the worst slip of 41 s", got[1].Message)
@@ -45,7 +51,8 @@ func TestBudgetFindings_OneWarningPerItemWithTheWorstCase(t *testing.T) {
 	// The sink is optional everywhere it is used: a normal run passes nil and
 	// must not care.
 	var off *budgetFindings
-	off.squeeze("sbi", time.Minute, 1, time.Second)
+	off.squeeze("sbi", time.Minute, 1)
+	off.drop("sbi", time.Minute)
 	off.slip("sbi", time.Minute, time.Second)
 	if w := off.warnings(blockOf); len(w) != 0 {
 		t.Fatalf("a disabled collector produced %+v", w)
@@ -171,8 +178,9 @@ func TestAmountDuration_NoEntryCrossesAGridBoundary(t *testing.T) {
 func TestWarnings_BudgetSqueezeIsReportedOnTheChannel(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()
-	// One 40-minute episode against a 30-minute budget: the last ten minutes
-	// are cut off the first airing of every visit.
+	// One 40-minute episode against a 30-minute budget: it does not fit even
+	// without its breaks, so it does not air and the filler covers the budget
+	// (issue #162 — the ten minutes that used to be cut off no longer air).
 	for i := 1; i <= 3; i++ {
 		f.createEpisode(t, fmt.Sprintf("s%d", i), "Show", 1, i, 40*60*1000)
 	}
@@ -208,8 +216,8 @@ func TestWarnings_BudgetSqueezeIsReportedOnTheChannel(t *testing.T) {
 	if w.BlockID != "blk" || w.BlockItemID != "sbi" {
 		t.Fatalf("warning points at %s/%s, want blk/sbi", w.BlockID, w.BlockItemID)
 	}
-	if !strings.Contains(w.Message, "cut 600 s short") {
-		t.Errorf("message = %q, want it to name the 600 s cut", w.Message)
+	if !strings.Contains(w.Message, "it does not air") || !strings.Contains(w.Message, "filler covers that budget") {
+		t.Errorf("message = %q, want it to say the episode does not air and the filler covers the budget", w.Message)
 	}
 
 	// The preview carries it too: an author sees the problem before resetting

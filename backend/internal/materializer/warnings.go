@@ -20,6 +20,9 @@ type warningSinks struct {
 	residuals []residual
 	tailRuns  []tailRun
 	sheds     *shedFindings
+	// occupancy is what each block's slot was made of (issue #162), measured on
+	// the same walk that collects the rest.
+	occupancy []occupancy
 }
 
 func newWarningSinks() *warningSinks {
@@ -33,4 +36,5 @@ func (s *warningSinks) arm(dot *channelInput) {
 	dot.Residuals = &s.residuals
 	dot.TailRuns = &s.tailRuns
 	dot.Shed = s.sheds
+	dot.Occupancy = &s.occupancy
 }

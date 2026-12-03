@@ -189,7 +189,9 @@ function useBlockWarnings(channel: Channel, timeZone: string | undefined): Block
           w.kind === 'unfilled-slot' ||
           w.kind === 'budget-fit' ||
           w.kind === 'breaks-shed' ||
-          w.kind === 'tail-filler'
+          w.kind === 'tail-filler' ||
+          w.kind === 'filler-share' ||
+          w.kind === 'tail-policy-retired'
             ? w.kind
             : 'criteria-error',
         key: `${w.kind}-${w.block_id}-${w.block_item_id ?? ''}`,
@@ -356,7 +358,11 @@ export function ChannelGuide({ channel, active }: { channel: Channel; active: bo
                             ? 'Programme airs with fewer breaks'
                             : w.kind === 'tail-filler'
                               ? 'Slot ends with filler'
-                              : 'Criteria match nothing'
+                              : w.kind === 'filler-share'
+                                ? 'Slot airs mostly filler'
+                                : w.kind === 'tail-policy-retired'
+                                  ? 'Tail policy retired'
+                                  : 'Criteria match nothing'
             }
           >
             {w.message}{' '}

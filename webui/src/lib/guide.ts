@@ -96,6 +96,8 @@ export type BlockWarningKind =
   | 'budget-fit'
   | 'breaks-shed'
   | 'tail-filler'
+  | 'filler-share'
+  | 'tail-policy-retired'
 
 export interface BlockWarning {
   kind: BlockWarningKind
