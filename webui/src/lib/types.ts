@@ -753,6 +753,11 @@ export interface BreakTemplate {
   window_end_local: string | null
   created_at: number
   steps: BreakTemplateStep[]
+  // The series this template is limited to (issue #163), matched against a
+  // catalogue item's series_external_id or its series title. Empty means every
+  // programme, and a template that names series beats one that does not within
+  // the same scope.
+  subject_series: string[] | null
 }
 
 // One step as POST/PUT /break-templates take it. target_ms and
@@ -775,6 +780,8 @@ export interface BreakTemplateInput {
   position: number
   window_start_local?: string
   window_end_local?: string
+  // Blank entries, duplicates and surrounding spaces are dropped by the server.
+  subject_series?: string[]
   steps: BreakStepInput[]
 }
 

@@ -4,10 +4,13 @@ import { test } from 'node:test'
 import {
   MAX_BREAK_NAME,
   MAX_BREAK_STEPS,
+  MAX_BREAK_SUBJECT_LEN,
+  MAX_BREAK_SUBJECT_SERIES,
   MAX_BREAK_TARGET_MINUTES,
   draftProblems,
   draftToInput,
   mapTemplateMessage,
+  describeSubject,
   describeSteps,
   describeWindow,
   emptyDraft,
@@ -170,4 +173,65 @@ test('a daypart window travels only when both times are set, and wraps over midn
   // The summary of a list says which daypart a template covers.
   assert.equal(describeWindow({ window_start_local: '21:00', window_end_local: '01:00' }), '21:00-01:00')
   assert.equal(describeWindow({ window_start_local: null, window_end_local: null }), 'All day')
+})
+
+test('the series filter travels only when it names something, trimmed', () => {
+  const d = valid()
+  assert.equal('subject_series' in draftToInput(d), false, 'an empty filter must not be sent')
+  d.subject_series = [' Power Rangers ', 'Dexter', '   ']
+  const input = draftToInput(d)
+  assert.deepEqual(input.subject_series, ['Power Rangers', 'Dexter'])
+})
+
+test('a loaded template keeps its series filter, and a null one reads as empty', () => {
+  const d = templateToDraft({
+    id: 't',
+    tenant_id: 'x',
+    scope_type: 'channel',
+    scope_id: 'c',
+    kind: 'midroll',
+    name: '',
+    position: 0,
+    window_start_local: null,
+    window_end_local: null,
+    created_at: 0,
+    steps: [],
+    subject_series: ['Power Rangers'],
+  })
+  assert.deepEqual(d.subject_series, ['Power Rangers'])
+  const noFilter = templateToDraft({
+    id: 't',
+    tenant_id: 'x',
+    scope_type: 'channel',
+    scope_id: 'c',
+    kind: 'midroll',
+    name: '',
+    position: 0,
+    window_start_local: null,
+    window_end_local: null,
+    created_at: 0,
+    steps: [],
+    subject_series: null,
+  })
+  assert.deepEqual(noFilter.subject_series, [])
+})
+
+test('the series filter is bounded, and a refusal lands under its own field', () => {
+  const d = valid()
+  d.subject_series = Array.from({ length: MAX_BREAK_SUBJECT_SERIES + 1 }, (_, i) => `Show ${i}`)
+  const problem = draftProblems(d).find((p) => p.id === 'bt-subject')
+  assert.ok(problem, 'too many series must be reported')
+  d.subject_series = ['x'.repeat(MAX_BREAK_SUBJECT_LEN + 1)]
+  assert.ok(draftProblems(d).some((p) => p.id === 'bt-subject'))
+  d.subject_series = []
+  assert.equal(draftProblems(d).some((p) => p.id === 'bt-subject'), false)
+  assert.equal(mapTemplateMessage('subject_series: at most 20 series can be named')?.id, 'bt-subject')
+})
+
+test('a template is described by the series it names', () => {
+  assert.equal(describeSubject({ subject_series: null }), 'Every series')
+  assert.equal(describeSubject({ subject_series: [] }), 'Every series')
+  assert.equal(describeSubject({ subject_series: ['Power Rangers'] }), 'Power Rangers')
+  assert.equal(describeSubject({ subject_series: ['A', 'B'] }), 'A, B')
+  assert.equal(describeSubject({ subject_series: ['A', 'B', 'C', 'D'] }), 'A, B +2')
 })

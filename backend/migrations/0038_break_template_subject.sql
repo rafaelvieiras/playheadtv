@@ -1,0 +1,22 @@
+-- Which programmes a break may air at (issue #163).
+--
+-- A break template was scoped to a channel or to a block and to nothing else,
+-- so a bumper that names one series ("Estamos de volta com Pokemon") could only
+-- be wired to a whole block or a whole channel. On a block that airs more than
+-- one series it then airs at every series' break, and a single-series block per
+-- show is the only way out — 52 of the 56 blocks that split episodes today.
+--
+-- subject_series lists the series a template is limited to, as a JSON array of
+-- strings. One entry matches either catalog_item.series_external_id or its
+-- series_title (trimmed, case-insensitive), because the media sources do not
+-- all send an external id.
+--
+-- Every row written before this column existed keeps its behaviour: '[]' (and
+-- NULL, for a row written by something other than the API) matches every
+-- boundary.
+--
+-- The filter is matched against the programme the boundary belongs to: the one
+-- about to air for a preroll, the one that just ended for a postroll and for a
+-- midroll. Within one scope level a template with a subject beats a template
+-- without one; position decides among equals.
+ALTER TABLE break_template ADD COLUMN subject_series TEXT NOT NULL DEFAULT '[]';

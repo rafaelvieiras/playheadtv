@@ -27,6 +27,10 @@ export const STEP_TYPE_LABELS: Record<BreakStepType, string> = {
 // and the checks in backend/internal/breaktemplate.
 export const MAX_BREAK_STEPS = 10
 export const MAX_BREAK_NAME = 100
+// domain.MaxBreakSubjectSeries / MaxBreakSubjectLen: how many series one
+// template may name and how long one name may be (issue #163).
+export const MAX_BREAK_SUBJECT_SERIES = 20
+export const MAX_BREAK_SUBJECT_LEN = 200
 // domain.MaxBreakTargetMs (one hour), kept in both units the editor needs.
 const MAX_BREAK_TARGET_MS = 60 * 60 * 1000
 export const MAX_BREAK_TARGET_MINUTES = MAX_BREAK_TARGET_MS / 60000
@@ -52,6 +56,9 @@ export interface TemplateDraft {
   // the template applies all day (issue #121).
   window_start_local: string
   window_end_local: string
+  // The series the template is limited to (issue #163); empty applies it to
+  // every programme.
+  subject_series: string[]
   steps: StepDraft[]
 }
 
@@ -81,6 +88,7 @@ export function emptyDraft(): TemplateDraft {
     position: 0,
     window_start_local: '',
     window_end_local: '',
+    subject_series: [],
     steps: [emptyStep()],
   }
 }
@@ -94,6 +102,7 @@ export function templateToDraft(t: BreakTemplate): TemplateDraft {
     position: t.position,
     window_start_local: t.window_start_local ?? '',
     window_end_local: t.window_end_local ?? '',
+    subject_series: t.subject_series ?? [],
     steps: t.steps.map((s) => ({
       key: newStepKey(),
       step_type: s.step_type,
@@ -155,6 +164,17 @@ export function draftProblems(d: TemplateDraft): TemplateProblem[] {
       problems.push({ id: 'bt-window', message: 'The start and the end of the window must differ.' })
     }
   }
+  // The series filter (issue #163): a bounded list of names, so a template
+  // cannot grow into a lookup table.
+  const series = d.subject_series.map((k) => k.trim()).filter((k) => k !== '')
+  if (series.length > MAX_BREAK_SUBJECT_SERIES) {
+    problems.push({
+      id: 'bt-subject',
+      message: `Name at most ${MAX_BREAK_SUBJECT_SERIES} series; leave the list empty to apply to every programme.`,
+    })
+  } else if (series.some((k) => k.length > MAX_BREAK_SUBJECT_LEN)) {
+    problems.push({ id: 'bt-subject', message: `A series name must be at most ${MAX_BREAK_SUBJECT_LEN} characters.` })
+  }
   if (d.steps.length === 0) {
     problems.push({ id: 'bt-steps', message: 'Add at least one step.' })
   } else if (d.steps.length > MAX_BREAK_STEPS) {
@@ -204,6 +224,12 @@ export function mapTemplateMessage(message: string): TemplateProblem | null {
   }
   if (text.startsWith('name ')) return { id: 'bt-name', message: `The name must be at most ${MAX_BREAK_NAME} characters.` }
   if (text.startsWith('window_')) return { id: 'bt-window', message: 'Set both times of the window in HH:MM, and make them differ.' }
+  if (text.startsWith('subject_series')) {
+    return {
+      id: 'bt-subject',
+      message: `Name up to ${MAX_BREAK_SUBJECT_SERIES} series of at most ${MAX_BREAK_SUBJECT_LEN} characters each.`,
+    }
+  }
   if (text.startsWith('kind ')) return { id: 'bt-kind', message: 'Pick a boundary.' }
   if (text.startsWith('scope_')) {
     return { id: 'bt-scope-target', message: 'Pick the channel or block this template applies to.' }
@@ -251,6 +277,7 @@ export function draftToInput(d: TemplateDraft): BreakTemplateInput {
   )
   const start = d.window_start_local.trim()
   const end = d.window_end_local.trim()
+  const series = d.subject_series.map((k) => k.trim()).filter((k) => k !== '')
   return {
     scope_type: d.scope_type,
     scope_id: d.scope_id,
@@ -259,6 +286,9 @@ export function draftToInput(d: TemplateDraft): BreakTemplateInput {
     position: d.position,
     // Both travel or neither does: an absent window is "all day".
     ...(start !== '' && end !== '' ? { window_start_local: start, window_end_local: end } : {}),
+    // An empty list is "every programme", and leaving the key out is the same
+    // thing to the server.
+    ...(series.length > 0 ? { subject_series: series } : {}),
     steps,
   }
 }
@@ -315,6 +345,15 @@ export function describeSteps(t: Pick<BreakTemplate, 'steps'>): string {
       return `${Number.isInteger(minutes) ? minutes : minutes.toFixed(1)} min fill`
     })
     .join(' → ')
+}
+
+// describeSubject is the one-line series filter of a template for lists: the
+// series it is limited to, or "Every series" when it names none (issue #163).
+export function describeSubject(t: Pick<BreakTemplate, 'subject_series'>): string {
+  const series = (t.subject_series ?? []).filter((k) => k !== '')
+  if (series.length === 0) return 'Every series'
+  if (series.length <= 2) return series.join(', ')
+  return `${series.slice(0, 2).join(', ')} +${series.length - 2}`
 }
 
 // describeWindow is the one-line daypart of a template for lists: "21:00-01:00"

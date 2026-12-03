@@ -1,6 +1,9 @@
 package domain
 
-import "time"
+import (
+	"strings"
+	"time"
+)
 
 // BreakStepType says how one step of a BreakTemplate draws from its pool.
 type BreakStepType string
@@ -19,6 +22,12 @@ const (
 	MaxBreakSteps        = 10
 	MaxBreakTargetMs     = int64(60 * 60 * 1000)
 	MaxBreakTemplateName = 100
+	// MaxBreakSubjectSeries bounds how many series one template may name
+	// (issue #163). A template is resolved at every programme boundary, so the
+	// list is walked twice at most per boundary.
+	MaxBreakSubjectSeries = 20
+	// MaxBreakSubjectLen bounds one series key, an external id or a title.
+	MaxBreakSubjectLen = 200
 )
 
 // BreakTemplateStep is one step of a BreakTemplate, aired in Position order.
@@ -59,6 +68,57 @@ type BreakTemplate struct {
 	WindowEndLocal   *string             `json:"window_end_local"`
 	CreatedAt        int64               `json:"created_at"`
 	Steps            []BreakTemplateStep `json:"steps"`
+	// SubjectSeries limits the template to boundaries whose programme belongs
+	// to one of these series (issue #163): a catalog_item.series_external_id or
+	// a series title, matched by SeriesRef.MatchesSeries. Empty (the zero value,
+	// and what every row written before the column existed reads as) matches
+	// every boundary. Within one scope level a template with a subject beats one
+	// without, and only then does Position decide.
+	SubjectSeries []string `json:"subject_series"`
+}
+
+// SeriesRef is the series identity of one catalogue item (issue #163): the
+// external id the media source gives the series, when it gives one, and its
+// title, which every source gives.
+type SeriesRef struct {
+	ExternalID string
+	Title      string
+}
+
+// IsZero reports whether the ref names no series, which only unfiltered break
+// templates match.
+func (s SeriesRef) IsZero() bool { return s.ExternalID == "" && s.Title == "" }
+
+// MatchesSeries reports whether the ref is the series key names: the external
+// id, or the title compared trimmed and case-insensitively. An empty key
+// matches nothing.
+func (s SeriesRef) MatchesSeries(key string) bool {
+	key = strings.TrimSpace(key)
+	if key == "" {
+		return false
+	}
+	if s.ExternalID != "" && key == s.ExternalID {
+		return true
+	}
+	return s.Title != "" && strings.EqualFold(key, strings.TrimSpace(s.Title))
+}
+
+// HasSubject reports whether the template is limited to some series.
+func (t BreakTemplate) HasSubject() bool { return len(t.SubjectSeries) > 0 }
+
+// MatchesSubject reports whether the template applies to a boundary whose
+// programme has the series identity ref. A template without a subject applies
+// to every boundary.
+func (t BreakTemplate) MatchesSubject(ref SeriesRef) bool {
+	if !t.HasSubject() {
+		return true
+	}
+	for _, key := range t.SubjectSeries {
+		if ref.MatchesSeries(key) {
+			return true
+		}
+	}
+	return false
 }
 
 // HasWindow reports whether the template is limited to a daypart.

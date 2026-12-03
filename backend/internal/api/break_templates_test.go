@@ -194,3 +194,52 @@ func TestBreakTemplatesValidation(t *testing.T) {
 		t.Fatalf("window after clearing = %v-%v, want none", windowed.WindowStartLocal, windowed.WindowEndLocal)
 	}
 }
+
+// The series filter of a break template (issue #163): trimmed, deduplicated,
+// stored on the row and read back, and an empty one is an empty list rather than
+// null so the client never has to tell "no filter" from "missing".
+func TestBreakTemplatesSubjectSeries(t *testing.T) {
+	_, mux := newTestDB(t)
+	rec := doRequest(t, mux, "POST", "/filler-pools", `{"name":"Bumpers"}`)
+	var pool domain.FillerPool
+	json.Unmarshal(rec.Body.Bytes(), &pool)
+
+	body := `{"scope_type":"channel","scope_id":"c","kind":"midroll","subject_series":["Power Rangers"," power rangers ","Dexter"],"steps":[` +
+		btStep("single", pool.ID, "") + `]}`
+	rec = doRequest(t, mux, "POST", "/break-templates", body)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create: status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	var bt domain.BreakTemplate
+	json.Unmarshal(rec.Body.Bytes(), &bt)
+	if len(bt.SubjectSeries) != 2 || bt.SubjectSeries[0] != "Power Rangers" || bt.SubjectSeries[1] != "Dexter" {
+		t.Fatalf("subject_series = %v, want [Power Rangers Dexter]", bt.SubjectSeries)
+	}
+	// It survives a round trip through the row, not just the response.
+	rec = doRequest(t, mux, "GET", "/break-templates/"+bt.ID, "")
+	var got domain.BreakTemplate
+	json.Unmarshal(rec.Body.Bytes(), &got)
+	if len(got.SubjectSeries) != 2 || got.SubjectSeries[1] != "Dexter" {
+		t.Fatalf("subject_series after GET = %v", got.SubjectSeries)
+	}
+
+	// A template with no filter reads back as an empty list.
+	rec = doRequest(t, mux, "POST", "/break-templates", `{"scope_type":"channel","scope_id":"c","kind":"preroll","steps":[`+btStep("single", pool.ID, "")+`]}`)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create unfiltered: status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	if strings.Contains(rec.Body.String(), `"subject_series":null`) {
+		t.Fatalf("an unfiltered template serialized its subject as null: %s", rec.Body.String())
+	}
+
+	// More series than the limit names is refused.
+	many := make([]string, domain.MaxBreakSubjectSeries+1)
+	for i := range many {
+		many[i] = fmt.Sprintf(`"Show %d"`, i)
+	}
+	rec = doRequest(t, mux, "POST", "/break-templates",
+		`{"scope_type":"channel","scope_id":"c","kind":"midroll","subject_series":[`+strings.Join(many, ",")+`],"steps":[`+btStep("single", pool.ID, "")+`]}`)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("too many series: status = %d, want 400 (body %s)", rec.Code, rec.Body.String())
+	}
+}

@@ -2,6 +2,7 @@ package storage
 
 import (
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"reflect"
 	"strings"
@@ -189,6 +190,25 @@ func scanTargetFor(fieldVal reflect.Value) (target any, nullable nullableScan) {
 			} else {
 				f.Set(reflect.Zero(f.Type()))
 			}
+		}
+	case []string:
+		// A JSON array in a TEXT column (issue #163). NULL, an empty string and
+		// an unreadable array all read as "no entries": a scan cannot return an
+		// error from here, and every reader of such a column treats an empty
+		// list as "no restriction", so a hand-edited row errs towards airing.
+		var ns sql.NullString
+		return &ns, func(f reflect.Value) {
+			var out []string
+			if ns.Valid && strings.TrimSpace(ns.String) != "" {
+				if err := json.Unmarshal([]byte(ns.String), &out); err != nil {
+					out = nil
+				}
+			}
+			if out == nil {
+				f.Set(reflect.Zero(f.Type()))
+				return
+			}
+			f.Set(reflect.ValueOf(out))
 		}
 	}
 	return fieldVal.Addr().Interface(), nil

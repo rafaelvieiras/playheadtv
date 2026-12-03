@@ -425,6 +425,7 @@ func TestMCPToolsEndToEnd(t *testing.T) {
 
 	bt := callTool[domain.BreakTemplate](t, ctx, session, "create_break_template", map[string]any{
 		"scope_type": "channel", "scope_id": ch.ID, "kind": "midroll", "name": "Break",
+		"subject_series": []string{"Power Rangers"},
 		"steps": []map[string]any{
 			{"step_type": "single", "filler_pool_id": pool.ID, "selection_strategy": "random"},
 			{"step_type": "fill", "filler_pool_id": pool.ID, "selection_strategy": "sequential", "target_ms": 240000, "max_fit_attempts": 3},
@@ -433,10 +434,15 @@ func TestMCPToolsEndToEnd(t *testing.T) {
 	if bt.ID == "" || len(bt.Steps) != 2 || bt.Steps[1].TargetMs != 240000 || bt.Steps[1].MaxFitAttempts != 3 || bt.Steps[0].MaxFitAttempts != 1 {
 		t.Fatalf("create_break_template: unexpected result %+v", bt)
 	}
+	// The series filter of issue #163 is part of the MCP surface: it is stored
+	// and listed back, so an agent can author per-series bumpers.
+	if len(bt.SubjectSeries) != 1 || bt.SubjectSeries[0] != "Power Rangers" {
+		t.Fatalf("create_break_template subject_series = %v, want [Power Rangers]", bt.SubjectSeries)
+	}
 	btList := callTool[struct {
 		Templates []domain.BreakTemplate `json:"templates"`
 	}](t, ctx, session, "list_break_templates", nil)
-	if len(btList.Templates) != 1 || btList.Templates[0].ID != bt.ID {
+	if len(btList.Templates) != 1 || btList.Templates[0].ID != bt.ID || len(btList.Templates[0].SubjectSeries) != 1 {
 		t.Fatalf("list_break_templates: %+v", btList)
 	}
 
