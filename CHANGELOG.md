@@ -11,22 +11,32 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
-## [0.7.1] - 2026-12-03
+## [0.7.3] - 2026-12-03
 
 ### Added
 
 - A break template can say which programme at the boundary its series filter
   reads: the one that ended ("estamos de volta com X") or the one about to air
   ("a seguir, X"), so an up-next bumper can be scoped to the series it names
-  (#165).
+  (`break_template.subject_on`, migration `0039`, issue #165). A side that is
+  unknown at the boundary — the postroll that closes a block, the postroll a
+  fill leaves owed — does not match a named template, and that boundary keeps
+  the unfiltered one.
+
+## [0.7.2] - 2026-12-03
+
+### Fixed
+
+- An in-episode midroll now carries the series of the programme being split, so
+  a subject-filtered template applies inside a split episode too (#167).
+
+## [0.7.1] - 2026-12-03
 
 ### Fixed
 
 - A break template's series filter no longer misses series items: the
   materialiser read `block_item.spec` and left the `Series` view nil, so a
   filtered template could not match the kind of item that uses one (#166).
-- An in-episode midroll now carries the series of the programme being split, so
-  a filtered template applies inside a split episode too (#167).
 
 ## [0.7.0] - 2026-12-03
 
