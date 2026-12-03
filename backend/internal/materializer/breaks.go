@@ -179,7 +179,9 @@ func (b *breakLoop) unit(cursor, limit time.Time, rotBefore int, next domain.Ser
 	}
 	// A program cut into segments (cuts.go) is one unit: its segments and the
 	// breaks between them sit between the preroll and the postroll.
-	seg := segmenter{planner: b.cuts, mid: b.mid, channelID: b.channelID, blockID: b.blockID}
+	// next is the series of the unit about to air, which is the programme being
+	// split: its in-episode midrolls are its own (issue #167).
+	seg := segmenter{planner: b.cuts, mid: b.mid, channelID: b.channelID, blockID: b.blockID, subject: next}
 	post := b.post.pickBreak(cursor, next, next)
 	postMs := post.total()
 

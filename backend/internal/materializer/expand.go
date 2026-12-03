@@ -1040,7 +1040,7 @@ func emitSeries(
 			e.RotationNext = &r
 		}
 		// An episode cut into segments (cuts.go) takes the breaks' time too.
-		seg := segmenter{planner: visit.Cuts, mid: visit.Mid, channelID: channelID, blockID: visit.BlockID}
+		seg := segmenter{planner: visit.Cuts, mid: visit.Mid, channelID: channelID, blockID: visit.BlockID, subject: visit.Series}
 		var epEntries []domain.EpgEntry
 		if budgeted && visit.Unit == nil {
 			// The budget is the visit's own end, so the episode is made to fit
@@ -1944,7 +1944,7 @@ func expandLayer(in channelInput, now, scanFrom, windowEnd time.Time, state *sel
 				}
 				// An item cut into segments (cuts.go) takes the breaks' time
 				// too, so the whole span has to fit.
-				progEntries := segmenter{planner: in.CutPlanner, mid: midSrc, channelID: in.ChannelID, blockID: occ.BlockID}.split(domain.EpgEntry{
+				progEntries := segmenter{planner: in.CutPlanner, mid: midSrc, channelID: in.ChannelID, blockID: occ.BlockID, subject: seriesOfItem(in.CatalogSeries, bi)}.split(domain.EpgEntry{
 					ID:                   uuid.NewString(),
 					TenantID:             in.TenantID,
 					ChannelID:            in.ChannelID,
