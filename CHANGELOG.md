@@ -11,6 +11,8 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+## [0.7.4] - 2026-12-03
+
 ### Added
 
 - `block.auto_fit` (migration `0040`, off by default) lets a block give breaks up
