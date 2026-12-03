@@ -686,15 +686,17 @@ func (m *Materializer) loadChannelInput(ctx context.Context, ch domain.Channel, 
 	}
 
 	catalogDuration := make(map[string]int64)
+	catalogSeries := make(map[string]domain.SeriesRef)
 	collect := func(catalogItemID string) error {
 		if _, ok := catalogDuration[catalogItemID]; ok {
 			return nil
 		}
-		d, err := cache.Get(ctx, catalogItemID)
+		row, err := cache.get(ctx, catalogItemID)
 		if err != nil {
 			return err
 		}
-		catalogDuration[catalogItemID] = d
+		catalogDuration[catalogItemID] = row.durationMs
+		catalogSeries[catalogItemID] = row.series
 		return nil
 	}
 	for _, items := range blockItems {
@@ -737,6 +739,7 @@ func (m *Materializer) loadChannelInput(ctx context.Context, ch domain.Channel, 
 		BreakTemplates:         breakTemplates,
 		PoolItems:              poolItems,
 		CatalogDuration:        catalogDuration,
+		CatalogSeries:          catalogSeries,
 		CutPlanner:             m.cutsForPass(ctx, tenantID),
 		DynamicBlockIDs:        dynamicBlockIDs,
 		TailPolicies:           tailPolicies,
@@ -1175,28 +1178,68 @@ func (m *Materializer) bumpRevision(ctx context.Context, tenantID string, now, w
 // lifetime of one Run() call — shared across every tenant/channel it
 // processes, per docs comment in the task brief ("simple map[string]int64,
 // no need for more optimization than that").
+
+type catalogRow struct {
+	durationMs int64
+	// series is the series identity of the item, read in the same query because
+	// the subject filter of break templates needs it for every boundary (issue
+	// #163) and a second round trip per item would cost more than the columns.
+	series domain.SeriesRef
+}
+
 type catalogDurationCache struct {
 	db    storage.DB
-	cache map[string]int64
+	cache map[string]catalogRow
 }
 
 func newCatalogDurationCache(db storage.DB) *catalogDurationCache {
-	return &catalogDurationCache{db: db, cache: make(map[string]int64)}
+	return &catalogDurationCache{db: db, cache: make(map[string]catalogRow)}
+}
+
+// get reads the row of one catalogue item, memoizing it.
+func (c *catalogDurationCache) get(ctx context.Context, catalogItemID string) (catalogRow, error) {
+	if row, ok := c.cache[catalogItemID]; ok {
+		return row, nil
+	}
+	type catalogFields struct {
+		DurationMs       int64
+		Title            string
+		SeriesExternalID *string
+		SeriesTitle      *string
+	}
+	var rows []catalogFields
+	if err := c.db.Query(ctx, &rows,
+		"SELECT duration_ms, title, series_external_id, series_title FROM catalog_item WHERE id = ?",
+		catalogItemID,
+	); err != nil {
+		return catalogRow{}, err
+	}
+	if len(rows) == 0 {
+		return catalogRow{}, fmt.Errorf("catalog_item %s not found", catalogItemID)
+	}
+	row := catalogRow{durationMs: rows[0].DurationMs}
+	if rows[0].SeriesExternalID != nil {
+		row.series.ExternalID = *rows[0].SeriesExternalID
+	}
+	if rows[0].SeriesTitle != nil {
+		row.series.Title = *rows[0].SeriesTitle
+	}
+	if row.series.IsZero() {
+		// A film or a special belongs to no series: its own title is the only
+		// identity it has, so a break template may name that instead. Nothing
+		// is invented for a series item whose title the source left empty.
+		row.series.Title = rows[0].Title
+	}
+	c.cache[catalogItemID] = row
+	return row, nil
 }
 
 func (c *catalogDurationCache) Get(ctx context.Context, catalogItemID string) (int64, error) {
-	if d, ok := c.cache[catalogItemID]; ok {
-		return d, nil
-	}
-	var durations []int64
-	if err := c.db.Query(ctx, &durations, "SELECT duration_ms FROM catalog_item WHERE id = ?", catalogItemID); err != nil {
+	row, err := c.get(ctx, catalogItemID)
+	if err != nil {
 		return 0, err
 	}
-	if len(durations) == 0 {
-		return 0, fmt.Errorf("catalog_item %s not found", catalogItemID)
-	}
-	c.cache[catalogItemID] = durations[0]
-	return durations[0], nil
+	return row.durationMs, nil
 }
 
 // Warning kinds a channel's configuration can raise.
@@ -1565,7 +1608,7 @@ func (m *Materializer) extendKeptThroughBreak(ctx context.Context, in channelInp
 	default:
 		return keptUntil, nil
 	}
-	if _, tmpl := resolveBreak(in.FillerRules, in.BreakTemplates, fk, blockID, in.ChannelID, keptUntil, in.location()); tmpl == nil {
+	if !hasBreakTemplate(in.BreakTemplates, fk, blockID, in.ChannelID) {
 		return keptUntil, nil
 	}
 	var rows []struct {

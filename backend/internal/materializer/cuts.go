@@ -178,8 +178,10 @@ func (s segmenter) planBreaks(prog domain.EpgEntry, cuts []int64) []plannedBreak
 	for _, c := range cuts {
 		// The template is resolved at the start of the segment the cut closes,
 		// as it always was: a daypart template changes with the clock, and the
-		// segment started then.
-		parts := s.mid.pickBreak(time.UnixMilli(segStart).UTC())
+		// segment started then. The subject of the break is the program being
+		// split, which is the same on both sides of every cut (issue #163).
+		subject := s.mid.ref(prog.CatalogItemID)
+		parts := s.mid.pickBreak(time.UnixMilli(segStart).UTC(), subject, subject)
 		cutAt := segStart + (c - segFrom)
 		planned = append(planned, plannedBreak{cut: c, at: cutAt, parts: parts})
 		segStart = cutAt + parts.total()

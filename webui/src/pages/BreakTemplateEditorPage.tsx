@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, Plus, Trash2, X } from 'lucide-react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 
@@ -43,6 +43,7 @@ import type {
   FillerPool,
   FillerScope,
   SelectionStrategy,
+  SeriesSummary,
 } from '@/lib/types'
 
 const NEW_ID = 'new'
@@ -62,6 +63,16 @@ export function BreakTemplateEditorPage() {
   const { data: channels } = useQuery({ queryKey: ['channels'], queryFn: () => api.get<Channel[]>('/channels') })
   const { data: blocks } = useQuery({ queryKey: ['blocks'], queryFn: () => api.get<Block[]>('/blocks') })
   const { data: pools } = useQuery({ queryKey: ['filler-pools'], queryFn: () => api.get<FillerPool[]>('/filler-pools') })
+  // The series filter is edited as a list of chips, with a search box that
+  // suggests the tenant's series as they are typed (issue #163). The state is
+  // declared before the query that reads it.
+  const [seriesTerm, setSeriesTerm] = useState('')
+  const seriesTerm2 = seriesTerm.trim()
+  const { data: seriesChoices } = useQuery({
+    queryKey: ['series', 'suggest', seriesTerm2],
+    queryFn: () => api.get<SeriesSummary[]>(`/series?q=${encodeURIComponent(seriesTerm2)}&limit=8`),
+    enabled: seriesTerm2.length >= 2,
+  })
 
   // Optional prefill for create: /break-templates/new?scope_type=channel&scope_id=<id>&kind=midroll
   const [initial] = useState<TemplateDraft>(() => {
@@ -159,6 +170,18 @@ export function BreakTemplateEditorPage() {
   }
   function patchStep(index: number, next: Partial<StepDraft>) {
     patch({ steps: current.steps.map((s, i) => (i === index ? { ...s, ...next } : s)) })
+  }
+  // addSubject appends one series to the filter, trimmed and without duplicates
+  // (the match is case-insensitive, so "dexter" and "Dexter" are one entry).
+  function addSubject(raw: string) {
+    const key = raw.trim()
+    setSeriesTerm('')
+    if (key === '') return
+    if (current.subject_series.some((k) => k.toLowerCase() === key.toLowerCase())) return
+    patch({ subject_series: [...current.subject_series, key] })
+  }
+  function removeSubject(key: string) {
+    patch({ subject_series: current.subject_series.filter((k) => k !== key) })
   }
 
   function handleSave() {
@@ -286,6 +309,60 @@ export function BreakTemplateEditorPage() {
             Leave both empty to apply all day. A window covers only the blocks airing inside it, so one night template
             serves a whole strand instead of one clone per block. A start later than the end wraps over midnight (21:00
             to 01:00).
+          </FieldDescription>
+        </Field>
+
+        <Field data-invalid={field('bt-subject').invalid}>
+          <FieldLabel htmlFor="bt-subject-input">Series (optional)</FieldLabel>
+          <div className="flex items-center gap-2">
+            <Input
+              id="bt-subject-input"
+              list="bt-subject-choices"
+              placeholder="Estamos de volta com Pokemon"
+              data-testid="bt-subject-input"
+              value={seriesTerm}
+              onChange={(e) => setSeriesTerm(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key !== 'Enter') return
+                // Enter adds the series instead of submitting the form.
+                e.preventDefault()
+                addSubject(seriesTerm)
+              }}
+              {...field('bt-subject').props}
+            />
+            <datalist id="bt-subject-choices">
+              {(seriesChoices ?? []).map((s) => (
+                <option key={`${s.media_source_id}|${s.series_external_id ?? s.series_title}`} value={s.series_title} />
+              ))}
+            </datalist>
+            <Button type="button" variant="outline" size="sm" disabled={!seriesTerm.trim()} onClick={() => addSubject(seriesTerm)}>
+              Add
+            </Button>
+          </div>
+          {current.subject_series.length > 0 && (
+            <ul className="flex flex-wrap gap-2" data-testid="bt-subject-list">
+              {current.subject_series.map((key) => (
+                <li key={key}>
+                  <span className="inline-flex items-center gap-1 rounded-md border border-border bg-muted px-2 py-1 text-sm">
+                    {key}
+                    <button
+                      type="button"
+                      className="inline-flex size-5 items-center justify-center rounded text-muted-foreground hover:text-foreground"
+                      aria-label={`Remove ${key}`}
+                      onClick={() => removeSubject(key)}
+                    >
+                      <X className="size-3" aria-hidden="true" />
+                    </button>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <FieldError id={field('bt-subject').errorId}>{errors['bt-subject']}</FieldError>
+          <FieldDescription>
+            Limit this break to the programmes of these series, so a bumper that names a show only airs around it. Each
+            entry is matched against the series title or its external id. Leave it empty to apply to every programme; a
+            template that names series beats one that does not at the same scope.
           </FieldDescription>
         </Field>
       </FieldGroup>

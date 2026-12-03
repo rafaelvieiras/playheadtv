@@ -5,6 +5,7 @@ package breaktemplate
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -19,7 +20,7 @@ import (
 // Columns alias scope_type/selection_strategy to the struct field names the
 // scan matches (see AGENTS.md, scan.go).
 const (
-	templateColumns = "id, tenant_id, scope_type AS scope, scope_id, kind, name, position, window_start_local, window_end_local, created_at"
+	templateColumns = "id, tenant_id, scope_type AS scope, scope_id, kind, name, position, window_start_local, window_end_local, created_at, subject_series"
 	stepColumns     = "id, break_template_id, position, step_type, filler_pool_id, selection_strategy AS selection, target_ms, max_fit_attempts"
 )
 
@@ -41,9 +42,13 @@ type Input struct {
 	Position  int    `json:"position,omitempty" jsonschema:"ordering among templates of the same kind and scope; the lowest wins"`
 	// A daypart window: "HH:MM" in the channel's timezone, both or neither.
 	// A start later than the end wraps over midnight (21:00 to 01:00).
-	WindowStartLocal *string     `json:"window_start_local,omitempty" jsonschema:"start of the daypart this template applies in, HH:MM in the channel's timezone; set together with window_end_local. A start later than the end wraps over midnight (e.g. 21:00 to 01:00)"`
-	WindowEndLocal   *string     `json:"window_end_local,omitempty" jsonschema:"end of the daypart, HH:MM, exclusive; set together with window_start_local"`
-	Steps            []StepInput `json:"steps" jsonschema:"the ordered steps (1 to 10)"`
+	WindowStartLocal *string `json:"window_start_local,omitempty" jsonschema:"start of the daypart this template applies in, HH:MM in the channel's timezone; set together with window_end_local. A start later than the end wraps over midnight (e.g. 21:00 to 01:00)"`
+	WindowEndLocal   *string `json:"window_end_local,omitempty" jsonschema:"end of the daypart, HH:MM, exclusive; set together with window_start_local"`
+	// SubjectSeries limits the template to the series named here (issue #163):
+	// each entry is a catalog_item.series_external_id or a series title, matched
+	// trimmed and case-insensitively. Omitted or empty means every boundary.
+	SubjectSeries []string    `json:"subject_series,omitempty" jsonschema:"optional: limit this template to boundaries of these series (a series_external_id or a series title, up to 20). Omit or leave empty to apply everywhere; within one scope a template with a subject beats one without"`
+	Steps         []StepInput `json:"steps" jsonschema:"the ordered steps (1 to 10)"`
 }
 
 // ValidationError is a problem with the client's input (HTTP 400).
@@ -79,6 +84,9 @@ func Validate(ctx context.Context, db storage.DB, tenantID string, in Input) err
 	}
 	if msg, ok := domain.ValidBreakWindow(in.WindowStartLocal, in.WindowEndLocal); !ok {
 		return invalid("%s", msg)
+	}
+	if _, err := normalizeSubject(in.SubjectSeries); err != nil {
+		return err
 	}
 	for i, s := range in.Steps {
 		n := i + 1
@@ -133,16 +141,71 @@ func insertSteps(ctx context.Context, tx storage.DB, templateID string, steps []
 	return nil
 }
 
+// normalizeSubject validates a template's series filter and returns it in the
+// form the column stores: entries trimmed, blanks dropped, duplicates removed
+// and the original order kept, so the JSON of two equal inputs is the same
+// string (issue #163). An empty list stays empty and empty is what matches every
+// boundary.
+func normalizeSubject(in []string) ([]string, error) {
+	out := make([]string, 0, len(in))
+	seen := make(map[string]struct{}, len(in))
+	for _, raw := range in {
+		key := strings.TrimSpace(raw)
+		if key == "" {
+			continue
+		}
+		if utf8.RuneCountInString(key) > domain.MaxBreakSubjectLen {
+			return nil, invalid("subject_series: each entry must be at most %d characters", domain.MaxBreakSubjectLen)
+		}
+		folded := strings.ToLower(key)
+		if _, dup := seen[folded]; dup {
+			continue
+		}
+		seen[folded] = struct{}{}
+		out = append(out, key)
+	}
+	if len(out) > domain.MaxBreakSubjectSeries {
+		return nil, invalid("subject_series: at most %d series can be named", domain.MaxBreakSubjectSeries)
+	}
+	return out, nil
+}
+
+// normalizeSubjectOrEmpty is normalizeSubject for a list Validate already
+// accepted; it cannot fail, so an impossible error reads as no filter.
+func normalizeSubjectOrEmpty(in []string) []string {
+	out, err := normalizeSubject(in)
+	if err != nil {
+		return nil
+	}
+	return out
+}
+
+// subjectJSON renders a normalized series filter for the column. An empty list
+// is '[]', which matches every boundary, so a template that names no series
+// reads back as a clear empty list instead of a NULL of unknown meaning.
+func subjectJSON(subject []string) string {
+	if len(subject) == 0 {
+		return "[]"
+	}
+	b, err := json.Marshal(subject)
+	if err != nil {
+		// Unreachable: []string always marshals.
+		return "[]"
+	}
+	return string(b)
+}
+
 // Create validates and stores a new template and returns it with its steps.
 func Create(ctx context.Context, db storage.DB, tenantID string, in Input) (domain.BreakTemplate, error) {
 	if err := Validate(ctx, db, tenantID, in); err != nil {
 		return domain.BreakTemplate{}, err
 	}
+	subject := subjectJSON(normalizeSubjectOrEmpty(in.SubjectSeries))
 	id := uuid.NewString()
 	err := db.Transact(ctx, func(tx storage.DB) error {
 		if err := tx.Exec(ctx,
-			`INSERT INTO break_template (id, tenant_id, scope_type, scope_id, kind, name, position, window_start_local, window_end_local, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			id, tenantID, in.ScopeType, in.ScopeID, in.Kind, strings.TrimSpace(in.Name), in.Position, in.WindowStartLocal, in.WindowEndLocal, time.Now().UnixMilli(),
+			`INSERT INTO break_template (id, tenant_id, scope_type, scope_id, kind, name, position, window_start_local, window_end_local, created_at, subject_series) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			id, tenantID, in.ScopeType, in.ScopeID, in.Kind, strings.TrimSpace(in.Name), in.Position, in.WindowStartLocal, in.WindowEndLocal, time.Now().UnixMilli(), subject,
 		); err != nil {
 			return err
 		}
@@ -165,8 +228,8 @@ func Replace(ctx context.Context, db storage.DB, tenantID, id string, in Input) 
 	}
 	err := db.Transact(ctx, func(tx storage.DB) error {
 		if err := tx.Exec(ctx,
-			`UPDATE break_template SET scope_type = ?, scope_id = ?, kind = ?, name = ?, position = ?, window_start_local = ?, window_end_local = ? WHERE tenant_id = ? AND id = ?`,
-			in.ScopeType, in.ScopeID, in.Kind, strings.TrimSpace(in.Name), in.Position, in.WindowStartLocal, in.WindowEndLocal, tenantID, id,
+			`UPDATE break_template SET scope_type = ?, scope_id = ?, kind = ?, name = ?, position = ?, window_start_local = ?, window_end_local = ?, subject_series = ? WHERE tenant_id = ? AND id = ?`,
+			in.ScopeType, in.ScopeID, in.Kind, strings.TrimSpace(in.Name), in.Position, in.WindowStartLocal, in.WindowEndLocal, subjectJSON(normalizeSubjectOrEmpty(in.SubjectSeries)), tenantID, id,
 		); err != nil {
 			return err
 		}

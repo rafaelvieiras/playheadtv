@@ -1978,12 +1978,12 @@ the expansion is the same code path with one part per break.
 
 Model: two tables, `break_template` (scope `channel`/`block`, `scope_id`,
 `kind` in preroll/midroll/postroll, `name`, `position`, `window_start_local`,
-`window_end_local`) and `break_template_step` (`position`, `step_type`,
-`filler_pool_id`, `selection_strategy`, `target_ms`, `max_fit_attempts`). Rows
-rather than JSON on `filler_rule` because a step references a pool (a real
-foreign key, so a pool in use cannot be deleted from under a template, as for
-rules), the steps are edited and ordered individually, and each step id keys its
-own sequential rotation. A step is:
+`window_end_local`, `subject_series`) and `break_template_step` (`position`,
+`step_type`, `filler_pool_id`, `selection_strategy`, `target_ms`,
+`max_fit_attempts`). Rows rather than JSON on `filler_rule` because a step
+references a pool (a real foreign key, so a pool in use cannot be deleted from
+under a template, as for rules), the steps are edited and ordered individually,
+and each step id keys its own sequential rotation. A step is:
 
 - `single`: one item drawn from the pool by the selection strategy, exactly as a
   plain rule does (an empty pool or a non-positive duration skips the step);
@@ -2009,7 +2009,11 @@ instant the break would air and the channel's timezone in hand:
    configuration beats the channel's (block template, then block rule), and
    only then the channel's (template, then rule);
 3. within one step of that ladder, a template beats a plain rule of the same
-   kind, and the lowest `position` wins among equals.
+   kind, and the lowest `position` wins among equals;
+4. across those, the **series filter** of migration `0038` (issue #163): within
+   one step of the ladder a template that names the boundary's series beats one
+   that names none, and `position` decides only among templates of the same
+   specificity. See below.
 
 So with no window anywhere, a block rule still beats a channel template and a
 block template beats everything at channel scope; while a channel window is
@@ -2056,6 +2060,45 @@ replaces the template and its steps); MCP: `create_break_template`,
 `list_break_templates`; web UI: Break templates (list and step editor).
 Break templates cover the boundaries between programs; the breaks inside an
 item, between its segments, are the next section.
+
+### Series filter on a break template (migration `0038`, issue #163)
+
+A break used to be scoped to a channel or a block and to nothing else, so a
+bumper that names one series ("Estamos de volta com Pokemon") could only be
+wired to the whole block or the whole channel. On a block that airs more than one
+series it then aired at every series' break, and one block per show was the only
+way out.
+
+`break_template.subject_series` is a JSON array of series keys, `'[]'` by
+default and `'[]'` meaning "every boundary". One entry matches either
+`catalog_item.series_external_id` or its `series_title` (trimmed,
+case-insensitive, `domain.SeriesRef.MatchesSeries`), because the media sources do
+not all send an external id; an item without a series — a film, a special —
+is matched on its own title. Empty entries, duplicates and blanks are dropped and
+the list is capped at 20 names of 200 characters on write.
+
+The match is against the programme the boundary **belongs to**: the one about to
+air for a preroll, the one that just ended for a postroll and for a midroll (a
+midroll with nothing behind it, the first programme of a span, falls back to the
+programme ahead). Inside a split programme every segment is the same item, so the
+in-episode midroll uses the programme being split (`planBreaks` reads it from
+`prog.CatalogItemID`).
+
+The series of an airing comes from `channelInput.CatalogSeries`, one entry per
+catalogue item the channel can air, read in the same row as the duration
+(`catalogDurationCache`) and threaded to `pickBreak` as `end, next` series refs.
+A walked series item answers from its `spec` instead, since its episodes are not
+chosen until the walk runs and they are all one series.
+
+Filtering the **template** rather than a step is deliberate: steps run in order,
+so a filtered step beside an unfiltered fallback step would air two bumpers back
+to back at the boundary where the filter matches. One winner per boundary, as the
+ladder already guarantees. Plain `filler_rule`s are not filtered: they stay "the
+one item that closes the slot".
+
+REST and MCP share the field (`breaktemplate.Input.SubjectSeries`); the web UI
+offers a chip list with the tenant's series as suggestions (`GET /series?q=`) and
+the list page shows the filter per template.
 
 ### Daypart on a break template (migration `0032`, issue #121)
 

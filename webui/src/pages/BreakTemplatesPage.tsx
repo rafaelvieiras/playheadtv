@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { Loading, QueryError } from '@/components/QueryError'
-import { BREAK_KIND_LABELS, describeSteps, describeWindow } from '@/lib/breakTemplate'
+import { BREAK_KIND_LABELS, describeSteps, describeSubject, describeWindow } from '@/lib/breakTemplate'
 import { SCOPE_LABELS } from '@/lib/filler'
 import { api } from '@/lib/http'
 import type { Block, BreakTemplate, Channel } from '@/lib/types'
@@ -81,6 +81,7 @@ export function BreakTemplatesPage() {
               <TableHead>Name</TableHead>
               <TableHead>Steps</TableHead>
               <TableHead>Daypart</TableHead>
+              <TableHead>Series</TableHead>
               <TableHead>Position</TableHead>
               <TableHead className="text-right">Actions</TableHead>
             </TableRow>
@@ -88,7 +89,7 @@ export function BreakTemplatesPage() {
           <TableBody>
             {templates.length === 0 && (
               <TableRow>
-                <TableCell colSpan={7} className="text-center text-muted-foreground">
+                <TableCell colSpan={8} className="text-center text-muted-foreground">
                   No break templates yet.
                 </TableCell>
               </TableRow>
@@ -107,6 +108,7 @@ export function BreakTemplatesPage() {
                 <TableCell>{t.name || '—'}</TableCell>
                 <TableCell>{describeSteps(t)}</TableCell>
                 <TableCell>{describeWindow(t)}</TableCell>
+                <TableCell data-testid="break-template-subject">{describeSubject(t)}</TableCell>
                 <TableCell>{t.position}</TableCell>
                 <TableCell>
                   <div className="flex justify-end gap-2">

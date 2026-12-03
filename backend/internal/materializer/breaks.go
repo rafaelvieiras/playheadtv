@@ -77,6 +77,11 @@ type breakLoop struct {
 	// What is still owed before/after the next program.
 	owePre, oweMid, owePost bool
 
+	// prev is the series of the program that aired last in this fill, which is
+	// what the subject filter of a midroll and a postroll break is matched
+	// against (issue #163). Zero until the fill has aired a program.
+	prev domain.SeriesRef
+
 	tenantID, channelID string
 	generatedAt         int64
 	sourceID            *string
@@ -134,7 +139,7 @@ func (b *breakLoop) flushPost(cursor, limit time.Time, rot int) (entries []domai
 		return nil, cursor, true
 	}
 	b.owePost = false
-	parts := b.post.pickBreak(cursor)
+	parts := b.post.pickBreak(cursor, b.prev, b.prev)
 	if len(parts) == 0 {
 		return nil, cursor, true
 	}
@@ -159,13 +164,13 @@ func (b *breakLoop) flushPost(cursor, limit time.Time, rot int) (entries []domai
 // splitWithin sheds them — and then its postroll. Only a programme that does
 // not fit even with no breaks at all gives the slot back to the tail, which is
 // what makes a slot end with a programme instead of half an hour of idents.
-func (b *breakLoop) unit(cursor, limit time.Time, rotBefore int, plan func(start time.Time) (domain.EpgEntry, bool)) (entries []domain.EpgEntry, end time.Time, progIdx int, ok bool) {
+func (b *breakLoop) unit(cursor, limit time.Time, rotBefore int, next domain.SeriesRef, plan func(start time.Time) (domain.EpgEntry, bool)) (entries []domain.EpgEntry, end time.Time, progIdx int, ok bool) {
 	var mid, pre breakParts
 	if b.oweMid {
-		mid = b.mid.pickBreak(cursor)
+		mid = b.mid.pickBreak(cursor, b.prev, next)
 	}
 	if b.owePre {
-		pre = b.pre.pickBreak(cursor)
+		pre = b.pre.pickBreak(cursor, b.prev, next)
 	}
 	start := cursor.Add(time.Duration(mid.total()+pre.total()) * time.Millisecond)
 	prog, planned := plan(start)
@@ -175,7 +180,7 @@ func (b *breakLoop) unit(cursor, limit time.Time, rotBefore int, plan func(start
 	// A program cut into segments (cuts.go) is one unit: its segments and the
 	// breaks between them sit between the preroll and the postroll.
 	seg := segmenter{planner: b.cuts, mid: b.mid, channelID: b.channelID, blockID: b.blockID}
-	post := b.post.pickBreak(cursor)
+	post := b.post.pickBreak(cursor, next, next)
 	postMs := post.total()
 
 	progEntries := seg.split(prog)
@@ -213,6 +218,7 @@ func (b *breakLoop) unit(cursor, limit time.Time, rotBefore int, plan func(start
 	entries = append(entries, progEntries...)
 	entries = append(entries, b.partEntries(domain.EpgPostRoll, post, progEnd, rotBefore)...)
 	b.owePre, b.oweMid, b.owePost = true, true, false
+	b.prev = next
 	return entries, end, progIdx, true
 }
 

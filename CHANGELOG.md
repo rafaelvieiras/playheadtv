@@ -11,6 +11,24 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+### Added
+
+- A break template can be limited to the series it names
+  (`break_template.subject_series`, migration `0038`, issue #163). A bumper that
+  names a show — "Estamos de volta com Pokemon" — used to air at every break of
+  the channel or block it was attached to, so it landed in the middle of
+  unrelated shows; now it airs around the show it names. Each entry matches a
+  series title or its external id, trimmed and case-insensitive, and an item with
+  no series is matched on its own title (a film). A template that names series
+  beats one that does not within the same scope, and position decides among
+  templates of the same specificity; the preroll is matched against the program
+  about to air, the postroll and the midroll against the one that ended, and the
+  in-episode midroll against the program being split. An empty list keeps the
+  behaviour of every template written before this release. REST
+  (`POST/PUT /break-templates`), MCP (`create_break_template`) and the web editor
+  all take it; the editor offers the tenant's series as suggestions and the list
+  page shows the filter per template.
+
 ## [0.6.23] - 2026-12-02
 
 ### Fixed

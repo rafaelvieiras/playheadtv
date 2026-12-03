@@ -49,6 +49,11 @@ type channelInput struct {
 	BreakTemplates    []domain.BreakTemplate             // every break template scoped to this channel or one of its blocks, steps in order
 	PoolItems         map[string][]domain.FillerPoolItem // filler_pool_id -> ordered by rowid (insertion order)
 	CatalogDuration   map[string]int64                   // catalog_item_id -> duration_ms
+	// CatalogSeries is the series identity of every catalogue item the channel
+	// can air, keyed by catalog_item_id, for the subject filter of break
+	// templates (issue #163). An item the loader did not read is simply absent,
+	// and a break template that names series never matches it.
+	CatalogSeries map[string]domain.SeriesRef
 	// CutPlanner decides where a program is cut into segments (cuts.go); nil
 	// never cuts.
 	CutPlanner      CutPlanner
@@ -673,6 +678,10 @@ type seriesVisit struct {
 	// breakLoop). Used by the endless sequences (continuous items, dynamic
 	// blocks), where a unit must fit whole before the limit.
 	Unit *breakLoop
+	// Series is the series identity of the visit's episodes, for the subject
+	// filter of the break templates resolved between them (issue #163). The
+	// episodes of one walk are one series, so this is the whole visit's subject.
+	Series domain.SeriesRef
 	// BudgetEnd is where a duration visit ends (issue #122): the visit's own
 	// start plus its budget, never past the hard boundary. The caller sets it
 	// because only the caller knows when the visit started — a resumed visit
@@ -708,13 +717,33 @@ type midrollSource struct {
 	loc       *time.Location // the channel's timezone, for the daypart windows
 	pools     map[string][]domain.FillerPoolItem
 	durations map[string]int64
-	state     *selectionState
+	// series is the series identity of every catalogue item the channel can
+	// air, keyed by catalog_item.id, for the subject filter of break templates
+	// (issue #163).
+	series map[string]domain.SeriesRef
+	state  *selectionState
 
 	// steps holds the step sources of each template that has aired, keyed by
 	// template id: the window can send one source back and forth between two
 	// templates, and neither may lose its fill pickers (or its sequential
 	// rotation) in the process.
 	steps map[string][]*stepSource
+}
+
+// seriesOfItem returns the series identity a block item airs under (issue
+// #163): the series a walked item names, whose episodes are not chosen until the
+// walk runs, or the catalogue series of a fixed item. The zero ref means the
+// item names no series, which only unfiltered break templates match.
+func seriesOfItem(catalogSeries map[string]domain.SeriesRef, bi domain.BlockItem) domain.SeriesRef {
+	if bi.Series != nil {
+		return domain.SeriesRef{ExternalID: bi.Series.SeriesExternalID, Title: bi.Series.SeriesTitle}
+	}
+	return catalogSeries[bi.CatalogItemID]
+}
+
+// seriesOf is seriesOfItem against the channel input.
+func (in channelInput) seriesOf(bi domain.BlockItem) domain.SeriesRef {
+	return seriesOfItem(in.CatalogSeries, bi)
 }
 
 // budgetEndFor is where a duration visit ends: where the visit started (anchor,
@@ -860,7 +889,7 @@ func emitSeries(
 			}
 			var planned seriesSlot
 			var plannedStartMs int64
-			unitEntries, unitEnd, progIdx, unitOK := visit.Unit.unit(cursor, epLimit, rotBefore, func(start time.Time) (domain.EpgEntry, bool) {
+			unitEntries, unitEnd, progIdx, unitOK := visit.Unit.unit(cursor, epLimit, rotBefore, visit.Series, func(start time.Time) (domain.EpgEntry, bool) {
 				sl, planOK := run.plan(start.UnixMilli())
 				if !planOK || sl.Skip {
 					return domain.EpgEntry{}, false
@@ -926,7 +955,7 @@ func emitSeries(
 		// no block item id, so they are never mistaken for episodes when a
 		// later run rebuilds the cursor.
 		if prevEpisode && !slot.Skip {
-			if parts := visit.Mid.pickBreak(cursor); len(parts) > 0 {
+			if parts := visit.Mid.pickBreak(cursor, visit.Series, visit.Series); len(parts) > 0 {
 				midEnd := cursor.Add(time.Duration(parts.total()) * time.Millisecond)
 				if strict && midEnd.After(epLimit) {
 					// A break that does not fit the budget ends the visit: the
@@ -1131,6 +1160,7 @@ func fillLoopingBlock(
 	items []domain.BlockItem,
 	runs map[string]*seriesRun,
 	catalogDuration map[string]int64,
+	catalogSeries map[string]domain.SeriesRef,
 	cursor, target time.Time,
 	kind domain.EpgEntryKind,
 	tenantID, channelID string,
@@ -1204,7 +1234,7 @@ func fillLoopingBlock(
 			emptySeries = 0
 			run.catchUp(cursor.UnixMilli())
 			rot, nxt := idx, idx+1
-			visit := seriesVisit{Amount: run.amount, Done: resumeDone, RotIdx: &rot, RotNext: &nxt, Unit: br, Report: report}
+			visit := seriesVisit{Amount: run.amount, Done: resumeDone, RotIdx: &rot, RotNext: &nxt, Unit: br, Report: report, Series: seriesOfItem(catalogSeries, bi)}
 			// The first visit of the walk is the one a kept head may have cut
 			// short: its budget is anchored to the last boundary the previous
 			// generation left behind, advanced to the boundary the head reaches.
@@ -1249,7 +1279,7 @@ func fillLoopingBlock(
 		if durMs <= 0 {
 			break
 		}
-		unitEntries, end, progIdx, ok := br.unit(cursor, target, idx, func(start time.Time) (domain.EpgEntry, bool) {
+		unitEntries, end, progIdx, ok := br.unit(cursor, target, idx, seriesOfItem(catalogSeries, bi), func(start time.Time) (domain.EpgEntry, bool) {
 			return domain.EpgEntry{
 				ID:                   uuid.NewString(),
 				TenantID:             tenantID,
@@ -1525,7 +1555,7 @@ func expandLayer(in channelInput, now, scanFrom, windowEnd time.Time, state *sel
 		if start.Equal(in.KeptUntil) {
 			anchor = in.ContinuousVisitStart
 		}
-		loopEntries, end := fillLoopingBlock(in.BlockItems[continuous.RunKey()], in.Series, in.CatalogDuration, start, to, domain.EpgProgram, in.TenantID, in.ChannelID, generatedAt, &continuous.ID, continuousKey, resume, br, resolveFillerRule(in.FillerRules, domain.FillerTail, continuous.RunKey(), in.ChannelID), in.PoolItems, anchor, playOnce(continuous.RunKey()), state, in.Budget)
+		loopEntries, end := fillLoopingBlock(in.BlockItems[continuous.RunKey()], in.Series, in.CatalogDuration, in.CatalogSeries, start, to, domain.EpgProgram, in.TenantID, in.ChannelID, generatedAt, &continuous.ID, continuousKey, resume, br, resolveFillerRule(in.FillerRules, domain.FillerTail, continuous.RunKey(), in.ChannelID), in.PoolItems, anchor, playOnce(continuous.RunKey()), state, in.Budget)
 		entries = append(entries, loopEntries...)
 		// Whole units no longer fit: the block's tail policy decides what
 		// covers the leftover, and only then does the tail filler (issue #108).
@@ -1636,8 +1666,19 @@ func expandLayer(in channelInput, now, scanFrom, windowEnd time.Time, state *sel
 				emit(p.item.CatalogItemID, p.dur, kind)
 			}
 		}
-		insertFiller := func(src *midrollSource, kind domain.EpgEntryKind) {
-			emitBreak(src.pickBreak(cursor), kind)
+		insertFiller := func(src *midrollSource, kind domain.EpgEntryKind, subject domain.SeriesRef) {
+			emitBreak(src.pickBreak(cursor, subject, subject), kind)
+		}
+		// The preroll belongs to the first item of the block and the postroll to
+		// the last one, which is the series their subject filter is matched
+		// against (issue #163). The postroll is picked before the list runs
+		// because its length is reserved out of the occurrence boundary, so it
+		// names the last authored item even if that item is the one the cutoff
+		// drops.
+		firstSubject, lastSubject := domain.SeriesRef{}, domain.SeriesRef{}
+		if len(items) > 0 {
+			firstSubject = in.seriesOf(items[0])
+			lastSubject = in.seriesOf(items[len(items)-1])
 		}
 
 		if in.DynamicBlockIDs[occ.BlockID] {
@@ -1657,7 +1698,7 @@ func expandLayer(in channelInput, now, scanFrom, windowEnd time.Time, state *sel
 			br := newBreakLoop(pre, mid, post, stageFresh, in.TenantID, in.ChannelID, generatedAt, &scheduleItemID)
 			br.sheds = in.Shed
 			br.cuts, br.blockID = in.CutPlanner, occ.BlockID
-			loopEntries, newCursor := fillLoopingBlock(items, in.Series, in.CatalogDuration, cursor, nominalNextStart, domain.EpgProgram, in.TenantID, in.ChannelID, generatedAt, &scheduleItemID, cursorKey, 0, br, tailRule, in.PoolItems, time.Time{}, false, state, in.Budget)
+			loopEntries, newCursor := fillLoopingBlock(items, in.Series, in.CatalogDuration, in.CatalogSeries, cursor, nominalNextStart, domain.EpgProgram, in.TenantID, in.ChannelID, generatedAt, &scheduleItemID, cursorKey, 0, br, tailRule, in.PoolItems, time.Time{}, false, state, in.Budget)
 			entries = append(entries, loopEntries...)
 			cursor = newCursor
 			// The leftover of the last round belongs to the block's tail policy
@@ -1682,7 +1723,7 @@ func expandLayer(in channelInput, now, scanFrom, windowEnd time.Time, state *sel
 			continue
 		}
 
-		insertFiller(preroll, domain.EpgPreRoll)
+		insertFiller(preroll, domain.EpgPreRoll, firstSubject)
 
 		// Overrun policy (issue #10): "stop before end", but only when
 		// hasNextOccurrence — a manual block's own nominal start is never
@@ -1705,7 +1746,7 @@ func expandLayer(in channelInput, now, scanFrom, windowEnd time.Time, state *sel
 		var postrollParts breakParts
 		itemsCutoff := nominalNextStart
 		if hasNextOccurrence {
-			postrollParts = postroll.pickBreak(cursor)
+			postrollParts = postroll.pickBreak(cursor, lastSubject, lastSubject)
 			if len(postrollParts) > 0 {
 				itemsCutoff = nominalNextStart.Add(-time.Duration(postrollParts.total()) * time.Millisecond)
 			}
@@ -1733,7 +1774,7 @@ func expandLayer(in channelInput, now, scanFrom, windowEnd time.Time, state *sel
 			if idx == len(items)-1 && !repeat {
 				return true
 			}
-			parts := midSrc.pickBreak(cursor)
+			parts := midSrc.pickBreak(cursor, in.seriesOf(items[idx]), in.seriesOf(items[(idx+1)%len(items)]))
 			if len(parts) == 0 {
 				return true
 			}
@@ -1759,7 +1800,7 @@ func expandLayer(in channelInput, now, scanFrom, windowEnd time.Time, state *sel
 				// occurrence boundary the caller reserved for it (issue #10).
 				return nil, false
 			}
-			return midSrc.pickBreak(at), false
+			return midSrc.pickBreak(at, in.seriesOf(items[idx]), in.seriesOf(items[idx])), false
 		}
 
 		// A manual block set to repeat starts its list over whenever it ends,
@@ -1792,7 +1833,7 @@ func expandLayer(in channelInput, now, scanFrom, windowEnd time.Time, state *sel
 					if run == nil || run.empty() {
 						continue
 					}
-					visit := seriesVisit{Amount: run.amount, Mid: midSrc, Cuts: in.CutPlanner, BlockID: occ.BlockID, Report: in.Budget}
+					visit := seriesVisit{Amount: run.amount, Mid: midSrc, Cuts: in.CutPlanner, BlockID: occ.BlockID, Report: in.Budget, Series: in.seriesOf(bi)}
 					// A duration amount gives the visit a hard end of its own
 					// (issue #122): the block's tail fills what the episodes
 					// left and the next item starts on that boundary, so the
@@ -1924,7 +1965,7 @@ func expandLayer(in channelInput, now, scanFrom, windowEnd time.Time, state *sel
 			// No cutoff was reserved for this one, so pick it fresh — same
 			// as preroll/midroll above. A repeating block that ran up to the
 			// window's end has not ended, so it has no sign-off yet.
-			insertFiller(postroll, domain.EpgPostRoll)
+			insertFiller(postroll, domain.EpgPostRoll, lastSubject)
 		}
 
 		postActualEnd := cursor
