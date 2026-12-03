@@ -198,7 +198,7 @@ func TestResolveBreak_PrecedenceAndScope(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			r, tm := resolveBreak(tc.rules, tc.tmpls, domain.FillerMidRoll, "b", "c", t0, time.UTC, domain.SeriesRef{})
+			r, tm := resolveBreak(tc.rules, tc.tmpls, domain.FillerMidRoll, "b", "c", t0, time.UTC, domain.SeriesRef{}, domain.SeriesRef{})
 			got := ""
 			switch {
 			case r != nil && tm != nil:
@@ -223,7 +223,7 @@ func TestResolveBreak_PlainRulePathMatchesResolveFillerRule(t *testing.T) {
 	}
 	for _, blk := range []string{"", "blk", "other"} {
 		old := resolveFillerRule(rules, domain.FillerPreRoll, blk, "c")
-		got, tm := resolveBreak(rules, nil, domain.FillerPreRoll, blk, "c", t0, time.UTC, domain.SeriesRef{})
+		got, tm := resolveBreak(rules, nil, domain.FillerPreRoll, blk, "c", t0, time.UTC, domain.SeriesRef{}, domain.SeriesRef{})
 		if tm != nil || (old == nil) != (got == nil) || (old != nil && old.ID != got.ID) {
 			t.Fatalf("block %q: resolveBreak %v, resolveFillerRule %v", blk, got, old)
 		}
@@ -681,7 +681,7 @@ func TestResolveBreak_DaypartLadder(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			r, tm := resolveBreak(tc.rules, tc.tmpls, domain.FillerMidRoll, "b", "c", tc.at, time.UTC, domain.SeriesRef{})
+			r, tm := resolveBreak(tc.rules, tc.tmpls, domain.FillerMidRoll, "b", "c", tc.at, time.UTC, domain.SeriesRef{}, domain.SeriesRef{})
 			got := ""
 			switch {
 			case r != nil && tm != nil:

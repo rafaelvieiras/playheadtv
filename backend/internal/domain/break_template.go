@@ -30,6 +30,39 @@ const (
 	MaxBreakSubjectLen = 200
 )
 
+// SubjectOn names the side of a boundary the series filter of a template reads
+// (issue #165). A break sits between two programmes, and which of them a bumper
+// names is a property of the bumper: "estamos de volta com X" names the one that
+// ended, "a seguir, X" names the one about to air.
+type SubjectOn string
+
+const (
+	// SubjectOnEnded matches the programme the boundary follows, the one that
+	// ended. It is the zero value's meaning, so a template written before the
+	// column existed reads exactly as it did.
+	SubjectOnEnded SubjectOn = "ended"
+	// SubjectOnNext matches the programme about to air.
+	SubjectOnNext SubjectOn = "next"
+)
+
+// Or returns the value the column means: an empty one (a row written before
+// migration 0039, an API input that omits it) is SubjectOnEnded.
+func (s SubjectOn) Or() SubjectOn {
+	if s == "" {
+		return SubjectOnEnded
+	}
+	return s
+}
+
+// ValidSubjectOn reports whether s (empty included) is a known side.
+func ValidSubjectOn(s SubjectOn) bool {
+	switch s.Or() {
+	case SubjectOnEnded, SubjectOnNext:
+		return true
+	}
+	return false
+}
+
 // BreakTemplateStep is one step of a BreakTemplate, aired in Position order.
 type BreakTemplateStep struct {
 	ID              string            `json:"id"`
@@ -75,6 +108,11 @@ type BreakTemplate struct {
 	// every boundary. Within one scope level a template with a subject beats one
 	// without, and only then does Position decide.
 	SubjectSeries []string `json:"subject_series"`
+	// SubjectOn says which programme at the boundary SubjectSeries is compared
+	// against (issue #165): the one that ended (SubjectOnEnded, the default and
+	// what every row written before the column meant) or the one about to air
+	// (SubjectOnNext). It only means something together with a subject.
+	SubjectOn SubjectOn `json:"subject_on"`
 }
 
 // SeriesRef is the series identity of one catalogue item (issue #163): the
@@ -105,6 +143,28 @@ func (s SeriesRef) MatchesSeries(key string) bool {
 
 // HasSubject reports whether the template is limited to some series.
 func (t BreakTemplate) HasSubject() bool { return len(t.SubjectSeries) > 0 }
+
+// SubjectRef picks the programme a template's filter reads out of the two the
+// boundary sits between (issue #165): ended for a "welcome back" bumper, next
+// for an "up next" one. A zero ref means the boundary has no programme on that
+// side, which no named series matches.
+func (t BreakTemplate) SubjectRef(ended, next SeriesRef) SeriesRef {
+	if t.SubjectOn.Or() == SubjectOnNext {
+		return next
+	}
+	return ended
+}
+
+// MatchesBoundary reports whether the template applies to a boundary between
+// the programmes ended and next: it reads the side it names (SubjectRef) and
+// compares it against the subject. A template without a subject applies to
+// every boundary, whichever side it would have read.
+func (t BreakTemplate) MatchesBoundary(ended, next SeriesRef) bool {
+	if !t.HasSubject() {
+		return true
+	}
+	return t.MatchesSubject(t.SubjectRef(ended, next))
+}
 
 // MatchesSubject reports whether the template applies to a boundary whose
 // programme has the series identity ref. A template without a subject applies

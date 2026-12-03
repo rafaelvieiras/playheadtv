@@ -141,10 +141,10 @@ func TestBreakTemplate_SubjectMatchesInsideASplitProgram(t *testing.T) {
 		singleStepTemplate("showb-mid", domain.FillerMidRoll, 0, "showb", []string{"Show B"}),
 	}
 	at := t0.Add(time.Hour)
-	if _, tm := resolveBreak(nil, templates, domain.FillerMidRoll, "rot", "chan1", at, time.UTC, domain.SeriesRef{Title: "Show B"}); tm == nil || tm.ID != "showb-mid" {
+	if _, tm := resolveBreak(nil, templates, domain.FillerMidRoll, "rot", "chan1", at, time.UTC, domain.SeriesRef{Title: "Show B"}, domain.SeriesRef{}); tm == nil || tm.ID != "showb-mid" {
 		t.Fatalf("a Show B boundary picked %v, want showb-mid", tm)
 	}
-	if _, tm := resolveBreak(nil, templates, domain.FillerMidRoll, "rot", "chan1", at, time.UTC, domain.SeriesRef{Title: "Show A"}); tm == nil || tm.ID != "generic-mid" {
+	if _, tm := resolveBreak(nil, templates, domain.FillerMidRoll, "rot", "chan1", at, time.UTC, domain.SeriesRef{Title: "Show A"}, domain.SeriesRef{}); tm == nil || tm.ID != "generic-mid" {
 		t.Fatalf("a Show A boundary picked %v, want generic-mid", tm)
 	}
 }

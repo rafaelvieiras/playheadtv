@@ -439,6 +439,33 @@ func TestMCPToolsEndToEnd(t *testing.T) {
 	if len(bt.SubjectSeries) != 1 || bt.SubjectSeries[0] != "Power Rangers" {
 		t.Fatalf("create_break_template subject_series = %v, want [Power Rangers]", bt.SubjectSeries)
 	}
+	// Which side of the boundary the filter reads is part of the same surface
+	// (issue #165). It defaults to the ended side, and a replace can move it;
+	// the template is put back so the rest of this run sees the same breaks.
+	if bt.SubjectOn != domain.SubjectOnEnded {
+		t.Fatalf("create_break_template subject_on = %q, want ended", bt.SubjectOn)
+	}
+	updated := callTool[domain.BreakTemplate](t, ctx, session, "update_break_template", map[string]any{
+		"id":         bt.ID,
+		"scope_type": "channel", "scope_id": ch.ID, "kind": "midroll", "name": "Break",
+		"subject_series": []string{"Power Rangers"}, "subject_on": "next",
+		"steps": []map[string]any{
+			{"step_type": "single", "filler_pool_id": pool.ID, "selection_strategy": "random"},
+			{"step_type": "fill", "filler_pool_id": pool.ID, "selection_strategy": "sequential", "target_ms": 240000, "max_fit_attempts": 3},
+		},
+	})
+	if updated.SubjectOn != domain.SubjectOnNext {
+		t.Fatalf("update_break_template subject_on = %q, want next", updated.SubjectOn)
+	}
+	callTool[domain.BreakTemplate](t, ctx, session, "update_break_template", map[string]any{
+		"id":         bt.ID,
+		"scope_type": "channel", "scope_id": ch.ID, "kind": "midroll", "name": "Break",
+		"subject_series": []string{"Power Rangers"}, "subject_on": "ended",
+		"steps": []map[string]any{
+			{"step_type": "single", "filler_pool_id": pool.ID, "selection_strategy": "random"},
+			{"step_type": "fill", "filler_pool_id": pool.ID, "selection_strategy": "sequential", "target_ms": 240000, "max_fit_attempts": 3},
+		},
+	})
 	btList := callTool[struct {
 		Templates []domain.BreakTemplate `json:"templates"`
 	}](t, ctx, session, "list_break_templates", nil)
@@ -605,13 +632,30 @@ func TestMCPToolsEndToEnd(t *testing.T) {
 	if len(epgOut.Entries) == 0 {
 		t.Fatal("preview_epg: materializer never produced an epg_entry for the schedule item within the deadline")
 	}
-	entryFound := false
+	// The occurrence created above is in the guide, starting at the instant it
+	// was given. It owns the slot it landed in, and what fills that slot depends
+	// on the clock: a 90-minute movie does not fit in whatever is left of an
+	// hourly grid, so the slot is closed by filler and the movie airs in the
+	// following one, sourced from the other schedule item this fixture leaves on
+	// the block. Asserting that the created occurrence and the movie share one
+	// entry made this test pass before the hour boundary and fail after it; the
+	// two facts below hold at any hour.
+	sourcedFromItem := false
 	for _, e := range epgOut.Entries {
-		if e.SourceScheduleItemID != nil && *e.SourceScheduleItemID == item.ID && e.CatalogItemID == movieItemID {
-			entryFound = true
+		if e.SourceScheduleItemID != nil && *e.SourceScheduleItemID == item.ID && e.StartAt >= startAt {
+			sourcedFromItem = true
 		}
 	}
-	if !entryFound {
-		t.Fatalf("preview_epg: no entry sourced from schedule item %s / catalog item %s, got %+v", item.ID, movieItemID, epgOut.Entries)
+	if !sourcedFromItem {
+		t.Fatalf("preview_epg: no entry is sourced from schedule item %s, got %+v", item.ID, epgOut.Entries)
+	}
+	movieAired := false
+	for _, e := range epgOut.Entries {
+		if e.Kind == domain.EpgProgram && e.CatalogItemID == movieItemID {
+			movieAired = true
+		}
+	}
+	if !movieAired {
+		t.Fatalf("preview_epg: the block's item %s never aired as a programme in the window, got %+v", movieItemID, epgOut.Entries)
 	}
 }

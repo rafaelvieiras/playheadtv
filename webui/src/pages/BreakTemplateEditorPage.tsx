@@ -29,6 +29,7 @@ import {
   summarizeDraft,
   templateToDraft,
   type StepDraft,
+  type SubjectOn,
   type TemplateDraft,
   type TemplateProblem,
 } from '@/lib/breakTemplate'
@@ -339,6 +340,22 @@ export function BreakTemplateEditorPage() {
               Add
             </Button>
           </div>
+          <div className="flex items-center gap-2" role="group" aria-label="Which programme the filter reads">
+            <span className="text-sm text-muted-foreground">Match the series of</span>
+            <Select
+              value={current.subject_on}
+              onValueChange={(v) => patch({ subject_on: v as SubjectOn })}
+              disabled={current.subject_series.length === 0}
+            >
+              <SelectTrigger id="bt-subject-on" className="w-56" data-testid="bt-subject-on">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ended">The programme that ended</SelectItem>
+                <SelectItem value="next">The programme about to air</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
           {current.subject_series.length > 0 && (
             <ul className="flex flex-wrap gap-2" data-testid="bt-subject-list">
               {current.subject_series.map((key) => (
@@ -359,10 +376,13 @@ export function BreakTemplateEditorPage() {
             </ul>
           )}
           <FieldError id={field('bt-subject').errorId}>{errors['bt-subject']}</FieldError>
+          <FieldError id={field('bt-subject-on').errorId}>{errors['bt-subject-on']}</FieldError>
           <FieldDescription>
             Limit this break to the programmes of these series, so a bumper that names a show only airs around it. Each
             entry is matched against the series title or its external id. Leave it empty to apply to every programme; a
-            template that names series beats one that does not at the same scope.
+            template that names series beats one that does not at the same scope. The side is which of the two
+            programmes at the boundary is read: the one that ended for a "welcome back" bumper, the one about to air
+            for an "up next" bumper. A boundary with nothing on the side it reads keeps the unfiltered template.
           </FieldDescription>
         </Field>
       </FieldGroup>

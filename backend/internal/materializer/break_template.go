@@ -11,7 +11,7 @@ import (
 
 // breakTemplateColumns/breakStepColumns alias the columns whose DB name does
 // not spell out to the struct field (see AGENTS.md, scan.go).
-const breakTemplateColumns = "id, tenant_id, scope_type AS scope, scope_id, kind, name, position, window_start_local, window_end_local, created_at, subject_series"
+const breakTemplateColumns = "id, tenant_id, scope_type AS scope, scope_id, kind, name, position, window_start_local, window_end_local, created_at, subject_series, subject_on"
 const breakStepColumns = "id, break_template_id, position, step_type, filler_pool_id, selection_strategy AS selection, target_ms, max_fit_attempts"
 
 // loadBreakTemplates reads the break templates scoped to the channel or to any
@@ -89,16 +89,17 @@ func resolveFillerRuleAt(rules []domain.FillerRule, kind domain.FillerKind, scop
 
 // resolveTemplateAt picks the template of kind scoped exactly to (scope,
 // scopeID) that airs at the instant at (see domain.BreakTemplate.WindowContains)
-// and whose subject covers the series subject (issue #163). withWindow selects
-// the half of the ladder to look at: true for templates a daypart window covers
-// at, false for the windowless ones. nil when nothing matches.
+// and whose subject covers the series the boundary has on the side the template
+// reads (issues #163 and #165). withWindow selects the half of the ladder to look
+// at: true for templates a daypart window covers at, false for the windowless
+// ones. nil when nothing matches.
 //
 // A template that names series beats one that does not: the author who wrote a
 // bumper for one show meant it for that show, while the unfiltered template is
 // the one that covers the rest. Position decides among templates of the same
 // specificity, so a named template at position 5 still wins over a generic one
 // at position 0.
-func resolveTemplateAt(templates []domain.BreakTemplate, kind domain.FillerKind, scope domain.FillerScope, scopeID string, at time.Time, loc *time.Location, withWindow bool, subject domain.SeriesRef) *domain.BreakTemplate {
+func resolveTemplateAt(templates []domain.BreakTemplate, kind domain.FillerKind, scope domain.FillerScope, scopeID string, at time.Time, loc *time.Location, withWindow bool, ended, next domain.SeriesRef) *domain.BreakTemplate {
 	var best, generic *domain.BreakTemplate
 	for i := range templates {
 		t := &templates[i]
@@ -108,7 +109,7 @@ func resolveTemplateAt(templates []domain.BreakTemplate, kind domain.FillerKind,
 		if t.HasWindow() != withWindow || !t.WindowContains(at, loc) {
 			continue
 		}
-		if !t.MatchesSubject(subject) {
+		if !t.MatchesBoundary(ended, next) {
 			continue
 		}
 		if !t.HasSubject() {
@@ -142,33 +143,37 @@ func resolveTemplateAt(templates []domain.BreakTemplate, kind domain.FillerKind,
 //     template beats a rule of the same kind;
 //  3. among several candidates at one step of the ladder, the one that names
 //     the boundary's series wins, and the lowest position decides among equals
-//     (issue #163) — see resolveTemplateAt.
+//     (issue #163) — see resolveTemplateAt. Which of the two programmes at the
+//     boundary that series is read from is the template's own subject_on
+//     (issue #165).
 //
-// at is the instant the break would air, loc is the channel's timezone and
-// subject is the series of the programme the boundary belongs to (the one
-// about to air for a preroll, the one that ended for a postroll and for a
-// midroll). At most one of the two results is non-nil; both are nil when
-// nothing applies. The plain-rule path is exactly resolveFillerRule, which has
-// no window and no subject: a rule is "whatever closes the slot", and its pool
-// is already scoped.
-func resolveBreak(rules []domain.FillerRule, templates []domain.BreakTemplate, kind domain.FillerKind, blockID, channelID string, at time.Time, loc *time.Location, subject domain.SeriesRef) (*domain.FillerRule, *domain.BreakTemplate) {
+// at is the instant the break would air, loc is the channel's timezone, and
+// ended/next are the series of the programmes the boundary sits between. A
+// zero ref means that side is unknown (the end of a block, the end of the
+// schedule), which a template naming series reads as "no match" and so falls
+// through to the unfiltered template of the same scope; a template that names
+// none matches either way. At most one of the two results is non-nil; both are
+// nil when nothing applies. The plain-rule path is exactly resolveFillerRule,
+// which has no window and no subject: a rule is "whatever closes the slot", and
+// its pool is already scoped.
+func resolveBreak(rules []domain.FillerRule, templates []domain.BreakTemplate, kind domain.FillerKind, blockID, channelID string, at time.Time, loc *time.Location, ended, next domain.SeriesRef) (*domain.FillerRule, *domain.BreakTemplate) {
 	if blockID != "" {
-		if t := resolveTemplateAt(templates, kind, domain.ScopeBlock, blockID, at, loc, true, subject); t != nil {
+		if t := resolveTemplateAt(templates, kind, domain.ScopeBlock, blockID, at, loc, true, ended, next); t != nil {
 			return nil, t
 		}
 	}
-	if t := resolveTemplateAt(templates, kind, domain.ScopeChannel, channelID, at, loc, true, subject); t != nil {
+	if t := resolveTemplateAt(templates, kind, domain.ScopeChannel, channelID, at, loc, true, ended, next); t != nil {
 		return nil, t
 	}
 	if blockID != "" {
-		if t := resolveTemplateAt(templates, kind, domain.ScopeBlock, blockID, at, loc, false, subject); t != nil {
+		if t := resolveTemplateAt(templates, kind, domain.ScopeBlock, blockID, at, loc, false, ended, next); t != nil {
 			return nil, t
 		}
 		if r := resolveFillerRuleAt(rules, kind, domain.ScopeBlock, blockID); r != nil {
 			return r, nil
 		}
 	}
-	if t := resolveTemplateAt(templates, kind, domain.ScopeChannel, channelID, at, loc, false, subject); t != nil {
+	if t := resolveTemplateAt(templates, kind, domain.ScopeChannel, channelID, at, loc, false, ended, next); t != nil {
 		return nil, t
 	}
 	return resolveFillerRuleAt(rules, kind, domain.ScopeChannel, channelID), nil
@@ -190,9 +195,11 @@ type stepSource struct {
 	picker *fitPicker
 }
 
-// pickBreak draws the break to air at the boundary at, for a programme of
-// series end or next (issue #163): every step of the template in order, or the
-// one item of the plain rule. A nil result airs nothing (no rule, empty pools).
+// pickBreak draws the break to air at the boundary at, between a programme of
+// series end and one of series next (issues #163 and #165): every step of the
+// template in order, or the one item of the plain rule. A nil result airs
+// nothing (no rule, empty pools). Either ref may be zero, which means that side
+// of the boundary is unknown.
 //
 // A 'single' step airs one item exactly as a plain rule does (an empty pool or
 // a non-positive duration skips the step). A 'fill' step airs whole items until
@@ -204,7 +211,7 @@ func (m *midrollSource) pickBreak(at time.Time, end, next domain.SeriesRef) brea
 	if m == nil {
 		return nil
 	}
-	rule, tmpl := resolveBreak(m.rules, m.templates, m.kind, m.blockID, m.channelID, at, m.loc, m.subjectFor(end, next))
+	rule, tmpl := resolveBreak(m.rules, m.templates, m.kind, m.blockID, m.channelID, at, m.loc, m.endedSide(end, next), next)
 	if tmpl == nil {
 		if rule == nil {
 			return nil
@@ -358,7 +365,14 @@ func (in channelInput) breakSource(kind domain.FillerKind, blockID string, loc *
 // that ended for a postroll and for a midroll. A midroll with nothing behind it
 // (the first programme of a span) falls back to the programme ahead, so a
 // filtered template still reaches the breaks it was written for.
-func (m *midrollSource) subjectFor(end, next domain.SeriesRef) domain.SeriesRef {
+// endedSide is the programme the "ended" side of a boundary means for this
+// source. A preroll has no programme behind it — nothing ended, the break sits
+// before the programme about to air — so its ended side is that programme,
+// which is what every preroll template has always been matched against. A
+// postroll and a midroll read the programme that aired, and fall back to the
+// next one when the caller does not know it (a midroll picked before the walk
+// decides what follows).
+func (m *midrollSource) endedSide(end, next domain.SeriesRef) domain.SeriesRef {
 	if m.kind == domain.FillerPreRoll {
 		return next
 	}

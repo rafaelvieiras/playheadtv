@@ -243,3 +243,75 @@ func TestBreakTemplatesSubjectSeries(t *testing.T) {
 		t.Fatalf("too many series: status = %d, want 400 (body %s)", rec.Code, rec.Body.String())
 	}
 }
+
+// SubjectOn (issue #165): which programme at the boundary the series filter
+// reads. It defaults to the ended side — the behaviour of every row written
+// before the column — and a side without a subject is refused instead of being
+// stored as a field that does nothing.
+func TestBreakTemplatesSubjectOn(t *testing.T) {
+	_, mux := newTestDB(t)
+	rec := doRequest(t, mux, "POST", "/filler-pools", `{"name":"Bumpers"}`)
+	var pool domain.FillerPool
+	json.Unmarshal(rec.Body.Bytes(), &pool)
+	steps := btStep("single", pool.ID, "")
+
+	rec = doRequest(t, mux, "POST", "/break-templates",
+		`{"scope_type":"channel","scope_id":"c","kind":"midroll","subject_series":["Power Rangers"],"subject_on":"next","steps":[`+steps+`]}`)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create next: status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	var bt domain.BreakTemplate
+	json.Unmarshal(rec.Body.Bytes(), &bt)
+	if bt.SubjectOn != domain.SubjectOnNext {
+		t.Fatalf("subject_on = %q, want next", bt.SubjectOn)
+	}
+	rec = doRequest(t, mux, "GET", "/break-templates/"+bt.ID, "")
+	var got domain.BreakTemplate
+	json.Unmarshal(rec.Body.Bytes(), &got)
+	if got.SubjectOn != domain.SubjectOnNext {
+		t.Fatalf("subject_on after GET = %q, want next", got.SubjectOn)
+	}
+
+	// Omitted: the row reads and serves the ended side.
+	rec = doRequest(t, mux, "POST", "/break-templates",
+		`{"scope_type":"channel","scope_id":"c","kind":"preroll","subject_series":["Dexter"],"steps":[`+steps+`]}`)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create default: status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	var dflt domain.BreakTemplate
+	json.Unmarshal(rec.Body.Bytes(), &dflt)
+	if dflt.SubjectOn != domain.SubjectOnEnded {
+		t.Fatalf("default subject_on = %q, want ended", dflt.SubjectOn)
+	}
+
+	// An unknown side is a 400.
+	rec = doRequest(t, mux, "POST", "/break-templates",
+		`{"scope_type":"channel","scope_id":"c","kind":"midroll","subject_series":["Dexter"],"subject_on":"before","steps":[`+steps+`]}`)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("bad subject_on: status = %d, want 400 (body %s)", rec.Code, rec.Body.String())
+	}
+
+	// A side without a subject is a 400, not a stored no-op.
+	rec = doRequest(t, mux, "POST", "/break-templates",
+		`{"scope_type":"channel","scope_id":"c","kind":"midroll","subject_on":"next","steps":[`+steps+`]}`)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("subject_on without series: status = %d, want 400 (body %s)", rec.Code, rec.Body.String())
+	}
+
+	// A PUT replaces it, and dropping the series while keeping the side is
+	// refused for the same reason.
+	rec = doRequest(t, mux, "PUT", "/break-templates/"+bt.ID,
+		`{"scope_type":"channel","scope_id":"c","kind":"midroll","subject_series":["Dexter"],"subject_on":"ended","steps":[`+steps+`]}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("replace: status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	json.Unmarshal(rec.Body.Bytes(), &got)
+	if got.SubjectOn != domain.SubjectOnEnded {
+		t.Fatalf("subject_on after PUT = %q, want ended", got.SubjectOn)
+	}
+	rec = doRequest(t, mux, "PUT", "/break-templates/"+bt.ID,
+		`{"scope_type":"channel","scope_id":"c","kind":"midroll","subject_on":"next","steps":[`+steps+`]}`)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("replace without series: status = %d, want 400 (body %s)", rec.Code, rec.Body.String())
+	}
+}

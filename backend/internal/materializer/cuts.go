@@ -191,6 +191,9 @@ func (s segmenter) planBreaks(prog domain.EpgEntry, cuts []int64) []plannedBreak
 		if subject.IsZero() {
 			subject = s.mid.ref(prog.CatalogItemID)
 		}
+		// Both sides of the boundary are the same programme: an in-episode
+		// midroll sits inside the show, so a template that reads the next side
+		// still reads the programme being split (issue #165).
 		parts := s.mid.pickBreak(time.UnixMilli(segStart).UTC(), subject, subject)
 		cutAt := segStart + (c - segFrom)
 		planned = append(planned, plannedBreak{cut: c, at: cutAt, parts: parts})

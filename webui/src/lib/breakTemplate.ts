@@ -29,6 +29,8 @@ export const MAX_BREAK_STEPS = 10
 export const MAX_BREAK_NAME = 100
 // domain.MaxBreakSubjectSeries / MaxBreakSubjectLen: how many series one
 // template may name and how long one name may be (issue #163).
+export type SubjectOn = 'ended' | 'next'
+
 export const MAX_BREAK_SUBJECT_SERIES = 20
 export const MAX_BREAK_SUBJECT_LEN = 200
 // domain.MaxBreakTargetMs (one hour), kept in both units the editor needs.
@@ -59,6 +61,8 @@ export interface TemplateDraft {
   // The series the template is limited to (issue #163); empty applies it to
   // every programme.
   subject_series: string[]
+  // Which side of the boundary the series filter reads (issue #165).
+  subject_on: SubjectOn
   steps: StepDraft[]
 }
 
@@ -89,6 +93,7 @@ export function emptyDraft(): TemplateDraft {
     window_start_local: '',
     window_end_local: '',
     subject_series: [],
+    subject_on: 'ended',
     steps: [emptyStep()],
   }
 }
@@ -103,6 +108,9 @@ export function templateToDraft(t: BreakTemplate): TemplateDraft {
     window_start_local: t.window_start_local ?? '',
     window_end_local: t.window_end_local ?? '',
     subject_series: t.subject_series ?? [],
+    // A row written before the column reads as the ended side, which is what it
+    // always meant.
+    subject_on: t.subject_on ?? 'ended',
     steps: t.steps.map((s) => ({
       key: newStepKey(),
       step_type: s.step_type,
@@ -174,6 +182,12 @@ export function draftProblems(d: TemplateDraft): TemplateProblem[] {
     })
   } else if (series.some((k) => k.length > MAX_BREAK_SUBJECT_LEN)) {
     problems.push({ id: 'bt-subject', message: `A series name must be at most ${MAX_BREAK_SUBJECT_LEN} characters.` })
+  } else if (series.length === 0 && d.subject_on !== 'ended') {
+    // A side without a subject filters nothing, and the server refuses it.
+    problems.push({
+      id: 'bt-subject-on',
+      message: 'Choose the boundary side only together with at least one series.',
+    })
   }
   if (d.steps.length === 0) {
     problems.push({ id: 'bt-steps', message: 'Add at least one step.' })
@@ -224,6 +238,12 @@ export function mapTemplateMessage(message: string): TemplateProblem | null {
   }
   if (text.startsWith('name ')) return { id: 'bt-name', message: `The name must be at most ${MAX_BREAK_NAME} characters.` }
   if (text.startsWith('window_')) return { id: 'bt-window', message: 'Set both times of the window in HH:MM, and make them differ.' }
+  if (text.startsWith('subject_on')) {
+    return {
+      id: 'bt-subject-on',
+      message: 'Pick which programme the filter reads: the one that ended or the one about to air.',
+    }
+  }
   if (text.startsWith('subject_series')) {
     return {
       id: 'bt-subject',
@@ -288,7 +308,7 @@ export function draftToInput(d: TemplateDraft): BreakTemplateInput {
     ...(start !== '' && end !== '' ? { window_start_local: start, window_end_local: end } : {}),
     // An empty list is "every programme", and leaving the key out is the same
     // thing to the server.
-    ...(series.length > 0 ? { subject_series: series } : {}),
+    ...(series.length > 0 ? { subject_series: series, subject_on: d.subject_on } : {}),
     steps,
   }
 }
@@ -349,11 +369,13 @@ export function describeSteps(t: Pick<BreakTemplate, 'steps'>): string {
 
 // describeSubject is the one-line series filter of a template for lists: the
 // series it is limited to, or "Every series" when it names none (issue #163).
-export function describeSubject(t: Pick<BreakTemplate, 'subject_series'>): string {
+// The side it reads is spelled out when it is not the default one (issue #165),
+// because "Estamos de volta com X" and "A seguir, X" look alike in a list.
+export function describeSubject(t: Pick<BreakTemplate, 'subject_series' | 'subject_on'>): string {
   const series = (t.subject_series ?? []).filter((k) => k !== '')
   if (series.length === 0) return 'Every series'
-  if (series.length <= 2) return series.join(', ')
-  return `${series.slice(0, 2).join(', ')} +${series.length - 2}`
+  const list = series.length <= 2 ? series.join(', ') : `${series.slice(0, 2).join(', ')} +${series.length - 2}`
+  return t.subject_on === 'next' ? `Next: ${list}` : list
 }
 
 // describeWindow is the one-line daypart of a template for lists: "21:00-01:00"

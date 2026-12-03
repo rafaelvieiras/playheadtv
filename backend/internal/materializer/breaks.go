@@ -139,7 +139,10 @@ func (b *breakLoop) flushPost(cursor, limit time.Time, rot int) (entries []domai
 		return nil, cursor, true
 	}
 	b.owePost = false
-	parts := b.post.pickBreak(cursor, b.prev, b.prev)
+	// No programme follows this one yet — the fill has not decided what airs
+	// next — so the next side is unknown and a template filtered on it falls
+	// through to the unfiltered one (issue #165).
+	parts := b.post.pickBreak(cursor, b.prev, domain.SeriesRef{})
 	if len(parts) == 0 {
 		return nil, cursor, true
 	}
@@ -182,7 +185,10 @@ func (b *breakLoop) unit(cursor, limit time.Time, rotBefore int, next domain.Ser
 	// next is the series of the unit about to air, which is the programme being
 	// split: its in-episode midrolls are its own (issue #167).
 	seg := segmenter{planner: b.cuts, mid: b.mid, channelID: b.channelID, blockID: b.blockID, subject: next}
-	post := b.post.pickBreak(cursor, next, next)
+	// The postroll belongs to the programme about to air, so that is the ended
+	// side; what follows the unit is unknown here, so a template that reads the
+	// next side falls through (issue #165).
+	post := b.post.pickBreak(cursor, next, domain.SeriesRef{})
 	postMs := post.total()
 
 	progEntries := seg.split(prog)

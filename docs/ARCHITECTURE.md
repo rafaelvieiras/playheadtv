@@ -2100,6 +2100,33 @@ REST and MCP share the field (`breaktemplate.Input.SubjectSeries`); the web UI
 offers a chip list with the tenant's series as suggestions (`GET /series?q=`) and
 the list page shows the filter per template.
 
+**Which side of the boundary is read** (migration `0039`, issue #165).
+`break_template.subject_on` is `'ended'` (default, and the meaning of every row
+written before the column) or `'next'`. A break always sits between two
+programmes, and which one a bumper names is a property of the bumper: "estamos de
+volta com X" names the one that ended, "a seguir, X" names the one that has not
+started yet. The filter compares against the side it names
+(`BreakTemplate.SubjectRef`), so an up-next clip can be scoped to a series at all.
+
+- **Unknown side means no match.** A boundary can have nothing on the next side:
+  the postroll that closes a block reserves its length before the walk decides
+  what follows, and so does the postroll a fill leaves owed — both pass a zero
+  ref. A named template then does not match, and the boundary keeps the
+  unfiltered template of the same scope, exactly like a subject miss. Failing
+  closed onto the generic bumper beats guessing the wrong programme.
+- **Where the next programme is known.** Between two items of a block
+  (`midBreak`), at a budgeted visit's exit break, at the preroll of a block's
+  first item, and between the episodes of a series visit (the next episode is the
+  same series). Inside a split programme both sides are the programme being
+  split, so a next-side filter reads the show, not the item after it.
+- **One field, one winner.** `subject_on` decides which programme the filter
+  reads; it never adds a second template to a boundary. Two templates that both
+  match still resolve by specificity and position, as before.
+- **Validation.** `subject_on` without `subject_series` is refused on write: a
+  side that filters nothing is a field that looks like it does something.
+  Interfaces: the editor's "Match the series of" picker next to the chips, and
+  the list page prints `Next: X` when the side is not the default.
+
 ### Daypart on a break template (migration `0032`, issue #121)
 
 `break_template.window_start_local` + `window_end_local` (`"HH:MM"`, both set or
