@@ -238,7 +238,7 @@ func TestChannelWarnings_IncludesTheShed(t *testing.T) {
 // continuousSeriesShape is a continuous block whose item is a series, the
 // shape the channel this was written from airs: 25-minute episodes, a break
 // every five minutes, and a slot shorter than the episode.
-func continuousSeriesShape(slot time.Duration, policy tailPolicy) channelInput {
+func continuousSeriesShape(slot time.Duration, policy string) channelInput {
 	next := t0.Add(slot)
 	return channelInput{
 		ChannelID: "chan1", TenantID: "t", Timezone: "UTC",
@@ -266,42 +266,26 @@ func continuousSeriesShape(slot time.Duration, policy tailPolicy) channelInput {
 			"tailpool": {{ID: "x1", FillerPoolID: "tailpool", CatalogItemID: "fill5", Weight: 1}},
 			"midpool":  {{ID: "x2", FillerPoolID: "midpool", CatalogItemID: "fill5", Weight: 1}},
 		},
-		TailPolicies: map[string]tailPolicy{"rot": policy},
+		TailPolicies: map[string]string{"rot": policy},
 	}
 }
 
-// TestExpand_CutPolicyReachesAContinuousBlock is the other half of #145: the
-// tail policy could cut the next programme of a looping *occurrence* but not of
-// a continuous item, which is the shape the channel that needed it airs. A slot
-// shorter than the next episode now airs it cut at a planned break instead of
-// handing the night to the tail filler.
-func TestExpand_CutPolicyReachesAContinuousBlock(t *testing.T) {
+// TestExpand_ARetiredCutAirsNoPieceOfTheEpisode: the continuous block is where
+// #145 had to add the cut by hand, and where issue #162 takes it away. The slot
+// is shorter than the next episode, so the episode does not air at all and the
+// tail filler covers the slot — the retired policy reads as filler even when the
+// map still carries the raw value.
+func TestExpand_ARetiredCutAirsNoPieceOfTheEpisode(t *testing.T) {
 	slot := 22 * time.Minute
-	in := continuousSeriesShape(slot, tailPolicy{Kind: domain.TailPolicyCut, CutLimit: 15 * time.Minute})
+	in := continuousSeriesShape(slot, domain.TailPolicyCut)
 	sinks := newWarningSinks()
 	programs, midrolls, _, tails := byKind(shedRun(in, slot, sinks))
 
-	// The 25-minute episode does not fit in 22 even with no break, so it airs
-	// cut at the boundary: the whole slot is programming and there is no tail.
-	if len(programs) != 1 || len(midrolls) != 0 {
-		t.Fatalf("got %d segments and %d midrolls (%+v), want the episode cut at the boundary",
+	if len(programs) != 0 || len(midrolls) != 0 {
+		t.Fatalf("got %d programmes and %d midrolls (%+v), want nothing of the episode to air",
 			len(programs), len(midrolls), programs)
 	}
-	aired := time.Duration(programs[0].EndAt-programs[0].StartAt) * time.Millisecond
-	if aired != slot {
-		t.Fatalf("the cut airing is %s, want the %s slot", aired, slot)
-	}
-	if len(tails) != 0 {
-		t.Fatalf("got %+v, want no tail once the cut closes the slot", tails)
-	}
-
-	// The same slot without the policy: nothing of the episode airs.
-	plain := continuousSeriesShape(slot, tailPolicy{Kind: domain.TailPolicyFiller, CutLimit: 15 * time.Minute})
-	plainPrograms, _, _, plainTails := byKind(shedRun(plain, slot, newWarningSinks()))
-	if len(plainPrograms) != 0 {
-		t.Fatalf("got %+v, want no programme without the policy", plainPrograms)
-	}
-	if got := span(plainTails); got != 20*time.Minute {
-		t.Fatalf("the tail covers %s without the policy, want 20 minutes of 5-minute items", got)
+	if got := span(tails); got != 20*time.Minute {
+		t.Fatalf("the tail covers %s, want 20 minutes of 5-minute items", got)
 	}
 }

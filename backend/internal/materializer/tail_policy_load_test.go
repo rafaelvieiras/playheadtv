@@ -39,7 +39,19 @@ func TestLoadChannelInput_ReadsTheBlockTailPolicy(t *testing.T) {
 	if !ok {
 		t.Fatalf("got %+v, want the block's policy loaded", in.TailPolicies)
 	}
-	if got.Kind != domain.TailPolicyCut || got.CutLimit != 20*time.Minute {
-		t.Fatalf("got %+v, want cut with a 20-minute limit", got)
+	// The row says 'cut', which is retired: the loader resolves it to the filler
+	// the expansion will really use (issue #162) and reports the row through the
+	// loader's warnings, which is what an operator edits to stop the report.
+	if got != domain.TailPolicyFiller {
+		t.Fatalf("got %q, want the retired cut resolved to %q", got, domain.TailPolicyFiller)
+	}
+	var reported bool
+	for _, w := range in.Warnings {
+		if w.Kind == WarningTailPolicyRetired && w.BlockID == "blk" {
+			reported = true
+		}
+	}
+	if !reported {
+		t.Fatalf("got %+v, want a tail-policy-retired warning naming the block", in.Warnings)
 	}
 }

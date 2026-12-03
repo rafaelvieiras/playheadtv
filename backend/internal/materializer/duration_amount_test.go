@@ -152,12 +152,14 @@ func TestAmountDuration_MixedWithCountStartsFromWhereTheVisitStarts(t *testing.T
 	assertContinuous(t, entries, start, end)
 }
 
-// An episode longer than its budget is cut at the budget's end, not aired
-// whole: a slip moves every following item, so a 30-minute budget that gave a
-// 45-minute show 45 minutes stopped being a grid at all (issue #127). The
-// warning names the show so whoever authored the block can give it a budget
-// that fits.
-func TestAmountDuration_OverrunEpisodeIsCutAtTheBudgetSoTheGridHolds(t *testing.T) {
+// An episode longer than its budget is not aired at all, and the tail filler
+// covers the budget: a slip moves every following item, so a 30-minute budget
+// that gave a 45-minute show 45 minutes stopped being a grid at all (issue
+// #127) — and cutting it at the budget end is the fragment issue #162 retired.
+// The grid holds either way; what changed is that no piece of the show airs.
+// The warning names the show so whoever authored the block can give it a budget
+// that fits its episodes.
+func TestAmountDuration_AnEpisodeLongerThanItsBudgetDoesNotAir(t *testing.T) {
 	logs := captureLog(t)
 	runs := map[string]*seriesRun{
 		"sa": seriesWalk("a", 1, 45*60*1000, amtDuration(30)),
@@ -179,29 +181,26 @@ func TestAmountDuration_OverrunEpisodeIsCutAtTheBudgetSoTheGridHolds(t *testing.
 	}
 	from := time.Date(2026, 9, 30, 0, 0, 0, 0, time.UTC)
 	entries := expandChannel(in, from, from, from.Add(48*time.Hour), newSelectionState())
-	// a01 is cut at its own budget, so b01 starts on the half hour instead of
-	// inheriting a 15-minute slip.
-	want := []string{"a01@21:00", "b01@21:30"}
+	// a01 never airs: its 45 minutes do not fit a 30-minute budget even with no
+	// break, so the filler covers the budget and b01 starts on the half hour.
+	want := []string{"b01@21:30"}
 	if got := programsByID(entries); !equalStrings(got, want) {
 		t.Fatalf("programs = %v, want %v", got, want)
 	}
 	assertContinuous(t, entries, start, end)
 
-	var a01 *domain.EpgEntry
-	for i := range entries {
-		if entries[i].CatalogItemID == "a01" && entries[i].Kind == domain.EpgProgram {
-			a01 = &entries[i]
-			break
+	for _, e := range entries {
+		if e.Kind == domain.EpgProgram && e.CatalogItemID == "a01" {
+			t.Fatalf("aired a piece of the overrun episode: %+v", e)
 		}
 	}
-	if a01 == nil {
-		t.Fatal("a01 did not air at all")
+	if !strings.Contains(logs.String(), "so it is not aired and the filler covers the budget") {
+		t.Errorf("log = %q, want the warning saying the episode does not air", logs.String())
 	}
-	if got, want := a01.EndAt-a01.StartAt, int64(30*60*1000); got != want {
-		t.Errorf("a01 aired %d ms, want %d (cut at the budget)", got, want)
-	}
-	if !strings.Contains(logs.String(), "it is cut 900 s short") {
-		t.Errorf("log = %q, want the warning naming the 900 s the budget cut", logs.String())
+	// The episode is not spent: it did not air, so the next visit of the block
+	// tries it again — that is what makes fixing the budget enough to air it.
+	if runs["sa"].played["a01"] {
+		t.Errorf("an episode that did not air was counted as aired, so it would never air")
 	}
 }
 

@@ -240,11 +240,15 @@ export interface Block {
   // block; off by default.
   include_specials: boolean
   // What covers the end of a slot where no whole programme fits: 'filler' (the
-  // default), 'cut' or 'skip'.
+  // default) or 'skip'. The retired 'cut' still comes back on a row that stored
+  // it (issue #162), so the editor can say so.
   tail_policy: TailPolicy
-  // How much of a cut programme 'cut' may cut off its end, in milliseconds
-  // (default 15 minutes).
+  // The retired setting of 'cut', in milliseconds: kept so an old row round-trips
+  // and read by nothing.
   tail_cut_limit_ms: number
+  // Whether the materializer may shed breaks below the authored set when that is
+  // what fits one more whole programme in a slot (issue #162). Off by default.
+  auto_fit: boolean
   created_at: number
   updated_at: number
 }
@@ -262,21 +266,32 @@ export interface BlockInput {
   list_mode?: ListMode
   // Omitted on a PUT keeps the stored value; omitted on a POST means off.
   include_specials?: boolean
-  // Omitted on a PUT keeps the stored policy.
+  // Omitted on a PUT keeps the stored policy. The retired 'cut' is refused.
   tail_policy?: TailPolicy
-  // 0 or absent means the default 15 minutes.
+  // Accepted and ignored: the limit of the retired 'cut' (issue #162).
   tail_cut_limit_ms?: number
+  // Omitted on a PUT keeps the stored value; omitted on a POST means off.
+  auto_fit?: boolean
 }
 
 // Mirrors backend/internal/domain.Block.TailPolicy: what a block does with the
 // end of a slot where no whole programme fits.
+// 'cut' is retired (issue #162) and is only read back from a row that stored it.
 export type TailPolicy = 'filler' | 'cut' | 'skip'
 
-export const TAIL_POLICY_LABELS: Record<TailPolicy, string> = {
+// The policies an author can pick. 'cut' is not one of them: a programme airs
+// whole or does not air at all.
+export type TailPolicyChoice = Exclude<TailPolicy, 'cut'>
+
+export const TAIL_POLICY_LABELS: Record<TailPolicyChoice, string> = {
   filler: 'Fill it with filler',
-  cut: 'Cut the next programme',
   skip: 'Leave it empty',
 }
+
+export const TAIL_POLICY_CHOICES = Object.keys(TAIL_POLICY_LABELS) as TailPolicyChoice[]
+
+export const RETIRED_TAIL_POLICY_NOTE =
+  'This block still stores the retired cut policy: a piece of a programme no longer airs, so it behaves as "fill it with filler" until you pick one and save.'
 
 export const DEFAULT_TAIL_CUT_MINUTES = 15
 

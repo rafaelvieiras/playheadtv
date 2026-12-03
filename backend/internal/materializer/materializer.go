@@ -497,8 +497,15 @@ func (m *Materializer) loadChannelInput(ctx context.Context, ch domain.Channel, 
 	// repeatBlockIDs holds the manual blocks set to repeat their list.
 	repeatBlockIDs := make(map[string]bool, len(blockIDs))
 	// tailPolicies holds each block's policy for a slot leftover no whole
-	// programme fits (issue #108): filler, cut or skip. See tailPolicy.
-	tailPolicies := make(map[string]tailPolicy, len(blockIDs))
+	// programme fits (issue #108): filler or skip, with the retired 'cut'
+	// already resolved to filler (issue #162).
+	tailPolicies := make(map[string]string, len(blockIDs))
+	// autoFit lists the blocks that let the materializer shed breaks to fit one
+	// more whole programme in a slot (issue #162).
+	autoFit := make(map[string]bool, len(blockIDs))
+	// retiredTailPolicies collects the blocks still storing the retired 'cut'
+	// policy; the loader's warning list is not built yet (see loadSeriesRuns).
+	var retiredTailPolicies []Warning
 	// includeSpecials holds the blocks that let season 0 episodes in.
 	includeSpecials := make(map[string]bool, len(blockIDs))
 	if len(blockIDs) > 0 {
@@ -543,18 +550,32 @@ func (m *Materializer) loadChannelInput(ctx context.Context, ch domain.Channel, 
 		// (the policy was stored, returned by the API and never read by the
 		// materializer).
 		var policies []struct {
-			ID             string
-			TailPolicy     string
-			TailCutLimitMs int64
+			ID         string
+			Name       string
+			TailPolicy string
+			AutoFit    bool
 		}
-		policyQuery := fmt.Sprintf("SELECT id, tail_policy, COALESCE(tail_cut_limit_ms, 0) AS tail_cut_limit_ms FROM block WHERE tenant_id = ? AND id IN (%s)", placeholders)
+		policyQuery := fmt.Sprintf("SELECT id, name, tail_policy, auto_fit FROM block WHERE tenant_id = ? AND id IN (%s)", placeholders)
 		if err := m.db.Query(ctx, &policies, policyQuery, args...); err != nil {
 			return channelInput{}, fmt.Errorf("list block tail policies: %w", err)
 		}
 		for _, p := range policies {
-			block := domain.Block{TailPolicy: p.TailPolicy, TailCutLimitMs: p.TailCutLimitMs}
+			block := domain.Block{TailPolicy: p.TailPolicy}
 			block.FillTailPolicy()
-			tailPolicies[p.ID] = tailPolicy{Kind: block.TailPolicy, CutLimit: time.Duration(block.TailCutLimitMs) * time.Millisecond}
+			// A stored 'cut' is read as filler and the operator is told once,
+			// naming the block: the fragment it used to author no longer airs
+			// (issue #162), and editing the row is what stops the warning.
+			if block.TailPolicyRetired() {
+				retiredTailPolicies = append(retiredTailPolicies, Warning{
+					Kind:    WarningTailPolicyRetired,
+					BlockID: p.ID,
+					Message: fmt.Sprintf("the tail policy of this block is %q, which is retired: a programme now airs whole or does not air at all, so the leftover goes to the tail filler and then to the channel fallback. Set the policy to %q or %q to stop this warning.", domain.TailPolicyCut, domain.TailPolicyFiller, domain.TailPolicySkip),
+				})
+			}
+			tailPolicies[p.ID] = block.EffectiveTailPolicy()
+			if p.AutoFit {
+				autoFit[p.ID] = true
+			}
 		}
 		var withSpecials []string
 		specialsQuery := fmt.Sprintf("SELECT id FROM block WHERE tenant_id = ? AND include_specials = 1 AND id IN (%s)", placeholders)
@@ -722,6 +743,7 @@ func (m *Materializer) loadChannelInput(ctx context.Context, ch domain.Channel, 
 		return channelInput{}, err
 	}
 
+	warnings = append(warnings, retiredTailPolicies...)
 	warnings = append(warnings, repeatWarnings(append(append([]domain.ScheduleItem(nil), scheduleItems...), baseItems...), blockItems, repeatBlockIDs, catalogDuration, runs, warnings)...)
 
 	in := channelInput{
@@ -743,6 +765,7 @@ func (m *Materializer) loadChannelInput(ctx context.Context, ch domain.Channel, 
 		CutPlanner:             m.cutsForPass(ctx, tenantID),
 		DynamicBlockIDs:        dynamicBlockIDs,
 		TailPolicies:           tailPolicies,
+		AutoFit:                autoFit,
 		Warnings:               warnings,
 	}
 	in.Warnings = append(in.Warnings, in.fillerRatioWarnings()...)
@@ -1274,6 +1297,14 @@ const (
 	// Nothing in the guide distinguishes a visit with one break from one with
 	// three, which is why it is reported (issue #147). Informational.
 	WarningBreaksShed = "breaks-shed"
+	// WarningTailPolicyRetired flags a block still storing tail_policy 'cut':
+	// the policy is gone, the block behaves as filler, and editing the row is
+	// what stops the warning (issue #162).
+	WarningTailPolicyRetired = "tail-policy-retired"
+	// WarningFillerShare flags a block whose airtime is mostly filler: its
+	// episodes do not fit its slot with its breaks, and nothing else said so
+	// (issue #162).
+	WarningFillerShare = "filler-share"
 	// WarningTailFiller: no whole programme fits the end of a block's slot, so
 	// its tail filler covers tailRunMin or more there — a run of filler where a
 	// programme was supposed to be, which the guide does not distinguish from
@@ -1337,6 +1368,7 @@ func channelWarnings(in channelInput, sinks *warningSinks) []Warning {
 	warnings = append(warnings, tailRunWarnings(sinks.tailRuns)...)
 	warnings = append(warnings, sinks.sheds.warnings()...)
 	warnings = append(warnings, sinks.findings.warnings(in.blockOfBlockItem())...)
+	warnings = append(warnings, in.fillerShareWarnings(sinks.occupancy)...)
 	if warnings == nil {
 		warnings = []Warning{}
 	}

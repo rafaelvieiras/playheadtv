@@ -3,7 +3,6 @@ package materializer
 import (
 	"encoding/binary"
 	"encoding/json"
-	"fmt"
 	"hash/fnv"
 	"sort"
 	"time"
@@ -114,11 +113,21 @@ type channelInput struct {
 	// the boundary of their slot, for the breaks-shed warning (issue #147).
 	// Collection is off in the normal materialization as well.
 	Shed *shedFindings
+	// Occupancy, when non-nil, collects what each block's slot was made of —
+	// programme, filler, the slot itself — for the filler-share warning (issue
+	// #162). Collection is off in the normal materialization.
+	Occupancy *[]occupancy
 	// TailPolicies is what each block does with a slot leftover no whole
-	// programme fits (issue #108), by block id. A block missing from the map
-	// keeps the default, TailPolicyFiller: the tail covers the leftover with
-	// whole pool items.
-	TailPolicies map[string]tailPolicy
+	// programme fits (issue #108), by block id: TailPolicyFiller or
+	// TailPolicySkip, with the retired TailPolicyCut already resolved to
+	// filler by the loader. A block missing from the map keeps the default,
+	// TailPolicyFiller: the tail covers the leftover with whole pool items.
+	TailPolicies map[string]string
+	// AutoFit lists the blocks that let the materializer shed breaks below the
+	// authored set to fit one more whole programme in a slot (issue #162).
+	// Missing means off, which is the default and the behaviour every block had
+	// before the setting existed.
+	AutoFit map[string]bool
 }
 
 // residual is a stretch of a slot that no entry covers although a real
@@ -674,6 +683,10 @@ type seriesVisit struct {
 	Cuts CutPlanner
 	// BlockID is the block the visit's item belongs to, for the planner.
 	BlockID string
+	// Shed, when non-nil, collects the breaks a visit gave up to fit its
+	// boundary (issue #147), including the in-episode midrolls an episode gives
+	// up rather than not airing at all (issue #162).
+	Shed *shedFindings
 	// Unit, when set, replaces Mid/PrevEpisode: every episode is a unit with
 	// its own preroll and postroll and the midroll between episodes (see
 	// breakLoop). Used by the endless sequences (continuous items, dynamic
@@ -1045,22 +1058,38 @@ func emitSeries(
 		if budgeted && visit.Unit == nil {
 			// The budget is the visit's own end, so the episode is made to fit
 			// it rather than allowed to overrun it: midrolls it cannot pay for
-			// are dropped, and the visit's first airing is cut short instead of
-			// slipping (a later one is dropped as issue #122 chose).
-			fitted := seg.splitWithin(e, epLimit, aired == 0)
+			// are dropped, and an episode that still does not fit is dropped
+			// whole — the visit ends and the tail covers up to the budget end
+			// (issue #162: a piece of an episode is not aired, whichever
+			// boundary would have cut it).
+			fitted := seg.splitWithin(e, epLimit)
 			if !fitted.aired {
+				// Not even the episode on its own fits the budget: it does not
+				// air at all, and the tail covers up to the budget end (issue
+				// #162 — the cut that used to air two minutes of it is gone).
+				if !run.squeezeLogged {
+					run.squeezeLogged = true
+					warnBudgetDrop(visit.Report, blockItemID, channelID, budget)
+				}
 				completed = true
 				break
 			}
 			epEntries = fitted.entries
-			if fitted.skipped > 0 || fitted.cutShort > 0 {
-				if !run.squeezeLogged {
-					run.squeezeLogged = true
-					warnBudgetSqueeze(visit.Report, blockItemID, channelID, budget, fitted.skipped, fitted.cutShort)
-				}
+			if fitted.skipped > 0 && !run.squeezeLogged {
+				run.squeezeLogged = true
+				warnBudgetSqueeze(visit.Report, blockItemID, channelID, budget, fitted.skipped)
 			}
 		} else {
 			epEntries = seg.split(e)
+			if strict && spanEnd(epEntries).After(epLimit) {
+				// The episode does not fit its boundary with its in-episode
+				// breaks, but it may fit alone: the breaks go — last one first —
+				// and it airs whole instead of not airing at all (issue #162).
+				if shed := seg.splitWithin(e, epLimit); shed.aired {
+					visit.Shed.record(visit.BlockID, time.UnixMilli(startMs), shed.skipped, shed.dropped, false)
+					epEntries = shed.entries
+				}
+			}
 		}
 		epEnd = spanEnd(epEntries)
 		if strict && epEnd.After(epLimit) {
@@ -1122,22 +1151,22 @@ func warnBudgetSlip(report *budgetFindings, blockItemID, channelID string, budge
 }
 
 // warnBudgetSqueeze tells whoever authored the block what the budget did to the
-// programme it holds: the midrolls it gave up and the seconds it cut off the
-// end. It is the author-facing half of issue #127 — the grid no longer says
-// anything about a show that does not fit its slot, so the log has to.
-func warnBudgetSqueeze(report *budgetFindings, blockItemID, channelID string, budget time.Duration, skipped int, cutShort time.Duration) {
-	var what string
-	switch {
-	case skipped > 0 && cutShort > 0:
-		what = fmt.Sprintf("%d midroll(s) are skipped and the last segment is cut %d s short", skipped, int(cutShort.Seconds()))
-	case skipped > 0:
-		what = fmt.Sprintf("%d midroll(s) are skipped", skipped)
-	default:
-		what = fmt.Sprintf("it is cut %d s short", int(cutShort.Seconds()))
-	}
-	logging.Warnf("materializer: block item %s on channel %s: an episode does not fit its %d-minute budget, so %s (give the item a budget that fits its own length, or shorten its breaks, to air it whole)",
-		blockItemID, channelID, int(budget.Minutes()), what)
-	report.squeeze(blockItemID, budget, skipped, cutShort)
+// programme it holds: the midrolls it gave up. It is the author-facing half of
+// issue #127 — the grid no longer says anything about a show that does not fit
+// its slot, so the log has to.
+func warnBudgetSqueeze(report *budgetFindings, blockItemID, channelID string, budget time.Duration, skipped int) {
+	logging.Warnf("materializer: block item %s on channel %s: an episode does not fit its %d-minute budget with its breaks, so %d midroll(s) are skipped (give the item a budget that fits its own length, or shorten its breaks, to air it whole)",
+		blockItemID, channelID, int(budget.Minutes()), skipped)
+	report.squeeze(blockItemID, budget, skipped)
+}
+
+// warnBudgetDrop tells whoever authored the block that an episode does not fit
+// its budget even without its breaks, so it does not air and the filler covers
+// the budget instead (issue #162).
+func warnBudgetDrop(report *budgetFindings, blockItemID, channelID string, budget time.Duration) {
+	logging.Warnf("materializer: block item %s on channel %s: an episode does not fit its %d-minute budget even without its breaks, so it is not aired and the filler covers the budget (give the item a budget that fits its own length)",
+		blockItemID, channelID, int(budget.Minutes()))
+	report.drop(blockItemID, budget)
 }
 
 // fillLoopingBlock inserts, starting at cursor, entries drawn from a
@@ -1247,7 +1276,7 @@ func fillLoopingBlock(
 			emptySeries = 0
 			run.catchUp(cursor.UnixMilli())
 			rot, nxt := idx, idx+1
-			visit := seriesVisit{Amount: run.amount, Done: resumeDone, RotIdx: &rot, RotNext: &nxt, Unit: br, Report: report, Series: seriesOfItem(catalogSeries, bi)}
+			visit := seriesVisit{Amount: run.amount, Done: resumeDone, RotIdx: &rot, RotNext: &nxt, Unit: br, Report: report, Shed: br.sheds, Series: seriesOfItem(catalogSeries, bi)}
 			// The first visit of the walk is the one a kept head may have cut
 			// short: its budget is anchored to the last boundary the previous
 			// generation left behind, advanced to the boundary the head reaches.
@@ -1570,23 +1599,13 @@ func expandLayer(in channelInput, now, scanFrom, windowEnd time.Time, state *sel
 		}
 		loopEntries, end := fillLoopingBlock(in.BlockItems[continuous.RunKey()], in.Series, in.CatalogDuration, in.CatalogSeries, start, to, domain.EpgProgram, in.TenantID, in.ChannelID, generatedAt, &continuous.ID, continuousKey, resume, br, resolveFillerRule(in.FillerRules, domain.FillerTail, continuous.RunKey(), in.ChannelID), in.PoolItems, anchor, playOnce(continuous.RunKey()), state, in.Budget)
 		entries = append(entries, loopEntries...)
-		// Whole units no longer fit: the block's tail policy decides what
-		// covers the leftover, and only then does the tail filler (issue #108).
-		policy := in.tailPolicyOf(continuous.RunKey())
+		// Whole units no longer fit: the block's tail policy decides whether the
+		// leftover is covered at all, and the tail filler covers it (issue
+		// #108). No programme piece airs there any more (issue #162).
 		if end.Before(to) {
-			// The rotation stopped on the item that did not fit whole, and a
-			// continuous block of series has a next programme to cut exactly
-			// as a looping occurrence does (issue #145): without this the
-			// block that needed the policy most could not use it.
-			if tail, ok := in.cutLoopTail(in.BlockItems[continuous.RunKey()], state.seqCursor[continuousKey], mid, end, to, policy, &continuous.ID, generatedAt); ok {
-				entries = append(entries, tail.entries...)
-				state.seqCursor[continuousKey] = tail.next
-				end = spanEnd(tail.entries)
-			}
-		}
-		if end.Before(to) {
-			// 'skip' leaves the hole, 'cut' and 'filler' fill it (issue #108).
-			if policy.Kind != domain.TailPolicySkip {
+			// 'skip' leaves the hole, 'filler' (the default, and what the
+			// retired 'cut' reads as) fills it.
+			if !in.tailSkipped(continuous.RunKey()) {
 				tailRule := resolveFillerRule(in.FillerRules, domain.FillerTail, continuous.RunKey(), in.ChannelID)
 				tailEntries, tailEnd := fillGap(tailRule, in.PoolItems, in.CatalogDuration, end, to, domain.EpgTail, in.TenantID, in.ChannelID, generatedAt, &continuous.ID, state, false)
 				entries = append(entries, tailEntries...)
@@ -1614,6 +1633,7 @@ func expandLayer(in channelInput, now, scanFrom, windowEnd time.Time, state *sel
 			fillFallbackGap(cursor, actualStart, true)
 		}
 		cursor = actualStart
+		slotStart := len(entries)
 
 		scheduleItemID := occ.ScheduleItemID
 		items := in.BlockItems[occ.BlockID]
@@ -1715,16 +1735,10 @@ func expandLayer(in channelInput, now, scanFrom, windowEnd time.Time, state *sel
 			entries = append(entries, loopEntries...)
 			cursor = newCursor
 			// The leftover of the last round belongs to the block's tail policy
-			// (issue #108): cut the next program of the loop at the boundary,
-			// cover it with filler (the default), or leave the hole and let the
-			// guide report it.
-			policy := in.tailPolicyOf(occ.BlockID)
-			if tail, ok := in.cutLoopTail(items, state.seqCursor[cursorKey], midSrc, cursor, nominalNextStart, policy, &scheduleItemID, generatedAt); ok {
-				entries = append(entries, tail.entries...)
-				state.seqCursor[cursorKey] = tail.next
-				cursor = spanEnd(tail.entries)
-			}
-			if cursor.Before(nominalNextStart) && tailRule != nil && policy.Kind != domain.TailPolicySkip {
+			// (issue #108): cover it with filler (the default), or leave the
+			// hole and let the guide report it. Nothing airs a piece of the
+			// next programme there any more (issue #162).
+			if cursor.Before(nominalNextStart) && tailRule != nil && !in.tailSkipped(occ.BlockID) {
 				tailEntries, tailEnd := fillGap(tailRule, in.PoolItems, in.CatalogDuration, cursor, nominalNextStart, domain.EpgTail, in.TenantID, in.ChannelID, generatedAt, &scheduleItemID, state, true)
 				entries = append(entries, tailEntries...)
 				noteTailRun(occ.BlockID, cursor, tailEnd, tailEntries)
@@ -1733,6 +1747,7 @@ func expandLayer(in channelInput, now, scanFrom, windowEnd time.Time, state *sel
 			if hasNextOccurrence {
 				noteResidual(occ.BlockID, cursor, nominalNextStart)
 			}
+			noteOccupancy(in.Occupancy, occ.BlockID, nominalNextStart.Sub(occ.NominalStart), entries[slotStart:])
 			continue
 		}
 
@@ -1849,7 +1864,7 @@ func expandLayer(in channelInput, now, scanFrom, windowEnd time.Time, state *sel
 					if run == nil || run.empty() {
 						continue
 					}
-					visit := seriesVisit{Amount: run.amount, Mid: midSrc, Cuts: in.CutPlanner, BlockID: occ.BlockID, Report: in.Budget, Series: in.seriesOf(bi)}
+					visit := seriesVisit{Amount: run.amount, Mid: midSrc, Cuts: in.CutPlanner, BlockID: occ.BlockID, Report: in.Budget, Shed: in.Shed, Series: in.seriesOf(bi)}
 					// A duration amount gives the visit a hard end of its own
 					// (issue #122): the block's tail fills what the episodes
 					// left and the next item starts on that boundary, so the
@@ -1887,17 +1902,9 @@ func expandLayer(in channelInput, now, scanFrom, windowEnd time.Time, state *sel
 					cursor = end
 					if !completed || blockEnds {
 						// The visit could not air its episodes whole before the
-						// boundary: the block's tail policy may still cut the next
-						// one at a planned break instead of handing the leftover to
-						// filler (issue #145). A budgeted visit is out: its own
-						// boundary already closed the tail, and its exit break has
-						// to land there.
-						if !blockEnds && !budgeted {
-							if cut, ok := in.tailCutSeries(bi, midSrc, nil, cursor, itemsCutoff, in.tailPolicyOf(occ.BlockID), &scheduleItemID, generatedAt); ok {
-								entries = append(entries, cut...)
-								cursor = spanEnd(cut)
-							}
-						}
+						// boundary: the leftover is the tail's, which fills it or
+						// leaves the hole (issue #162 retired the cut that used to
+						// air a piece of the next episode there).
 						break listLoop
 					}
 					if budgeted {
@@ -1913,15 +1920,11 @@ func expandLayer(in channelInput, now, scanFrom, windowEnd time.Time, state *sel
 						// to the block's tail when there is no item left that
 						// could air it whole — the single-item block, or the last
 						// item of a block that plays once. A midroll aired here
-						// would eat the time the tail policy needs to keep the
-						// slot in programming (issue #158). Asking the walk only
-						// plans, so the episode is not spent by the question.
+						// would eat the time the filler needs to cover the slot
+						// (issue #158). Asking the walk only plans, so the episode
+						// is not spent by the question.
 						endsHere := len(items) == 1 || (!repeat && idx == len(items)-1)
 						if endsHere && !in.nextEpisodeFitsWhole(run, cursor, itemsCutoff) {
-							if cut, ok := in.tailCutSeries(bi, midSrc, nil, cursor, itemsCutoff, in.tailPolicyOf(occ.BlockID), &scheduleItemID, generatedAt); ok {
-								entries = append(entries, cut...)
-								cursor = spanEnd(cut)
-							}
 							break listLoop
 						}
 						if !midBreak(idx) {
@@ -1934,20 +1937,29 @@ func expandLayer(in channelInput, now, scanFrom, windowEnd time.Time, state *sel
 				if repeat && dur <= 0 {
 					continue
 				}
+				// auto_fit (issue #162): the block may give up its sign-off when
+				// that alone is what fits one more whole programme. The preroll
+				// is never dropped — it is what opens the block — so the block
+				// ends on the programme instead of after it, and says so with a
+				// breaks-shed warning.
+				if !fits(dur) && in.autoFit(occ.BlockID) && len(postrollParts) > 0 &&
+					!cursor.Add(time.Duration(dur)*time.Millisecond).After(nominalNextStart) {
+					postrollParts, itemsCutoff = nil, nominalNextStart
+					in.Shed.record(occ.BlockID, cursor, 0, 0, true)
+				}
 				if !fits(dur) {
-					// Nothing whole fits before the boundary: the block's tail
-					// policy decides what covers the rest (issue #108). A cut
-					// airs here, before the postroll, because the sign-off still
-					// has room inside itemsCutoff.
-					if entry, ok := in.tailCutEntry(bi, in.tailPolicyOf(occ.BlockID), cursor, itemsCutoff, &scheduleItemID, generatedAt); ok {
-						entries = append(entries, entry)
-						cursor = itemsCutoff
-					}
+					// Not even the programme alone fits before the boundary: the
+					// leftover is the tail's, which fills it or leaves the hole
+					// (issue #108; #162 retired the cut that aired a piece of the
+					// next programme here).
 					break listLoop
 				}
 				// An item cut into segments (cuts.go) takes the breaks' time
-				// too, so the whole span has to fit.
-				progEntries := segmenter{planner: in.CutPlanner, mid: midSrc, channelID: in.ChannelID, blockID: occ.BlockID, subject: seriesOfItem(in.CatalogSeries, bi)}.split(domain.EpgEntry{
+				// too, so the whole span has to fit. When the programme alone
+				// fits and its in-episode breaks are what overflow, the breaks go
+				// — last one first — and the programme airs whole (issue #162).
+				seg := segmenter{planner: in.CutPlanner, mid: midSrc, channelID: in.ChannelID, blockID: occ.BlockID, subject: seriesOfItem(in.CatalogSeries, bi)}
+				prog := domain.EpgEntry{
 					ID:                   uuid.NewString(),
 					TenantID:             in.TenantID,
 					ChannelID:            in.ChannelID,
@@ -1957,9 +1969,15 @@ func expandLayer(in channelInput, now, scanFrom, windowEnd time.Time, state *sel
 					EndAt:                cursor.Add(time.Duration(dur) * time.Millisecond).UnixMilli(),
 					SourceScheduleItemID: &scheduleItemID,
 					GeneratedAt:          generatedAt,
-				})
+				}
+				progEntries := seg.split(prog)
 				if !fits(spanEnd(progEntries).Sub(cursor).Milliseconds()) {
-					break listLoop
+					shed := seg.splitWithin(prog, itemsCutoff)
+					if !shed.aired {
+						break listLoop
+					}
+					in.Shed.record(occ.BlockID, cursor, shed.skipped, shed.dropped, false)
+					progEntries = shed.entries
 				}
 				entries = append(entries, progEntries...)
 				cursor = spanEnd(progEntries)
@@ -1986,7 +2004,7 @@ func expandLayer(in channelInput, now, scanFrom, windowEnd time.Time, state *sel
 
 		postActualEnd := cursor
 
-		if postActualEnd.Before(nominalNextStart) && tailRule != nil && in.tailPolicyOf(occ.BlockID).Kind != domain.TailPolicySkip {
+		if postActualEnd.Before(nominalNextStart) && tailRule != nil && !in.tailSkipped(occ.BlockID) {
 			tailEntries, tailEnd := fillGap(tailRule, in.PoolItems, in.CatalogDuration, postActualEnd, nominalNextStart, domain.EpgTail, in.TenantID, in.ChannelID, generatedAt, &scheduleItemID, state, true)
 			entries = append(entries, tailEntries...)
 			noteTailRun(occ.BlockID, postActualEnd, tailEnd, tailEntries)
@@ -1996,6 +2014,7 @@ func expandLayer(in channelInput, now, scanFrom, windowEnd time.Time, state *sel
 		}
 		if hasNextOccurrence {
 			noteResidual(occ.BlockID, cursor, nominalNextStart)
+			noteOccupancy(in.Occupancy, occ.BlockID, nominalNextStart.Sub(occ.NominalStart), entries[slotStart:])
 		}
 	}
 

@@ -75,16 +75,22 @@ type Block struct {
 	// which always loops by its own rules; FillInterleave empties it there so
 	// it is not served.
 	ListMode string `json:"list_mode,omitempty"`
-	// TailPolicy is what the block does with a slot leftover that no whole
-	// programme fits (issue #108): TailPolicyFiller (the default: the tail
-	// filler covers it with whole pool items), TailPolicyCut (the next
-	// programme of the block airs, cut at the boundary) or TailPolicySkip
-	// (nothing covers it, and the grid keeps the hole).
+	// TailPolicy is what covers a slot leftover that no whole programme fits
+	// (issue #108): TailPolicyFiller (the default: the tail filler covers it
+	// with whole pool items) or TailPolicySkip (nothing covers it, and the grid
+	// keeps the hole). The retired TailPolicyCut is read as filler (issue #162),
+	// see FillTailPolicy.
 	TailPolicy string `json:"tail_policy"`
-	// TailCutLimitMs is how much of the programme TailPolicyCut may cut off its
-	// end, in milliseconds; normalized to DefaultTailCutMs when unset, and
-	// meaningless for the other policies.
+	// TailCutLimitMs is the retired setting of TailPolicyCut (issue #108 →
+	// #162): kept in the schema so a stored row and an old JSON body round-trip
+	// unchanged, and read by nothing. A programme airs whole or not at all, so
+	// there is no cut for it to limit.
 	TailCutLimitMs int64 `json:"tail_cut_limit_ms"`
+	// AutoFit lets the materializer shed breaks below the authored set when
+	// doing so fits one more whole programme in the slot (issue #162). Off by
+	// default: the authored breaks keep their meaning, and a block that has to
+	// give them up says so with a breaks-shed warning either way.
+	AutoFit bool `json:"auto_fit"`
 	// IncludeSpecials lets the episodes of season 0 of a series into what the
 	// block selects (dynamic matches, criteria items, series items). Off by
 	// default; see series.DropSpecials for what it does and does not touch. A series
@@ -119,15 +125,20 @@ const (
 // Tail policies of a block (Block.TailPolicy).
 const (
 	TailPolicyFiller = "filler"
-	TailPolicyCut    = "cut"
 	TailPolicySkip   = "skip"
-	// DefaultTailCutMs is the longest cut TailPolicyCut accepts when the block
-	// does not set one. A 25-minute episode wants at least ten minutes of
-	// leftover to be worth cutting, which is the shape the default leaves.
+	// TailPolicyCut is RETIRED (issue #162): airing a piece of a programme is
+	// not television, and the guide cannot say it is a fragment. A stored row
+	// still carrying it is read as TailPolicyFiller — so the block behaves as
+	// it would with the default — and reported once per channel with a
+	// tail-policy-retired warning, so no operator gets a silent behaviour
+	// change. The constant stays for that read, for the column's CHECK
+	// constraint and so old JSON bodies still round-trip.
+	TailPolicyCut = "cut"
+	// DefaultTailCutMs and MaxTailCutMs are dead with TailPolicyCut: nothing
+	// reads them and nothing writes them, but rows and clients still carry the
+	// values, so the bounds stay for the round-trip.
 	DefaultTailCutMs = 15 * 60 * 1000
-	// MaxTailCutMs bounds the setting itself: a cut longer than this is not a
-	// cut, it is programming the author should schedule properly.
-	MaxTailCutMs = 6 * 60 * 60 * 1000
+	MaxTailCutMs     = 6 * 60 * 60 * 1000
 )
 
 // FillInterleave decodes InterleaveSpec into Interleave and normalizes an
@@ -135,16 +146,29 @@ const (
 // It also drops ListMode from a dynamic block, where it has no meaning.
 // FillTailPolicy normalizes a block read from storage: an empty policy is
 // filler (every block before the column existed) and an unset cut limit is the
-// default one, so a client always sees what the expansion will do.
+// default one, so a client always sees what the expansion will do. A retired
+// 'cut' is left in place for the reader to report (TailPolicyRetired) while the
+// expansion treats it as filler (EffectiveTailPolicy).
 func (b *Block) FillTailPolicy() {
-	switch b.TailPolicy {
-	case TailPolicyCut, TailPolicySkip:
-	default:
+	if b.TailPolicy != TailPolicySkip && b.TailPolicy != TailPolicyCut {
 		b.TailPolicy = TailPolicyFiller
 	}
 	if b.TailCutLimitMs <= 0 {
 		b.TailCutLimitMs = DefaultTailCutMs
 	}
+}
+
+// TailPolicyRetired reports whether the stored policy is one the materializer no
+// longer honours: 'cut' was retired by issue #162.
+func (b Block) TailPolicyRetired() bool { return b.TailPolicy == TailPolicyCut }
+
+// EffectiveTailPolicy is what the expansion will really do with the block's
+// leftover: the stored policy, with the retired 'cut' read as filler.
+func (b Block) EffectiveTailPolicy() string {
+	if b.TailPolicyRetired() {
+		return TailPolicyFiller
+	}
+	return b.TailPolicy
 }
 
 func (b *Block) FillInterleave() {

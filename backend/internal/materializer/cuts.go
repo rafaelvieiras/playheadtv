@@ -120,7 +120,7 @@ type segmenter struct {
 // unmergeable with the ones already aired. When there is nothing to cut, prog
 // comes back alone, untouched.
 func (s segmenter) split(prog domain.EpgEntry) []domain.EpgEntry {
-	return s.splitSegments(prog, time.Time{}, false, false).entries
+	return s.splitSegments(prog, time.Time{}, false).entries
 }
 
 // splitResult is what splitting under a deadline reports about the airing.
@@ -150,16 +150,16 @@ type splitResult struct {
 // with no further break — past the deadline; the cuts after that one fail the
 // same test, so a tight visit simply stops breaking.
 //
-// With cut, an item that still does not fit is cut short at the deadline, and a
-// remainder too small to air (minSegmentMs) is dropped instead of aired as a
-// sliver; without it, an item that does not fit is not aired at all (aired
-// false) and the caller applies its own overrun policy. The first airing of a
-// visit is the one that gets cut: dropping it would hand the whole budget to
-// filler and push every following item late, which is the drift this exists to
-// stop. A later episode is still dropped rather than aired as a sliver of a
-// show, which is what issue #122 chose.
-func (s segmenter) splitWithin(prog domain.EpgEntry, deadline time.Time, cut bool) splitResult {
-	return s.splitSegments(prog, deadline, true, cut)
+// An item that does not fit even with every break given up is not aired at all
+// (aired false), and the caller applies its own overrun policy. There is no
+// third outcome: a piece of a programme is never shorter than the programme
+// itself, so it never airs (issue #162 retired the cut that used to trim the
+// item at the deadline, and with it the whole "first airing gets cut" rule —
+// dropping an episode hands the rest of the visit's budget to the tail, which
+// is the drift the cut was invented to stop, just with filler instead of two
+// minutes of a show).
+func (s segmenter) splitWithin(prog domain.EpgEntry, deadline time.Time) splitResult {
+	return s.splitSegments(prog, deadline, true)
 }
 
 // plannedBreak is one cut of an airing, resolved: cut is its offset in the
@@ -203,101 +203,10 @@ func (s segmenter) planBreaks(prog domain.EpgEntry, cuts []int64) []plannedBreak
 	return planned
 }
 
-// trimAtCuts ends prog at the last cut of the item that lands before deadline,
-// never mid-scene: the airing keeps every segment it can pay for, the breaks
-// before that cut air, and nothing of the item after it does (issue #141's
-// `trim`, and the tail policy of a block cutting the next programme of its
-// rotation at the boundary, issue #145 — one implementation, two triggers).
-//
-// It reports aired=false when the item has no cut before the deadline at all,
-// so the caller falls back to what it did before: the budget keeps the
-// programme whole, the block fills the tail with filler.
-func (s segmenter) trimAtCuts(prog domain.EpgEntry, deadline time.Time) splitResult {
-	whole := splitResult{entries: []domain.EpgEntry{prog}, aired: true}
-	if prog.Kind != domain.EpgProgram || prog.ItemOffsetMs != 0 {
-		return whole
-	}
-	durMs := prog.EndAt - prog.StartAt
-	var cuts []int64
-	if s.planner != nil {
-		cuts = normalizeCuts(s.planner.PlanCuts(CutItem{CatalogItemID: prog.CatalogItemID, DurationMs: durMs, ChannelID: s.channelID, BlockID: s.blockID}), durMs)
-	}
-	if n := len(cuts); n > 0 && cuts[n-1] == durMs {
-		// A cut at the very end is the end of the item, not a trim.
-		cuts = cuts[:n-1]
-	}
-	if len(cuts) == 0 {
-		// Nothing authored to end on, and the whole item does not fit.
-		return splitResult{}
-	}
-	planned := s.planBreaks(prog, cuts)
-
-	// The last cut that lands before the deadline. Every earlier break aired
-	// (it is on the way), so its instant already pays for them.
-	deadlineMs := deadline.UnixMilli()
-	keep := 0
-	for i, b := range planned {
-		if b.at > deadlineMs {
-			break
-		}
-		keep = i + 1
-	}
-	if keep == 0 {
-		return splitResult{}
-	}
-
-	var out []domain.EpgEntry
-	group := splitGroupFor(prog)
-	at, segFrom := prog.StartAt, int64(0)
-	closeSegment := func(to int64) {
-		seg := prog
-		if len(out) > 0 {
-			seg.ID = uuid.NewString()
-		}
-		seg.StartAt = at
-		seg.EndAt = at + (to - segFrom)
-		seg.ItemOffsetMs = segFrom
-		seg.SplitGroup = &group
-		out = append(out, seg)
-		at = seg.EndAt
-		segFrom = to
-	}
-	for i, b := range planned[:keep] {
-		if i == keep-1 {
-			// The last kept cut is where the airing ends: nothing of the item
-			// after it airs, and neither does the break planned there.
-			closeSegment(b.cut)
-			break
-		}
-		if len(b.parts) == 0 {
-			// Nothing airs at this cut, so the programme runs through it: it is
-			// not a segment boundary.
-			continue
-		}
-		closeSegment(b.cut)
-		for _, p := range b.parts {
-			out = append(out, domain.EpgEntry{
-				ID:                   uuid.NewString(),
-				TenantID:             prog.TenantID,
-				ChannelID:            prog.ChannelID,
-				Kind:                 domain.EpgMidRoll,
-				CatalogItemID:        p.item.CatalogItemID,
-				StartAt:              at,
-				EndAt:                at + p.dur,
-				SourceScheduleItemID: prog.SourceScheduleItemID,
-				GeneratedAt:          prog.GeneratedAt,
-				RotationNext:         prog.RotationNext,
-			})
-			at += p.dur
-		}
-	}
-	return splitResult{entries: out, aired: true, cutShort: time.Duration(durMs-planned[keep-1].cut) * time.Millisecond}
-}
-
 // splitSegments is the one implementation behind split and splitWithin:
-// bounded says whether deadline applies, cut whether the deadline may trim the
-// item (see splitWithin).
-func (s segmenter) splitSegments(prog domain.EpgEntry, deadline time.Time, bounded, cut bool) splitResult {
+// bounded says whether deadline applies, and what it does with an item it
+// cannot fit (see splitWithin).
+func (s segmenter) splitSegments(prog domain.EpgEntry, deadline time.Time, bounded bool) splitResult {
 	whole := splitResult{entries: []domain.EpgEntry{prog}, aired: true}
 	if prog.Kind != domain.EpgProgram || prog.ItemOffsetMs != 0 {
 		return whole
@@ -390,25 +299,12 @@ func (s segmenter) splitSegments(prog domain.EpgEntry, deadline time.Time, bound
 		res.entries, res.aired = out, true
 		return res
 	}
-	if !cut {
-		// Nothing aired: the caller drops the episode instead of shortening it.
-		return splitResult{skipped: res.skipped, dropped: res.dropped}
-	}
-	to := segFrom + (deadlineMs - at)
-	if to-segFrom < minSegmentMs {
-		// Not even the shortest segment is left: what aired stands (ending a
-		// visit on a break is what a postroll does anyway), and an airing that
-		// aired nothing says so.
-		if len(out) == 0 {
-			return splitResult{skipped: res.skipped}
-		}
-		res.entries, res.aired = out, true
-		return res
-	}
-	res.cutShort = time.Duration(durMs-to) * time.Millisecond
-	closeSegment(to)
-	res.entries, res.aired = out, true
-	return res
+	// The item does not fit before the deadline even with every break given up,
+	// so none of it airs: the segments built so far end on a break inside an
+	// airing that never finishes, which is the fragment issue #162 retired. The
+	// caller covers the leftover with its own overrun policy, and what it gave
+	// up on the way (the breaks) is reported, not aired.
+	return splitResult{skipped: res.skipped, dropped: res.dropped}
 }
 
 // splitGroupFor is the split_group of one airing: an opaque value every pass

@@ -1,0 +1,23 @@
+-- Whether a block may give breaks up to fit one more whole programme in its
+-- slot (issue #162, migration 0040).
+--
+-- block.auto_fit is off by default: the authored breaks keep their meaning, and
+-- a block that has to shed them to fit a programme says so with a breaks-shed
+-- warning either way. Turning it on lets the materializer go one step further
+-- than "the programme that does not fit loses its own breaks":
+--
+--   * the pending midroll before the next programme may be given up, and
+--   * the block may give up its postroll sign-off — never its preroll, which is
+--     what opens the block — when that alone is what fits one more programme.
+--
+-- The programme itself always airs whole: this setting trades breaks for
+-- programming, never programming for a fragment.
+--
+-- Same migration also records the retirement of tail_policy 'cut' (issue #162).
+-- The value stays valid in the column's CHECK constraint and in the read path so
+-- a stored row keeps its meaning and an old JSON body round-trips; the
+-- materializer reads it as 'filler' and GET /channels/{id}/epg-warnings reports
+-- it once per channel with tail-policy-retired, naming the block whose row still
+-- has to change. tail_cut_limit_ms is dead for the same reason: nothing reads
+-- it, and it is still written so the body round-trips.
+ALTER TABLE block ADD COLUMN auto_fit INTEGER NOT NULL DEFAULT 0;

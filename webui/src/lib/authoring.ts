@@ -92,6 +92,8 @@ export interface EpgWarning {
     | 'budget-fit'
     | 'breaks-shed'
     | 'tail-filler'
+    | 'filler-share'
+    | 'tail-policy-retired'
   block_id: string
   block_item_id?: string
   message: string
