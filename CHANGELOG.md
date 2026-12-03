@@ -17,14 +17,14 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
   reads: the one that ended ("estamos de volta com X") or the one about to air
   ("a seguir, X"), so an up-next bumper can be scoped to the series it names
   (#165).
-- A break template's series filter no longer misses series items and the
-  in-episode midroll now carries the programme's series, so a filtered template
-  matches the kind of item that uses it (#166, #167).
 
 ### Fixed
 
-- `preview_epg` in the MCP end-to-end test asserted on a window anchored to the
-  wall clock, so the suite went red for part of the day. (test-only)
+- A break template's series filter no longer misses series items: the
+  materialiser read `block_item.spec` and left the `Series` view nil, so a
+  filtered template could not match the kind of item that uses one (#166).
+- An in-episode midroll now carries the series of the programme being split, so
+  a filtered template applies inside a split episode too (#167).
 
 ## [0.7.0] - 2026-12-03
 
