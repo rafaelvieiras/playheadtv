@@ -20,7 +20,7 @@ import (
 // Columns alias scope_type/selection_strategy to the struct field names the
 // scan matches (see AGENTS.md, scan.go).
 const (
-	templateColumns = "id, tenant_id, scope_type AS scope, scope_id, kind, name, position, window_start_local, window_end_local, created_at, subject_series"
+	templateColumns = "id, tenant_id, scope_type AS scope, scope_id, kind, name, position, window_start_local, window_end_local, created_at, subject_series, subject_on"
 	stepColumns     = "id, break_template_id, position, step_type, filler_pool_id, selection_strategy AS selection, target_ms, max_fit_attempts"
 )
 
@@ -47,8 +47,12 @@ type Input struct {
 	// SubjectSeries limits the template to the series named here (issue #163):
 	// each entry is a catalog_item.series_external_id or a series title, matched
 	// trimmed and case-insensitively. Omitted or empty means every boundary.
-	SubjectSeries []string    `json:"subject_series,omitempty" jsonschema:"optional: limit this template to boundaries of these series (a series_external_id or a series title, up to 20). Omit or leave empty to apply everywhere; within one scope a template with a subject beats one without"`
-	Steps         []StepInput `json:"steps" jsonschema:"the ordered steps (1 to 10)"`
+	SubjectSeries []string `json:"subject_series,omitempty" jsonschema:"optional: limit this template to boundaries of these series (a series_external_id or a series title, up to 20). Omit or leave empty to apply everywhere; within one scope a template with a subject beats one without"`
+	// SubjectOn says which programme at the boundary SubjectSeries is compared
+	// against (issue #165): the one that ended ("estamos de volta com X") or
+	// the one about to air ("a seguir, X").
+	SubjectOn string      `json:"subject_on,omitempty" jsonschema:"optional, with subject_series: which programme the series filter reads, ended (the one that just aired, the default) or next (the one about to air)"`
+	Steps     []StepInput `json:"steps" jsonschema:"the ordered steps (1 to 10)"`
 }
 
 // ValidationError is a problem with the client's input (HTTP 400).
@@ -85,8 +89,17 @@ func Validate(ctx context.Context, db storage.DB, tenantID string, in Input) err
 	if msg, ok := domain.ValidBreakWindow(in.WindowStartLocal, in.WindowEndLocal); !ok {
 		return invalid("%s", msg)
 	}
-	if _, err := normalizeSubject(in.SubjectSeries); err != nil {
+	subject, err := normalizeSubject(in.SubjectSeries)
+	if err != nil {
 		return err
+	}
+	// A side without a subject filters nothing: refuse it instead of storing a
+	// field that reads as a no-op (issue #165).
+	if !domain.ValidSubjectOn(domain.SubjectOn(in.SubjectOn)) {
+		return invalid("subject_on must be one of ended, next")
+	}
+	if len(subject) == 0 && domain.SubjectOn(in.SubjectOn).Or() != domain.SubjectOnEnded {
+		return invalid("subject_on only applies when subject_series names at least one series")
 	}
 	for i, s := range in.Steps {
 		n := i + 1
@@ -201,11 +214,12 @@ func Create(ctx context.Context, db storage.DB, tenantID string, in Input) (doma
 		return domain.BreakTemplate{}, err
 	}
 	subject := subjectJSON(normalizeSubjectOrEmpty(in.SubjectSeries))
+	subjectOn := string(domain.SubjectOn(in.SubjectOn).Or())
 	id := uuid.NewString()
 	err := db.Transact(ctx, func(tx storage.DB) error {
 		if err := tx.Exec(ctx,
-			`INSERT INTO break_template (id, tenant_id, scope_type, scope_id, kind, name, position, window_start_local, window_end_local, created_at, subject_series) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			id, tenantID, in.ScopeType, in.ScopeID, in.Kind, strings.TrimSpace(in.Name), in.Position, in.WindowStartLocal, in.WindowEndLocal, time.Now().UnixMilli(), subject,
+			`INSERT INTO break_template (id, tenant_id, scope_type, scope_id, kind, name, position, window_start_local, window_end_local, created_at, subject_series, subject_on) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			id, tenantID, in.ScopeType, in.ScopeID, in.Kind, strings.TrimSpace(in.Name), in.Position, in.WindowStartLocal, in.WindowEndLocal, time.Now().UnixMilli(), subject, subjectOn,
 		); err != nil {
 			return err
 		}
@@ -228,8 +242,8 @@ func Replace(ctx context.Context, db storage.DB, tenantID, id string, in Input) 
 	}
 	err := db.Transact(ctx, func(tx storage.DB) error {
 		if err := tx.Exec(ctx,
-			`UPDATE break_template SET scope_type = ?, scope_id = ?, kind = ?, name = ?, position = ?, window_start_local = ?, window_end_local = ?, subject_series = ? WHERE tenant_id = ? AND id = ?`,
-			in.ScopeType, in.ScopeID, in.Kind, strings.TrimSpace(in.Name), in.Position, in.WindowStartLocal, in.WindowEndLocal, subjectJSON(normalizeSubjectOrEmpty(in.SubjectSeries)), tenantID, id,
+			`UPDATE break_template SET scope_type = ?, scope_id = ?, kind = ?, name = ?, position = ?, window_start_local = ?, window_end_local = ?, subject_series = ?, subject_on = ? WHERE tenant_id = ? AND id = ?`,
+			in.ScopeType, in.ScopeID, in.Kind, strings.TrimSpace(in.Name), in.Position, in.WindowStartLocal, in.WindowEndLocal, subjectJSON(normalizeSubjectOrEmpty(in.SubjectSeries)), string(domain.SubjectOn(in.SubjectOn).Or()), tenantID, id,
 		); err != nil {
 			return err
 		}

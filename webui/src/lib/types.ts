@@ -758,6 +758,10 @@ export interface BreakTemplate {
   // programme, and a template that names series beats one that does not within
   // the same scope.
   subject_series: string[] | null
+  // Which programme at the boundary the series filter reads (issue #165):
+  // 'ended' (the one that just aired) or 'next' (the one about to air). Null on
+  // a row written before the column means 'ended'.
+  subject_on: 'ended' | 'next' | null
 }
 
 // One step as POST/PUT /break-templates take it. target_ms and
@@ -782,6 +786,7 @@ export interface BreakTemplateInput {
   window_end_local?: string
   // Blank entries, duplicates and surrounding spaces are dropped by the server.
   subject_series?: string[]
+  subject_on?: 'ended' | 'next'
   steps: BreakStepInput[]
 }
 

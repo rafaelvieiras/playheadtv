@@ -1679,8 +1679,8 @@ func expandLayer(in channelInput, now, scanFrom, windowEnd time.Time, state *sel
 				emit(p.item.CatalogItemID, p.dur, kind)
 			}
 		}
-		insertFiller := func(src *midrollSource, kind domain.EpgEntryKind, subject domain.SeriesRef) {
-			emitBreak(src.pickBreak(cursor, subject, subject), kind)
+		insertFiller := func(src *midrollSource, kind domain.EpgEntryKind, ended, next domain.SeriesRef) {
+			emitBreak(src.pickBreak(cursor, ended, next), kind)
 		}
 		// The preroll belongs to the first item of the block and the postroll to
 		// the last one, which is the series their subject filter is matched
@@ -1736,7 +1736,7 @@ func expandLayer(in channelInput, now, scanFrom, windowEnd time.Time, state *sel
 			continue
 		}
 
-		insertFiller(preroll, domain.EpgPreRoll, firstSubject)
+		insertFiller(preroll, domain.EpgPreRoll, firstSubject, firstSubject)
 
 		// Overrun policy (issue #10): "stop before end", but only when
 		// hasNextOccurrence — a manual block's own nominal start is never
@@ -1759,7 +1759,10 @@ func expandLayer(in channelInput, now, scanFrom, windowEnd time.Time, state *sel
 		var postrollParts breakParts
 		itemsCutoff := nominalNextStart
 		if hasNextOccurrence {
-			postrollParts = postroll.pickBreak(cursor, lastSubject, lastSubject)
+			// The block ends here: the next programme is the next block's first
+			// item, which this walk does not hold, so only the ended side is
+			// known (issue #165).
+			postrollParts = postroll.pickBreak(cursor, lastSubject, domain.SeriesRef{})
 			if len(postrollParts) > 0 {
 				itemsCutoff = nominalNextStart.Add(-time.Duration(postrollParts.total()) * time.Millisecond)
 			}
@@ -1813,7 +1816,7 @@ func expandLayer(in channelInput, now, scanFrom, windowEnd time.Time, state *sel
 				// occurrence boundary the caller reserved for it (issue #10).
 				return nil, false
 			}
-			return midSrc.pickBreak(at, in.seriesOf(items[idx]), in.seriesOf(items[idx])), false
+			return midSrc.pickBreak(at, in.seriesOf(items[idx]), in.seriesOf(items[(idx+1)%len(items)])), false
 		}
 
 		// A manual block set to repeat starts its list over whenever it ends,
@@ -1978,7 +1981,7 @@ func expandLayer(in channelInput, now, scanFrom, windowEnd time.Time, state *sel
 			// No cutoff was reserved for this one, so pick it fresh — same
 			// as preroll/midroll above. A repeating block that ran up to the
 			// window's end has not ended, so it has no sign-off yet.
-			insertFiller(postroll, domain.EpgPostRoll, lastSubject)
+			insertFiller(postroll, domain.EpgPostRoll, lastSubject, domain.SeriesRef{})
 		}
 
 		postActualEnd := cursor

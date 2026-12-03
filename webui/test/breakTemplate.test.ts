@@ -197,6 +197,7 @@ test('a loaded template keeps its series filter, and a null one reads as empty',
     created_at: 0,
     steps: [],
     subject_series: ['Power Rangers'],
+    subject_on: null,
   })
   assert.deepEqual(d.subject_series, ['Power Rangers'])
   const noFilter = templateToDraft({
@@ -212,6 +213,7 @@ test('a loaded template keeps its series filter, and a null one reads as empty',
     created_at: 0,
     steps: [],
     subject_series: null,
+    subject_on: null,
   })
   assert.deepEqual(noFilter.subject_series, [])
 })
@@ -234,4 +236,46 @@ test('a template is described by the series it names', () => {
   assert.equal(describeSubject({ subject_series: ['Power Rangers'] }), 'Power Rangers')
   assert.equal(describeSubject({ subject_series: ['A', 'B'] }), 'A, B')
   assert.equal(describeSubject({ subject_series: ['A', 'B', 'C', 'D'] }), 'A, B +2')
+})
+
+test('which side of the boundary the filter reads travels with the series, never alone', () => {
+  const d = valid()
+  // No series: the side stays home, since it would filter nothing.
+  d.subject_on = 'next'
+  assert.equal(draftToInput(d).subject_on, undefined)
+  assert.ok(draftProblems(d).some((p) => p.id === 'bt-subject-on'))
+
+  d.subject_series = ['Power Rangers']
+  assert.equal(draftToInput(d).subject_on, 'next')
+  assert.equal(draftProblems(d).some((p) => p.id === 'bt-subject-on'), false)
+
+  // A new template reads the ended side, and so does a row written before the
+  // column existed.
+  assert.equal(emptyDraft().subject_on, 'ended')
+  const loaded = templateToDraft({
+    id: 't',
+    tenant_id: 'x',
+    scope_type: 'channel',
+    scope_id: 'c',
+    kind: 'midroll',
+    name: '',
+    position: 0,
+    window_start_local: null,
+    window_end_local: null,
+    created_at: 0,
+    steps: [],
+    subject_series: ['Power Rangers'],
+    subject_on: null,
+  })
+  assert.equal(loaded.subject_on, 'ended')
+  assert.equal(draftToInput(loaded).subject_on, 'ended')
+
+  assert.equal(mapTemplateMessage('subject_on only applies when subject_series names at least one series')?.id, 'bt-subject-on')
+})
+
+test('a template that reads the next side says so in the list', () => {
+  assert.equal(describeSubject({ subject_series: ['Power Rangers'], subject_on: 'next' }), 'Next: Power Rangers')
+  assert.equal(describeSubject({ subject_series: ['Power Rangers'], subject_on: 'ended' }), 'Power Rangers')
+  assert.equal(describeSubject({ subject_series: ['Power Rangers'], subject_on: null }), 'Power Rangers')
+  assert.equal(describeSubject({ subject_series: [], subject_on: 'next' }), 'Every series')
 })

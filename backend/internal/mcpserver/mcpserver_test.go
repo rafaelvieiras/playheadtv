@@ -439,6 +439,33 @@ func TestMCPToolsEndToEnd(t *testing.T) {
 	if len(bt.SubjectSeries) != 1 || bt.SubjectSeries[0] != "Power Rangers" {
 		t.Fatalf("create_break_template subject_series = %v, want [Power Rangers]", bt.SubjectSeries)
 	}
+	// Which side of the boundary the filter reads is part of the same surface
+	// (issue #165). It defaults to the ended side, and a replace can move it;
+	// the template is put back so the rest of this run sees the same breaks.
+	if bt.SubjectOn != domain.SubjectOnEnded {
+		t.Fatalf("create_break_template subject_on = %q, want ended", bt.SubjectOn)
+	}
+	updated := callTool[domain.BreakTemplate](t, ctx, session, "update_break_template", map[string]any{
+		"id":         bt.ID,
+		"scope_type": "channel", "scope_id": ch.ID, "kind": "midroll", "name": "Break",
+		"subject_series": []string{"Power Rangers"}, "subject_on": "next",
+		"steps": []map[string]any{
+			{"step_type": "single", "filler_pool_id": pool.ID, "selection_strategy": "random"},
+			{"step_type": "fill", "filler_pool_id": pool.ID, "selection_strategy": "sequential", "target_ms": 240000, "max_fit_attempts": 3},
+		},
+	})
+	if updated.SubjectOn != domain.SubjectOnNext {
+		t.Fatalf("update_break_template subject_on = %q, want next", updated.SubjectOn)
+	}
+	callTool[domain.BreakTemplate](t, ctx, session, "update_break_template", map[string]any{
+		"id":         bt.ID,
+		"scope_type": "channel", "scope_id": ch.ID, "kind": "midroll", "name": "Break",
+		"subject_series": []string{"Power Rangers"}, "subject_on": "ended",
+		"steps": []map[string]any{
+			{"step_type": "single", "filler_pool_id": pool.ID, "selection_strategy": "random"},
+			{"step_type": "fill", "filler_pool_id": pool.ID, "selection_strategy": "sequential", "target_ms": 240000, "max_fit_attempts": 3},
+		},
+	})
 	btList := callTool[struct {
 		Templates []domain.BreakTemplate `json:"templates"`
 	}](t, ctx, session, "list_break_templates", nil)

@@ -68,3 +68,63 @@ func TestBreakTemplate_MatchesSubject(t *testing.T) {
 		t.Error("a filtered template matched a boundary with no series")
 	}
 }
+
+func TestSubjectOn_OrIsEndedForAnEmptyValue(t *testing.T) {
+	if got := SubjectOn("").Or(); got != SubjectOnEnded {
+		t.Fatalf(`SubjectOn("").Or() = %q, want %q`, got, SubjectOnEnded)
+	}
+	if got := SubjectOn("next").Or(); got != SubjectOnNext {
+		t.Fatalf(`SubjectOn("next").Or() = %q, want %q`, got, SubjectOnNext)
+	}
+	for _, tc := range []struct {
+		in   SubjectOn
+		want bool
+	}{
+		{"", true}, {SubjectOnEnded, true}, {SubjectOnNext, true},
+		{"Next", false}, {"before", false}, {" next", false},
+	} {
+		if got := ValidSubjectOn(tc.in); got != tc.want {
+			t.Fatalf("ValidSubjectOn(%q) = %v, want %v", tc.in, got, tc.want)
+		}
+	}
+}
+
+// The two programmes of a boundary are read independently, and a template
+// without a subject applies whichever side it would have read.
+func TestBreakTemplate_MatchesBoundary(t *testing.T) {
+	ended := SeriesRef{Title: "Ended Show"}
+	next := SeriesRef{Title: "Next Show"}
+	for _, tc := range []struct {
+		name    string
+		subject []string
+		on      SubjectOn
+		want    bool
+	}{
+		{"no subject matches the ended side", nil, SubjectOnEnded, true},
+		{"no subject matches the next side", nil, SubjectOnNext, true},
+		{"ended names the programme that aired", []string{"Ended Show"}, SubjectOnEnded, true},
+		{"ended does not read the next programme", []string{"Next Show"}, SubjectOnEnded, false},
+		{"next names the programme about to air", []string{"Next Show"}, SubjectOnNext, true},
+		{"next does not read the ended programme", []string{"Ended Show"}, SubjectOnNext, false},
+		{"an empty subject_on reads the ended side", []string{"Ended Show"}, "", true},
+		{"an empty subject_on does not read the next side", []string{"Next Show"}, "", false},
+	} {
+		tmpl := BreakTemplate{SubjectSeries: tc.subject, SubjectOn: tc.on}
+		if got := tmpl.MatchesBoundary(ended, next); got != tc.want {
+			t.Fatalf("%s: MatchesBoundary = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+// An unknown side is the zero ref, which no named series matches — that is what
+// makes a next-side filter fall through instead of matching the wrong bumper.
+func TestBreakTemplate_MatchesBoundaryWithAnUnknownSide(t *testing.T) {
+	tmpl := BreakTemplate{SubjectSeries: []string{"Next Show"}, SubjectOn: SubjectOnNext}
+	if tmpl.MatchesBoundary(SeriesRef{Title: "Next Show"}, SeriesRef{}) {
+		t.Fatal("a next-side filter matched a boundary with no next programme")
+	}
+	generic := BreakTemplate{}
+	if !generic.MatchesBoundary(SeriesRef{Title: "Next Show"}, SeriesRef{}) {
+		t.Fatal("an unfiltered template did not match a boundary with no next programme")
+	}
+}
