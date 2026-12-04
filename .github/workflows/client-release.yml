@@ -108,9 +108,15 @@ jobs:
         working-directory: client/dist
         run: |
           sha256sum -c ./*-checksums.txt
-          tar -tzf ./*.tar.gz | grep -q '/bundle/client$'
-          tar -tzf ./*.tar.gz | grep -q '/bundle/playheadtv-updater$'
-          tar -tzf ./*.tar.gz | grep -q '/install.sh$'
+          # Read the listing once, here too: `tar -t | grep -q` makes tar die of
+          # SIGPIPE the moment grep finds its line.
+          tar -tzf ./*.tar.gz > /tmp/tar-contents.txt
+          for entry in /bundle/client /bundle/playheadtv-updater /install.sh; do
+            if ! grep -q "$entry\$" /tmp/tar-contents.txt; then
+              echo "::error::the tarball has no $entry"
+              exit 1
+            fi
+          done
           test -x ./*.AppImage
           grep -q 'linux-x64.AppImage$' ./*-checksums.txt
           test -s ./*-checksums.txt.sig
