@@ -11,6 +11,17 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+### Fixed
+
+- A base schedule's programme that would run past a pinned occurrence no longer
+  reaches the guide as a piece of itself: it does not air, and the span goes to
+  the base's filler and then to the channel fallback (#162). This was the last
+  path that could put a fragment on the guide.
+- `TestCoverageAgreesWithTheGrid` no longer depends on the hour it runs at: it
+  compared the current cycle's episode count with the amount per visit, which is
+  only true when the window ends mid-cycle. It now compares with the grid's own
+  highest cycle, which is what the assertion was always about.
+
 ## [0.7.4] - 2026-12-03
 
 ### Added

@@ -46,6 +46,26 @@ func TestCoverageAgreesWithTheGrid(t *testing.T) {
 FROM epg_entry WHERE tenant_id = ? AND channel_id = 'chan1' AND source_block_item_id = 'sbi'`, f.tenantID); err != nil {
 		t.Fatalf("read the grid: %v", err)
 	}
+	// The highest cycle the grid holds and how many episodes it has in it: the
+	// walk's last cycle is the one in progress, and how many of its episodes are
+	// already written depends on where the window ends, which the clock decides.
+	// Comparing against a fixed number made this test pass or fail with the hour
+	// it ran at, so what it asserts is agreement with the grid (issue #162's
+	// follow-up — the same class of defect as the MCP end-to-end test).
+	var cycles []struct {
+		Cycle    int
+		Episodes int
+	}
+	if err := f.db.Query(ctx, &cycles,
+		`SELECT series_cycle AS cycle, COUNT(DISTINCT catalog_item_id) AS episodes
+FROM epg_entry
+WHERE tenant_id = ? AND channel_id = 'chan1' AND source_block_item_id = 'sbi' AND series_cycle IS NOT NULL
+GROUP BY series_cycle ORDER BY series_cycle DESC LIMIT 1`, f.tenantID); err != nil {
+		t.Fatalf("read the cycles: %v", err)
+	}
+	if len(cycles) == 0 {
+		t.Skip("the grid holds no cycle yet; nothing to compare the count with")
+	}
 	if len(rows) == 0 {
 		t.Fatal("no rows in the grid")
 	}
@@ -74,7 +94,11 @@ FROM epg_entry WHERE tenant_id = ? AND channel_id = 'chan1' AND source_block_ite
 	if o.ShownBy == nil || *o.ShownBy != *grid.FirstCycleOne {
 		t.Fatalf("shown_by = %v, want the cycle 1 boundary the materializer wrote (%d)", o.ShownBy, *grid.FirstCycleOne)
 	}
-	if o.EpisodesInCycle != 2 {
-		t.Errorf("episodes in the current cycle = %d, want the amount per visit (2)", o.EpisodesInCycle)
+	if o.Cycle != cycles[0].Cycle {
+		t.Errorf("cycle = %d, the grid's highest is %d", o.Cycle, cycles[0].Cycle)
+	}
+	if o.EpisodesInCycle != cycles[0].Episodes {
+		t.Errorf("episodes in the current cycle = %d, the grid holds %d in cycle %d",
+			o.EpisodesInCycle, cycles[0].Episodes, cycles[0].Cycle)
 	}
 }

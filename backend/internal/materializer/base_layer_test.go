@@ -148,37 +148,74 @@ func TestBaseLayer_FillsGapBetweenPinnedOccurrences(t *testing.T) {
 	}
 }
 
-// A pinned occurrence interrupting a base program: the base program is cut
-// where the pinned one starts (which never starts late), and the base resumes
-// inside the program it would be in by then.
+// A pinned occurrence interrupting a base program: the pinned one starts on
+// time, and the base program that would run past it does not air at all — its
+// remainder never plays here, and a piece of it is the fragment issue #162
+// retired. The base resumes inside the program it would be in after the pinned
+// item, which is a resume (offset), not a cut.
 func TestBaseLayer_PinnedInterruptsBaseProgramMidWay(t *testing.T) {
 	// 90 minute base programs: b0 00:00-01:30, b1 01:30-03:00, b2 03:00-04:30...
 	in := baseLayerInput(90*time.Minute, time.Hour, blAt(1, 0))
 	got := blExpand(in, baseDay0.Add(6*time.Hour))
 	blAssertShapes(t, got, []string{
-		"00:00:00-01:00:00 program b0", // cut at the pinned start
+		// No b0 piece at 00:00: it ends at 01:30 and the pinned item needs the
+		// slot at 01:00. Nothing covers the hour, so the guide says so rather
+		// than airing 60 minutes of a 90-minute film.
 		"01:00:00-02:00:00 program p0",
 		"02:00:00-03:00:00 program b1+30m0s", // b1 began 01:30, resumed 30 min in
 		"03:00:00-04:30:00 program b2",
 		"04:30:00-06:00:00 program b0",
 	})
-	if got[0].StartAt != blAt(0, 0) || got[1].StartAt != blAt(1, 0) {
+	for _, e := range got {
+		if e.Kind == domain.EpgProgram && e.CatalogItemID == "b0" && e.EndAt-e.StartAt != blMs(90*time.Minute) {
+			t.Fatalf("aired %s of b0: a piece of a program is on the guide",
+				time.Duration(e.EndAt-e.StartAt)*time.Millisecond)
+		}
+	}
+	if got[0].StartAt != blAt(1, 0) {
 		t.Errorf("the pinned occurrence did not start on time: %v", blShapes(got))
 	}
 }
 
-// A gap smaller than one base program shows a slice of the program in
-// progress, cut at both ends.
+// A gap smaller than one base program no longer shows a slice of the program in
+// progress: the slice has no remainder to play (issue #162), so the gap is left
+// to the base's own filler — and to the fallback, which this input does not
+// configure, hence the hole the guide reports. The trailing slice at the window
+// end stays: the window is not a boundary, the next run continues that airing.
 func TestBaseLayer_GapSmallerThanBaseProgram(t *testing.T) {
 	in := baseLayerInput(time.Hour, 30*time.Minute, blAt(1, 0), blAt(1, 50))
 	got := blExpand(in, baseDay0.Add(3*time.Hour))
 	blAssertShapes(t, got, []string{
 		"00:00:00-01:00:00 program b0",
 		"01:00:00-01:30:00 program p0",
-		"01:30:00-01:50:00 program b1+30m0s",
 		"01:50:00-02:20:00 program p0",
 		"02:20:00-03:00:00 program b2+20m0s",
 	})
+}
+
+// The same gap with the base's fallback rule configured: what the base cannot
+// air whole is covered by filler, so the slot keeps no hole.
+func TestBaseLayer_FragmentGoesToTheBaseFiller(t *testing.T) {
+	in := baseLayerInput(time.Hour, 30*time.Minute, blAt(1, 0), blAt(1, 50))
+	in.FillerRules = []domain.FillerRule{
+		{ID: "fb", Kind: domain.FillerFallback, Scope: domain.ScopeChannel, ScopeID: "chan1", FillerPoolID: "pool", Selection: domain.SelectionSequential},
+	}
+	in.PoolItems = map[string][]domain.FillerPoolItem{"pool": {{ID: "pi", FillerPoolID: "pool", CatalogItemID: "f0"}}}
+	in.CatalogDuration["f0"] = blMs(20 * time.Minute)
+
+	got := blExpand(in, baseDay0.Add(2*time.Hour))
+	var fill time.Duration
+	for _, e := range got {
+		if e.StartAt >= blAt(1, 30) && e.EndAt <= blAt(1, 50) {
+			if e.Kind != domain.EpgFallback {
+				t.Fatalf("the gap aired %v, want the base's fallback filler", blShape(e))
+			}
+			fill += time.Duration(e.EndAt-e.StartAt) * time.Millisecond
+		}
+	}
+	if fill != 20*time.Minute {
+		t.Fatalf("the gap is covered by %s of filler, want the whole 20 minutes", fill)
+	}
 }
 
 // What is left of a program after the pinned occurrence is not worth a cut
