@@ -1387,9 +1387,10 @@ func expandChannel(in channelInput, now, scanFrom, windowEnd time.Time, state *s
 //     beginning) continues from where it is: the entry starts with the span
 //     and seeks into the file (ItemOffsetMs);
 //   - when boundary is true, the span ends at a pinned occurrence that must
-//     start on time, so a program running past it is cut at the span's end
-//     (the entry is shorter than the item, like a segment of a split item) and
-//     anything else running past it is dropped;
+//     start on time, so a program running past it does not air at all — its
+//     remainder never plays here, and a piece of it is the fragment issue #162
+//     retired, so the span goes to fill instead — and anything else running
+//     past it is dropped;
 //   - a program with less than unfilledSlotMin of it left in the span is not
 //     worth a cut and is dropped, like every other kind of entry (preroll,
 //     midroll, postroll, tail, fallback) that is not wholly inside the span.
@@ -1411,19 +1412,23 @@ func baseGapFiller(base []domain.EpgEntry, emit func(domain.EpgEntry), fill func
 			if e.StartAt >= toMs {
 				break
 			}
-			if e.StartAt < curMs || (boundary && e.EndAt > toMs) {
-				start, end := e.StartAt, e.EndAt
-				if start < curMs {
-					start = curMs
-				}
-				if boundary && end > toMs {
-					end = toMs
-				}
-				if e.Kind != domain.EpgProgram || end-start < minPart {
+			// An entry of the base layer that runs past a pinned boundary is not
+			// aired: the pinned occurrence starts on time, and what is left of
+			// this airing is a piece of a programme with no remainder to play
+			// (issue #162 — a fragment is not television, and the guide cannot
+			// say it is one). The span goes to fill below.
+			if boundary && e.EndAt > toMs {
+				continue
+			}
+			if e.StartAt < curMs {
+				// A programme that began before the span is the base layer
+				// resuming mid-airing, not a cut: it keeps its full end.
+				start := curMs
+				if e.Kind != domain.EpgProgram || e.EndAt-start < minPart {
 					continue
 				}
 				e.ItemOffsetMs += start - e.StartAt
-				e.StartAt, e.EndAt = start, end
+				e.StartAt = start
 			}
 			if e.StartAt > curMs {
 				fill(cur, time.UnixMilli(e.StartAt).UTC())

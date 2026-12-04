@@ -1569,9 +1569,12 @@ Taking a span from the base (`baseGapFiller` in `expand.go`):
 - entries inside the span are used as they are;
 - a program that began before the span continues from where it is: its entry
   starts with the span and `item_offset_ms` says how far into the file;
-- a program running past the span's end is cut there, so the pinned
-  occurrence starts on time (the entry is shorter than the item, like a
-  segment of a split item); the last span of the window is not cut;
+- a program running past the span's end does not air at all, so the pinned
+  occurrence starts on time and no fragment reaches the guide: its remainder
+  never plays in that span, and a piece of it is the fragment issue #162
+  retired. The span goes to the fallback filler below; the last span of the
+  window is not a boundary, so the airing that runs past it is kept and the
+  next run continues it;
 - a program with less than a minute of it left in the span is dropped, and
   so is any preroll/midroll/postroll/tail that is not wholly inside the span;
 - what the drops leave empty goes to the channel's fallback rule (whole
