@@ -121,13 +121,17 @@ jobs:
           dpkg-deb --info "$DEB" >/dev/null
           dpkg-deb --field "$DEB" Package | grep -qx playheadtv-client
           dpkg-deb --field "$DEB" Architecture | grep -qx amd64
-          dpkg-deb --contents "$DEB" | grep -q './usr/bin/playheadtv$'
-          dpkg-deb --contents "$DEB" | grep -q './usr/lib/playheadtv/bundle/client$'
-          dpkg-deb --contents "$DEB" | grep -q './usr/share/applications/io.github.rafaelvieiras.playheadtv.desktop$'
-          dpkg-deb --contents "$DEB" | grep -q './usr/share/metainfo/io.github.rafaelvieiras.playheadtv.metainfo.xml$'
-          dpkg-deb --contents "$DEB" | grep -q './usr/share/icons/hicolor/256x256/apps/playheadtv.png$'
+          # Read the listing once: `dpkg-deb --contents | grep -q` kills tar with
+          # SIGPIPE as soon as grep finds a line, and this shell runs with
+          # pipefail, so a found line would fail the step.
+          dpkg-deb --contents "$DEB" > /tmp/deb-contents.txt
+          grep -q './usr/bin/playheadtv$' /tmp/deb-contents.txt
+          grep -q './usr/lib/playheadtv/bundle/client$' /tmp/deb-contents.txt
+          grep -q './usr/share/applications/io.github.rafaelvieiras.playheadtv.desktop$' /tmp/deb-contents.txt
+          grep -q './usr/share/metainfo/io.github.rafaelvieiras.playheadtv.metainfo.xml$' /tmp/deb-contents.txt
+          grep -q './usr/share/icons/hicolor/256x256/apps/playheadtv.png$' /tmp/deb-contents.txt
           # The updater must not be in this copy: apt owns the upgrades.
-          if dpkg-deb --contents "$DEB" | grep -q 'playheadtv-updater'; then
+          if grep -q 'playheadtv-updater' /tmp/deb-contents.txt; then
             echo "::error::the .deb ships the self-updater; a system package must not update itself"
             exit 1
           fi
@@ -163,8 +167,14 @@ jobs:
               test -x /usr/lib/playheadtv/bundle/client
               # Every shared library the loader needs must resolve, or the package
               # declares fewer dependencies than it uses.
+              # Same pipefail trap as above: read the output first, then look.
               for bin in /usr/lib/playheadtv/bundle/client /usr/lib/playheadtv/bundle/lib/*.so*; do
-                ldd "$bin" | grep "not found" && exit 1
+                ldd "$bin" > /tmp/ldd.txt 2>&1 || true
+                if grep -q "not found" /tmp/ldd.txt; then
+                  echo "::error::$bin has an unresolved library"
+                  grep "not found" /tmp/ldd.txt
+                  exit 1
+                fi
               done
               test -f /usr/share/icons/hicolor/256x256/apps/playheadtv.png
               test -s /usr/share/doc/playheadtv-client/changelog.Debian.gz
