@@ -11,6 +11,22 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+## [0.9.4] - 2026-12-04 (client)
+
+### Fixed
+
+- A packaged install no longer seeds `~/.config/playheadtv/config.json` with the
+  example's placeholder hosts. The config file outranks the values the app stored
+  when the user configured it, so a machine already pointed at its own media
+  server and backend came up asking `playheadtv.example.com` and drew a DNS
+  failure instead of the player. The file is still created on first run — empty —
+  so an install with nothing configured lands on the server-address screen, which
+  is what it was always supposed to do.
+- The window title is "Playhead TV", not the runner's "client".
+- The Linux icon is transparent. The ink plate stays on the Android launcher
+  icons and on the TV banner, where it is needed; baking it into the desktop icon
+  painted a black square in the dock and in the app grid.
+
 ## [0.9.3] - 2026-12-04 (client)
 
 ### Added

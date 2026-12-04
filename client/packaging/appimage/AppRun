@@ -29,9 +29,13 @@ HERE=$(cd "$(dirname "$SELF")" && pwd -P)
 APPDIR="${APPDIR:-$HERE}"
 
 CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/playheadtv"
-if [ -z "${PLAYHEADTV_CONFIG:-}" ] && [ ! -f "$CONFIG_DIR/config.json" ] && [ -f "$APPDIR/config.example.json" ]; then
+# An empty object on purpose. The config file outranks the values the app stored
+# when the user set it up, so seeding the example's placeholder hosts would point
+# a working install at playheadtv.example.com. The example stays in the AppDir for
+# reading; the app asks for the server on first run.
+if [ -z "${PLAYHEADTV_CONFIG:-}" ] && [ ! -f "$CONFIG_DIR/config.json" ]; then
     mkdir -p "$CONFIG_DIR" 2>/dev/null &&
-        cp "$APPDIR/config.example.json" "$CONFIG_DIR/config.json" 2>/dev/null &&
+        printf '{}\n' >"$CONFIG_DIR/config.json" 2>/dev/null &&
         chmod 600 "$CONFIG_DIR/config.json" 2>/dev/null # it may hold a device token
 fi
 

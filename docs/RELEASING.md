@@ -169,10 +169,14 @@ install:
   reappears). `apt` owns the upgrades. The player notices its own executable
   under `/usr` and the update banner says "update with your package manager"
   (`client/lib/update/install_kind.dart`).
-- **The config is the user's.** The launcher writes
+- **The config is the user's.** The launcher creates
   `${XDG_CONFIG_HOME:-~/.config}/playheadtv/config.json` on first run, mode 0600,
-  from `/usr/share/playheadtv/config.example.json`. It never exports
-  `PLAYHEADTV_ROOT`, which would make the player believe a user install owns it.
+  holding `{}` — never the example. The config file outranks the values the app
+  stored when the user set it up, so seeding it with the example's placeholder
+  hosts pointed a working install at `playheadtv.example.com` (fixed in 0.9.4).
+  `/usr/share/playheadtv/config.example.json` stays as the list of keys to read.
+  It never exports `PLAYHEADTV_ROOT`, which would make the player believe a user
+  install owns it.
 
 The identity files are not hand-made: `client/tool/brand_icons.py` derives every
 icon from `webui/brand/logo-playheadtv.png` (the same master the admin UI uses),

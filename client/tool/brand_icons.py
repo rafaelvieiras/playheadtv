@@ -18,10 +18,15 @@ Reads webui/brand/logo-playheadtv.png and writes:
   packaging/linux/icons/playheadtv-<size>.png        the hicolor sizes the .deb
                                                      installs
 
-The plate is the one the web UI uses (webui/scripts/brand-images.mjs): a square
-of the ink colour #050b14 with the trimmed wordmark centred at 86% of it. A
-transparent icon turns into a white box on a light launcher and disappears on a
-dark one. Keep the two scripts in step if the plate changes.
+Android gets a plate: the one the web UI uses (webui/scripts/brand-images.mjs),
+a square of the ink colour #050b14 with the trimmed wordmark at 86% of it. A
+launcher icon there is always drawn over something, and a transparent one turns
+into a white box on a light launcher and disappears on a dark one.
+
+Linux gets no plate. The wordmark is a complete illustration — white line art
+with a black outline — so it already reads on a light and on a dark background,
+and the desktop icon is drawn by the shell over its own background. Baking the
+plate in painted a black square in the dock and in the app grid.
 
 The files are committed, because the Android and Linux builds must not depend on
 Python or Pillow. Run this only when the wordmark changes; --check exits 1 if any
@@ -51,6 +56,7 @@ MIPMAPS = {
 }
 TV_BANNER = (320, 180)  # Android TV rejects other banner shapes
 HICOLOR = [48, 64, 128, 256, 512]
+LINUX_INSET = 0.92  # the desktop icon is drawn alone, so it fills the canvas
 
 
 def trimmed() -> Image.Image:
@@ -59,8 +65,18 @@ def trimmed() -> Image.Image:
 
 def plate(size: tuple[int, int], wordmark: Image.Image) -> Image.Image:
     """The wordmark centred on an ink plate of `size`, no larger than INSET of it."""
-    canvas = Image.new("RGBA", size, INK)
-    box = (round(size[0] * INSET), round(size[1] * INSET))
+    return centred(size, wordmark, INK, INSET)
+
+
+def bare(size: tuple[int, int], wordmark: Image.Image) -> Image.Image:
+    """The wordmark centred on a transparent canvas: the Linux desktop icon."""
+    return centred(size, wordmark, None, LINUX_INSET)
+
+
+def centred(size: tuple[int, int], wordmark: Image.Image, ink, inset: float) -> Image.Image:
+    """`wordmark` centred on a canvas of `size`, over `ink` (None = transparent)."""
+    canvas = Image.new("RGBA", size, (0, 0, 0, 0) if ink is None else ink)
+    box = (round(size[0] * inset), round(size[1] * inset))
     scaled = wordmark.copy()
     scaled.thumbnail(box, Image.LANCZOS)
     canvas.alpha_composite(
@@ -72,11 +88,16 @@ def plate(size: tuple[int, int], wordmark: Image.Image) -> Image.Image:
 
 def png(image: Image.Image) -> bytes:
     out = io.BytesIO()
-    # 32 colours is exact for two-line black-on-white art and about half the
-    # bytes of the same picture in RGBA; the web UI's icons do the same.
-    image.convert("RGB").quantize(colors=32, method=Image.Quantize.MEDIANCUT).save(
-        out, format="PNG", optimize=True
-    )
+    if image.getextrema()[3][0] == 255:
+        # 32 colours is exact for two-line black-on-white art and about half the
+        # bytes of the same picture in RGBA; the web UI's icons do the same.
+        image.convert("RGB").quantize(colors=32, method=Image.Quantize.MEDIANCUT).save(
+            out, format="PNG", optimize=True
+        )
+    else:
+        # A palette cannot carry the antialiased edge of the artwork, so the
+        # transparent icons keep all 8 bits of alpha.
+        image.convert("RGBA").save(out, format="PNG", optimize=True)
     return out.getvalue()
 
 
@@ -89,9 +110,9 @@ def targets(wordmark: Image.Image) -> dict[Path, bytes]:
         plate(TV_BANNER, wordmark)
     )
     linux = CLIENT / "packaging/linux"
-    written[linux / "playheadtv.png"] = png(plate((256, 256), wordmark))
+    written[linux / "playheadtv.png"] = png(bare((256, 256), wordmark))
     for size in HICOLOR:
-        written[linux / "icons" / f"playheadtv-{size}.png"] = png(plate((size, size), wordmark))
+        written[linux / "icons" / f"playheadtv-{size}.png"] = png(bare((size, size), wordmark))
     return written
 
 

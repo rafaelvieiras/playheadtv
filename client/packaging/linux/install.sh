@@ -44,10 +44,14 @@ mv -T "$ROOT/current.tmp" "$ROOT/current"
 cp "$HERE/playheadtv" "$ROOT/playheadtv"
 chmod 755 "$ROOT/playheadtv"
 
+# An empty object on purpose. The config file outranks the values the app stored
+# when the user set it up, so copying the example's placeholder hosts here would
+# point a working install at playheadtv.example.com. The example is shipped next
+# to this script for reading; the app asks for the server on first run.
 if [ ! -f "$ROOT/config.json" ]; then
-    cp "$HERE/config.example.json" "$ROOT/config.json"
+    printf '{}\n' >"$ROOT/config.json"
     chmod 600 "$ROOT/config.json" # it may hold a device token
-    echo "Created $ROOT/config.json: edit it to set your backend URL and device token."
+    echo "Created $ROOT/config.json (empty): the app asks for your server on first run."
 fi
 
 if [ "$DESKTOP" = 1 ]; then

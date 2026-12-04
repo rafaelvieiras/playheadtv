@@ -20,16 +20,18 @@ set -eu
 
 LIB=/usr/lib/playheadtv
 APP="$LIB/bundle/client"
-EXAMPLE=/usr/share/playheadtv/config.example.json
 
 CONFIG="${PLAYHEADTV_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/playheadtv/config.json}"
 CONFIG_DIR=$(dirname "$CONFIG")
 
 # The config may hold a device token, so it is private from the moment it exists.
+# An empty object on purpose. The config file outranks the values the app stored
+# when the user set it up, so seeding the example's placeholder hosts would point
+# a working install at playheadtv.example.com. The example stays where it is for reading; the app asks
+# for the server on first run.
 if [ ! -f "$CONFIG" ]; then
-    if mkdir -p "$CONFIG_DIR" 2>/dev/null && (umask 077 && : >"$CONFIG"); then
-        if [ -f "$EXAMPLE" ]; then cat "$EXAMPLE" >"$CONFIG"; fi
-        echo "playheadtv: created $CONFIG — set playhead_base_url to your server." >&2
+    if mkdir -p "$CONFIG_DIR" 2>/dev/null && (umask 077 && printf '{}\n' >"$CONFIG"); then
+        echo "playheadtv: created $CONFIG (empty) — the app asks for your server on first run" >&2
     else
         echo "playheadtv: could not create $CONFIG; set PLAYHEADTV_CONFIG to a writable path" >&2
     fi

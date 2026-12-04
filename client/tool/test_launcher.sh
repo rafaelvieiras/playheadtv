@@ -140,6 +140,10 @@ iroot="$XDG_DATA_HOME/playheadtv"
 check "install: current points at the version" "versions/3.0.0" "$(readlink "$iroot/current")"
 check "install: launcher runs the app" "app 3.0.0" "$("$iroot/playheadtv")"
 check "install: config created private" "600" "$(stat -c %a "$iroot/config.json")"
+# A seeded example used to point a working install at playheadtv.example.com:
+# the config file outranks what the user's setup stored, and the placeholder hosts
+# won. The seed must stay empty.
+check "install: seeded config names no host" "0" "$(grep -c 'example\.com\|https\?://' "$iroot/config.json" || true)"
 check "install: desktop entry points at the launcher" "Exec=\"$iroot/playheadtv\"" "$(grep '^Exec=' "$XDG_DATA_HOME/applications/playheadtv.desktop")"
 echo 3.1.0 >"$pkg/VERSION"
 "$pkg/install.sh" --no-desktop >/dev/null
@@ -178,7 +182,9 @@ run_apprun() { # run_apprun <dir> [args]: run with an isolated HOME and APPIMAGE
 d=$(make_appdir ar-plain 'echo "playheadtv-updater: upToDate: nothing to do"')
 check "AppRun: starts the app from the AppDir when there is nothing to update" "app from-appdir args:a b" "$(run_apprun "$d" a b)"
 check "AppRun: the update line goes to the log in the state dir" "2" "$(grep -c 'upToDate: nothing to do' "$d/h/.local/state/playheadtv/update.log")"
-check "AppRun: config created from the example, private" "600" "$(stat -c %a "$d/h/.config/playheadtv/config.json")"
+check "AppRun: config created private" "600" "$(stat -c %a "$d/h/.config/playheadtv/config.json")"
+check "AppRun: seeded config names no host" "0" \
+    "$(grep -c 'example\.com\|https\?://' "$d/h/.config/playheadtv/config.json" || true)"
 
 d=$(make_appdir ar-args 'echo "$*" >>"$HOME/updater-args"; echo "playheadtv-updater: upToDate: x"')
 run_apprun "$d" >/dev/null
