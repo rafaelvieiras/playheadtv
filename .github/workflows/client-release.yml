@@ -106,41 +106,52 @@ jobs:
 
       - name: Verify the package
         working-directory: client/dist
+        # Every assertion names itself: a bare `grep -q` that stops matching
+        # aborts the step with no output at all, and a wrong pattern then costs
+        # a whole release run to find.
         run: |
+          fail() { echo "::error::$*"; exit 1; }
+
           sha256sum -c ./*-checksums.txt
-          # Read the listing once, here too: `tar -t | grep -q` makes tar die of
-          # SIGPIPE the moment grep finds its line.
-          tar -tzf ./*.tar.gz > /tmp/tar-contents.txt
+
+          # Read the listings once: `tar -t | grep -q` and
+          # `dpkg-deb --contents | grep -q` kill their producer with SIGPIPE the
+          # moment grep finds its line.
+          tar -tzf ./*.tar.gz > /tmp/tar-contents.txt || fail "the tarball is not readable"
           for entry in /bundle/client /bundle/playheadtv-updater /install.sh; do
-            if ! grep -q "$entry\$" /tmp/tar-contents.txt; then
-              echo "::error::the tarball has no $entry"
-              exit 1
-            fi
+            grep -q "$entry\$" /tmp/tar-contents.txt || fail "the tarball has no $entry"
           done
-          test -x ./*.AppImage
-          grep -q 'linux-x64.AppImage$' ./*-checksums.txt
-          test -s ./*-checksums.txt.sig
+          test -x ./*.AppImage || fail "the AppImage is not executable"
+          grep -q 'linux-x64.AppImage$' ./*-checksums.txt || fail "the AppImage is not in the checksums"
+          test -s ./*-checksums.txt.sig || fail "the signature file is empty"
+
           # The .deb: valid package, right metadata, and the identity assets in
           # the places the desktop and the software centre look for them.
           DEB="$(ls ./*.deb)"
-          grep -qF "$(sha256sum "$DEB" | cut -d' ' -f1)  $(basename "$DEB")" ./*-checksums.txt
-          dpkg-deb --info "$DEB" >/dev/null
-          dpkg-deb --field "$DEB" Package | grep -qx playheadtv-client
-          dpkg-deb --field "$DEB" Architecture | grep -qx amd64
-          # Read the listing once: `dpkg-deb --contents | grep -q` kills tar with
-          # SIGPIPE as soon as grep finds a line, and this shell runs with
-          # pipefail, so a found line would fail the step.
-          dpkg-deb --contents "$DEB" > /tmp/deb-contents.txt
-          grep -q './usr/bin/playheadtv$' /tmp/deb-contents.txt
-          grep -q './usr/lib/playheadtv/bundle/client$' /tmp/deb-contents.txt
-          grep -q './usr/share/applications/io.github.rafaelvieiras.playheadtv.desktop$' /tmp/deb-contents.txt
-          grep -q './usr/share/metainfo/io.github.rafaelvieiras.playheadtv.metainfo.xml$' /tmp/deb-contents.txt
-          grep -q './usr/share/icons/hicolor/256x256/apps/playheadtv.png$' /tmp/deb-contents.txt
+          grep -qF "$(sha256sum "$DEB" | cut -d' ' -f1)  $(basename "$DEB")" ./*-checksums.txt \
+            || fail "the .deb is not in the checksums"
+          dpkg-deb --info "$DEB" >/dev/null || fail "dpkg-deb cannot read the .deb"
+          dpkg-deb --field "$DEB" Package | grep -qx playheadtv-client || fail "Package is not playheadtv-client"
+          dpkg-deb --field "$DEB" Architecture | grep -qx amd64 || fail "Architecture is not amd64"
+
+          dpkg-deb --contents "$DEB" > /tmp/deb-contents.txt || fail "dpkg-deb cannot list the .deb"
+          # A symlink is listed as "./path -> target", so match the path followed
+          # by the end of the line or by the arrow.
+          grep -qE '(^| )\./usr/bin/playheadtv( -> .+)?$' /tmp/deb-contents.txt \
+            || fail "the .deb has no /usr/bin/playheadtv"
+          for path in ./usr/lib/playheadtv/bundle/client \
+              ./usr/share/applications/io.github.rafaelvieiras.playheadtv.desktop \
+              ./usr/share/metainfo/io.github.rafaelvieiras.playheadtv.metainfo.xml \
+              ./usr/share/man/man1/playheadtv.1.gz \
+              ./usr/share/doc/playheadtv-client/copyright \
+              ./usr/share/icons/hicolor/256x256/apps/playheadtv.png; do
+            grep -qE "(^| )$path( -> .+)?\$" /tmp/deb-contents.txt || fail "the .deb has no $path"
+          done
           # The updater must not be in this copy: apt owns the upgrades.
-          if grep -q 'playheadtv-updater' /tmp/deb-contents.txt; then
-            echo "::error::the .deb ships the self-updater; a system package must not update itself"
-            exit 1
-          fi
+          grep -q 'playheadtv-updater' /tmp/deb-contents.txt \
+            && fail "the .deb ships the self-updater; a system package must not update itself"
+
+          echo "the tarball and the .deb carry what they should"
 
       - name: Validate the .deb's identity files
         run: |
@@ -186,7 +197,8 @@ jobs:
               test -s /usr/share/doc/playheadtv-client/changelog.Debian.gz
               # No display in here: the run must get past the loader and into the
               # engine, which is what proves the binary and its libraries work.
-              HOME=/tmp timeout 30 /usr/bin/playheadtv 2>&1 | grep -q "Multimedia Development Kit"
+              HOME=/tmp timeout 30 /usr/bin/playheadtv > /tmp/run.txt 2>&1 || true
+              grep -q "Multimedia Development Kit" /tmp/run.txt
             '
           done
 
