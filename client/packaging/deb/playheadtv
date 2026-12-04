@@ -1,0 +1,67 @@
+#!/bin/sh
+# Playhead TV launcher, the system package's entry point.
+#
+#   playheadtv [arguments...]
+#
+# The program lives in /usr/lib/playheadtv/bundle, read-only and owned by the
+# package manager: this copy never updates itself (`apt upgrade` does). The
+# launcher's job is to point the app at the user's config, create it on first
+# run, and stay alive as the parent the app's crashes need: a process killed by
+# a signal (SIGSEGV in the native video engine is the known one) leaves nothing
+# behind to report it, so the parent says what happened and starts it again, a
+# bounded number of times. A normal exit is passed straight through.
+#
+# Environment:
+#   PLAYHEADTV_CONFIG          config file
+#                              (default ${XDG_CONFIG_HOME:-$HOME/.config}/playheadtv/config.json)
+#   PLAYHEADTV_CRASH_RESTARTS  restarts after a crash before giving up (3)
+#   PLAYHEADTV_CRASH_DELAY     seconds between a crash and the restart (3)
+set -eu
+
+LIB=/usr/lib/playheadtv
+APP="$LIB/bundle/client"
+EXAMPLE=/usr/share/playheadtv/config.example.json
+
+CONFIG="${PLAYHEADTV_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/playheadtv/config.json}"
+CONFIG_DIR=$(dirname "$CONFIG")
+
+# The config may hold a device token, so it is private from the moment it exists.
+if [ ! -f "$CONFIG" ]; then
+    if mkdir -p "$CONFIG_DIR" 2>/dev/null && (umask 077 && : >"$CONFIG"); then
+        if [ -f "$EXAMPLE" ]; then cat "$EXAMPLE" >"$CONFIG"; fi
+        echo "playheadtv: created $CONFIG — set playhead_base_url to your server." >&2
+    else
+        echo "playheadtv: could not create $CONFIG; set PLAYHEADTV_CONFIG to a writable path" >&2
+    fi
+fi
+export PLAYHEADTV_CONFIG="$CONFIG"
+
+if [ ! -x "$APP" ]; then
+    echo "playheadtv: $APP is missing: reinstall the package (sudo apt install --reinstall playheadtv-client)" >&2
+    exit 1
+fi
+
+restarts=0
+while :; do
+    "$APP" "$@"
+    status=$?
+    [ "$status" -eq 0 ] && break
+    signal=$((status - 128))
+    if [ "$signal" -le 0 ]; then
+        # A plain non-zero exit is the app's own decision, not a crash.
+        echo "playheadtv: the app exited with status $status" >&2
+        break
+    fi
+    restarts=$((restarts + 1))
+    echo "playheadtv: the app was killed by signal $signal (restart $restarts of ${PLAYHEADTV_CRASH_RESTARTS:-3})" >&2
+    if command -v notify-send >/dev/null 2>&1; then
+        notify-send -u critical "Playhead TV" \
+            "The player stopped unexpectedly (signal $signal) and was restarted." 2>/dev/null || true
+    fi
+    if [ "$restarts" -ge "${PLAYHEADTV_CRASH_RESTARTS:-3}" ]; then
+        echo "playheadtv: giving up after $restarts crashes; see the log in $XDG_STATE_HOME/playheadtv" >&2
+        break
+    fi
+    sleep "${PLAYHEADTV_CRASH_DELAY:-3}" 2>/dev/null || true
+done
+exit "$status"

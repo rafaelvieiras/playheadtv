@@ -11,6 +11,28 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+## [0.9.3] - 2026-12-04 (client)
+
+### Added
+
+- A Debian package, `playheadtv-client`, built by the client release and
+  installable with `apt install ./playheadtv-client_*.deb` or from the apt
+  repository at <https://apt.rafaelvieiras.com>. It installs the player under
+  `/usr`, carries a desktop entry, AppStream metadata (both with `pt_BR`
+  translations), a manual page and the hicolor icons, and it never updates
+  itself: `apt` owns the upgrades, and the update banner says so. The package
+  declares the floor it really has — Debian 13 and Ubuntu 24.04 — because the
+  bundled video engine needs a C++ runtime from GCC 13.
+
+### Changed
+
+- The app carries the identity the admin UI already had. The launcher icons
+  (Android mdpi to xxxhdpi), the Android TV banner and the Linux icon are
+  generated from the same wordmark by `client/tool/brand_icons.py`, instead of
+  the framework's default Flutter icon and a plain play triangle. CI checks that
+  the committed icons still match the wordmark, and the packaging refuses the
+  placeholders.
+
 ## [0.7.5] - 2026-12-04
 
 ### Fixed

@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  AppStream metadata, which is what software centres show (GNOME Software, KDE
+  Discover) and what makes the app searchable by category instead of only by
+  name. @VERSION@ and @DATE@ are replaced by client/tool/package_deb.sh.
+-->
+<component type="desktop-application">
+  <id>io.github.rafaelvieiras.playheadtv</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+
+  <name>Playhead TV</name>
+  <name xml:lang="pt-BR">Playhead TV</name>
+  <summary>Simulated linear TV from your own media library</summary>
+  <summary xml:lang="pt-BR">TV linear simulada a partir da sua própria biblioteca de mídia</summary>
+
+  <description>
+    <p>
+      Playhead TV plays the channels and the schedule that a Playhead TV server
+      publishes, as if they were broadcast: a guide, a channel list, and the
+      item that is on air right now.
+    </p>
+    <p xml:lang="pt-BR">
+      O Playhead TV reproduz os canais e a programação que um servidor Playhead
+      TV publica, como se fossem transmissão: uma grade, uma lista de canais e
+      o item que está no ar agora.
+    </p>
+    <p>
+      The player handles the guide, the on-screen controls, the mosaic of
+      channels and the transitions between items. It reads the media from your
+      own library — a Jellyfin server, for example — and needs a backend to
+      point at.
+    </p>
+    <p xml:lang="pt-BR">
+      O reprodutor cuida da grade, dos controles na tela, do mosaico de canais
+      e das transições entre itens. A mídia vem da sua própria biblioteca — um
+      servidor Jellyfin, por exemplo — e é preciso um servidor para apontar.
+    </p>
+  </description>
+
+  <launchable type="desktop-id">io.github.rafaelvieiras.playheadtv.desktop</launchable>
+  <provides>
+    <binary>playheadtv</binary>
+  </provides>
+  <url type="homepage">https://github.com/rafaelvieiras/playheadtv</url>
+  <url type="bugtracker">https://github.com/rafaelvieiras/playheadtv/issues</url>
+  <developer id="io.github.rafaelvieiras">
+    <name>Rafael Vieiras</name>
+  </developer>
+
+  <categories>
+    <category>AudioVideo</category>
+  </categories>
+  <keywords>
+    <keyword>tv</keyword>
+    <keyword>channels</keyword>
+    <keyword>guide</keyword>
+    <keyword>epg</keyword>
+    <keyword xml:lang="pt-BR">canais</keyword>
+    <keyword xml:lang="pt-BR">grade</keyword>
+    <keyword xml:lang="pt-BR">programação</keyword>
+  </keywords>
+
+  <!-- The OARS scale: nothing here has content of its own; it plays the user's files. -->
+  <content_rating type="oars-1.1"/>
+
+  <releases>
+    <release version="@VERSION@" date="@DATE@"/>
+  </releases>
+</component>
