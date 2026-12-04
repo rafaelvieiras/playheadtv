@@ -185,14 +185,22 @@ jobs:
               # Every shared library the loader needs must resolve, or the package
               # declares fewer dependencies than it uses.
               # Same pipefail trap as above: read the output first, then look.
+              bad=0
               for bin in /usr/lib/playheadtv/bundle/client /usr/lib/playheadtv/bundle/lib/*.so*; do
                 ldd "$bin" > /tmp/ldd.txt 2>&1 || true
                 if grep -q "not found" /tmp/ldd.txt; then
+                  bad=1
                   echo "::error::$bin has an unresolved library"
                   grep "not found" /tmp/ldd.txt
-                  exit 1
                 fi
               done
+              if [ "$bad" != 0 ]; then
+                echo "--- the bundle as installed"
+                ls -l /usr/lib/playheadtv/bundle /usr/lib/playheadtv/bundle/lib
+                echo "--- client RUNPATH"
+                readelf -d /usr/lib/playheadtv/bundle/client | grep -iE "runpath|rpath" || true
+                exit 1
+              fi
               test -f /usr/share/icons/hicolor/256x256/apps/playheadtv.png
               test -s /usr/share/doc/playheadtv-client/changelog.Debian.gz
               # No display in here: the run must get past the loader and into the
