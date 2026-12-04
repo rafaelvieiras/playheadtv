@@ -45,7 +45,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev \
             libstdc++-14-dev libc++-dev libc++abi-dev curl unzip xz-utils \
-            squashfs-tools
+            squashfs-tools dpkg-dev patchelf
 
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
@@ -75,6 +75,10 @@ jobs:
           # Refuses to package when no update public key is pinned.
           client/tool/package_linux.sh "$TAG" client/dist
           client/tool/package_appimage.sh "$TAG" client/dist
+          # The .deb carries the same bundle the tar.gz just built. It is what
+          # the apt repository republishes, and what a Debian or Ubuntu user
+          # installs with `apt install playheadtv-client`.
+          client/tool/package_deb.sh "$TAG" client/dist
 
       - name: Sign the checksums file
         env:
@@ -110,6 +114,80 @@ jobs:
           test -x ./*.AppImage
           grep -q 'linux-x64.AppImage$' ./*-checksums.txt
           test -s ./*-checksums.txt.sig
+          # The .deb: valid package, right metadata, and the identity assets in
+          # the places the desktop and the software centre look for them.
+          DEB="$(ls ./*.deb)"
+          grep -qF "$(sha256sum "$DEB" | cut -d' ' -f1)  $(basename "$DEB")" ./*-checksums.txt
+          dpkg-deb --info "$DEB" >/dev/null
+          dpkg-deb --field "$DEB" Package | grep -qx playheadtv-client
+          dpkg-deb --field "$DEB" Architecture | grep -qx amd64
+          dpkg-deb --contents "$DEB" | grep -q './usr/bin/playheadtv$'
+          dpkg-deb --contents "$DEB" | grep -q './usr/lib/playheadtv/bundle/client$'
+          dpkg-deb --contents "$DEB" | grep -q './usr/share/applications/io.github.rafaelvieiras.playheadtv.desktop$'
+          dpkg-deb --contents "$DEB" | grep -q './usr/share/metainfo/io.github.rafaelvieiras.playheadtv.metainfo.xml$'
+          dpkg-deb --contents "$DEB" | grep -q './usr/share/icons/hicolor/256x256/apps/playheadtv.png$'
+          # The updater must not be in this copy: apt owns the upgrades.
+          if dpkg-deb --contents "$DEB" | grep -q 'playheadtv-updater'; then
+            echo "::error::the .deb ships the self-updater; a system package must not update itself"
+            exit 1
+          fi
+
+      - name: Validate the .deb's identity files
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq desktop-file-utils appstream
+          mkdir -p "$RUNNER_TEMP/deb" && cd "$RUNNER_TEMP/deb"
+          dpkg-deb -x "$GITHUB_WORKSPACE"/client/dist/*.deb root
+          desktop-file-validate root/usr/share/applications/io.github.rafaelvieiras.playheadtv.desktop
+          appstreamcli validate --no-net root/usr/share/metainfo/io.github.rafaelvieiras.playheadtv.metainfo.xml
+          # Every translation the desktop entry claims must be in it, and the
+          # pt-BR strings must be there: this is the identity, not a stub.
+          grep -q '^Name\[pt_BR\]=' root/usr/share/applications/io.github.rafaelvieiras.playheadtv.desktop
+          grep -q '^Comment\[pt_BR\]=' root/usr/share/applications/io.github.rafaelvieiras.playheadtv.desktop
+          grep -q 'xml:lang="pt-BR"' root/usr/share/metainfo/io.github.rafaelvieiras.playheadtv.metainfo.xml
+
+      - name: Install the .deb (clean container)
+        run: |
+          # The floor is Debian 13 and Ubuntu 24.04: the bundled video engine needs
+          # libstdc++ from GCC 13. On both the player must load and start; the
+          # container has no display, so reaching the engine's banner is success.
+          for image in ubuntu:24.04 debian:13; do
+            echo "== $image"
+            docker run --rm -v "$GITHUB_WORKSPACE/client/dist:/pkg:ro" "$image" bash -c '
+              set -e
+              export DEBIAN_FRONTEND=noninteractive
+              apt-get update -qq
+              apt-get install -y -qq /pkg/*.deb
+              dpkg -s playheadtv-client | grep -qx "Status: install ok installed"
+              test -x /usr/bin/playheadtv
+              test -x /usr/lib/playheadtv/bundle/client
+              # Every shared library the loader needs must resolve, or the package
+              # declares fewer dependencies than it uses.
+              for bin in /usr/lib/playheadtv/bundle/client /usr/lib/playheadtv/bundle/lib/*.so*; do
+                ldd "$bin" | grep "not found" && exit 1
+              done
+              test -f /usr/share/icons/hicolor/256x256/apps/playheadtv.png
+              test -s /usr/share/doc/playheadtv-client/changelog.Debian.gz
+              # No display in here: the run must get past the loader and into the
+              # engine, which is what proves the binary and its libraries work.
+              HOME=/tmp timeout 30 /usr/bin/playheadtv 2>&1 | grep -q "Multimedia Development Kit"
+            '
+          done
+
+      - name: The .deb refuses a system it cannot run on
+        run: |
+          # libstdc++6 >= 13 is declared, so Debian 12 has to refuse the install
+          # instead of leaving a player that dies at load.
+          docker run --rm -v "$GITHUB_WORKSPACE/client/dist:/pkg:ro" debian:12 bash -c '
+            export DEBIAN_FRONTEND=noninteractive
+            apt-get update -qq
+            if apt-get install -y -qq /pkg/*.deb; then
+              echo "::error::Debian 12 installed the package; it cannot run it"
+              exit 1
+            fi
+            dpkg -s playheadtv-client >/dev/null 2>&1 && exit 1
+            echo "Debian 12 refused the package, as declared"
+          '
 
       - name: Create the release
         env:
@@ -126,8 +204,10 @@ jobs:
             echo
             echo "Linux x86_64 client. Works with backends whose API version (GET /version) is between $MIN and $MAX."
             echo "Install: extract the archive and run install.sh, or download the AppImage, make it executable and run it. An installed client updates itself from these releases."
+            echo "Debian and Ubuntu: install the .deb with sudo apt install ./playheadtv-client_*.deb, or add the apt repository (https://apt.rafaelvieiras.com) and let apt upgrade it."
             echo "Verify the download with the checksums file (sha256sum -c); the checksums file is signed (Ed25519, the .sig asset)."
           } >"$RUNNER_TEMP/release-body.txt"
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag \
             --title "Client $VERSION" --notes-file "$RUNNER_TEMP/release-body.txt" \
-            client/dist/*.tar.gz client/dist/*.AppImage client/dist/*-checksums.txt client/dist/*-checksums.txt.sig
+            client/dist/*.tar.gz client/dist/*.AppImage client/dist/*.deb \
+            client/dist/*-checksums.txt client/dist/*-checksums.txt.sig

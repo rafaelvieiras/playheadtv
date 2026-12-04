@@ -1,0 +1,19 @@
+[Desktop Entry]
+Type=Application
+Name=Playhead TV
+Name[pt_BR]=Playhead TV
+Name[pt]=Playhead TV
+GenericName=TV player
+GenericName[pt_BR]=Reprodutor de TV
+GenericName[pt]=Reprodutor de TV
+Comment=Simulated linear TV from your own media library
+Comment[pt_BR]=TV linear simulada a partir da sua própria biblioteca de mídia
+Comment[pt]=TV linear simulada a partir da sua própria biblioteca de mídia
+Exec=playheadtv
+Icon=playheadtv
+Terminal=false
+Categories=AudioVideo;Video;Player;TV;
+Keywords=tv;channels;guide;epg;stream;media;player;
+Keywords[pt_BR]=tv;canais;grade;programação;stream;mídia;reprodutor;
+Keywords[pt]=tv;canais;grade;programação;stream;mídia;reprodutor;
+StartupWMClass=io.github.rafaelvieiras.playheadtv.client

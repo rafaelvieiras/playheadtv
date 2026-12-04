@@ -89,3 +89,17 @@ jobs:
       - name: Launcher and install script tests
         working-directory: client
         run: tool/test_launcher.sh
+      # The launcher and TV icons are generated from the admin's wordmark
+      # (client/tool/brand_icons.py), and the .deb's packaging refuses the
+      # placeholders they replaced. This fails when the logo changed and the
+      # committed icons did not follow.
+      - name: Identity assets come from the wordmark
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq python3-pil
+          python3 client/tool/brand_icons.py --check
+      - name: Packaging scripts parse
+        run: |
+          bash -n client/tool/package_deb.sh
+          bash -n client/tool/package_linux.sh
+          bash -n client/tool/package_appimage.sh

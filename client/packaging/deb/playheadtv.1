@@ -1,0 +1,51 @@
+.TH PLAYHEADTV 1 "2026-12-04" "playheadtv-client" "User Commands"
+.SH NAME
+playheadtv \- play a simulated linear TV from your own media library
+.SH SYNOPSIS
+.B playheadtv
+.RI [ arguments ]
+.SH DESCRIPTION
+.B playheadtv
+starts the Playhead TV client and plays the channels and the schedule that a
+Playhead TV server publishes: the guide, the channel list and the item that is
+on air right now.
+.PP
+The player reads the media from your own library (a Jellyfin server, for
+example); the server owns the library and the schedule. A client with no server
+to point at opens its settings screen and asks for one.
+.PP
+The launcher stays alive as the parent of the player. If the player dies from a
+signal, the launcher says so and restarts it, up to a bounded number of times;
+a normal exit is passed through.
+.SH FILES
+.TP
+.I ${XDG_CONFIG_HOME:-$HOME/.config}/playheadtv/config.json
+The configuration: the server URL, the device token, the optional Jellyfin
+credentials, and whether updates are checked. Created on first run with mode
+0600, because it may hold a token. Set
+.B PLAYHEADTV_CONFIG
+to use another file.
+.TP
+.I /usr/lib/playheadtv/bundle
+The player itself. Read-only: this copy is updated by the package manager, not
+by the program.
+.SH ENVIRONMENT
+.TP
+.B PLAYHEADTV_CONFIG
+The configuration file to use, instead of the one in the FILES section.
+.TP
+.B PLAYHEADTV_CRASH_RESTARTS
+How many times the launcher restarts the player after a crash (default 3).
+.TP
+.B PLAYHEADTV_CRASH_DELAY
+Seconds between a crash and the restart (default 3).
+.SH EXAMPLES
+.TP
+Start the player:
+.EX
+playheadtv
+.EE
+.SH SEE ALSO
+The project page: https://github.com/rafaelvieiras/playheadtv
+.SH AUTHOR
+Rafael Vieiras.
