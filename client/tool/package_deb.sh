@@ -135,14 +135,9 @@ for obj in client lib/libdartjni.so lib/libfvp.so lib/libmdk.so.0 lib/libmdk-bra
     [ -f "$ROOT/usr/lib/playheadtv/bundle/$obj" ] || continue
     strip --strip-unneeded "$ROOT/usr/lib/playheadtv/bundle/$obj" 2>/dev/null || true
 done
-if command -v patchelf >/dev/null 2>&1; then
-    for obj in lib/libfvp.so lib/libdartjni.so; do
-        [ -f "$ROOT/usr/lib/playheadtv/bundle/$obj" ] || continue
-        patchelf --remove-rpath "$ROOT/usr/lib/playheadtv/bundle/$obj" 2>/dev/null || true
-    done
-else
-    echo "package_deb.sh: patchelf not found; the bundle keeps its build-host RUNPATH" >&2
-fi
+# The RUNPATHs stay as the engine's build left them. Trimming them looks like
+# tidying up a leaked path, but libfvp.so finds its siblings through them: with
+# its RUNPATH gone the app cannot load libmdk.so.0, which sits right next to it.
 cp packaging/deb/playheadtv "$ROOT/usr/lib/playheadtv/playheadtv"
 chmod 755 "$ROOT/usr/lib/playheadtv/playheadtv"
 ln -s ../lib/playheadtv/playheadtv "$ROOT/usr/bin/playheadtv"

@@ -184,21 +184,17 @@ jobs:
               test -x /usr/lib/playheadtv/bundle/client
               # Every shared library the loader needs must resolve, or the package
               # declares fewer dependencies than it uses.
-              # Same pipefail trap as above: read the output first, then look.
-              bad=0
-              for bin in /usr/lib/playheadtv/bundle/client /usr/lib/playheadtv/bundle/lib/*.so*; do
-                ldd "$bin" > /tmp/ldd.txt 2>&1 || true
-                if grep -q "not found" /tmp/ldd.txt; then
-                  bad=1
-                  echo "::error::$bin has an unresolved library"
-                  grep "not found" /tmp/ldd.txt
-                fi
-              done
-              if [ "$bad" != 0 ]; then
+              # Ask the entry point, not every file in lib/: ldd on a library on
+              # its own reports the dependencies the engine resolves at load time
+              # (libjvm for dartjni, libc++.so.1 for ffmpeg) as missing. Walking
+              # from `client` covers every transitive dependency, which is what
+              # matters — and it catches a library whose own RUNPATH is broken.
+              ldd /usr/lib/playheadtv/bundle/client > /tmp/ldd.txt 2>&1 || true
+              if grep -q "not found" /tmp/ldd.txt; then
+                echo "::error::the client cannot load part of its own bundle"
+                grep "not found" /tmp/ldd.txt
                 echo "--- the bundle as installed"
                 ls -l /usr/lib/playheadtv/bundle /usr/lib/playheadtv/bundle/lib
-                echo "--- client RUNPATH"
-                readelf -d /usr/lib/playheadtv/bundle/client | grep -iE "runpath|rpath" || true
                 exit 1
               fi
               test -f /usr/share/icons/hicolor/256x256/apps/playheadtv.png
