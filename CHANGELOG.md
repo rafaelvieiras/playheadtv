@@ -11,6 +11,8 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+## [0.7.5] - 2026-12-04
+
 ### Fixed
 
 - A base schedule's programme that would run past a pinned occurrence no longer
