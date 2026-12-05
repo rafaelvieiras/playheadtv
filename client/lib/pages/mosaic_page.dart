@@ -31,6 +31,8 @@ import '../plugin/channel_filter.dart';
 import '../cache/schedule_sync.dart';
 import '../main.dart';
 import '../playhead_api.dart';
+import '../services/loudness_probe.dart';
+import '../services/loudness_service.dart';
 import '../ui/form_factor.dart';
 import '../ui/ui_scale.dart';
 import '../mosaic_nav.dart';
@@ -282,6 +284,10 @@ class _MosaicPageState extends State<MosaicPage> with WidgetsBindingObserver {
       }
       if (!mounted) return;
 
+      // Where the preview begins, shared by the seek below and the loudness
+      // measurement: a plugin stream already begins there, everything else is
+      // seeked to the point the guide says is on air.
+      var previewAt = Duration.zero;
       // An item whose source is a plugin has no media-server id at all, exactly
       // as in the player (`_entrySource` in main.dart): the url comes from the
       // backend, which runs the plugin, and it already begins at the position
@@ -304,6 +310,7 @@ class _MosaicPageState extends State<MosaicPage> with WidgetsBindingObserver {
         if (position < Duration.zero) position = Duration.zero;
         if (position > itemEnd.difference(itemStart)) position = itemEnd.difference(itemStart);
         position += Duration(milliseconds: entry.itemOffsetMs);
+        previewAt = position;
         await Future<void>.delayed(mosaicPluginPreviewDwell);
         if (!mounted || _appHidden || generation != _previewGeneration) return;
         final stream = await _runtime.api.playUrl(catalogItemId,
@@ -315,6 +322,13 @@ class _MosaicPageState extends State<MosaicPage> with WidgetsBindingObserver {
         alreadyPositioned = stream.startsAtRequestedPosition;
         if (!mounted || _appHidden || generation != _previewGeneration) return;
         Log.debug('mosaic', 'preview resolved by "${requires.first.id}" (start=${position.inSeconds}s)');
+      }
+
+      if (!alreadyPositioned) {
+        previewAt = now.difference(itemStart);
+        if (previewAt < Duration.zero) previewAt = Duration.zero;
+        final clipDuration = itemEnd.difference(itemStart);
+        if (previewAt > clipDuration) previewAt = clipDuration;
       }
 
       final controller = trackController(videoEngine.createNetwork(source, audioUri: audioSource));
@@ -335,8 +349,53 @@ class _MosaicPageState extends State<MosaicPage> with WidgetsBindingObserver {
         return;
       }
       setState(() => _previewController = controller);
+      unawaited(_levelPreview(controller, entry.id, source, previewAt, itemEnd.difference(itemStart), generation));
     } catch (_) {
       // decorative — no handling beyond leaving the placeholder in place.
+    }
+  }
+
+  // The featured tile is not on air: it is a decoration that happens to have
+  // audio, and it used to play at the default volume while the player leveled
+  // every channel (Settings -> Loudness). Same treatment here, minus the ramp:
+  // the item's level from the cache when the player already measured it (no
+  // decode at all), otherwise one measurement, and never louder than the
+  // conservative entering gain in between.
+  Future<void> _levelPreview(
+    VideoPlayback controller,
+    String itemId,
+    Uri source,
+    Duration startAt,
+    Duration clipDuration,
+    int generation,
+  ) async {
+    final settings = _settings;
+    if (!(settings.loudnessEnabled ?? AppConfig.loudnessEnabled)) return;
+    if (!LoudnessProbe.available) return;
+    final target = settings.loudnessTargetLufs ?? AppConfig.loudnessTargetLufs;
+    final maxBoost = settings.loudnessMaxBoostDb ?? AppConfig.loudnessMaxBoostDb;
+    bool stillCurrent() => mounted && !_appHidden && identical(_previewController, controller) &&
+        generation == _previewGeneration;
+    try {
+      var level = (await LoudnessService.create()).itemLevel(itemId);
+      if (level == null) {
+        // Enter low, correct once: the same rule the player follows.
+        await controller.setVolume(loudnessConservativeGain(targetLufs: target, boostDb: maxBoost));
+        final measurement = await const LoudnessProbe().measure(
+          url: source.toString(),
+          startAt: startAt,
+          window: loudnessMeasureWindow(clipDuration: clipDuration, startAt: startAt),
+        );
+        if (measurement == null || !measurement.usable) return;
+        level = LoudnessLevel(lufs: measurement.lufs, peakDb: measurement.peakDb);
+      }
+      final volume = volumeForLevel(level, targetLufs: target, maxBoostDb: maxBoost);
+      if (!stillCurrent()) return;
+      await controller.setVolume(volume);
+      Log.debug('mosaic', 'preview leveled to $level (volume ${volume.toStringAsFixed(3)})');
+    } catch (e) {
+      // Leveling is a nice-to-have: a failure leaves the preview audible.
+      Log.debug('mosaic', 'preview leveling failed', error: e);
     }
   }
 

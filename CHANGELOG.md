@@ -11,6 +11,15 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+### Fixed
+
+- The mosaic's featured tile is leveled like every other channel. It plays the
+  audio of the item on air, and it used to do so at the default volume while the
+  player applied Loudness to everything else, so leaving a channel for the mosaic
+  changed the level. It reads the item's level from the cache when the player
+  already measured it (no decode), otherwise measures once, and enters at the
+  conservative gain in between. The probe is Android-only, so the fix is too.
+
 ## [0.9.4] - 2026-12-04 (client)
 
 ### Fixed
