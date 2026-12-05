@@ -80,13 +80,53 @@ Warnings about this table, so nobody quotes it as a device measurement:
   that arrives at ~4 s (`[sync] guide refreshed` in the log), whose merge into the
   offline cache runs on the main isolate.
 
-## On a real television
+## Baseline: the television, 2026-12-05
 
-Same script, same build:
+Xiaomi Mi Box 3 (`MIBOX3`), Android 9, **armeabi-v7a** (the box is 32-bit), profile
+build of the same commit, one channel from the production backend. This is the
+ruler for the absolute numbers.
+
+| window | wall | frames | jank | build p95 | raster p95 | total max |
+| --- | --- | --- | --- | --- | --- | --- |
+| boot | — | — | — | — | — | first frame **2075 ms**, channel on air **7778 ms** |
+| `osd_open` | 402 ms | 19 | 5 | 9.3 ms | 51 ms | 133 ms |
+| `epg_open` | 626 ms | **1** | 1 | **512.5 ms** | 60 ms | **574 ms** |
+| `epg_navigate`, first row crossing | 1.5 s | 41 | 41 | 9.1 ms | 46 ms | 130 ms |
+| `epg_navigate`, second | 1.5 s | 41 | 41 | 11.1 ms | 41 ms | 104 ms |
+| `epg_navigate`, third | 1.5 s | 38 | 38 | 13.1 ms | 49 ms | 109 ms |
+| `epg_navigate`, fourth | 1.5 s | 37 | 30 | 12.0 ms | 64 ms | 142 ms |
+| `channel_change` | 401 ms | 20 | 3 | 18.6 ms | 23 ms | 96 ms |
+| `mosaic_open` | 602 ms | 39 | 12 | 10.5 ms | 25 ms | 53 ms |
+
+What these numbers say, and this is why the boxes were worth measuring:
+
+- **Opening the guide is one 512 ms frame.** Not slow frames: a single frame that
+  builds for half a second, which is the "travada" the viewer reports. The build
+  side is the app; the GPU is not the problem (60 ms of raster).
+- **Navigating the guide janks in every frame**, and each row crossing costs one
+  frame of 100-140 ms. `_buildChannelRow` rebuilds every cell of the row on every
+  focus change, and a music channel's row holds hundreds of them.
+- **A channel change costs a frame of ~96 ms**, on a build p95 of 18.6 ms: over
+  budget, but not the whole story of the second the picture takes to come back.
+- **`channel_on_air` is 7.8 s** on this box (0.97 s on the emulator's desktop-class
+  CPU). Boot is the largest single number here and the least instrumented.
+- The raster column is real GPU here, so it can be trusted — and it says the
+  compositor is not the bottleneck: the app's own frames are.
+
+The emulator's numbers stay useful for one thing: a fast, scriptable ruler for
+regressions in CI, where the absolute values mean nothing but the deltas do.
+
+## Reproducing on a television
 
 ```bash
 client/tool/perf_baseline.sh --serial <tv>
 ```
 
-The television is the ruler for the absolute numbers (raster especially). Run it
-when the box is free, and keep the output next to the table above.
+Two things to know about a box:
+
+- **The ABI may be 32-bit.** `adb shell getprop ro.product.cpu.abilist` decides it:
+  build with `--target-platform android-arm` for an `armeabi-v7a` box, `android-arm64`
+  otherwise. A 64-bit build installs and then dies on the missing `arm64-v8a` libs.
+- **The connection definitions.** The profile build carries them through
+  `--dart-define-from-file` (they outrank whatever the device stored), so the box
+  does not have to be re-paired after the install.
