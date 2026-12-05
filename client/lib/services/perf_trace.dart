@@ -99,6 +99,14 @@ class PerfTrace {
     _close();
   }
 
+  /// Closes the open window after [delay] instead of at once. The frame that drew
+  /// the change reports its timing a moment later: closing on the same frame
+  /// summarizes nothing, which is what an empty `osd_open` window looked like.
+  static void endIn(Duration delay) {
+    if (!perfTraceEnabled) return;
+    Timer(delay, _close);
+  }
+
   /// One event of a burst (a key press): opens window [name] if none is open and
   /// closes it once [burstIdle] passes with no further event.
   static void burst(String name) {
