@@ -154,6 +154,10 @@ class _MosaicPageState extends State<MosaicPage> with WidgetsBindingObserver {
     final preview = _previewController;
     if (preview == null) return;
     Log.info('mosaic', 'app hidden: stopping the preview');
+    // Muted before the tree drops its surface: `disposeController` waits for a
+    // frame, and a hidden app draws none, so the bound below is the real delay —
+    // long enough to keep hearing the featured channel after Home went down.
+    unawaited(preview.setVolume(0).catchError((_) {}));
     if (mounted) setState(() => _previewController = null);
     // Let the tree drop the surface first. A hidden app draws no frames, so
     // this wait would never end without the bound (and the preview would stay

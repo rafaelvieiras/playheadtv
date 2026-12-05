@@ -13,6 +13,14 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ### Fixed
 
+- The app goes quiet the moment it leaves the screen. Home was handled, but the
+  teardown it triggers runs through the GL queue and the network, which on a
+  television box takes long enough for the programme to stay audible for seconds
+  after the launcher covered it. The player and the mosaic's preview now set the
+  volume to zero in the same event that hid the app, and tear down behind it.
+
+### Fixed
+
 - Back is answered in Dart on every Android version. The pages already handled it
   as a key, but Android also sends it as a navigation pop, and that one fell
   through to the platform, which finishes the activity: Back in the mosaic showed

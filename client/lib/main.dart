@@ -4126,6 +4126,14 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
     if (_suspended || !mounted || _channels.isEmpty) return;
     _suspended = true;
     Log.info('player', 'app hidden: suspending playback of channel ${_channels[_channelIndex].number}');
+    // Silence first, tear down after. The teardown below runs through the GL
+    // queue and the network, which on a television box takes long enough for the
+    // programme to be audible for seconds after Home went down; a volume of 0
+    // lands in the same event that hid the app. Nothing restores it on purpose:
+    // `_resumePlayback` loads the channel again, at the point the guide has
+    // reached by then.
+    final head = _headController;
+    if (head != null) unawaited(_bestEffort(() => head.setVolume(0)));
     unawaited(_switchToChannelIndex(_channelIndex, load: false));
   }
 
