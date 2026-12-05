@@ -10,6 +10,7 @@
 // This file is the channel's Dart end.
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import '../log/log.dart';
@@ -59,6 +60,12 @@ class LoudnessProbeException implements Exception {
 /// The `playheadtv/loudness` channel: measures a piece of a stream on device.
 class LoudnessProbe {
   const LoudnessProbe();
+
+  /// Whether anything is listening on the channel. The measuring end is the
+  /// Android host (LoudnessChannel.kt): on a desktop the call would throw
+  /// MissingPluginException after a frame that already began in silence, so the
+  /// caller asks first instead of catching afterwards.
+  static bool get available => defaultTargetPlatform == TargetPlatform.android;
 
   static const MethodChannel _channel = MethodChannel('playheadtv/loudness');
 

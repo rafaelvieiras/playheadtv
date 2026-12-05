@@ -4126,6 +4126,14 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
     if (_suspended || !mounted || _channels.isEmpty) return;
     _suspended = true;
     Log.info('player', 'app hidden: suspending playback of channel ${_channels[_channelIndex].number}');
+    // Silence first, tear down after. The teardown below runs through the GL
+    // queue and the network, which on a television box takes long enough for the
+    // programme to be audible for seconds after Home went down; a volume of 0
+    // lands in the same event that hid the app. Nothing restores it on purpose:
+    // `_resumePlayback` loads the channel again, at the point the guide has
+    // reached by then.
+    final head = _headController;
+    if (head != null) unawaited(_bestEffort(() => head.setVolume(0)));
     unawaited(_switchToChannelIndex(_channelIndex, load: false));
   }
 
@@ -4137,6 +4145,37 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
     if (!mounted || _channels.isEmpty) return;
     Log.info('player', 'app visible again: resuming channel ${_channels[_channelIndex].number}');
     unawaited(_switchToChannelIndex(_channelIndex));
+  }
+
+  /// Android sends Back twice: as a key event, which the handler below consumes,
+  /// and as a navigation pop. Only the first had an effect, and the second fell
+  /// through to the platform, which finishes the activity — so Back in the player
+  /// went to the mosaic and the activity was killed a frame later, and Back in the
+  /// mosaic showed the exit dialog for one frame before the app left. Answering
+  /// `true` means "handled": the platform keeps the activity.
+  ///
+  /// The `isCurrent` guard hands the key to Flutter when something is pushed on
+  /// top of this page (Settings, a dialog): its `maybePop` closes that route,
+  /// which is what Back means there.
+  @override
+  Future<bool> didPopRoute() async {
+    if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? false)) return false;
+    if (_epgOpenNotifier.value) {
+      _epgOpenNotifier.value = false;
+      return true;
+    }
+    if (_trackPickerOpenNotifier.value) {
+      _closeTrackPicker();
+      return true;
+    }
+    if (_osdVisibleNotifier.value) {
+      _osdHideTimer?.cancel();
+      _osdVisibleNotifier.value = false;
+      return true;
+    }
+    // Same as Back with nothing open (`home`): the mosaic is one Back away.
+    Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const MosaicPage()));
+    return true;
   }
 
   /// When the window loses and regains OS focus Flutter drops primary focus

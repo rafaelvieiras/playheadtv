@@ -10,7 +10,15 @@
     <uses-feature android:name="android.software.leanback" android:required="false"/>
     <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
 
+    <!-- Back is answered in Dart, by the page that owns it (see the `didPopRoute`
+         overrides in main.dart and mosaic_page.dart): the player leaves for the
+         mosaic, the mosaic asks "Exit Playhead TV?". Opting out of the platform's
+         OnBackInvokedCallback keeps a single path for it on every Android version:
+         with predictive back on (the default from targetSdk 35), the system can
+         finish the activity without ever asking Dart, which is how Back closed the
+         app on a television instead of showing the dialog. -->
     <application
+        android:enableOnBackInvokedCallback="false"
         android:label="Playhead TV"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"

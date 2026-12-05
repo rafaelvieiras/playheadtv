@@ -150,6 +150,27 @@ double loudnessGain({
   return byLoudness < byPeak ? byLoudness : byPeak;
 }
 
+/// The player volume for an item measured at [level], when nothing else is on
+/// air: the item's own need decides the boost, and [loudnessGain] turns that into
+/// a volume. The featured tile of the mosaic plays one item at a time, so it is
+/// the single-item case of what the player does for a crossfade.
+double volumeForLevel(
+  LoudnessLevel level, {
+  double targetLufs = loudnessTargetLufsDefault,
+  double maxBoostDb = loudnessMaxBoostDbDefault,
+}) {
+  final boost = loudnessBoostDb(
+    [loudnessNeedDb(lufs: level.lufs, targetLufs: targetLufs)],
+    maxBoostDb: maxBoostDb,
+  );
+  return clampLoudnessGain(loudnessGain(
+    lufs: level.lufs,
+    peakDb: level.peakDb,
+    targetLufs: targetLufs,
+    boostDb: boost,
+  ));
+}
+
 /// A player volume as dB, for a log line or a comparison: 1.0 is 0 dB.
 double volumeGainDb(double volume) => volume <= 0 ? -double.infinity : 20 * math.log(volume) / math.ln10;
 

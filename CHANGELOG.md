@@ -11,6 +11,34 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+### Fixed
+
+- The app goes quiet the moment it leaves the screen. Home was handled, but the
+  teardown it triggers runs through the GL queue and the network, which on a
+  television box takes long enough for the programme to stay audible for seconds
+  after the launcher covered it. The player and the mosaic's preview now set the
+  volume to zero in the same event that hid the app, and tear down behind it.
+
+### Fixed
+
+- Back is answered in Dart on every Android version. The pages already handled it
+  as a key, but Android also sends it as a navigation pop, and that one fell
+  through to the platform, which finishes the activity: Back in the mosaic showed
+  "Exit Playhead TV?" for a frame and then left the app, and Back in the player
+  left the app instead of returning to the mosaic. The player and the mosaic now
+  answer the pop themselves, and the manifest opts out of the platform's
+  OnBackInvokedCallback so a new Android version cannot finish the activity
+  without asking Dart first.
+
+### Fixed
+
+- The mosaic's featured tile is leveled like every other channel. It plays the
+  audio of the item on air, and it used to do so at the default volume while the
+  player applied Loudness to everything else, so leaving a channel for the mosaic
+  changed the level. It reads the item's level from the cache when the player
+  already measured it (no decode), otherwise measures once, and enters at the
+  conservative gain in between. The probe is Android-only, so the fix is too.
+
 ## [0.9.4] - 2026-12-04 (client)
 
 ### Fixed
