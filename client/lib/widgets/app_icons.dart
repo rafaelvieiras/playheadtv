@@ -36,4 +36,6 @@ abstract final class AppIcons {
   static const IconData switchDelay = Symbols.timer;
   static const IconData bannerCorner = Symbols.label;
   static const IconData bannerTime = Symbols.schedule;
+  static const IconData zapConfirm = Symbols.touch_app;
+  static const IconData guidePick = Symbols.event_available;
 }
