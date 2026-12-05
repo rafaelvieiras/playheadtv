@@ -1020,9 +1020,9 @@ class EpgOverlayState extends State<EpgOverlay> with SingleTickerProviderStateMi
 
   /// The program's own progress, drawn where the dash between its two times
   /// used to be: an empty track for a program that has not started yet, filled
-  /// to [progress] while it is on air. Its width is a little more than the dash
-  /// it replaces, so it reads as punctuation between the times and not as a
-  /// bar of its own.
+  /// to [progress] while it is on air. It is wider than the dash it replaces —
+  /// twice [metaSize] × 0.6, which is where it started — because a bar shorter
+  /// than that reads as punctuation and hides how much of the program is left.
   Widget _detailTimeBar({
     Key? key,
     required bool live,
@@ -1098,8 +1098,8 @@ class EpgOverlayState extends State<EpgOverlay> with SingleTickerProviderStateMi
     }
     final progress = live ? nowUtc.difference(cell.displayStart).inMilliseconds / total.inMilliseconds : 0.0;
 
-    // The panel's own scale, on top of the app-wide UI scale: a phone draws it
-    // smaller and gives the synopsis one line less (see GuideMetrics).
+    // The panel's own scale, on top of the app-wide UI scale (a phone draws it
+    // smaller; the synopsis lines come from GuideMetrics for both).
     final ds = _m.detailsScale;
     final titleSize = (expanded ? 36.0 : 24.0) * ds;
     final metaSize = (expanded ? 19.0 : 15.0) * ds;
@@ -1200,7 +1200,7 @@ class EpgOverlayState extends State<EpgOverlay> with SingleTickerProviderStateMi
                         key: const Key('epg-details-time-bar'),
                         live: live,
                         progress: progress,
-                        width: metaSize * 0.6,
+                        width: metaSize * 1.2,
                         height: metaSize * 0.3 < 3 ? 3.0 : metaSize * 0.3,
                       ),
                       SizedBox(width: _u(6)),

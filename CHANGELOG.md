@@ -11,6 +11,23 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+### Changed
+
+- The guide's details panel gives the synopsis two lines instead of three, on a
+  television as well as on a phone. A row of programs is worth more than the
+  third line of a plot, and the rest is one press of Details away.
+- The bar between a program's start and end time in that panel is twice as wide.
+  At the old width it read as punctuation between two times and hid how much of
+  the program is left.
+
+### Added
+
+- Two escapes from the channel-change delay, both on by default and both
+  switchable in Settings: Select, pressed while a change is announced, tunes the
+  channel the banner names at once; and a channel picked in the guide skips the
+  delay altogether. The delay exists to make surfing free, not to make a
+  decision wait.
+
 ## [0.9.4] - 2026-12-04 (client)
 
 ### Fixed

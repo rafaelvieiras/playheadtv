@@ -59,7 +59,7 @@ class GuideMetrics {
     required this.channelColumnWidth,
     required this.rowHeight,
     required this.headerHeight,
-    this.detailsSynopsisLines = 3,
+    this.detailsSynopsisLines = 2,
     this.detailsScale = 1,
     this.channelName = true,
     this.detailsPaddingH = 22,
@@ -68,12 +68,16 @@ class GuideMetrics {
     this.detailsPreviewGap = 18,
   });
 
-  /// What the overlay used before the phone existed.
+  /// What the overlay used before the phone existed, except for the synopsis:
+  /// the panel sat on three lines of description, which on a television cost the
+  /// grid a full row of programs. Two lines name the plot; the rest is one press
+  /// of Details away.
   static const tv = GuideMetrics(
     visibleSpan: Duration(hours: 3),
     channelColumnWidth: 260,
     rowHeight: 84,
     headerHeight: 44,
+    detailsSynopsisLines: 2,
   );
 
   /// 90 minutes on screen at once, a 72 px channel column (number and logo), the

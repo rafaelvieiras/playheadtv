@@ -188,6 +188,28 @@ class _SettingsPageState extends State<SettingsPage> {
     }));
   }
 
+  // Select flips whether an announced channel change commits on Select. The
+  // player reads the setting when it reloads its policy, so the row only has to
+  // store the choice (a channel change is not live while Settings is open).
+  void _toggleZapConfirm() {
+    final settings = _settings;
+    if (settings == null) return;
+    final next = !settings.zapConfirmSkipsDelay;
+    unawaited(settings.setZapConfirmSkipsDelay(next).then((_) {
+      if (mounted) setState(() {});
+    }));
+  }
+
+  // Select flips whether a channel picked in the guide skips the delay.
+  void _toggleGuidePick() {
+    final settings = _settings;
+    if (settings == null) return;
+    final next = !settings.guidePickSkipsDelay;
+    unawaited(settings.setGuidePickSkipsDelay(next).then((_) {
+      if (mounted) setState(() {});
+    }));
+  }
+
   // Select flips the always-on clock and applies it at once.
   void _toggleClock() {
     final settings = _settings;
@@ -355,6 +377,28 @@ class _SettingsPageState extends State<SettingsPage> {
                       key: const Key('settings-switch-delay-value'),
                     ),
                     onTap: _cycleChannelSwitchDelay,
+                  ),
+                if (_settings != null)
+                  ListTile(
+                    key: const Key('settings-zap-confirm-tile'),
+                    leading: const Icon(AppIcons.zapConfirm),
+                    title: const Text('Select tunes at once'),
+                    subtitle: Text(
+                      _settings!.zapConfirmSkipsDelay ? 'On' : 'Off',
+                      key: const Key('settings-zap-confirm-value'),
+                    ),
+                    onTap: _toggleZapConfirm,
+                  ),
+                if (_settings != null)
+                  ListTile(
+                    key: const Key('settings-guide-pick-tile'),
+                    leading: const Icon(AppIcons.guidePick),
+                    title: const Text('Guide picks at once'),
+                    subtitle: Text(
+                      _settings!.guidePickSkipsDelay ? 'On' : 'Off',
+                      key: const Key('settings-guide-pick-value'),
+                    ),
+                    onTap: _toggleGuidePick,
                   ),
                 if (_settings != null)
                   ListTile(
