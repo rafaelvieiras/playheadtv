@@ -80,6 +80,33 @@ Warnings about this table, so nobody quotes it as a device measurement:
   that arrives at ~4 s (`[sync] guide refreshed` in the log), whose merge into the
   offline cache runs on the main isolate.
 
+## Second round, emulator, 2026-12-05
+
+Same emulator, same build, after the harness learned to reach Settings and to hold
+Select. Warm: the app had already loaded the guide once.
+
+| window | wall | frames | jank | build p95 | raster p95 | total max |
+| --- | --- | --- | --- | --- | --- | --- |
+| boot | — | — | — | — | — | first frame **666 ms**, channel on air **1229 ms** |
+| `osd_open` | 405 ms | 15 | 14 | 1.6 ms | 38 ms | 370 ms |
+| `epg_open` | 40 ms | 5 | 4 | 40 ms | 139 ms | 210 ms |
+| `epg_navigate` | 3.1 s | 79 | 78 | 6.7 ms | 53 ms | 97 ms |
+| `channel_change` | 688 ms | 10 | 8 | 5.0 ms | 66 ms | 140 ms |
+| `mosaic_open` | 601 ms | 25 | 24 | 0.6 ms | 39 ms | 191 ms |
+| `settings_open` | 866 ms | 3 | 2 | 24 ms | 54 ms | 83 ms |
+
+The number that matters here is `epg_open`: **40 ms warm against 626 ms cold** on
+the same emulator, from the first run of that day. Opening the guide was measured
+cold the first time (the offline cache still being filled) and warm the second, so
+the half second belongs to loading the guide, not to drawing it. That is the same
+place item 7 points at, and the reason the fix there is to take the merge out of
+the drawing isolate.
+
+`epg_details` is still missing from both rounds: the panel expands only after
+500 ms of a held Select, and none of the three injectors available from the host
+holds a key on this ATV image. The script names the injector it used, so the gap is
+visible in its output instead of looking like a slow screen.
+
 ## Baseline: the television, 2026-12-05
 
 Xiaomi Mi Box 3 (`MIBOX3`), Android 9, **armeabi-v7a** (the box is 32-bit), profile
