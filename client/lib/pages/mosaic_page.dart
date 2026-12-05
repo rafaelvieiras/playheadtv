@@ -31,6 +31,7 @@ import '../plugin/channel_filter.dart';
 import '../cache/schedule_sync.dart';
 import '../main.dart';
 import '../playhead_api.dart';
+import '../services/perf_trace.dart';
 import '../services/loudness_probe.dart';
 import '../services/loudness_service.dart';
 import '../ui/form_factor.dart';
@@ -104,6 +105,10 @@ class _MosaicPageState extends State<MosaicPage> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    // Perf window: the first frames of the mosaic (the tiles, plus the preview
+    // opening behind them).
+    PerfTrace.begin('mosaic_open');
+    PerfTrace.endIn(const Duration(milliseconds: 600));
     WidgetsBinding.instance.addObserver(this);
     ClientFormFactorState.notifier.addListener(_onFormFactorChanged);
     _bootstrap();
