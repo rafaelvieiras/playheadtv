@@ -62,7 +62,7 @@ jobs:
         run: |
           flutter pub get
           flutter analyze
-          flutter test
+          tool/test.sh
           tool/test_launcher.sh
 
       - name: Package

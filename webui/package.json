@@ -9,7 +9,7 @@
     "prebuild": "node scripts/brand-images.mjs",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
-    "test": "node --test \"test/*.test.ts\"",
+    "test": "node --test --test-concurrency=2 \"test/*.test.ts\"",
     "preview": "vite preview"
   },
   "dependencies": {
