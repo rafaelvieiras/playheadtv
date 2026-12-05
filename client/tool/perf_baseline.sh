@@ -57,8 +57,32 @@ step "EPG navigation (six rows down)"
 for _ in 1 2 3 4 5 6; do key KEYCODE_DPAD_DOWN; sleep 0.25; done
 sleep 2
 
-step "details (long Select)"
-adb shell input keyevent --longpress KEYCODE_ENTER; sleep 2
+step "details (hold Select for a second)"
+# `input keyevent --longpress` does not hold the key: it sends a down and an up
+# ~50 ms apart, and the overlay expands the panel only after 500 ms of hold. A
+# held key needs an injector that leaves the down open, and the three ways to get
+# one, best first:
+#   1. the emulator's own console, which injects at the device level and needs no
+#      permission inside the guest;
+#   2. sendevent, which needs root or at least write access to /dev/input;
+#   3. the long-press flag, which at least exercises the code path.
+hold_enter() {
+  local kb
+  if adb emu event send EV_KEY:KEY_ENTER:1 >/dev/null 2>&1; then
+    sleep 1
+    adb emu event send EV_KEY:KEY_ENTER:0 >/dev/null 2>&1
+    return 0
+  fi
+  kb=$(adb shell getevent -pl 2>/dev/null | awk '/^add device/ { dev=$4 } /KEY_ENTER/ { print dev; exit }' | tr -d '\r')
+  if [ -n "$kb" ] && adb shell "sendevent $kb 1 28 1; sendevent $kb 0 0 0" 2>/dev/null; then
+    sleep 1
+    adb shell "sendevent $kb 1 28 0; sendevent $kb 0 0 0" 2>/dev/null
+    return 0
+  fi
+  adb shell input keyevent --longpress KEYCODE_ENTER
+}
+hold_enter
+sleep 2
 
 step "closing the guide (and waiting for the OSD to go)"
 key KEYCODE_BACK; sleep 7
