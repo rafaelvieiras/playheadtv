@@ -34,6 +34,7 @@ import 'server_url_page.dart';
 import 'setup_page.dart';
 import '../widgets/app_icons.dart';
 import '../widgets/dimmer_level_dialog.dart';
+import '../services/perf_trace.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
@@ -49,6 +50,9 @@ class _SettingsPageState extends State<SettingsPage> {
   @override
   void initState() {
     super.initState();
+    // Perf window: the first frames of the settings list.
+    PerfTrace.begin('settings_open');
+    PerfTrace.endIn(const Duration(milliseconds: 600));
     unawaited(SettingsService.create().then((settings) {
       if (!mounted) return;
       setState(() {

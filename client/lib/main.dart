@@ -1488,6 +1488,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
 
     final generation = ++_loadGeneration;
     Log.info('player', 'switch to channel ${target.number} (generation $generation)');
+    PerfTrace.begin('channel_change');
     _advanceTimer?.cancel();
     _resetPreload();
     _volumeRampTimer?.cancel();
@@ -2204,6 +2205,9 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
     BootTrace.mark('channel_on_air');
     BootTrace.flush();
     Log.info('player', 'channel on air ${_loadClock.elapsedMilliseconds}ms after the load started (units=${channel.length}, seek=${initialSeek.inSeconds}s)');
+    // Perf window opened by the switch: the picture is up, so the frames it
+    // covers are the change itself, not the channel playing afterwards.
+    PerfTrace.endIn(const Duration(milliseconds: 400));
     setState(() {
       _controllerA = controller;
       _currentIndex = 0;
@@ -3811,6 +3815,12 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
   // crossfade, only once the new item is officially the current one.
   void _showOsd() {
     _osdHideTimer?.cancel();
+    if (!_osdVisibleNotifier.value) {
+      // Perf window (lib/services/perf_trace.dart): the frames between the key
+      // and the first one with the OSD on it.
+      PerfTrace.begin('osd_open');
+      PerfTrace.endIn(const Duration(milliseconds: 400));
+    }
     _osdVisibleNotifier.value = true;
     _osdHideTimer = Timer(const Duration(seconds: 5), () {
       if (mounted) _osdVisibleNotifier.value = false;
