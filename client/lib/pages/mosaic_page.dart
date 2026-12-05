@@ -124,6 +124,19 @@ class _MosaicPageState extends State<MosaicPage> with WidgetsBindingObserver {
   // paused (Android Home, a minimized window) and come back when it returns.
   // `inactive` (focus lost, window still visible) keeps it running.
   @override
+  /// Android sends Back twice: as a key event (handled below) and as a navigation
+  /// pop. The pop used to fall through to the platform, which finishes the
+  /// activity, so the exit dialog appeared and the app left before anyone could
+  /// answer it. `true` means "handled", and `false` leaves the key to Flutter so
+  /// it can close whatever is pushed on top of this page.
+  @override
+  Future<bool> didPopRoute() async {
+    if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? false)) return false;
+    unawaited(_confirmExit());
+    return true;
+  }
+
+  @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.hidden || state == AppLifecycleState.paused) {
       if (_appHidden) return;

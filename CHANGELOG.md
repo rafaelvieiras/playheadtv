@@ -13,6 +13,17 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ### Fixed
 
+- Back is answered in Dart on every Android version. The pages already handled it
+  as a key, but Android also sends it as a navigation pop, and that one fell
+  through to the platform, which finishes the activity: Back in the mosaic showed
+  "Exit Playhead TV?" for a frame and then left the app, and Back in the player
+  left the app instead of returning to the mosaic. The player and the mosaic now
+  answer the pop themselves, and the manifest opts out of the platform's
+  OnBackInvokedCallback so a new Android version cannot finish the activity
+  without asking Dart first.
+
+### Fixed
+
 - The mosaic's featured tile is leveled like every other channel. It plays the
   audio of the item on air, and it used to do so at the default volume while the
   player applied Loudness to everything else, so leaving a channel for the mosaic
