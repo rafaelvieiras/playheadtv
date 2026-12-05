@@ -69,9 +69,10 @@ key KEYCODE_DPAD_UP; sleep 8
 step "mosaic (Back)"
 key KEYCODE_BACK; sleep 4
 
-step "settings (up, left, Select in the mosaic)"
-key KEYCODE_DPAD_UP; sleep 0.6
-key KEYCODE_DPAD_LEFT; sleep 0.6
+step "settings (left, Select in the mosaic)"
+# The featured tile is the middle of the ring, and Settings is the tile to its
+# left; an Up first lands on a channel above it and the Select tunes that instead.
+key KEYCODE_DPAD_LEFT; sleep 0.8
 key KEYCODE_ENTER; sleep 4
 
 trace=$(adb exec-out run-as "$PACKAGE" sh -c 'cat files/perf_trace.jsonl' 2>/dev/null || true)
