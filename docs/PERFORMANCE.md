@@ -107,6 +107,32 @@ the drawing isolate.
 holds a key on this ATV image. The script names the injector it used, so the gap is
 visible in its output instead of looking like a slow screen.
 
+## After the decoded-entry cache, television, 2026-12-05
+
+Measuring the load itself changed the diagnosis. Three phases, three spans, on the
+same box:
+
+| phase | before | after |
+| --- | --- | --- |
+| `epg_read` (SQLite + JSON per entry) | **264 ms** | **33 ms** |
+| `epg_cells` (`buildGuideCells`) | 16 ms | 18 ms |
+| `epg_first_layout` (widgets to first frame) | 276 ms | 175-219 ms |
+| `epg_open`, the whole window | **560 ms** | **275 ms**, then **229 ms** on a second open |
+
+`epg_read` was a SQLite query **plus a `jsonDecode` per row**, 1373 of them, paid
+again on every open. The cache now decodes a channel once and filters the list in
+memory, dropping it on every write path.
+
+Two things the numbers also say:
+
+- **The first open is already fast (33 ms).** The memo is warm before the guide
+  asks — the channel banner and the OSD read the same entries during boot — so the
+  saving lands on the first open, not on the second. Not measured separately; it
+  is the likely explanation for 33 instead of a slow first read.
+- **The layout is now the majority of the window**: 175-219 ms of the 229-275 ms.
+  Building the cells costs 18 ms, so the money is in constructing their widgets,
+  not in deciding which exist.
+
 ## After the cell filter, television, 2026-12-05
 
 The same box, the same round, with `_buildChannelRow` limited to the cells of the
