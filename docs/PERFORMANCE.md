@@ -116,12 +116,16 @@ same box:
 | --- | --- | --- |
 | `epg_read` (SQLite + JSON per entry) | **264 ms** | **33 ms** |
 | `epg_cells` (`buildGuideCells`) | 16 ms | 18 ms |
-| `epg_first_layout` (widgets to first frame) | 276 ms | 175-219 ms |
+| `epg_first_layout` (widgets to first frame) | 276 ms | 175-244 ms — **within noise, no claim** |
 | `epg_open`, the whole window | **560 ms** | **275 ms**, then **229 ms** on a second open |
 
 `epg_read` was a SQLite query **plus a `jsonDecode` per row**, 1373 of them, paid
 again on every open. The cache now decodes a channel once and filters the list in
 memory, dropping it on every write path.
+
+Repeat runs of one build put the noise on this box at ±20-40 ms for both numbers,
+so a 30 ms difference between builds is not a result. Only the `epg_read` change is
+larger than the noise, and it is the only one claimed here.
 
 Two things the numbers also say:
 
@@ -200,6 +204,47 @@ What these numbers say, and this is why the boxes were worth measuring:
 
 The emulator's numbers stay useful for one thing: a fast, scriptable ruler for
 regressions in CI, where the absolute values mean nothing but the deltas do.
+
+## After painting the guide rows, television, 2026-12-06
+
+The guide used to build a widget tree per program: a positioned box, a gesture
+detector, a focus selector, a decorated container and a stack holding the progress
+bar and the title. It draws its rows now — one painted layer per row, still
+translated by the scroll, with titles kept in a paragraph cache. Three rounds of the
+same build, back to back, because a box is noisy by 20-40 ms between runs:
+
+| window | before (widget per cell) | after (painted rows) |
+| --- | --- | --- |
+| `epg_first_layout` | 244 · 218 · 206 ms | **133 · 141 · 129 ms** |
+| `epg_open` | 298 · 273 · 256 ms | **182 · 192 · 182 ms** |
+| `epg_read` | 33 ms | 29-31 ms |
+| `epg_cells` | 18 ms | 17-19 ms |
+| `epg_navigate` | 42-52 frames, jank 42-52 | 42-50 frames, jank 42-50 |
+| `epg_navigate` build p95 | 9-58 ms | 8-22 ms |
+| `epg_navigate` raster p95 | 40-54 ms | 39-58 ms |
+
+`epg_first_layout` lost about 40% and landed on 129-133 ms, which is the floor the
+plain-colour experiment had already measured: drawing a cell's contents now costs
+what drawing nothing cost. `epg_open` lost about 30%.
+
+What did not move is the scroll. `build` is cheap there (8-22 ms) and `raster` is
+not (39-58 ms), so the next thing to fix in `epg_navigate` is rasterisation, not the
+widget tree — the opposite of what the cell filter and this rewrite could reach.
+
+Two things to keep from this round:
+
+- **A cell can be a few pixels wide.** A three-minute program on a music channel got
+  a title width below zero, and a negative `maxWidth` is not a narrow paragraph: the
+  whole title was laid out at its natural width and painted across the neighbouring
+  cells, two lines deep. On the box that looked like cells climbing over each other
+  and cost a 397 ms frame. Nothing under 8 px gets a title now, and
+  `test/epg_music_cells_golden_test.dart` holds a picture of that row.
+- **A measurement script that presses keys must prove where the keys go.** One round
+  loop reported three identical results to the millisecond: the box had gone offline,
+  every keystroke went to the launcher, and the loop reprinted the trace of an
+  earlier build. `tool/perf_baseline.sh` now checks the focused window before every
+  keystroke and names the step that found the app missing; `tool/perf_rounds.sh`
+  refuses a trace that is not newer than the round and has no `epg_open` in it.
 
 ## Reproducing on a television
 

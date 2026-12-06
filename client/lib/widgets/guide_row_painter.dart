@@ -1,0 +1,184 @@
+import 'package:flutter/material.dart';
+
+import '../epg_guide.dart';
+
+/// One program of a row as the row painter draws it: where it lands, which entry
+/// it is, and whether it is the focused one. It replaces the cell widget, so the
+/// tests read this list instead of looking for a widget by key.
+@immutable
+class PaintedCell {
+  const PaintedCell({
+    required this.channelId,
+    required this.entryId,
+    required this.col,
+    required this.cell,
+    required this.rect,
+    required this.focused,
+    required this.title,
+    required this.showsTitle,
+  });
+
+  final String channelId;
+  final String entryId;
+  final int col;
+  final GuideCell cell;
+
+  /// Position in the row canvas' own coordinates, which the scroll translates.
+  final Rect rect;
+  final bool focused;
+  final String title;
+
+  /// Whether the title is drawn: a cell outside the rows that show titles still
+  /// carries its text, it just is not painted. False when the row's titles are off.
+  final bool showsTitle;
+
+  bool isLiveAt(DateTime now) => cell.isLiveAt(now);
+  bool isEndedAt(DateTime now) => !now.isBefore(cell.displayEnd);
+
+  /// How much of the program has aired, 0 to 1, or null when it is not on air.
+  double? progressAt(DateTime now) {
+    if (!cell.isLiveAt(now)) return null;
+    final total = cell.displayEnd.difference(cell.displayStart).inMilliseconds;
+    if (total <= 0) return 1;
+    return (now.difference(cell.displayStart).inMilliseconds / total).clamp(0.0, 1.0);
+  }
+
+  @override
+  String toString() => 'PaintedCell($channelId/$entryId @ $rect)';
+}
+
+/// Paints every program of one guide row.
+///
+/// A cell used to be a widget tree — a positioned box, a gesture detector, a focus
+/// selector, a decorated container, a stack holding progress and a title — and a
+/// screen of them cost about 180 ms of the opening frame on a television box.
+/// Trimming three widgets off a cell changed nothing; painting a plain colour where
+/// the contents were saved 80-110 ms. So the row is one render object now, and the
+/// camera work (the scroll) still only translates it.
+class GuideRowPainter extends CustomPainter {
+  GuideRowPainter({
+    required this.cells,
+    required this.scale,
+    required this.showTitles,
+    required this.now,
+    required this.titleStyle,
+    required this.textScaler,
+    super.repaint,
+  });
+
+  /// Already positioned: the painter only draws what it is given.
+  final List<PaintedCell> cells;
+  final double scale;
+  final bool showTitles;
+  final DateTime Function() now;
+
+  /// The style a plain `Text` would have used here, taken from the inherited
+  /// default: family, line height and letter spacing decide where the second line
+  /// lands and where the ellipsis cuts, and guessing them moved the text.
+  final TextStyle titleStyle;
+
+  /// The reader's text scaling, which `Text` applies and a bare `TextPainter`
+  /// does not: without it the ellipsis cuts at a different place than before.
+  final TextScaler textScaler;
+
+  static const _background = Color(0xFF212121);
+  static const _border = Color(0x3DFFFFFF);
+  static const _wash = Color(0x1AFFFFFF);
+  static const _progress = Color(0x1FFFFFFF);
+
+  // Paragraphs are the expensive part of text on a slow box — about a millisecond
+  // each there. The same program at the same width comes back on the next row or
+  // the next open, so the laid-out paragraph is kept instead of reshaped.
+  static final Map<String, TextPainter> _titles = {};
+
+  static TextPainter _titleOf(String text, double width, TextStyle style, TextScaler scaler) {
+    final key = '${width.round()}|${style.fontSize}|${style.fontFamily}|${style.height}|'
+        '${style.letterSpacing}|${scaler.scale(100)}|$text';
+    final held = _titles[key];
+    if (held != null) return held;
+    assert(width > 0, 'a paragraph needs a positive width, got $width');
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: style),
+      maxLines: 2,
+      ellipsis: '…',
+      textDirection: TextDirection.ltr,
+      textScaler: scaler,
+    )..layout(maxWidth: width);
+    if (_titles.length > 600) _titles.remove(_titles.keys.first);
+    _titles[key] = painter;
+    return painter;
+  }
+
+  @visibleForTesting
+  static void clearTitleCache() => _titles.clear();
+
+  @visibleForTesting
+  static int get titleCacheSize => _titles.length;
+
+  /// The box painter Flutter itself used for a cell, kept per variant: the whole
+  /// point of this change is that the picture did not move, and imitating
+  /// `Container`'s border by hand moved it by a pixel.
+  static final Map<int, BoxPainter> _boxes = {};
+
+  static BoxPainter _boxOf(bool focused, double scale) {
+    final key = (focused ? 1 : 0) | (scale * 100).round() << 1;
+    return _boxes[key] ??= BoxDecoration(
+      color: _background,
+      border: Border.all(color: focused ? Colors.white : _border, width: (focused ? 3 : 1) * scale),
+      borderRadius: BorderRadius.circular(4 * scale),
+    ).createBoxPainter(() {});
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (cells.isEmpty) return;
+    final at = now();
+    final wash = Paint()..color = _wash;
+    final bar = Paint()..color = _progress;
+
+    for (final c in cells) {
+      final rect = c.rect;
+      final inset = (c.focused ? 3 : 1) * scale;
+      // Same order the widget tree painted in: the decorated box, the progress
+      // inside its content area, the title over that, and the wash for a program
+      // that already aired last, so it sits over the text the way it used to.
+      _boxOf(c.focused, scale).paint(
+        canvas,
+        rect.topLeft,
+        ImageConfiguration(size: rect.size, devicePixelRatio: 1),
+      );
+      final content = rect.deflate(inset);
+      final progress = c.progressAt(at);
+      if (progress != null && progress > 0) {
+        canvas.drawRect(
+          Rect.fromLTWH(content.left, content.top, content.width * progress, content.height),
+          bar,
+        );
+      }
+      // A three-minute program on a television leaves a cell a few pixels wide,
+      // and the title's width would be negative: a negative `maxWidth` is not a
+      // narrow paragraph, it lays the whole title out at its natural width and
+      // paints it across its neighbours. Nothing is drawn that cannot fit.
+      final titleWidth = content.width - 16 * scale;
+      if (showTitles && c.showsTitle && c.title.isNotEmpty && titleWidth >= 8) {
+        final text = _titleOf(c.title, titleWidth, titleStyle, textScaler);
+        text.paint(
+          canvas,
+          Offset(content.left + 8 * scale, content.top + (content.height - text.height) / 2),
+        );
+      }
+      if (c.isEndedAt(at)) canvas.drawRect(content, wash);
+    }
+  }
+
+  @override
+  bool shouldRepaint(GuideRowPainter old) =>
+      old.showTitles != showTitles ||
+      old.titleStyle != titleStyle ||
+      old.textScaler != textScaler ||
+      old.scale != scale ||
+      old.cells.length != cells.length ||
+      // The list is rebuilt whenever focus or the built window changes, so its
+      // identity is the honest comparison.
+      !identical(old.cells, cells);
+}

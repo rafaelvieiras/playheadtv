@@ -5,6 +5,7 @@
 // which is why the phone's numbers are not cosmetic: at television numbers a
 // half-hour program on a 360 dp-wide screen is a 24 dp sliver. These tests pin
 // both the numbers and the rule that television numbers did not move.
+import 'guide_paint_probe.dart';
 import 'package:client/cache/schedule_cache.dart';
 import 'package:client/playhead_api.dart';
 import 'package:client/ui/form_factor.dart';
@@ -136,7 +137,7 @@ void main() {
 
       // Row 2's first program is on air (it started 50 minutes ago): the same
       // condition Select uses on the focused cell.
-      await tester.tap(find.byKey(const Key('epg-cell-c1-c1-0')));
+      await tester.tapAt(paintedRect(tester, 'epg-cell-c1-c1-0').center);
       await tester.pump(const Duration(milliseconds: 300));
       expect(tuned, ['c1']);
     });
@@ -149,8 +150,8 @@ void main() {
       // Program 2 of row 1 starts 30 minutes from now: it begins inside the
       // visible span, so its left edge is on screen while its centre is not —
       // tap where it is actually drawn.
-      final cell = find.byKey(const Key('epg-cell-c1-c1-1'));
-      await tester.tapAt(tester.getTopLeft(cell) + const Offset(12, 12));
+      final cell = paintedRect(tester, 'epg-cell-c1-c1-1');
+      await tester.tapAt(cell.topLeft + const Offset(12, 12));
       await tester.pump(const Duration(milliseconds: 300));
       expect(tuned, isEmpty);
     });
@@ -160,10 +161,10 @@ void main() {
       addTearDown(cache.close);
       await pumpGuide(tester, cache);
 
-      final before = tester.getRect(find.byKey(const Key('epg-cell-c0-c0-1'))).left;
+      final before = paintedRect(tester, 'epg-cell-c0-c0-1').left;
       await tester.drag(find.byKey(const Key('epg-rows')), const Offset(-120, 0));
       await tester.pump(const Duration(milliseconds: 300));
-      final after = tester.getRect(find.byKey(const Key('epg-cell-c0-c0-1'))).left;
+      final after = paintedRect(tester, 'epg-cell-c0-c0-1').left;
       expect(after, lessThan(before), reason: 'the picture follows the finger');
       expect(tuned, isEmpty, reason: 'a drag is not a tap');
     });

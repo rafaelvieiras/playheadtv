@@ -53,6 +53,7 @@ import '../services/perf_trace.dart';
 import '../ui/form_factor.dart';
 import '../ui/guide_metrics.dart';
 import '../ui/ui_scale.dart';
+import 'guide_row_painter.dart';
 import 'art_image.dart';
 import 'channel_logo.dart';
 
@@ -142,6 +143,14 @@ class EpgOverlayState extends State<EpgOverlay> with SingleTickerProviderStateMi
   // deferred (a leaf), never a row or a cell, so nothing is rebuilt or moves when it appears.
   // A key press shows them all at once.
   final ValueNotifier<int> _titleRows = ValueNotifier<int>(0);
+
+  // Where the opening frame's build goes, in milliseconds: the rows (and the
+  // cells inside them) against the time header and the rest of the screen. A
+  // plain-coloured cell still left 129 ms unexplained, so the frame has to name
+  // its own parts instead of being guessed at.
+  double _rowBuildMs = 0;
+  double _cellsBuildMs = 0;
+  double _headerBuildMs = 0;
   int _titleOriginRow = 0;
   bool _titleGrowthScheduled = false;
 
@@ -281,6 +290,9 @@ class EpgOverlayState extends State<EpgOverlay> with SingleTickerProviderStateMi
   @override
   void initState() {
     super.initState();
+    _rowBuildMs = 0;
+    _cellsBuildMs = 0;
+    _headerBuildMs = 0;
     PerfTrace.begin('epg_open');
     _now = widget.clock();
     _nowTimer = Timer.periodic(_nowTickInterval, (_) => _onNowTick());
@@ -407,6 +419,11 @@ class EpgOverlayState extends State<EpgOverlay> with SingleTickerProviderStateMi
         // thread holds the first layout, and the count tells it apart from work
         // the widget tree did itself.
         final images = PaintingBinding.instance.imageCache;
+        PerfTrace.note('epg_frame_parts', {
+          'rows_ms': _rowBuildMs.round(),
+          'cells_ms': _cellsBuildMs.round(),
+          'header_ms': _headerBuildMs.round(),
+        });
         PerfTrace.note('epg_images', {
           'cached': images.currentSize,
           'cached_kb': images.currentSizeBytes ~/ 1024,
@@ -625,6 +642,21 @@ class EpgOverlayState extends State<EpgOverlay> with SingleTickerProviderStateMi
   // Touch: a tap on a program focuses it and, when its displayed span covers
   // now, tunes to that channel — the outcome Select on the focused cell has. A
   // drag does not fire a tap, so panning the time axis never tunes by accident.
+  /// A tap on the painted row lands on the program under it. There is no widget
+  /// to hit, so the geometry the painter used is the geometry the tap uses.
+  void _tapPainted(int rowIndex, double dx, double fromMin, double ppm) {
+    if (ppm <= 0) return;
+    final entries = _entriesByChannel[rowIndex];
+    final minute = fromMin + dx / ppm;
+    for (var col = 0; col < entries.length; col++) {
+      final cell = entries[col];
+      if (_minutesFrom(cell.displayStart) <= minute && minute < _minutesFrom(cell.displayEnd)) {
+        _tapCell(rowIndex, col, cell);
+        return;
+      }
+    }
+  }
+
   void _tapCell(int rowIndex, int col, GuideCell cell) {
     if (_loading || _error != null || rowIndex >= widget.channels.length) return;
     PerfTrace.burst('epg_navigate');
@@ -678,122 +710,90 @@ class EpgOverlayState extends State<EpgOverlay> with SingleTickerProviderStateMi
   // A program cell, positioned in minutes from the window start: it does not
   // depend on the horizontal scroll (the row moves as one transform) nor on the
   // focus (a selector repaints only its own border).
-  Widget _buildCell(int rowIndex, int col, GuideCell cell, double ppm) {
-    final entry = cell.entry;
-    final channelObj = widget.channels[rowIndex];
-    final startMin = _minutesFrom(cell.displayStart).clamp(0.0, double.infinity);
-    final endMin = _minutesFrom(cell.displayEnd);
-    final margin = _u(_cellMarginH);
-    final left = startMin * ppm + margin;
-    final width = ((endMin - startMin) * ppm - 2 * margin).clamp(4.0, double.infinity);
-    final live = _isLive(cell, _now.toUtc());
-    // A program that has aired already (the guide is rebuilt whenever a cell
-    // starts or ends, see _nextBoundary).
-    final ended = !_now.toUtc().isBefore(cell.displayEnd);
-    final content = Stack(
-      children: [
-        if (live)
-          Positioned.fill(
-            child: ValueListenableBuilder<DateTime>(
-              valueListenable: _nowNotifier,
-              builder: (context, now, _) {
-                final nowUtc = now.toUtc();
-                final progress = nowUtc.difference(cell.displayStart).inMilliseconds /
-                    cell.displayEnd.difference(cell.displayStart).inMilliseconds;
-                return Align(
-                  alignment: Alignment.centerLeft,
-                  child: FractionallySizedBox(
-                    widthFactor: progress.clamp(0.0, 1.0),
-                    child: Container(key: Key('epg-cell-progress-${entry.id}'), color: Colors.white12),
-                  ),
-                );
-              },
-            ),
-          ),
-        Padding(
-          padding: EdgeInsets.symmetric(horizontal: _u(8), vertical: _u(4)),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: ValueListenableBuilder<int>(
-              valueListenable: _titleRows,
-              builder: (context, reach, _) => (rowIndex - _titleOriginRow).abs() < reach
-                  ? Text(
-                      entry.displayTitle,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: Colors.white, fontSize: _u(16)),
-                    )
-                  : const SizedBox.shrink(),
-            ),
-          ),
-        ),
-      ],
-    );
-    return Positioned(
-      left: left,
-      top: _u(4),
-      width: width,
-      height: _u(_m.rowHeight) - _u(8),
-      child: GestureDetector(
-        onTap: () => _tapCell(rowIndex, col, cell),
-        child: _FocusSelector<bool>(
-        focus: _focus,
-        select: (p) => p.row == rowIndex && p.col == col,
-        // A program that already aired sits a step back from the ones still to
-        // come, so the live column reads first at a glance. Painted as a dim
-        // wash rather than `Opacity`, which would cost a saveLayer per cell.
-        child: ended ? _dimmed(content, 0.10, dimKey: Key('epg-cell-dim-${entry.id}')) : content,
-        builder: (context, focused, child) => Container(
-          key: Key('epg-cell-${channelObj.id}-${entry.id}'),
-          decoration: BoxDecoration(
-            color: Colors.grey.shade900,
-            border: Border.all(color: focused ? Colors.white : Colors.white24, width: focused ? _u(3) : 1),
-            borderRadius: BorderRadius.circular(_u(4)),
-          ),
-          // No clip: the content already sits inside the border (the decoration pads it), so
-          // only the 4px corners differ, and any clip costs the raster thread on every repaint.
-          clipBehavior: Clip.none,
-          child: child,
-        ),
-        ),
-      ),
-    );
-  }
-
   Widget _buildChannelRow(int rowIndex, double ppm) {
+    final rowWatch = Stopwatch()..start();
     final channelObj = widget.channels[rowIndex];
     final entries = _entriesByChannel[rowIndex];
     final playing = channelObj.id == widget.currentChannelId;
-    // Only the cells the span can show are built. The range covers both ends of
-    // the running scroll plus a margin of a tenth of a span on each side, so the
-    // pan cannot outrun what exists, and it is remembered so the rows can be
+    // Only the cells the span can show are collected. The range covers both ends
+    // of the running scroll plus a margin of a tenth of a span on each side, so
+    // the pan cannot outrun what exists, and it is remembered so the rows can be
     // rebuilt when the scroll goes past it.
     final span = _m.visibleSpan.inMinutes.toDouble();
     final from = math.min(_hFrom, _hTo) - span * 0.1;
     final to = math.max(_hFrom, _hTo) + span * 1.1;
     _cellsBuiltFrom = from;
     _cellsBuiltTo = to;
-    final cells = <Widget>[];
-    for (var col = 0; col < entries.length; col++) {
-      final e = entries[col];
-      if (!e.displayEnd.isAfter(_windowStart)) continue;
-      if (_minutesFrom(e.displayEnd) < from || _minutesFrom(e.displayStart) > to) continue;
-      cells.add(_buildCell(rowIndex, col, e, ppm));
+
+    Widget buildCanvas(bool focusedRow, int reach) {
+      final focusCol = focusedRow ? _focus.value.col : -1;
+      final showTitles = (rowIndex - _titleOriginRow).abs() < reach;
+      final margin = _u(_cellMarginH);
+      final height = _u(_m.rowHeight) - _u(8);
+      // One list of what to draw, not one widget per program: a cell that already
+      // aired carries its wash, a live one its progress bar, the focused one its
+      // border, and the painter decides that at paint time.
+      final painted = <PaintedCell>[];
+      for (var col = 0; col < entries.length; col++) {
+        final cell = entries[col];
+        if (!cell.displayEnd.isAfter(_windowStart)) continue;
+        final startMin = _minutesFrom(cell.displayStart);
+        final endMin = _minutesFrom(cell.displayEnd);
+        if (endMin < from || startMin > to) continue;
+        final left = (startMin.clamp(0.0, double.infinity) - from) * ppm + margin;
+        final width = ((endMin - startMin) * ppm - 2 * margin).clamp(4.0, double.infinity);
+        painted.add(
+          PaintedCell(
+            channelId: channelObj.id,
+            entryId: cell.entry.id,
+            col: col,
+            cell: cell,
+            rect: Rect.fromLTWH(left, _u(4), width, height),
+            focused: col == focusCol,
+            title: cell.entry.displayTitle,
+            showsTitle: showTitles,
+          ),
+        );
+      }
+      _cellsBuildMs += rowWatch.elapsedMicroseconds / 1000;
+      // The painted layer the scroll only translates: no rebuild and no repaint
+      // while the time axis moves.
+      return ClipRect(
+        child: AnimatedBuilder(
+          animation: _hController,
+          // The cells are laid out from the left edge of the built range, not from
+          // the start of the window, so the scroll has to subtract that origin too.
+          builder: (context, child) => Transform.translate(offset: Offset((from - _hCurrent) * ppm, 0), child: child),
+          child: RepaintBoundary(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTapUp: (details) => _tapPainted(rowIndex, details.localPosition.dx, from, ppm),
+              child: CustomPaint(
+                key: Key('epg-row-canvas-${channelObj.id}'),
+                size: Size((to - from) * ppm, _u(_m.rowHeight)),
+                painter: GuideRowPainter(
+                  cells: painted,
+                  scale: _scale,
+                  showTitles: showTitles,
+                  titleStyle: DefaultTextStyle.of(context).style.copyWith(
+                    color: Colors.white,
+                    fontSize: 16 * _scale,
+                  ),
+                  textScaler: MediaQuery.textScalerOf(context),
+                  now: () => _now.toUtc(),
+                  repaint: _nowNotifier,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
     }
-    // The cells sit on one layer that the scroll only translates: no rebuild and
-    // no repaint while the time axis moves.
-    final canvas = ClipRect(
-      child: AnimatedBuilder(
-        animation: _hController,
-        builder: (context, child) => Transform.translate(offset: Offset(-_hCurrent * ppm, 0), child: child),
-        child: RepaintBoundary(child: Stack(clipBehavior: Clip.none, children: cells)),
-      ),
-    );
+
     return _FocusSelector<bool>(
       focus: _focus,
       select: (p) => p.row == rowIndex,
-      child: canvas,
-      builder: (context, focusedRow, canvas) {
+      builder: (context, focusedRow, _) {
         final row = Container(
           key: Key('epg-row-${channelObj.id}'),
           height: _u(_m.rowHeight),
@@ -804,14 +804,23 @@ class EpgOverlayState extends State<EpgOverlay> with SingleTickerProviderStateMi
                 width: _u(_m.channelColumnWidth),
                 child: _channelCell(channelObj, focused: focusedRow, playing: playing),
               ),
-              Expanded(child: canvas!),
+              Expanded(
+                // Titles arrive a couple of rows per frame while the guide fills
+                // in, so the row listens once instead of every cell listening.
+                child: ValueListenableBuilder<int>(
+                  valueListenable: _titleRows,
+                  builder: (context, reach, _) => buildCanvas(focusedRow, reach),
+                ),
+              ),
             ],
           ),
         );
         // Every row but the one whose details are on screen sits a step back
         // (20%), channel column and programs alike, so the focused channel reads
         // as the subject of the panel above instead of one row among many.
-        return focusedRow ? row : _dimmed(row, 0.20, dimKey: Key('epg-row-dim-${channelObj.id}'));
+        final built = focusedRow ? row : _dimmed(row, 0.20, dimKey: Key('epg-row-dim-${channelObj.id}'));
+        _rowBuildMs += rowWatch.elapsedMicroseconds / 1000;
+        return built;
       },
     );
   }
@@ -1385,7 +1394,12 @@ class EpgOverlayState extends State<EpgOverlay> with SingleTickerProviderStateMi
               // Only the header follows the scroll and the clock frame by frame.
               AnimatedBuilder(
                 animation: Listenable.merge([_hController, _nowNotifier]),
-                builder: (context, _) => _buildTimeHeader(_hCurrent, ppm),
+                builder: (context, _) {
+                  final watch = Stopwatch()..start();
+                  final header = _buildTimeHeader(_hCurrent, ppm);
+                  _headerBuildMs += watch.elapsedMicroseconds / 1000;
+                  return header;
+                },
               ),
               const Divider(color: Colors.white24, height: 1),
               Expanded(

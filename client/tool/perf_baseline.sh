@@ -35,9 +35,27 @@ done
 
 adb() { command adb "${SERIAL_ARG[@]}" "$@"; }
 
-key() { adb shell input keyevent "$1"; }
+STEP=""
 
-step() { printf '%s\n' "* $*"; }
+# Every keystroke checks the focus first, and names the step it was in.
+key() { require_app "$STEP"; adb shell input keyevent "$1"; }
+
+step() { STEP="$*"; printf '%s\n' "* $*"; }
+
+# Every step below is a keystroke, and a keystroke lands wherever the focus is.
+# When the app cannot reach its backend it never opens the guide, and this script
+# used to keep pressing buttons on the launcher while reporting a table: three
+# rounds of the same launcher measured nothing, twice, before anyone noticed. So a
+# step refuses to run unless the app is the window with the focus, and says which
+# step found it missing.
+require_app() {
+  focus=$(adb shell dumpsys window 2>/dev/null | grep -m1 mCurrentFocus | tr -d '\r')
+  case "$focus" in
+    *"$PACKAGE"*) return 0 ;;
+  esac
+  printf 'FALHA no passo "%s": o app não está em foco, e as teclas seguintes iriam para outro aplicativo.\n  foco atual: %s\n' "$1" "${focus:-<vazio>}" >&2
+  exit 3
+}
 
 step "clear the old trace"
 adb shell run-as "$PACKAGE" rm -f files/perf_trace.jsonl 2>/dev/null || true
