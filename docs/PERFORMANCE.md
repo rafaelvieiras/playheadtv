@@ -383,3 +383,25 @@ animation** — about nine frames per key at 6-7 ms each — and not the composi
 The probe stays because it answers this question in one run instead of one argument. It is also the
 cheapest way to prove a measurement is honest: the screenshots taken 1.5 s apart while the guide is
 open differ by 0 pixels with the probe and by 15 thousand without it.
+
+### The clock tick used to repaint the whole guide
+
+The guide's clock ticks every ten seconds and moves the progress inside the cell of the program
+on air. It was handed to every row painter as `repaint:`, so each tick repainted all visible
+rows — measured as **8 paints across 12 idle seconds with 8 rows on screen**, and a whole guide
+costs a television box 30-40 ms of raster.
+
+The progress is `GuideProgressPainter` now: a layer of its own, inside a `RepaintBoundary` (a
+repaint walks up to the nearest one, and the row's boundary wraps both painters). Ticks repaint
+that layer and nothing else — **0 row paints across the same 12 seconds**. The wash over a
+program that already aired is the other thing the clock moves, and it moves only when the clock
+crosses a start or an end, which bumps a generation the row painter compares.
+
+Two lessons came out of it:
+
+- The idle test that already existed pumped two seconds against a frozen clock, and a
+  `ValueNotifier` does not notify an equal value: it could never have seen a tick. **A test
+  about time has to let time pass.**
+- Measuring first was what separated this from the previous dead ends: the rows were not being
+  painted during the animation (0 paints in 120 frames), but they *were* being painted on every
+  tick, and nothing in `epg_navigate` would ever show it.

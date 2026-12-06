@@ -79,6 +79,9 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ### Fixed
 
+- The guide no longer repaints every visible row on each clock tick. The progress of
+  the program on air is a layer of its own now, so a tick that moves it costs one thin
+  paint instead of the whole grid — eight rows, on a television box, every ten seconds.
 - A program that had already started when the guide opened no longer draws over the
   programs after it. Only the part inside the window belongs on the grid; the whole
   duration was being laid down from the left edge, so a two-hour film covered three

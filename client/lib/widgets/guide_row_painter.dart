@@ -73,6 +73,7 @@ class GuideRowPainter extends CustomPainter {
     required this.now,
     required this.titleStyle,
     required this.textScaler,
+    this.generation = 0,
     super.repaint,
   });
 
@@ -91,10 +92,15 @@ class GuideRowPainter extends CustomPainter {
   /// does not: without it the ellipsis cuts at a different place than before.
   final TextScaler textScaler;
 
+  /// Bumped when the clock crosses an instant where a program starts or ends, which
+  /// is the only moment the wash over an aired program has to move. The tick that
+  /// moves the progress bar does not touch this painter at all: it paints a layer of
+  /// its own, `GuideProgressPainter`.
+  final int generation;
+
   static const _background = Color(0xFF212121);
   static const _border = Color(0x3DFFFFFF);
   static const _wash = Color(0x1AFFFFFF);
-  static const _progress = Color(0x1FFFFFFF);
 
   // Paragraphs are the expensive part of text on a slow box — about a millisecond
   // each there. The same program at the same width comes back on the next row or
@@ -150,7 +156,6 @@ class GuideRowPainter extends CustomPainter {
     if (cells.isEmpty) return;
     final at = now();
     final wash = Paint()..color = _wash;
-    final bar = Paint()..color = _progress;
 
     if (plainPanProbe) {
       for (final c in cells) {
@@ -170,13 +175,6 @@ class GuideRowPainter extends CustomPainter {
         ImageConfiguration(size: rect.size, devicePixelRatio: 1),
       );
       final content = rect.deflate(inset);
-      final progress = c.progressAt(at);
-      if (progress != null && progress > 0) {
-        canvas.drawRect(
-          Rect.fromLTWH(content.left, content.top, content.width * progress, content.height),
-          bar,
-        );
-      }
       // A three-minute program on a television leaves a cell a few pixels wide,
       // and the title's width would be negative: a negative `maxWidth` is not a
       // narrow paragraph, it lays the whole title out at its natural width and
@@ -198,9 +196,58 @@ class GuideRowPainter extends CustomPainter {
       old.showTitles != showTitles ||
       old.titleStyle != titleStyle ||
       old.textScaler != textScaler ||
+      old.generation != generation ||
       old.scale != scale ||
       old.cells.length != cells.length ||
       // The list is rebuilt whenever focus or the built window changes, so its
       // identity is the honest comparison.
       !identical(old.cells, cells);
+}
+
+/// Paints only what the clock moves while the guide sits still: the progress the
+/// program on air has made, inside its own cell.
+///
+/// It is a render object of its own so the tick that moves it does not repaint the
+/// rows. Before it existed the clock notified every row painter, and one guide on a
+/// television box repainted eight rows — the whole grid — every ten seconds.
+class GuideProgressPainter extends CustomPainter {
+  GuideProgressPainter({
+    required this.cells,
+    required this.scale,
+    required this.now,
+    super.repaint,
+  });
+
+  final List<PaintedCell> cells;
+  final double scale;
+  final DateTime Function() now;
+
+  static const _progress = Color(0x1FFFFFFF);
+
+  /// How many times the progress layer was painted. A test pairs it with
+  /// `GuideRowPainter.paints`: the clock must move this one and leave the rows alone.
+  @visibleForTesting
+  static int paints = 0;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    paints++;
+    if (cells.isEmpty) return;
+    final at = now();
+    final bar = Paint()..color = _progress;
+    for (final c in cells) {
+      final progress = c.progressAt(at);
+      if (progress == null || progress <= 0) continue;
+      final inset = (c.focused ? 3 : 1) * scale;
+      final content = c.rect.deflate(inset);
+      canvas.drawRect(
+        Rect.fromLTWH(content.left, content.top, content.width * progress, content.height),
+        bar,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(GuideProgressPainter old) =>
+      old.scale != scale || !identical(old.cells, cells);
 }

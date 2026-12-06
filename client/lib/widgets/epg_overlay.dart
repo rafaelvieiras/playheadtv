@@ -111,11 +111,14 @@ class EpgOverlay extends StatefulWidget {
   State<EpgOverlay> createState() => EpgOverlayState();
 }
 
-class EpgOverlayState extends State<EpgOverlay> with SingleTickerProviderStateMixin {
+class EpgOverlayState extends State<EpgOverlay>
+    with SingleTickerProviderStateMixin {
   // The layout family's design units: the visible span, the channel column and
   // the row height. Resolved once — the form factor is decided at boot and never
   // re-derived (docs/ARCHITECTURE.md "Client form factors").
-  late final GuideMetrics _m = GuideMetrics.of(ClientFormFactorState.notifier.value);
+  late final GuideMetrics _m = GuideMetrics.of(
+    ClientFormFactorState.notifier.value,
+  );
 
   bool _loading = true;
   String? _error;
@@ -135,7 +138,9 @@ class EpgOverlayState extends State<EpgOverlay> with SingleTickerProviderStateMi
   // The focus lives in notifiers, never in setState: moving it repaints only the
   // cells and rows whose look changes (docs/ARCHITECTURE.md "Guide performance").
   final ValueNotifier<_Pos> _focus = ValueNotifier<_Pos>((row: 0, col: 0));
-  final ValueNotifier<bool> _detailsExpandedNotifier = ValueNotifier<bool>(false);
+  final ValueNotifier<bool> _detailsExpandedNotifier = ValueNotifier<bool>(
+    false,
+  );
 
   // Laying out every cell title in the frame that opens the guide is the slowest frame of the
   // whole interaction on a modest device (docs/ARCHITECTURE.md "Guide performance"). The titles
@@ -168,8 +173,10 @@ class EpgOverlayState extends State<EpgOverlay> with SingleTickerProviderStateMi
   }
 
   void _showAllTitles() {
-    if (_titleRows.value < widget.channels.length * 2) _titleRows.value = widget.channels.length * 2;
+    if (_titleRows.value < widget.channels.length * 2)
+      _titleRows.value = widget.channels.length * 2;
   }
+
   int get _focusedRow => _focus.value.row;
   int get _focusedCol => _focus.value.col;
   void _setFocus(int row, int col) => _focus.value = (row: row, col: col);
@@ -185,8 +192,11 @@ class EpgOverlayState extends State<EpgOverlay> with SingleTickerProviderStateMi
   // Left edge of the visible span, in minutes from _windowStart.
   // The scroll target; the animation to it is a controller that only repaints the
   // header and moves the rows' transforms.
-  late final AnimationController _hController =
-      AnimationController(vsync: this, duration: _scrollAnimation, value: 1.0);
+  late final AnimationController _hController = AnimationController(
+    vsync: this,
+    duration: _scrollAnimation,
+    value: 1.0,
+  );
   double _hFrom = 0;
   double _hTo = 0;
   double get _hOffsetMinutes => _hTo;
@@ -217,7 +227,8 @@ class EpgOverlayState extends State<EpgOverlay> with SingleTickerProviderStateMi
     });
   }
 
-  double get _hCurrent => _hFrom + (_hTo - _hFrom) * Curves.easeOut.transform(_hController.value);
+  double get _hCurrent =>
+      _hFrom + (_hTo - _hFrom) * Curves.easeOut.transform(_hController.value);
 
   /// Where the visible span starts right now, and where it is heading, in minutes
   /// from the window start. A test reads these to tell a glide from a jump.
@@ -259,13 +270,19 @@ class EpgOverlayState extends State<EpgOverlay> with SingleTickerProviderStateMi
 
   // The clock the grid shows, a notifier so a tick repaints only what reads it (the
   // progress bars, the "now" marker, the header, the details panel).
-  late final ValueNotifier<DateTime> _nowNotifier = ValueNotifier<DateTime>(widget.clock());
+  late final ValueNotifier<DateTime> _nowNotifier = ValueNotifier<DateTime>(
+    widget.clock(),
+  );
   DateTime get _now => _nowNotifier.value;
   set _now(DateTime v) => _nowNotifier.value = v;
 
   // The next instant a cell starts or ends: the first tick past it rebuilds the grid
   // (a cell went live or ended); ticks before it rebuild nothing.
   DateTime? _nextBoundary;
+
+  /// Bumped when the clock crosses a start or an end, so the rows repaint once to
+  /// move the wash over a program that just aired. Ticks do not bump it.
+  int _boundaryGeneration = 0;
 
   void _recomputeBoundary() {
     final nowUtc = _now.toUtc();
@@ -288,8 +305,14 @@ class EpgOverlayState extends State<EpgOverlay> with SingleTickerProviderStateMi
     final next = widget.clock();
     _now = next;
     final boundary = _nextBoundary;
-    if (boundary != null && !next.toUtc().isBefore(boundary)) setState(_recomputeBoundary);
+    if (boundary != null && !next.toUtc().isBefore(boundary)) {
+      setState(() {
+        _boundaryGeneration++;
+        _recomputeBoundary();
+      });
+    }
   }
+
   Timer? _nowTimer;
 
   Timer? _longPressTimer;
@@ -357,7 +380,8 @@ class EpgOverlayState extends State<EpgOverlay> with SingleTickerProviderStateMi
     return floored.toUtc();
   }
 
-  double _minutesFrom(DateTime t) => t.difference(_windowStart).inMilliseconds / 60000.0;
+  double _minutesFrom(DateTime t) =>
+      t.difference(_windowStart).inMilliseconds / 60000.0;
 
   double get _windowMinutes => _minutesFrom(_windowEnd);
 
@@ -381,13 +405,15 @@ class EpgOverlayState extends State<EpgOverlay> with SingleTickerProviderStateMi
   }
 
   // A row's entries over the window, plus the lookback before it.
-  List<EpgEntry> _readWindow(PlayheadChannel c) => _readEpg(c, _windowStart.subtract(guideContextLookback), _windowEnd);
+  List<EpgEntry> _readWindow(PlayheadChannel c) =>
+      _readEpg(c, _windowStart.subtract(guideContextLookback), _windowEnd);
 
   // The channel's entries in the span, read from the offline cache (the
   // guide never asks the backend): already enriched (titles, art references)
   // with consecutive tail clips grouped into one entry, so a tail shows as one
   // cell.
-  List<EpgEntry> _readEpg(PlayheadChannel c, DateTime start, DateTime end) => widget.cache.entries(c.id, start, end);
+  List<EpgEntry> _readEpg(PlayheadChannel c, DateTime start, DateTime end) =>
+      widget.cache.entries(c.id, start, end);
 
   // A background sync changed the cache while the guide is open: the rows are
   // read again over the window already shown, keeping the focus where it is
@@ -415,15 +441,23 @@ class EpgOverlayState extends State<EpgOverlay> with SingleTickerProviderStateMi
     try {
       final readWatch = Stopwatch()..start();
       final results = [for (final c in widget.channels) _readWindow(c)];
-      PerfTrace.span('epg_read', readWatch, count: results.fold<int>(0, (n, row) => n + row.length));
+      PerfTrace.span(
+        'epg_read',
+        readWatch,
+        count: results.fold<int>(0, (n, row) => n + row.length),
+      );
       if (!mounted) return;
 
-      final channelIndex = widget.channels.indexWhere((c) => c.id == widget.currentChannelId);
+      final channelIndex = widget.channels.indexWhere(
+        (c) => c.id == widget.currentChannelId,
+      );
       final initialRow = channelIndex >= 0 ? channelIndex : 0;
       var initialCol = 0;
       final initialCells = [for (final raw in results) _cellsOf(raw)];
       if (initialRow < initialCells.length) {
-        final liveIdx = initialCells[initialRow].indexWhere((c) => _isLive(c, now));
+        final liveIdx = initialCells[initialRow].indexWhere(
+          (c) => _isLive(c, now),
+        );
         if (liveIdx >= 0) initialCol = liveIdx;
       }
 
@@ -443,7 +477,11 @@ class EpgOverlayState extends State<EpgOverlay> with SingleTickerProviderStateMi
       WidgetsBinding.instance.addPostFrameCallback((_) {
         // Time from the state change to the frame that drew it: the third phase
         // of opening the guide, after the cache read and the cells.
-        PerfTrace.span('epg_first_layout', layoutWatch, count: _entriesByChannel.length);
+        PerfTrace.span(
+          'epg_first_layout',
+          layoutWatch,
+          count: _entriesByChannel.length,
+        );
         // What the image side was doing in that frame: a decode on the platform
         // thread holds the first layout, and the count tells it apart from work
         // the widget tree did itself.
@@ -486,12 +524,16 @@ class EpgOverlayState extends State<EpgOverlay> with SingleTickerProviderStateMi
       final oldEnd = _windowEnd;
       var newEnd = oldEnd.add(_extendStep);
       if (newEnd.isAfter(_maxWindowEnd)) newEnd = _maxWindowEnd;
-      final results = [for (final c in widget.channels) _readEpg(c, oldEnd, newEnd)];
+      final results = [
+        for (final c in widget.channels) _readEpg(c, oldEnd, newEnd),
+      ];
       if (!mounted) return false;
       setState(() {
         for (var i = 0; i < _rawByChannel.length && i < results.length; i++) {
           final known = _rawByChannel[i].map((e) => e.id).toSet();
-          _rawByChannel[i].addAll(results[i].where((e) => !known.contains(e.id)));
+          _rawByChannel[i].addAll(
+            results[i].where((e) => !known.contains(e.id)),
+          );
         }
         // Rebuilt from everything fetched: a slice can add the filler that
         // belongs to a program from the previous one.
@@ -509,9 +551,13 @@ class EpgOverlayState extends State<EpgOverlay> with SingleTickerProviderStateMi
 
   void _maybeExtendAhead() {
     final visibleRight = _windowStart.add(
-      Duration(milliseconds: ((_hOffsetMinutes + _m.visibleSpan.inMinutes) * 60000).round()),
+      Duration(
+        milliseconds: ((_hOffsetMinutes + _m.visibleSpan.inMinutes) * 60000)
+            .round(),
+      ),
     );
-    if (_windowEnd.difference(visibleRight) < _extendMargin) unawaited(_extendWindow());
+    if (_windowEnd.difference(visibleRight) < _extendMargin)
+      unawaited(_extendWindow());
   }
 
   GuideCell? get _focusedEntry {
@@ -527,7 +573,8 @@ class EpgOverlayState extends State<EpgOverlay> with SingleTickerProviderStateMi
     final entry = _focusedEntry;
     if (entry == null) return;
     final span = _m.visibleSpan.inMinutes.toDouble();
-    final startMin = _minutesFrom(entry.displayStart).clamp(0.0, double.infinity);
+    final startMin = _minutesFrom(entry.displayStart)
+        .clamp(0.0, double.infinity);
     final endMin = _minutesFrom(entry.displayEnd);
     var h = _hOffsetMinutes;
     if (startMin < h) {
@@ -537,8 +584,12 @@ class EpgOverlayState extends State<EpgOverlay> with SingleTickerProviderStateMi
     }
     final maxOffset = (_windowMinutes - span).clamp(0.0, double.infinity);
     _hOffsetMinutes = h.clamp(0.0, maxOffset);
-    final visibleLeft = _windowStart.add(Duration(milliseconds: (_hOffsetMinutes * 60000).round()));
-    _anchor = entry.displayStart.isAfter(visibleLeft) ? entry.displayStart : visibleLeft;
+    final visibleLeft = _windowStart.add(
+      Duration(milliseconds: (_hOffsetMinutes * 60000).round()),
+    );
+    _anchor = entry.displayStart.isAfter(visibleLeft)
+        ? entry.displayStart
+        : visibleLeft;
   }
 
   // Puts the focused (at open, the playing) row in the middle of the viewport,
@@ -552,7 +603,13 @@ class EpgOverlayState extends State<EpgOverlay> with SingleTickerProviderStateMi
     if ((target - offset).abs() < 0.5) return;
     if (animate) {
       if (AnimationSettings.guideScrollAllowed) {
-        unawaited(_verticalController.animateTo(target, duration: _scrollAnimation, curve: Curves.easeOut));
+        unawaited(
+          _verticalController.animateTo(
+            target,
+            duration: _scrollAnimation,
+            curve: Curves.easeOut,
+          ),
+        );
       } else {
         _verticalController.jumpTo(target);
       }
@@ -576,7 +633,13 @@ class EpgOverlayState extends State<EpgOverlay> with SingleTickerProviderStateMi
     target = target.clamp(0.0, _verticalController.position.maxScrollExtent);
     if (animate) {
       if (AnimationSettings.guideScrollAllowed) {
-        unawaited(_verticalController.animateTo(target, duration: _scrollAnimation, curve: Curves.easeOut));
+        unawaited(
+          _verticalController.animateTo(
+            target,
+            duration: _scrollAnimation,
+            curve: Curves.easeOut,
+          ),
+        );
       } else {
         _verticalController.jumpTo(target);
       }
@@ -687,7 +750,8 @@ class EpgOverlayState extends State<EpgOverlay> with SingleTickerProviderStateMi
     final minute = fromMin + dx / ppm;
     for (var col = 0; col < entries.length; col++) {
       final cell = entries[col];
-      if (_minutesFrom(cell.displayStart) <= minute && minute < _minutesFrom(cell.displayEnd)) {
+      if (_minutesFrom(cell.displayStart) <= minute &&
+          minute < _minutesFrom(cell.displayEnd)) {
         _tapCell(rowIndex, col, cell);
         return;
       }
@@ -695,7 +759,8 @@ class EpgOverlayState extends State<EpgOverlay> with SingleTickerProviderStateMi
   }
 
   void _tapCell(int rowIndex, int col, GuideCell cell) {
-    if (_loading || _error != null || rowIndex >= widget.channels.length) return;
+    if (_loading || _error != null || rowIndex >= widget.channels.length)
+      return;
     PerfTrace.burst('epg_navigate');
     _showAllTitles();
     _setFocus(rowIndex, col);
@@ -713,7 +778,10 @@ class EpgOverlayState extends State<EpgOverlay> with SingleTickerProviderStateMi
   void panTime(double deltaPx, double ppm) {
     if (_loading || _error != null || ppm <= 0) return;
     _showAllTitles();
-    final maxOffset = (_windowMinutes - _m.visibleSpan.inMinutes).clamp(0.0, double.infinity);
+    final maxOffset = (_windowMinutes - _m.visibleSpan.inMinutes).clamp(
+      0.0,
+      double.infinity,
+    );
     final next = (_hTo - deltaPx / ppm).clamp(0.0, maxOffset);
     if (next == _hTo) return;
     _hFrom = next;
@@ -734,15 +802,18 @@ class EpgOverlayState extends State<EpgOverlay> with SingleTickerProviderStateMi
   /// it paints a rectangle instead of forcing a saveLayer for a whole row of
   /// cells, which is the difference the guide can afford on a modest device.
   Widget _dimmed(Widget child, double alpha, {Key? dimKey}) => Stack(
-        children: [
-          child,
-          Positioned.fill(
-            child: IgnorePointer(
-              child: ColoredBox(key: dimKey, color: Colors.black.withValues(alpha: alpha)),
-            ),
+    children: [
+      child,
+      Positioned.fill(
+        child: IgnorePointer(
+          child: ColoredBox(
+            key: dimKey,
+            color: Colors.black.withValues(alpha: alpha),
           ),
-        ],
-      );
+        ),
+      ),
+    ],
+  );
 
   // A program cell, positioned in minutes from the window start: it does not
   // depend on the horizontal scroll (the row moves as one transform) nor on the
@@ -770,14 +841,22 @@ class EpgOverlayState extends State<EpgOverlay> with SingleTickerProviderStateMi
       // One list of what to draw, not one widget per program: a cell that already
       // aired carries its wash, a live one its progress bar, the focused one its
       // border, and the painter decides that at paint time.
-      final key = '$rowIndex|${focusedRow ? focusCol : -1}|$showTitles|'
+      final key =
+          '$rowIndex|${focusedRow ? focusCol : -1}|$showTitles|'
           '${from.toStringAsFixed(3)}|${to.toStringAsFixed(3)}|$_scale|$height|'
           '${identityHashCode(entries)}';
       final held = _paintedRows[key];
       if (held != null) {
         _cellsBuildMs += rowWatch.elapsedMicroseconds / 1000;
-        return _canvasOf(held,
-            from: from, to: to, ppm: ppm, rowIndex: rowIndex, channelObj: channelObj, showTitles: showTitles);
+        return _canvasOf(
+          held,
+          from: from,
+          to: to,
+          ppm: ppm,
+          rowIndex: rowIndex,
+          channelObj: channelObj,
+          showTitles: showTitles,
+        );
       }
       final painted = <PaintedCell>[];
       for (var col = 0; col < entries.length; col++) {
@@ -787,11 +866,15 @@ class EpgOverlayState extends State<EpgOverlay> with SingleTickerProviderStateMi
         // inside it. Clamping the start for the position alone laid its whole
         // duration over the programs that follow: a two-hour film covered three
         // cells and left the row looking wrong (docs/PERFORMANCE.md).
-        final startMin = _minutesFrom(cell.displayStart).clamp(0.0, double.infinity);
+        final startMin = _minutesFrom(cell.displayStart)
+            .clamp(0.0, double.infinity);
         final endMin = _minutesFrom(cell.displayEnd);
         if (endMin < from || startMin > to) continue;
         final left = (startMin - from) * ppm + margin;
-        final width = ((endMin - startMin) * ppm - 2 * margin).clamp(4.0, double.infinity);
+        final width = ((endMin - startMin) * ppm - 2 * margin).clamp(
+          4.0,
+          double.infinity,
+        );
         painted.add(
           PaintedCell(
             channelId: channelObj.id,
@@ -809,8 +892,15 @@ class EpgOverlayState extends State<EpgOverlay> with SingleTickerProviderStateMi
       if (_paintedRows.length > 400) _paintedRows.clear();
       _paintedRows[key] = painted;
       _rowsRebuilt++;
-      return _canvasOf(painted,
-          from: from, to: to, ppm: ppm, rowIndex: rowIndex, channelObj: channelObj, showTitles: showTitles);
+      return _canvasOf(
+        painted,
+        from: from,
+        to: to,
+        ppm: ppm,
+        rowIndex: rowIndex,
+        channelObj: channelObj,
+        showTitles: showTitles,
+      );
     }
 
     return _FocusSelector<bool>(
@@ -825,14 +915,19 @@ class EpgOverlayState extends State<EpgOverlay> with SingleTickerProviderStateMi
             children: [
               SizedBox(
                 width: _u(_m.channelColumnWidth),
-                child: _channelCell(channelObj, focused: focusedRow, playing: playing),
+                child: _channelCell(
+                  channelObj,
+                  focused: focusedRow,
+                  playing: playing,
+                ),
               ),
               Expanded(
                 // Titles arrive a couple of rows per frame while the guide fills
                 // in, so the row listens once instead of every cell listening.
                 child: ValueListenableBuilder<int>(
                   valueListenable: _titleRows,
-                  builder: (context, reach, _) => buildCanvas(focusedRow, reach),
+                  builder: (context, reach, _) =>
+                      buildCanvas(focusedRow, reach),
                 ),
               ),
             ],
@@ -863,24 +958,45 @@ class EpgOverlayState extends State<EpgOverlay> with SingleTickerProviderStateMi
   }) {
     // The painted layer the scroll only translates: no rebuild and no repaint
     // while the time axis moves.
+    final size = Size((to - from) * ppm, _u(_m.rowHeight));
     final canvas = GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTapUp: (details) => _tapPainted(rowIndex, details.localPosition.dx, from, ppm),
-      child: CustomPaint(
-        key: Key('epg-row-canvas-${channelObj.id}'),
-        size: Size((to - from) * ppm, _u(_m.rowHeight)),
-        painter: GuideRowPainter(
-          cells: painted,
-          scale: _scale,
-          showTitles: showTitles,
-          titleStyle: DefaultTextStyle.of(context).style.copyWith(
-            color: Colors.white,
-            fontSize: 16 * _scale,
+      onTapUp: (details) =>
+          _tapPainted(rowIndex, details.localPosition.dx, from, ppm),
+      child: Stack(
+        children: [
+          CustomPaint(
+            key: Key('epg-row-canvas-${channelObj.id}'),
+            size: size,
+            painter: GuideRowPainter(
+              cells: painted,
+              scale: _scale,
+              showTitles: showTitles,
+              titleStyle: DefaultTextStyle.of(context).style
+                  .copyWith(color: Colors.white, fontSize: 16 * _scale),
+              textScaler: MediaQuery.textScalerOf(context),
+              generation: _boundaryGeneration,
+              now: () => _now.toUtc(),
+            ),
           ),
-          textScaler: MediaQuery.textScalerOf(context),
-          now: () => _now.toUtc(),
-          repaint: _nowNotifier,
-        ),
+          // The clock moves only this layer: the rows are not repainted by a tick.
+          // The boundary is what keeps a tick from repainting them — a repaint
+          // walks up to the nearest one, and the row's own boundary wraps both.
+          IgnorePointer(
+            child: RepaintBoundary(
+              child: CustomPaint(
+                key: Key('epg-row-progress-${channelObj.id}'),
+                size: size,
+                painter: GuideProgressPainter(
+                  cells: painted,
+                  scale: _scale,
+                  now: () => _now.toUtc(),
+                  repaint: _nowNotifier,
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
     return ClipRect(
@@ -888,8 +1004,10 @@ class EpgOverlayState extends State<EpgOverlay> with SingleTickerProviderStateMi
         animation: _hController,
         // The cells are laid out from the left edge of the built range, not from
         // the start of the window, so the scroll has to subtract that origin too.
-        builder: (context, child) =>
-            Transform.translate(offset: Offset((from - _hCurrent) * ppm, 0), child: child),
+        builder: (context, child) => Transform.translate(
+          offset: Offset((from - _hCurrent) * ppm, 0),
+          child: child,
+        ),
         child: singleLayerProbe ? canvas : RepaintBoundary(child: canvas),
       ),
     );
@@ -901,12 +1019,16 @@ class EpgOverlayState extends State<EpgOverlay> with SingleTickerProviderStateMi
   /// docs/ARCHITECTURE.md "Guide display"): the logo is what identifies a
   /// channel at a glance, so it leads, and the number stays visible above the
   /// name for a viewer who navigates by number.
-  Widget _channelCell(PlayheadChannel channel, {required bool focused, required bool playing}) {
+  Widget _channelCell(
+    PlayheadChannel channel, {
+    required bool focused,
+    required bool playing,
+  }) {
     final tint = playing
         ? Colors.white.withValues(alpha: 0.10)
         : focused
-            ? Colors.white.withValues(alpha: 0.06)
-            : Colors.transparent;
+        ? Colors.white.withValues(alpha: 0.06)
+        : Colors.transparent;
     return Container(
       // Keyed only on the channel on air: a test (and a reader of the tree)
       // asks "which row is playing?", and an absent key is the answer "not this
@@ -915,7 +1037,10 @@ class EpgOverlayState extends State<EpgOverlay> with SingleTickerProviderStateMi
       decoration: BoxDecoration(
         color: tint,
         border: Border(
-          left: BorderSide(color: playing ? _accent : Colors.transparent, width: _u(4)),
+          left: BorderSide(
+            color: playing ? _accent : Colors.transparent,
+            width: _u(4),
+          ),
         ),
       ),
       padding: EdgeInsets.only(left: _u(8), right: _u(8)),
@@ -976,7 +1101,12 @@ class EpgOverlayState extends State<EpgOverlay> with SingleTickerProviderStateMi
         ],
       );
     }
-    final name = Text(channel.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: style);
+    final name = Text(
+      channel.name,
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      style: style,
+    );
     return Row(
       key: Key('epg-channel-name-${channel.id}'),
       children: [
@@ -1010,7 +1140,20 @@ class EpgOverlayState extends State<EpgOverlay> with SingleTickerProviderStateMi
   }
 
   static const _weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-  static const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  static const _months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
 
   String _fmtHHmm(DateTime dt) {
     final local = dt.toLocal();
@@ -1024,7 +1167,9 @@ class EpgOverlayState extends State<EpgOverlay> with SingleTickerProviderStateMi
 
   Widget _buildTimeHeader(double hMin, double ppm) {
     final span = _m.visibleSpan.inMinutes;
-    final visibleLeft = _windowStart.add(Duration(milliseconds: (hMin * 60000).round()));
+    final visibleLeft = _windowStart.add(
+      Duration(milliseconds: (hMin * 60000).round()),
+    );
     final tickStep = _tickInterval.inMinutes;
     final firstTick = (hMin / tickStep).floor();
     final lastTick = ((hMin + span) / tickStep).ceil();
@@ -1064,7 +1209,11 @@ class EpgOverlayState extends State<EpgOverlay> with SingleTickerProviderStateMi
               '${_fmtDate(visibleLeft)}  ${_fmtHHmm(_now)}',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(color: Colors.white, fontSize: _u(16), fontWeight: FontWeight.bold),
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: _u(16),
+                fontWeight: FontWeight.bold,
+              ),
             ),
           ),
           Expanded(
@@ -1140,7 +1289,8 @@ class EpgOverlayState extends State<EpgOverlay> with SingleTickerProviderStateMi
 
   /// One bordered label in the details panel (`2015`, `PG-13`, `AAC Stereo`):
   /// the reference guides put a program's facts in a row of these.
-  Widget _detailChip(String text, {double fontSize = 13, Key? key}) => Container(
+  Widget _detailChip(String text, {double fontSize = 13, Key? key}) =>
+      Container(
         key: key,
         margin: EdgeInsets.only(right: _u(8)),
         padding: EdgeInsets.symmetric(horizontal: _u(8), vertical: _u(3)),
@@ -1149,7 +1299,14 @@ class EpgOverlayState extends State<EpgOverlay> with SingleTickerProviderStateMi
           border: Border.all(color: Colors.white38),
           borderRadius: BorderRadius.circular(_u(3)),
         ),
-        child: Text(text, style: TextStyle(color: Colors.white, fontSize: _u(fontSize), fontWeight: FontWeight.w500)),
+        child: Text(
+          text,
+          style: TextStyle(
+            color: Colors.white,
+            fontSize: _u(fontSize),
+            fontWeight: FontWeight.w500,
+          ),
+        ),
       );
 
   /// The program's own progress, drawn where the dash between its two times
@@ -1199,7 +1356,8 @@ class EpgOverlayState extends State<EpgOverlay> with SingleTickerProviderStateMi
   /// the GL-texture note in AGENTS.md), so this box only reserves and measures
   /// the space. `_measurePreview` reports it to the page, which shrinks the
   /// video into exactly this rectangle.
-  Widget _previewSlot({required double width, required double height}) => KeyedSubtree(
+  Widget _previewSlot({required double width, required double height}) =>
+      KeyedSubtree(
         key: _previewKey,
         child: Container(
           key: const Key('epg-details-preview'),
@@ -1224,13 +1382,17 @@ class EpgOverlayState extends State<EpgOverlay> with SingleTickerProviderStateMi
     final ended = !nowUtc.isBefore(cell.displayEnd);
     final String stateText;
     if (live) {
-      stateText = '${_minutesLabel(cell.displayEnd.difference(nowUtc))} left of ${humanDuration(total)}';
+      stateText =
+          '${_minutesLabel(cell.displayEnd.difference(nowUtc))} left of ${humanDuration(total)}';
     } else if (ended) {
       stateText = 'Ended \u00b7 ${humanDuration(total)}';
     } else {
       stateText = humanDuration(total);
     }
-    final progress = live ? nowUtc.difference(cell.displayStart).inMilliseconds / total.inMilliseconds : 0.0;
+    final progress = live
+        ? nowUtc.difference(cell.displayStart).inMilliseconds /
+              total.inMilliseconds
+        : 0.0;
 
     // The panel's own scale, on top of the app-wide UI scale (a phone draws it
     // smaller; the synopsis lines come from GuideMetrics for both).
@@ -1244,16 +1406,41 @@ class EpgOverlayState extends State<EpgOverlay> with SingleTickerProviderStateMi
     final logoHeight = _u((expanded ? 64 : 40) * ds);
 
     final chips = <Widget>[
-      if (entry.productionYear != null) _detailChip('${entry.productionYear}', fontSize: chipSize, key: const Key('epg-details-year')),
+      if (entry.productionYear != null)
+        _detailChip(
+          '${entry.productionYear}',
+          fontSize: chipSize,
+          key: const Key('epg-details-year'),
+        ),
       if (entry.contentRating != null && entry.contentRating!.isNotEmpty)
-        _detailChip(entry.contentRating!, fontSize: chipSize, key: const Key('epg-details-rating')),
+        _detailChip(
+          entry.contentRating!,
+          fontSize: chipSize,
+          key: const Key('epg-details-rating'),
+        ),
       if (videoLabel(entry.videoCodec, entry.height) != null)
-        _detailChip(videoLabel(entry.videoCodec, entry.height)!, fontSize: chipSize, key: const Key('epg-details-video')),
+        _detailChip(
+          videoLabel(entry.videoCodec, entry.height)!,
+          fontSize: chipSize,
+          key: const Key('epg-details-video'),
+        ),
       if (audioLabel(entry.audioCodec, entry.audioChannels) != null)
-        _detailChip(audioLabel(entry.audioCodec, entry.audioChannels)!, fontSize: chipSize, key: const Key('epg-details-audio')),
-      _detailChip(humanDuration(total), fontSize: chipSize, key: const Key('epg-details-duration')),
+        _detailChip(
+          audioLabel(entry.audioCodec, entry.audioChannels)!,
+          fontSize: chipSize,
+          key: const Key('epg-details-audio'),
+        ),
+      _detailChip(
+        humanDuration(total),
+        fontSize: chipSize,
+        key: const Key('epg-details-duration'),
+      ),
       if (entry.communityRating != null && entry.communityRating! > 0)
-        _detailChip('\u2605 ${entry.communityRating!.toStringAsFixed(1)}', fontSize: chipSize, key: const Key('epg-details-score')),
+        _detailChip(
+          '\u2605 ${entry.communityRating!.toStringAsFixed(1)}',
+          fontSize: chipSize,
+          key: const Key('epg-details-score'),
+        ),
     ];
 
     // The channel's logo leads the panel: the program's own cover is not shown
@@ -1269,7 +1456,11 @@ class EpgOverlayState extends State<EpgOverlay> with SingleTickerProviderStateMi
             ? Text(
                 channel.name.toUpperCase(),
                 key: const Key('epg-details-channel-name'),
-                style: TextStyle(color: Colors.white70, fontSize: _u(metaSize), letterSpacing: 1),
+                style: TextStyle(
+                  color: Colors.white70,
+                  fontSize: _u(metaSize),
+                  letterSpacing: 1,
+                ),
               )
             : LogoBox(
                 maxHeight: logoHeight,
@@ -1280,7 +1471,11 @@ class EpgOverlayState extends State<EpgOverlay> with SingleTickerProviderStateMi
                   fallback: (_) => Text(
                     channel.name.toUpperCase(),
                     key: const Key('epg-details-channel-name'),
-                    style: TextStyle(color: Colors.white70, fontSize: _u(metaSize), letterSpacing: 1),
+                    style: TextStyle(
+                      color: Colors.white70,
+                      fontSize: _u(metaSize),
+                      letterSpacing: 1,
+                    ),
                   ),
                 ),
               ),
@@ -1296,7 +1491,9 @@ class EpgOverlayState extends State<EpgOverlay> with SingleTickerProviderStateMi
     // No slot when the preview is off (the page passes no notifier): the guide
     // then reserves nothing, paints no hole and covers the whole screen.
     final previewHeight =
-        widget.previewRect != null && _m.detailsPreviewHeight > 0 ? _m.detailsPreviewHeight * ds : 0.0;
+        widget.previewRect != null && _m.detailsPreviewHeight > 0
+        ? _m.detailsPreviewHeight * ds
+        : 0.0;
     final previewWidth = previewHeight * 16 / 9;
 
     final content = Padding(
@@ -1318,7 +1515,11 @@ class EpgOverlayState extends State<EpgOverlay> with SingleTickerProviderStateMi
                     key: const Key('epg-details-title'),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: Colors.white, fontSize: _u(titleSize), fontWeight: FontWeight.bold),
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: _u(titleSize),
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                   SizedBox(height: _u(expanded ? 10 : 5)),
                   // The times, the program's own progress where the dash between
@@ -1369,7 +1570,11 @@ class EpgOverlayState extends State<EpgOverlay> with SingleTickerProviderStateMi
                       key: const Key('epg-details-overview'),
                       maxLines: synopsisLines,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: Colors.white70, fontSize: _u(synopsisSize), height: 1.35),
+                      style: TextStyle(
+                        color: Colors.white70,
+                        fontSize: _u(synopsisSize),
+                        height: 1.35,
+                      ),
                     ),
                   ),
                 ],
@@ -1400,7 +1605,9 @@ class EpgOverlayState extends State<EpgOverlay> with SingleTickerProviderStateMi
               ).inflate(1)
             : null;
         return SizedBox(
-          key: Key(expanded ? 'epg-details-panel-expanded' : 'epg-details-panel'),
+          key: Key(
+            expanded ? 'epg-details-panel-expanded' : 'epg-details-panel',
+          ),
           width: double.infinity,
           child: Stack(
             children: [
@@ -1409,11 +1616,16 @@ class EpgOverlayState extends State<EpgOverlay> with SingleTickerProviderStateMi
                   clipper: HoleClipper(hole),
                   child: Stack(
                     children: [
-                      const Positioned.fill(child: ColoredBox(color: Color(0x73000000))),
+                      const Positioned.fill(
+                        child: ColoredBox(color: Color(0x73000000)),
+                      ),
                       if (backdrop != null)
                         Positioned.fill(
                           child: ArtImage(
-                            jellyfinBackdropUrl(backdrop.itemId, tag: backdrop.tag),
+                            jellyfinBackdropUrl(
+                              backdrop.itemId,
+                              tag: backdrop.tag,
+                            ),
                             imageKey: Key('epg-details-art-${entry.id}'),
                             fit: BoxFit.cover,
                             fallback: (_) => const SizedBox.shrink(),
@@ -1452,7 +1664,10 @@ class EpgOverlayState extends State<EpgOverlay> with SingleTickerProviderStateMi
       child: LayoutBuilder(
         builder: (context, constraints) {
           final channelColumn = _u(_m.channelColumnWidth);
-          final viewportWidth = (constraints.maxWidth - channelColumn).clamp(1.0, double.infinity);
+          final viewportWidth = (constraints.maxWidth - channelColumn).clamp(
+            1.0,
+            double.infinity,
+          );
           final ppm = viewportWidth / _m.visibleSpan.inMinutes;
           return GestureDetector(
             // Translucent: it catches a horizontal drag started on empty row
@@ -1460,64 +1675,74 @@ class EpgOverlayState extends State<EpgOverlay> with SingleTickerProviderStateMi
             behavior: HitTestBehavior.translucent,
             onHorizontalDragUpdate: (details) => panTime(details.delta.dx, ppm),
             child: Column(
-            children: [
-              // Only the header follows the scroll and the clock frame by frame.
-              AnimatedBuilder(
-                animation: Listenable.merge([_hController, _nowNotifier]),
-                builder: (context, _) {
-                  final watch = Stopwatch()..start();
-                  final header = _buildTimeHeader(_hCurrent, ppm);
-                  _headerBuildMs += watch.elapsedMicroseconds / 1000;
-                  return header;
-                },
-              ),
-              const Divider(color: Colors.white24, height: 1),
-              Expanded(
-                child: LayoutBuilder(
-                  builder: (context, rowsConstraints) {
-                    _rowsViewportHeight = rowsConstraints.maxHeight;
-                    return Stack(
-                      children: [
-                        ListView.builder(
-                          key: const Key('epg-rows'),
-                          controller: _verticalController,
-                          itemExtent: _u(_m.rowHeight),
-                          itemCount: widget.channels.length,
-                          itemBuilder: (context, rowIndex) => _buildChannelRow(rowIndex, ppm),
-                        ),
-                        Positioned(
-                          left: channelColumn,
-                          top: 0,
-                          bottom: 0,
-                          width: viewportWidth,
-                          child: IgnorePointer(
-                            child: AnimatedBuilder(
-                              animation: Listenable.merge([_hController, _nowNotifier]),
-                              builder: (context, _) {
-                                final nowX = (_minutesFrom(_now.toUtc()) - _hCurrent) * ppm;
-                                if (nowX < 0 || nowX > viewportWidth) return const SizedBox.shrink();
-                                return Stack(
-                                  clipBehavior: Clip.none,
-                                  children: [
-                                    Positioned(
-                                      left: nowX - _u(1),
-                                      top: 0,
-                                      bottom: 0,
-                                      width: _u(2),
-                                      child: Container(key: const Key('epg-now-marker'), color: Colors.redAccent),
-                                    ),
-                                  ],
-                                );
-                              },
-                            ),
-                          ),
-                        ),
-                      ],
-                    );
+              children: [
+                // Only the header follows the scroll and the clock frame by frame.
+                AnimatedBuilder(
+                  animation: Listenable.merge([_hController, _nowNotifier]),
+                  builder: (context, _) {
+                    final watch = Stopwatch()..start();
+                    final header = _buildTimeHeader(_hCurrent, ppm);
+                    _headerBuildMs += watch.elapsedMicroseconds / 1000;
+                    return header;
                   },
                 ),
-              ),
-            ],
+                const Divider(color: Colors.white24, height: 1),
+                Expanded(
+                  child: LayoutBuilder(
+                    builder: (context, rowsConstraints) {
+                      _rowsViewportHeight = rowsConstraints.maxHeight;
+                      return Stack(
+                        children: [
+                          ListView.builder(
+                            key: const Key('epg-rows'),
+                            controller: _verticalController,
+                            itemExtent: _u(_m.rowHeight),
+                            itemCount: widget.channels.length,
+                            itemBuilder: (context, rowIndex) =>
+                                _buildChannelRow(rowIndex, ppm),
+                          ),
+                          Positioned(
+                            left: channelColumn,
+                            top: 0,
+                            bottom: 0,
+                            width: viewportWidth,
+                            child: IgnorePointer(
+                              child: AnimatedBuilder(
+                                animation: Listenable.merge([
+                                  _hController,
+                                  _nowNotifier,
+                                ]),
+                                builder: (context, _) {
+                                  final nowX =
+                                      (_minutesFrom(_now.toUtc()) - _hCurrent) *
+                                      ppm;
+                                  if (nowX < 0 || nowX > viewportWidth)
+                                    return const SizedBox.shrink();
+                                  return Stack(
+                                    clipBehavior: Clip.none,
+                                    children: [
+                                      Positioned(
+                                        left: nowX - _u(1),
+                                        top: 0,
+                                        bottom: 0,
+                                        width: _u(2),
+                                        child: Container(
+                                          key: const Key('epg-now-marker'),
+                                          color: Colors.redAccent,
+                                        ),
+                                      ),
+                                    ],
+                                  );
+                                },
+                              ),
+                            ),
+                          ),
+                        ],
+                      );
+                    },
+                  ),
+                ),
+              ],
             ),
           );
         },
@@ -1541,7 +1766,11 @@ class EpgOverlayState extends State<EpgOverlay> with SingleTickerProviderStateMi
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         ListenableBuilder(
-          listenable: Listenable.merge([_focus, _detailsExpandedNotifier, _nowNotifier]),
+          listenable: Listenable.merge([
+            _focus,
+            _detailsExpandedNotifier,
+            _nowNotifier,
+          ]),
           builder: (context, _) => _buildDetailsPanel(),
         ),
         const Divider(color: Colors.white24, height: 1),
@@ -1566,7 +1795,10 @@ class EpgOverlayState extends State<EpgOverlay> with SingleTickerProviderStateMi
     final target = widget.previewRect;
     final slot = _previewKey.currentContext?.findRenderObject();
     final overlay = context.findRenderObject();
-    if (slot is! RenderBox || overlay is! RenderBox || !slot.hasSize || !overlay.hasSize) {
+    if (slot is! RenderBox ||
+        overlay is! RenderBox ||
+        !slot.hasSize ||
+        !overlay.hasSize) {
       if (_hole.value != null) _hole.value = null;
       if (target != null && target.value != null) target.value = null;
       return;
@@ -1584,7 +1816,11 @@ class EpgOverlayState extends State<EpgOverlay> with SingleTickerProviderStateMi
     // hidden (`padding` reads zero) while the notch is still there.
     final insets = MediaQuery.viewPaddingOf(context);
     final body = Padding(
-      padding: EdgeInsets.only(top: insets.top, left: insets.left, right: insets.right),
+      padding: EdgeInsets.only(
+        top: insets.top,
+        left: insets.left,
+        right: insets.right,
+      ),
       child: _buildBody(),
     );
     // Every frame, because the slot moves with the panel (it grows when the
@@ -1592,9 +1828,14 @@ class EpgOverlayState extends State<EpgOverlay> with SingleTickerProviderStateMi
     WidgetsBinding.instance.addPostFrameCallback((_) => _measurePreview());
     if (widget.previewRect == null) {
       // No preview asked for: one opaque layer, the grid gets the whole screen.
-      return Stack(key: const Key('epg-overlay'), children: [
-        Positioned.fill(child: Container(color: Colors.black, child: body)),
-      ]);
+      return Stack(
+        key: const Key('epg-overlay'),
+        children: [
+          Positioned.fill(
+            child: Container(color: Colors.black, child: body),
+          ),
+        ],
+      );
     }
     return Stack(
       key: const Key('epg-overlay'),
@@ -1640,13 +1881,17 @@ class HoleClipper extends CustomClipper<Path> {
   bool shouldReclip(HoleClipper oldClipper) => oldClipper.hole != hole;
 }
 
-
 typedef _Pos = ({int row, int col});
 
 /// Rebuilds [builder] only when [select] of the focus changes, so moving the
 /// focus costs the two or three widgets whose look changes, not the whole grid.
 class _FocusSelector<T> extends StatefulWidget {
-  const _FocusSelector({required this.focus, required this.select, required this.builder, this.child});
+  const _FocusSelector({
+    required this.focus,
+    required this.select,
+    required this.builder,
+    this.child,
+  });
 
   final ValueListenable<_Pos> focus;
   final T Function(_Pos) select;
@@ -1688,5 +1933,6 @@ class _FocusSelectorState<T> extends State<_FocusSelector<T>> {
   }
 
   @override
-  Widget build(BuildContext context) => widget.builder(context, _value, widget.child);
+  Widget build(BuildContext context) =>
+      widget.builder(context, _value, widget.child);
 }
