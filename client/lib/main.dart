@@ -1379,6 +1379,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
       _runtime = await OfflineRuntime.ensure();
       BootTrace.mark('runtime_open');
       _streamPrefs = await StreamPreferencesService.create(_runtime.api);
+      BootTrace.mark('stream_prefs:created');
       _streamPrefsReady = true;
       // Which channel is tuned: the one asked for (last watched, or the dart-define),
       // else the first.
@@ -1397,6 +1398,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
       // Tier 2-4 stream rules ride alongside the startup refresh (a failure keeps the
       // cached rules, see StreamPreferencesService).
       final streamPrefsRefresh = _streamPrefs.refreshAll();
+      BootTrace.mark('stream_prefs:refresh_started');
       var channels = _cache.channels();
       // A warm start plays from the cache at once: the guide on disk already covers
       // the channel, and a refresh that brings something different is applied by
@@ -1420,6 +1422,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
       // cached copy is what the first playback decision reads, and the refresh
       // updates it for the next one.
       if (!warm || !_streamPrefs.hasCachedRules) await streamPrefsRefresh;
+      BootTrace.mark('stream_prefs:refresh_done');
       BootTrace.mark(warm ? 'warm_start' : 'stream_prefs_done');
       _streamPrefs.startPolling();
       _cacheSub = _cache.changes.listen(_onCacheChange);
@@ -1977,6 +1980,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
       width: entry.width,
       height: entry.height,
     );
+    BootTrace.mark('open:capability');
     if (support == CodecSupport.unsupported) {
       // Remembered on the way out: the transition, the preload and the hard cut
       // all read this set to know a player must not be built for it, and to show
@@ -1992,12 +1996,14 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
     // requested position (a plugin asked for a start offset produces a stream
     // that begins there, so seeking again would skip twice).
     final source = await _entrySource(entry, seekTo: seekTo);
+    BootTrace.mark('open:source');
     final controller = trackController(videoEngine.createNetwork(source.uri, audioUri: source.audioUri));
     final clock = Stopwatch()..start();
     Log.debug('player', 'opening item ${entry.id} (seek=${seekTo?.inSeconds ?? 0}s, offset=${entry.itemOffset.inSeconds}s)');
     try {
       final prepared = await _prepareController(controller, entry, seekTo,
           alreadyPositioned: source.startOffset > Duration.zero);
+      BootTrace.mark('open:prepared');
       Log.debug('player', 'item ${entry.id} opened in ${clock.elapsedMilliseconds}ms');
       return (playback: prepared, startOffset: source.startOffset);
     } catch (e) {

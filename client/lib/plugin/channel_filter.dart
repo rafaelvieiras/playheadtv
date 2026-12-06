@@ -15,6 +15,7 @@
 // to answer it. A channel with no cached entry stays visible: hiding a channel on
 // a cold start would look like data loss, and the first sync fills the cache in.
 import '../cache/schedule_cache.dart';
+import '../services/perf_trace.dart';
 import '../playhead_api.dart';
 import 'plugin_manifest.dart';
 import 'requirements.dart';
@@ -160,6 +161,7 @@ class PluginAvailability {
     // channel the record knows nothing about (a guide cached by an older build, or
     // one that arrived since) is read from the cache, one channel at a time.
     final recorded = cache.storedRequirements();
+    BootTrace.mark('availability:record');
     final requirements = <String, EpgRequirement>{};
     final perChannel = <String, Set<String>>{};
     for (final channel in channels) {
@@ -180,6 +182,7 @@ class PluginAvailability {
     PluginRegistry? registry;
     try {
       registry = await api?.getPlugins();
+      BootTrace.mark('availability:plugins');
     } on Object {
       // An unreachable backend leaves the answer as "unknown", which hides the
       // channels: offering one that then cannot play is the worse outcome, and
