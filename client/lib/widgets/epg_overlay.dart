@@ -39,6 +39,7 @@
 // switching channel; a short tap activates (switches channel) only if the
 // focused program is live right now.
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
@@ -184,9 +185,30 @@ class EpgOverlayState extends State<EpgOverlay> with SingleTickerProviderStateMi
     _hFrom = _hCurrent;
     _hTo = v;
     unawaited(_hController.forward(from: 0));
+    _rebuildRowsIfTheyLeftTheBuiltRange();
+  }
+
+  // The rows carry the cells of the range they were built for. When the scroll
+  // target leaves that range, the rows have to be built again — in a post-frame
+  // callback, because this runs inside a setState or a build.
+  void _rebuildRowsIfTheyLeftTheBuiltRange() {
+    final span = _m.visibleSpan.inMinutes.toDouble();
+    if (_hTo >= _cellsBuiltFrom && _hTo + span <= _cellsBuiltTo) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) setState(() {});
+    });
   }
 
   double get _hCurrent => _hFrom + (_hTo - _hFrom) * Curves.easeOut.transform(_hController.value);
+
+  // The minutes the rows were last built for. A row holds only the cells that
+  // this range can show: the window it reads is four and a half hours on open and
+  // grows by three hours per extension, while the grid shows three, and a music
+  // channel's three-minute items turn that difference into hundreds of cells per
+  // row. Rebuilding all of them on every focus change is what made the guide
+  // stall. Infinite means "nothing built yet", so the first layout builds.
+  double _cellsBuiltFrom = double.negativeInfinity;
+  double _cellsBuiltTo = double.infinity;
 
   // Jumps to the target without animating (the first layout after a load).
   void _settleHorizontally() {
@@ -719,10 +741,20 @@ class EpgOverlayState extends State<EpgOverlay> with SingleTickerProviderStateMi
     final channelObj = widget.channels[rowIndex];
     final entries = _entriesByChannel[rowIndex];
     final playing = channelObj.id == widget.currentChannelId;
+    // Only the cells the span can show are built. The range covers both ends of
+    // the running scroll plus a margin of a tenth of a span on each side, so the
+    // pan cannot outrun what exists, and it is remembered so the rows can be
+    // rebuilt when the scroll goes past it.
+    final span = _m.visibleSpan.inMinutes.toDouble();
+    final from = math.min(_hFrom, _hTo) - span * 0.1;
+    final to = math.max(_hFrom, _hTo) + span * 1.1;
+    _cellsBuiltFrom = from;
+    _cellsBuiltTo = to;
     final cells = <Widget>[];
     for (var col = 0; col < entries.length; col++) {
       final e = entries[col];
       if (!e.displayEnd.isAfter(_windowStart)) continue;
+      if (_minutesFrom(e.displayEnd) < from || _minutesFrom(e.displayStart) > to) continue;
       cells.add(_buildCell(rowIndex, col, e, ppm));
     }
     // The cells sit on one layer that the scroll only translates: no rebuild and
