@@ -139,8 +139,14 @@ class GuideRowPainter extends CustomPainter {
     ).createBoxPainter(() {});
   }
 
+  /// How many times a row was painted in this process. A test counts it to answer
+  /// "does the guide repaint when nothing changed?" without a device.
+  @visibleForTesting
+  static int paints = 0;
+
   @override
   void paint(Canvas canvas, Size size) {
+    paints++;
     if (cells.isEmpty) return;
     final at = now();
     final wash = Paint()..color = _wash;

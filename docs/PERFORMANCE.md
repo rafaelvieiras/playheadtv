@@ -328,3 +328,20 @@ frame of 40-70 ms and the rest of the frames belong to something else that is ru
 guide is open — the channel keeps playing behind it, and every video frame recomposites the screen.
 Until that is separated with a probe that pauses the video, no further work on the row painting can
 be justified by these numbers.
+
+### Where that leaves the guide's frames
+
+A test counts row paints (`test/epg_idle_repaint_test.dart`): **120 idle frames repaint the
+rows zero times**. The guide paints only when its own state changes, which is the Dart side,
+and Dart is the same on a desktop and on the box.
+
+So the 40-70 ms a frame the box spends while the guide is open is not the guide being painted.
+It is the screen being composited — the channel keeps playing behind the guide and every video
+frame recomposites — which is a property of that device's GPU path, not of the row widgets.
+Two consequences worth keeping:
+
+- **Do not measure milliseconds on the desktop and carry them over.** Structure (what rebuilds,
+  what repaints, what is redundant) transfers; a frame cost does not, and a GPU-bound problem
+  that disappears on a desktop GPU is untouched on a television box.
+- The next question about the guide's frame rate has to be asked with the video stopped, and
+  the answer will be about compositing, not about cells.
