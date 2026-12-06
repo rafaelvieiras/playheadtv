@@ -5,6 +5,7 @@
 // three-minute items that difference is dozens of cells per row that the viewer
 // can never reach without scrolling — and they were all being rebuilt on every
 // focus change, which is what stalled the guide when the focus crossed a row.
+import 'guide_paint_probe.dart';
 import 'package:client/cache/schedule_cache.dart';
 import 'package:client/playhead_api.dart';
 import 'package:client/ui/form_factor.dart';
@@ -77,10 +78,8 @@ void main() {
     }
   }
 
-  int cellsOf(WidgetTester tester, String channel) => tester.widgetList(find.byWidgetPredicate((w) {
-    final key = w.key;
-    return key is ValueKey<String> && key.value.startsWith('epg-cell-$channel-');
-  })).length;
+  int cellsOf(WidgetTester tester, String channel) =>
+      paintedCountWhere(tester, (cell) => cell.channelId == channel);
 
   testWidgets('a music row builds the span, not the four and a half hours of the window', (tester) async {
     await pumpGuide(tester, seed());

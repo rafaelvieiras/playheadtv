@@ -21,6 +21,14 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ### Changed
 
+- The guide draws its programs instead of building a widget for each one. A cell
+  was a positioned box, a gesture detector, a focus selector, a decorated
+  container and a stack holding progress and title; a screen of them cost about
+  180 ms of the opening frame on a television box, and this box pays for elements,
+  not for their number (trimming three widgets off a cell changed nothing, while
+  drawing a plain colour where the contents were saved 80-110 ms). Each row is one
+  painted layer now, still translated by the scroll, with its titles kept in a
+  paragraph cache.
 - Guide cells carry one listener per row instead of one per cell while the titles
   fill in, and a cell whose title is not shown builds no text at all.
 - The guide's details panel gives the synopsis two lines instead of three, on a
@@ -55,6 +63,10 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ### Fixed
 
+- The bar showing how far the program on air has got now follows the clock. It was
+  painting the value captured when the cell was built, so it could sit minutes
+  behind; the goldens recorded it at a fifth of the program instead of the actual
+  three fifths.
 - The cache decodes a channel's programs once instead of on every read. Entries
   are stored as JSON, so every guide read was a SQLite query plus a parse per
   entry — 1373 of them on opening the guide, which cost 264 ms on a television box

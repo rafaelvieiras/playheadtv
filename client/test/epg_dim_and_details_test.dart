@@ -5,6 +5,7 @@
 // program that already aired sits back from the one on air, and the panel's
 // words carry the channel's identity in place of a program cover. The progress
 // bar belongs between the two times it describes, not across the whole panel.
+import 'guide_paint_probe.dart';
 import 'package:client/cache/schedule_cache.dart';
 import 'package:client/playhead_api.dart';
 import 'package:client/ui/form_factor.dart';
@@ -106,10 +107,11 @@ void main() {
     expect(find.byKey(const Key('epg-row-dim-c1')), findsOneWidget);
     expect(find.byKey(const Key('epg-row-dim-c3')), findsOneWidget);
 
-    // A program that already aired carries the extra 10%, on any row.
-    expect(find.byKey(const Key('epg-cell-dim-c0-0')), findsOneWidget);
-    expect(find.byKey(const Key('epg-cell-dim-c0-1')), findsNothing);
-    expect(find.byKey(const Key('epg-cell-dim-c1-0')), findsOneWidget);
+    // A program that already aired carries the extra 10%, on any row. The wash is
+    // painted, so the question is what the row was told to draw.
+    expect(paintedHas(tester, 'epg-cell-dim-c0-0'), isTrue);
+    expect(paintedHas(tester, 'epg-cell-dim-c0-1'), isFalse);
+    expect(paintedHas(tester, 'epg-cell-dim-c1-0'), isTrue);
   });
 
   testWidgets('the progress lives between the two times, not across the panel', (tester) async {
