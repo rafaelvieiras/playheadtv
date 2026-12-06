@@ -68,6 +68,59 @@ void main() {
     expect(requirementsOf(cache, 'plain'), isEmpty);
   });
 
+  test('a requirement only counts inside the window the channel holds', () {
+    // Whether a channel can be played here is a question about what it airs, not
+    // about what it aired five days ago. Asking it of the whole history was also
+    // the wrong cost: it decoded every cached entry of every channel at boot, and
+    // that froze the isolate that draws for 1.7 s on the box.
+    cache.applySnapshot({
+      'plugin': [
+        _entry(
+          id: 'history',
+          channelId: 'plugin',
+          // Two hours ago: still held by the cache (it keeps six hours of the
+          // past), and no longer part of what the channel airs.
+          startOffsetMinutes: -120,
+          requires: const [EpgRequirement(id: 'gone', minVersion: '1.0.0', config: {'url': 'u'})],
+        ),
+        _entry(
+          id: 'x1',
+          channelId: 'plugin',
+          requires: const [EpgRequirement(id: 'fake', minVersion: '1.0.0', config: {'url': 'u'})],
+        ),
+      ],
+    }, from: _t0.subtract(const Duration(days: 6)));
+
+    expect(
+      requirementsOf(cache, 'plugin').keys,
+      ['fake'],
+      reason: 'an entry from five days ago says nothing about whether the channel plays now',
+    );
+  });
+
+  test('a requirement further ahead than the lookahead does not hide a working channel', () {
+    // Six hours is what the startup scan reads (see requirementLookahead). A
+    // channel that plays now must not disappear because of a program that needs a
+    // plugin tomorrow — hiding what works is the worse of the two mistakes, and
+    // reading the whole 48 h window cost a 1.4 s freeze at boot.
+    cache.applySnapshot({
+      'plugin': [
+        _entry(
+          id: 'x1',
+          channelId: 'plugin',
+          requires: const [EpgRequirement(id: 'fake', minVersion: '1.0.0', config: {'url': 'u'})],
+        ),
+        _entry(
+          id: 'tomorrow',
+          channelId: 'plugin',
+          startOffsetMinutes: 60 * 30,
+          requires: const [EpgRequirement(id: 'later', minVersion: '1.0.0', config: {'url': 'u'})],
+        ),
+      ],
+    }, from: _t0);
+    expect(requirementsOf(cache, 'plugin').keys, ['fake']);
+  });
+
   test('a channel with no cached entry stays visible', () {
     final result = playableChannels(cache, cache.channels(), PluginAvailability.allUsable);
     expect(result.visible.map((c) => c.id), contains('empty'));

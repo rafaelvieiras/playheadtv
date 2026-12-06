@@ -21,6 +21,7 @@ import 'package:flutter/foundation.dart';
 
 import '../playhead_api.dart';
 import 'art_cache.dart';
+import '../services/perf_trace.dart';
 import 'schedule_cache.dart';
 import '../log/log.dart';
 
@@ -158,8 +159,14 @@ class ScheduleSyncer {
   }
 
   Future<SyncOutcome> _refresh() async {
+    // Boot phases: the first sync runs while the app is still drawing its first
+    // frames, so a step that blocks here is a freeze a viewer feels. The decode is
+    // already off the isolate (see getEpgSnapshot); these marks say what is left.
+    BootTrace.mark('sync:start');
     final meta = await api.getEpgMeta();
+    BootTrace.mark('sync:meta');
     final channels = await api.listChannels();
+    BootTrace.mark('sync:channels');
     final sortedChannels = [...channels]..sort((a, b) => a.number.compareTo(b.number));
     var changed = false;
     // The window must be in force before the guide is stored (it is the cap).
@@ -168,6 +175,7 @@ class ScheduleSyncer {
 
     final from = downloadStart(cache.now());
     final snapshot = await api.getEpgSnapshot(start: from, etag: cache.etag);
+    BootTrace.mark('sync:snapshot');
     if (snapshot == null) {
       cache.markSynced(revision: meta.revision);
       return changed ? SyncOutcome.updated : SyncOutcome.unchanged;
@@ -175,7 +183,9 @@ class ScheduleSyncer {
     // Against a backend that predates the enriched /epg, resolve what is
     // missing once, here, so the stored copy is complete.
     final resolved = await _resolveLegacy(snapshot.byChannel);
+    BootTrace.mark('sync:resolved');
     final changedChannels = cache.applySnapshot(resolved, from: from);
+    BootTrace.mark('sync:stored');
     cache.markSynced(etag: snapshot.etag, revision: snapshot.revision ?? meta.revision);
     return changed || changedChannels.isNotEmpty ? SyncOutcome.updated : SyncOutcome.unchanged;
   }

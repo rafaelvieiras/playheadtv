@@ -245,6 +245,28 @@ class ScheduleCache {
   /// "loop the last known programming" fallback replays).
   List<EpgEntry> allEntries(String channelId) => _decodedOf(channelId);
 
+  /// The channel's entries overlapping [start, end), decoding only the rows that
+  /// match.
+  ///
+  /// [_decodedOf] exists so the guide does not parse the same rows on every read,
+  /// and it pays for that by parsing the whole channel once. That is the wrong
+  /// trade for a caller that wants a narrow window: the plugin scan asks what a
+  /// channel airs soon, not what it aired all week, and going through
+  /// [allEntries] for it parsed ~70k entries across the channels at boot — one
+  /// 1.7 s freeze on the isolate that draws. This reads the rows the index already
+  /// answers (`epg_entry_time`) and leaves the memo alone, so the two caches never
+  /// disagree about what a channel holds.
+  List<EpgEntry> entriesInRange(String channelId, DateTime start, DateTime end) {
+    final limit = horizonEnd;
+    final cappedEnd = end.isAfter(limit) ? limit : end;
+    if (!cappedEnd.isAfter(start)) return const [];
+    final rows = _db.select(
+      'SELECT json FROM epg_entry WHERE channel_id = ? AND start_at < ? AND end_at > ? ORDER BY start_at',
+      [channelId, cappedEnd.toUtc().millisecondsSinceEpoch, start.toUtc().millisecondsSinceEpoch],
+    );
+    return [for (final row in rows) _entryOf(row)];
+  }
+
   /// Whether anything of the channel is still on air or ahead at [t].
   bool hasProgrammingAfter(String channelId, DateTime t) =>
       _db.select(

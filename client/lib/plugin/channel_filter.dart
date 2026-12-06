@@ -244,9 +244,23 @@ PlayableChannels playableChannels(
 
 /// The plugins a channel's cached guide needs, one entry per plugin id (the
 /// strictest minimum wins).
+/// How far ahead a channel's requirements are read.
+///
+/// The question this answers is "can this device play this channel", asked while
+/// the app is starting, so it is about what the channel airs now — not about every
+/// program the cache holds for the next two days. The whole window cost a 1.4 s
+/// freeze on the box: fifty channels of a 48 h window is ~70k entries, and each one
+/// is a JSON blob that has to be decoded to be asked whether it needs a plugin.
+///
+/// Six hours is the compromise, and it errs in the direction that hurts less: a
+/// channel that plays fine now stays visible even if it needs a plugin the day
+/// after tomorrow, because hiding what works is the worse of the two mistakes.
+const requirementLookahead = Duration(hours: 6);
+
 Map<String, EpgRequirement> requirementsOf(ScheduleCache cache, String channelId) {
   final out = <String, EpgRequirement>{};
-  for (final entry in cache.allEntries(channelId)) {
+  final now = cache.now();
+  for (final entry in cache.entriesInRange(channelId, now, now.add(requirementLookahead))) {
     for (final requirement in entry.requires) {
       final existing = out[requirement.id];
       if (existing == null) {

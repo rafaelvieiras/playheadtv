@@ -13,6 +13,7 @@ import '../playhead_api.dart';
 import '../plugin/channel_filter.dart';
 import '../services/settings_service.dart';
 import 'art_cache.dart';
+import '../services/perf_trace.dart';
 import 'schedule_cache.dart';
 import 'schedule_sync.dart';
 
@@ -59,7 +60,12 @@ class OfflineRuntime {
   }
 
   static Future<OfflineRuntime> _open() async {
+    // Boot phases, because the whole open blocks the isolate that draws: the
+    // heartbeat of a cold start shows one 1.7 s gap here, and a mark after each
+    // step says which one it was.
+    BootTrace.mark('runtime:start');
     final settings = await SettingsService.create();
+    BootTrace.mark('runtime:settings');
     final override = AppConfig.cacheDirOverride;
     final Directory dataDir;
     final Directory artDir;
@@ -75,8 +81,10 @@ class OfflineRuntime {
     }
     // One file per backend address: pointing the app at another backend never
     // shows (or wipes) the schedule of the first.
+    BootTrace.mark('runtime:dirs');
     final fileKey = ArtCache.keyFor(AppConfig.playheadBaseUrl).substring(0, 12);
     final cache = ScheduleCache.open('${dataDir.path}/schedule_$fileKey.db', clientLimit: settings.cacheWindowLimit);
+    BootTrace.mark('runtime:cache_open');
     final art = ArtCache(dir: artDir);
     final token = AppConfig.playheadDeviceToken;
     final api = PlayheadApi(baseUrl: AppConfig.playheadBaseUrl, deviceToken: token.isEmpty ? null : token);
@@ -87,7 +95,9 @@ class OfflineRuntime {
       art: art,
       artUrlOf: (itemId, tag) => jellyfinImageUrl(itemId, tag),
     );
+    BootTrace.mark('runtime:art');
     syncer.start();
+    BootTrace.mark('runtime:syncer_started');
     // Plugins live beside the schedule: they survive a cache clear (uninstalling
     // one is an explicit action) and are per-backend like everything else, since
     // an artifact is fetched from the backend that mirrors the registry.
@@ -98,6 +108,7 @@ class OfflineRuntime {
     await runtime
         .refreshAvailability()
         .timeout(const Duration(seconds: 5), onTimeout: () {});
+    BootTrace.mark('runtime:availability');
     return runtime;
   }
 

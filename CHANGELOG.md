@@ -21,6 +21,13 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ### Changed
 
+- The startup no longer reads the whole cached guide to decide which channels this
+  device can play. That question is about what a channel airs now, and it was being
+  asked of every entry of every channel — about seventy thousand JSON blobs, decoded
+  on the isolate that draws, which froze the app for 1.4 s and delayed the first
+  frame to 1.9 s. The scan is bounded to the next six hours, which is both cheaper
+  and the safer of the two mistakes: a channel that plays now stays visible even if
+  it needs a plugin the day after tomorrow.
 - The guide draws its programs instead of building a widget for each one. A cell
   was a positioned box, a gesture detector, a focus selector, a decorated
   container and a stack holding progress and title; a screen of them cost about

@@ -311,4 +311,27 @@ void main() {
     cache.applySnapshot({'c': [entry('b', 60, 60)]}, from: now);
     expect(cache.entries('c', from, to).map((e) => e.id), ['b']);
   });
+
+  test('a narrow range read decodes its rows and leaves the channel memo alone', () {
+    // The memo is the whole channel or nothing. A range read that filled it with
+    // just its own window would make `allEntries` quietly return a subset, and the
+    // caller that loops the last known programming would loop three entries.
+    final now = DateTime.utc(2030, 1, 1, 12);
+    final cache = ScheduleCache.inMemory(clock: () => now);
+    cache.replaceChannels([PlayheadChannel(id: 'c', number: 1, name: 'C')]);
+    EpgEntry entry(String id, int startMin) => EpgEntry(
+      id: id,
+      kind: 'program',
+      catalogItemId: 'item-$id',
+      startAt: now.add(Duration(minutes: startMin)),
+      endAt: now.add(Duration(minutes: startMin + 30)),
+      title: 'T $id',
+    );
+    cache.applySnapshot({
+      'c': [entry('a', -90), entry('b', 0), entry('c', 30)],
+    }, from: now.subtract(const Duration(hours: 3)));
+
+    expect(cache.entriesInRange('c', now, now.add(const Duration(hours: 1))).map((e) => e.id), ['b', 'c']);
+    expect(cache.allEntries('c').map((e) => e.id), ['a', 'b', 'c'], reason: 'the range read must not narrow the memo');
+  });
 }

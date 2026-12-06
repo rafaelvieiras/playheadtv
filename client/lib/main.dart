@@ -660,7 +660,9 @@ String jellyfinBackdropUrl(String itemId, {String? tag, int maxWidth = 1920}) =>
 /// platform has no resizable window (Android).
 Future<void> applyStartupFullScreen() async {
   final settings = await SettingsService.create();
+  BootTrace.mark('fullscreen:settings');
   await FullScreenController.shared.apply(settings.startFullScreen(AppConfig.startFullScreenDefault));
+  BootTrace.mark('fullscreen:applied');
 }
 
 /// Where the log file lives on a platform with no state directory of its own.
@@ -680,9 +682,13 @@ Future<Directory?> _mobileLogDirectory() async {
 
 Future<void> main() async {
   BootTrace.mark('main');
+  BootTrace.startHeartbeat();
   WidgetsFlutterBinding.ensureInitialized();
+  BootTrace.mark('main:binding');
   AppConfig.loadConfigFile();
+  BootTrace.mark('main:config_file');
   AppConfig.applyStoredConnection((await SettingsService.create()).connection);
+  BootTrace.mark('main:stored_connection');
   initLogging(
     env: Platform.environment,
     file: AppConfig.fileSettings,
@@ -690,6 +696,7 @@ Future<void> main() async {
     secrets: [AppConfig.jellyfinApiKey, AppConfig.playheadDeviceToken],
     directory: await _mobileLogDirectory(),
   );
+  BootTrace.mark('main:logging');
   _installErrorLogging();
   // The offline runtime is opened before the first frame instead of while the
   // channel is being loaded: its SQLite open measured 44-892 ms (warm vs cold
@@ -726,7 +733,9 @@ Future<void> main() async {
   // The channel's own resolve rides along with the start instead of after it
   // (see prefetchFirstChannel): the answer is reused by playback, not wasted.
   if (AppConfig.isConnectionConfigured) unawaited(prefetchFirstChannel());
+  BootTrace.mark('main:prefetch_started');
   runApp(const PlayheadSpikeApp());
+  BootTrace.mark('main:runapp');
   WidgetsBinding.instance.addPostFrameCallback((_) => BootTrace.mark('first_frame'));
   // When the launcher started this process right after an update, confirm
   // the new version once it has stayed up for the healthy window (no-op

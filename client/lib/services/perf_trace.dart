@@ -211,6 +211,37 @@ class BootTrace {
   /// The marks so far, in order (the perf suite reads them).
   static List<(String, int)> get marks => List.unmodifiable(_marks);
 
+  /// Stretches where something else had the isolate, as (at ms, gap ms).
+  ///
+  /// The marks say when a phase ended, never whether the isolate was free in
+  /// between: a cold start shows `first_frame` at 2.2 s and nothing in the marks
+  /// tells a slow engine start from a busy isolate. That difference is the whole
+  /// question — a viewer feels the second one as a freeze, and the system ends up
+  /// calling it an ANR. A timer that should fire every [_heartbeatPeriod] answers
+  /// it: every gap it cannot keep is time the UI isolate was not running.
+  static List<(int, int)> get gaps => List.unmodifiable(_gaps);
+  static final List<(int, int)> _gaps = [];
+  static Timer? _heartbeat;
+  static const _heartbeatPeriod = Duration(milliseconds: 50);
+  static const _heartbeatFloorMs = 80;
+
+  static void startHeartbeat() {
+    if (!perfTraceEnabled || _heartbeat != null) return;
+    if (!_clock.isRunning) _clock.start();
+    var last = _clock.elapsedMilliseconds;
+    _heartbeat = Timer.periodic(_heartbeatPeriod, (_) {
+      final now = _clock.elapsedMilliseconds;
+      final gap = now - last;
+      last = now;
+      if (gap >= _heartbeatFloorMs) _gaps.add((now, gap));
+    });
+  }
+
+  static void stopHeartbeat() {
+    _heartbeat?.cancel();
+    _heartbeat = null;
+  }
+
   static void mark(String name) {
     if (_flushed) return;
     if (!_clock.isRunning) _clock.start();
@@ -223,12 +254,17 @@ class BootTrace {
     if (_flushed || _marks.isEmpty) return;
     _flushed = true;
     final byName = {for (final m in _marks) m.$1: m.$2};
+    stopHeartbeat();
     Log.info('boot', 'phases (ms since start): ${byName.entries.map((e) => '${e.key}=${e.value}').join(' ')}');
+    if (_gaps.isNotEmpty) {
+      Log.info('boot', 'isolate gaps: ${_gaps.map((g) => '${g.$2}ms@${g.$1}').join(' ')}');
+    }
     if (!perfTraceEnabled) return;
     unawaited(PerfTrace.appendLine(jsonEncode({
       'window': 'boot',
       'at': DateTime.now().toUtc().toIso8601String(),
       'marks_ms': byName,
+      if (_gaps.isNotEmpty) 'gaps_ms': [for (final g in _gaps) {'at': g.$1, 'gap': g.$2}],
     })));
   }
 
