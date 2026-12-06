@@ -397,6 +397,18 @@ that layer and nothing else — **0 row paints across the same 12 seconds**. The
 program that already aired is the other thing the clock moves, and it moves only when the clock
 crosses a start or an end, which bumps a generation the row painter compares.
 
+On the box, with the stream paused so only our frames exist (`epg_tick` window, six ticks each):
+
+| build | frames per tick | raster avg | raster max |
+|---|---|---|---|
+| rows listening to the clock | 3-4 | 25.0-27.6 ms | 25.6-31.7 ms |
+| progress layer only | 2 | 25.1-28.9 ms | 25.4-30.1 ms |
+
+The change removes **a frame per tick, not milliseconds**. A frame on this box costs 25-31 ms
+whether it paints eight rows or one thin bar, which says the cost is recompositing the scene —
+the video surface plus the guide's nine layers — and not the drawing. That is the number to
+remember for every future guide change: **on the box the lever is frames, not paint**.
+
 Two lessons came out of it:
 
 - The idle test that already existed pumped two seconds against a frozen clock, and a
@@ -405,3 +417,15 @@ Two lessons came out of it:
 - Measuring first was what separated this from the previous dead ends: the rows were not being
   painted during the animation (0 paints in 120 frames), but they *were* being painted on every
   tick, and nothing in `epg_navigate` would ever show it.
+
+### Reading the trace on the box
+
+`PLAYHEADTV_TRACE_CONSOLE` mirrors every finished window to the platform console, which is the
+only way to read a trace on the box: the app's support directory is private, `run-as` needs a
+debuggable build (which measures the wrong thing), and `dart:developer` does not reach logcat in
+a profile build. `adb logcat -d | grep '"window"'` is the whole read side.
+
+Two things cost a measurement cycle here and are worth knowing: `adb` drops the box silently
+between builds, so every step reconnects and fails loudly instead of measuring whatever is on
+screen; and with the stream playing, every frame is janky (15-20 frames per 250 ms at 33 ms of
+raster each), so the tick is invisible until the stream is paused.

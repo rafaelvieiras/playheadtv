@@ -18,6 +18,12 @@ import 'package:path_provider/path_provider.dart';
 
 import '../log/log.dart';
 
+/// Mirrors every finished window to the platform console, which is the only way to
+/// read the trace on a television box: the app's support directory is private and
+/// `run-as` needs a debuggable build, which measures the wrong thing. A measurement
+/// build turns it on; shipping builds do not.
+const bool traceToConsole = bool.fromEnvironment('PLAYHEADTV_TRACE_CONSOLE');
+
 const perfTraceEnabled = bool.fromEnvironment('PLAYHEADTV_PERF_TRACE');
 
 /// Measurement build only: paints no channel logo and no artwork, so a screen can
@@ -43,11 +49,17 @@ Map<String, Object?> summarizeFrameMillis({
   required List<double> rasters,
 }) {
   double round(double v) => (v * 100).roundToDouble() / 100;
-  double avg(List<double> v) => v.isEmpty ? 0 : v.reduce((a, b) => a + b) / v.length;
-  double pct(List<double> sorted, double p) => sorted.isEmpty ? 0 : sorted[((sorted.length - 1) * p).round()];
+  double avg(List<double> v) =>
+      v.isEmpty ? 0 : v.reduce((a, b) => a + b) / v.length;
+  double pct(List<double> sorted, double p) =>
+      sorted.isEmpty ? 0 : sorted[((sorted.length - 1) * p).round()];
   Map<String, double> stats(List<double> raw) {
     final sorted = [...raw]..sort();
-    return {'avg': round(avg(sorted)), 'p95': round(pct(sorted, 0.95)), 'max': round(sorted.isEmpty ? 0 : sorted.last)};
+    return {
+      'avg': round(avg(sorted)),
+      'p95': round(pct(sorted, 0.95)),
+      'max': round(sorted.isEmpty ? 0 : sorted.last),
+    };
   }
 
   return {
@@ -73,7 +85,8 @@ class _Window {
 
   void _onTimings(List<FrameTiming> timings) => frames.addAll(timings);
 
-  void stopListening() => SchedulerBinding.instance.removeTimingsCallback(_onTimings);
+  void stopListening() =>
+      SchedulerBinding.instance.removeTimingsCallback(_onTimings);
 }
 
 class PerfTrace {
@@ -137,6 +150,10 @@ class PerfTrace {
         if (window.events > 0) 'events': window.events,
         ...summarizeFrames(window.frames),
       });
+      // The only console the box has: the logger writes to a private file, and
+      // `dart:developer` does not reach logcat in a profile build.
+      // ignore: avoid_print
+      if (traceToConsole) print(line);
       unawaited(_append(line));
     });
   }
@@ -167,7 +184,11 @@ class PerfTrace {
     if (!perfTraceEnabled) return;
     unawaited(
       _append(
-        jsonEncode({'window': name, 'at': DateTime.now().toUtc().toIso8601String(), ...data}),
+        jsonEncode({
+          'window': name,
+          'at': DateTime.now().toUtc().toIso8601String(),
+          ...data,
+        }),
       ),
     );
   }
@@ -181,7 +202,8 @@ class PerfTrace {
   // like a phase that never ran.
   static Future<void> _writes = Future<void>.value();
 
-  static Future<void> _append(String line) => _writes = _writes.then((_) => _appendNow(line));
+  static Future<void> _append(String line) =>
+      _writes = _writes.then((_) => _appendNow(line));
 
   static Future<void> _appendNow(String line) async {
     try {
@@ -252,12 +274,16 @@ class BootTrace {
       if (_flushed && _watchStalls) {
         if (gap >= _stallFloorMs) {
           Log.info('boot', 'stall: ${gap}ms at ${now}ms since start');
-          unawaited(PerfTrace.appendLine(jsonEncode({
-            'window': 'stall',
-            'at': DateTime.now().toUtc().toIso8601String(),
-            'at_ms': now,
-            'gap': gap,
-          })));
+          unawaited(
+            PerfTrace.appendLine(
+              jsonEncode({
+                'window': 'stall',
+                'at': DateTime.now().toUtc().toIso8601String(),
+                'at_ms': now,
+                'gap': gap,
+              }),
+            ),
+          );
         }
         return;
       }
@@ -283,17 +309,30 @@ class BootTrace {
     _flushed = true;
     final byName = {for (final m in _marks) m.$1: m.$2};
     if (!_watchStalls) stopHeartbeat();
-    Log.info('boot', 'phases (ms since start): ${byName.entries.map((e) => '${e.key}=${e.value}').join(' ')}');
+    Log.info(
+      'boot',
+      'phases (ms since start): ${byName.entries.map((e) => '${e.key}=${e.value}').join(' ')}',
+    );
     if (_gaps.isNotEmpty) {
-      Log.info('boot', 'isolate gaps: ${_gaps.map((g) => '${g.$2}ms@${g.$1}').join(' ')}');
+      Log.info(
+        'boot',
+        'isolate gaps: ${_gaps.map((g) => '${g.$2}ms@${g.$1}').join(' ')}',
+      );
     }
     if (!perfTraceEnabled) return;
-    unawaited(PerfTrace.appendLine(jsonEncode({
-      'window': 'boot',
-      'at': DateTime.now().toUtc().toIso8601String(),
-      'marks_ms': byName,
-      if (_gaps.isNotEmpty) 'gaps_ms': [for (final g in _gaps) {'at': g.$1, 'gap': g.$2}],
-    })));
+    unawaited(
+      PerfTrace.appendLine(
+        jsonEncode({
+          'window': 'boot',
+          'at': DateTime.now().toUtc().toIso8601String(),
+          'marks_ms': byName,
+          if (_gaps.isNotEmpty)
+            'gaps_ms': [
+              for (final g in _gaps) {'at': g.$1, 'gap': g.$2},
+            ],
+        }),
+      ),
+    );
   }
 
   /// Starts over (tests that boot the app more than once in a process).

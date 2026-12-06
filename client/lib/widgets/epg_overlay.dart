@@ -302,6 +302,10 @@ class EpgOverlayState extends State<EpgOverlay>
 
   void _onNowTick() {
     if (!mounted) return;
+    // The frames a tick costs, which is the whole question behind the progress
+    // layer: on the box a guide repaint is 30-40 ms of raster.
+    PerfTrace.begin('epg_tick');
+    PerfTrace.endIn(const Duration(milliseconds: 250));
     final next = widget.clock();
     _now = next;
     final boundary = _nextBoundary;
