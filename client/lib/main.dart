@@ -1243,6 +1243,10 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
   // contacts the media server zero times. See docs/ARCHITECTURE.md "Channel
   // change" and lib/channel_switch.dart for the policy.
   Duration _switchDelay = const Duration(seconds: defaultChannelSwitchDelaySeconds);
+  // Two escapes from that delay, both on by default and both switchable in
+  // Settings (they are the difference between surfing and choosing).
+  bool _zapConfirmSkipsDelay = true; // Select commits an announced change
+  bool _guidePickSkipsDelay = true; // picking a channel in the guide tunes at once
   Duration _bannerDuration = const Duration(seconds: defaultChannelBannerSeconds);
   BannerCorner _bannerCorner = BannerCorner.topLeft;
   // The switch waiting for its delay to elapse (null: none pending).
@@ -1337,6 +1341,8 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
       _switchDelay = _settings.channelSwitchDelaySeconds == null
           ? AppConfig.channelSwitchDelayDefault
           : Duration(seconds: _settings.channelSwitchDelaySeconds!);
+      _zapConfirmSkipsDelay = _settings.zapConfirmSkipsDelay;
+      _guidePickSkipsDelay = _settings.guidePickSkipsDelay;
       _bannerDuration = Duration(seconds: _settings.channelBannerSeconds ?? defaultChannelBannerSeconds);
       _bannerCorner = BannerCorner.fromName(_settings.channelBannerCorner);
       _loudnessOn = _settings.loudnessEnabled ?? _loudnessOn;
@@ -4487,9 +4493,17 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
           case InputAction.channelPrevious:
             _switchChannel(-1);
           case InputAction.select:
-            // Two stages: with the OSD hidden, Select shows it (armed: an
-            // arrow next enters focus mode); with it already displayed and
-            // no arrow in between, Select opens the full EPG.
+            // A change that is announced but still waiting out its delay comes
+            // first: Select is the viewer confirming the channel the banner
+            // names, so it tunes now (Settings -> Skip the delay on Select).
+            final pending = _pendingSwitchIndex;
+            if (pending != null && _zapConfirmSkipsDelay) {
+              unawaited(_commitPendingSwitch(pending));
+              break;
+            }
+            // Otherwise two stages: with the OSD hidden, Select shows it
+            // (armed: an arrow next enters focus mode); with it already
+            // displayed and no arrow in between, Select opens the full EPG.
             if (_osdVisibleNotifier.value) {
               _openEpgFromOsd();
             } else {
@@ -4691,7 +4705,9 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
                       _osdVisibleNotifier.value = false;
                       final targetIndex = _channels.indexWhere((c) => c.id == channelId);
                       if (targetIndex >= 0 && targetIndex != _channelIndex) {
-                        unawaited(_switchToChannelIndex(targetIndex));
+                        // A channel picked in the guide is chosen, not surfed:
+                        // it skips the delay when the setting says so.
+                        unawaited(_switchToChannelIndex(targetIndex, immediate: _guidePickSkipsDelay));
                       }
                     },
                   ),
