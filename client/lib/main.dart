@@ -738,6 +738,7 @@ Future<void> main() async {
   BootTrace.mark('main:prefetch_started');
   runApp(const PlayheadSpikeApp());
   BootTrace.mark('main:runapp');
+  BootTrace.watchStalls();
   // Says whether the first-call cost above was the store or a platform channel the
   // engine was not answering yet: the same round trip, once frames are running.
   WidgetsBinding.instance.addPostFrameCallback((_) async {

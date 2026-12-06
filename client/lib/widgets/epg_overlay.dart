@@ -219,6 +219,19 @@ class EpgOverlayState extends State<EpgOverlay> with SingleTickerProviderStateMi
   double _cellsBuiltFrom = double.negativeInfinity;
   double _cellsBuiltTo = double.infinity;
 
+  // The cells of each row as last built, keyed by everything that can change them.
+  // A row's painter refuses to repaint when it is handed the same list, so a key
+  // press that moves the focus inside one row must not build a fresh list for the
+  // other rows: it did, and every row of the screen repainted per press — which is
+  // what the raster could never keep up with (docs/PERFORMANCE.md).
+  final Map<String, List<PaintedCell>> _paintedRows = {};
+
+  /// How many row cell lists were built from scratch. A row handed its previous
+  /// list is not counted — that is the point of keeping it.
+  @visibleForTesting
+  int get rowsRebuilt => _rowsRebuilt;
+  int _rowsRebuilt = 0;
+
   // Jumps to the target without animating (the first layout after a load).
   void _settleHorizontally() {
     _hFrom = _hTo;
@@ -733,6 +746,15 @@ class EpgOverlayState extends State<EpgOverlay> with SingleTickerProviderStateMi
       // One list of what to draw, not one widget per program: a cell that already
       // aired carries its wash, a live one its progress bar, the focused one its
       // border, and the painter decides that at paint time.
+      final key = '$rowIndex|${focusedRow ? focusCol : -1}|$showTitles|'
+          '${from.toStringAsFixed(3)}|${to.toStringAsFixed(3)}|$_scale|$height|'
+          '${identityHashCode(entries)}';
+      final held = _paintedRows[key];
+      if (held != null) {
+        _cellsBuildMs += rowWatch.elapsedMicroseconds / 1000;
+        return _canvasOf(held,
+            from: from, to: to, ppm: ppm, rowIndex: rowIndex, channelObj: channelObj, showTitles: showTitles);
+      }
       final painted = <PaintedCell>[];
       for (var col = 0; col < entries.length; col++) {
         final cell = entries[col];
@@ -756,38 +778,11 @@ class EpgOverlayState extends State<EpgOverlay> with SingleTickerProviderStateMi
         );
       }
       _cellsBuildMs += rowWatch.elapsedMicroseconds / 1000;
-      // The painted layer the scroll only translates: no rebuild and no repaint
-      // while the time axis moves.
-      return ClipRect(
-        child: AnimatedBuilder(
-          animation: _hController,
-          // The cells are laid out from the left edge of the built range, not from
-          // the start of the window, so the scroll has to subtract that origin too.
-          builder: (context, child) => Transform.translate(offset: Offset((from - _hCurrent) * ppm, 0), child: child),
-          child: RepaintBoundary(
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTapUp: (details) => _tapPainted(rowIndex, details.localPosition.dx, from, ppm),
-              child: CustomPaint(
-                key: Key('epg-row-canvas-${channelObj.id}'),
-                size: Size((to - from) * ppm, _u(_m.rowHeight)),
-                painter: GuideRowPainter(
-                  cells: painted,
-                  scale: _scale,
-                  showTitles: showTitles,
-                  titleStyle: DefaultTextStyle.of(context).style.copyWith(
-                    color: Colors.white,
-                    fontSize: 16 * _scale,
-                  ),
-                  textScaler: MediaQuery.textScalerOf(context),
-                  now: () => _now.toUtc(),
-                  repaint: _nowNotifier,
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
+      if (_paintedRows.length > 400) _paintedRows.clear();
+      _paintedRows[key] = painted;
+      _rowsRebuilt++;
+      return _canvasOf(painted,
+          from: from, to: to, ppm: ppm, rowIndex: rowIndex, channelObj: channelObj, showTitles: showTitles);
     }
 
     return _FocusSelector<bool>(
@@ -818,10 +813,57 @@ class EpgOverlayState extends State<EpgOverlay> with SingleTickerProviderStateMi
         // Every row but the one whose details are on screen sits a step back
         // (20%), channel column and programs alike, so the focused channel reads
         // as the subject of the panel above instead of one row among many.
-        final built = focusedRow ? row : _dimmed(row, 0.20, dimKey: Key('epg-row-dim-${channelObj.id}'));
+        final built = focusedRow || plainPanProbe
+            ? row
+            : _dimmed(row, 0.20, dimKey: Key('epg-row-dim-${channelObj.id}'));
         _rowBuildMs += rowWatch.elapsedMicroseconds / 1000;
         return built;
       },
+    );
+  }
+
+  // The painted layer the scroll only translates: no rebuild and no repaint
+  // while the time axis moves.
+  Widget _canvasOf(
+    List<PaintedCell> painted, {
+    required double from,
+    required double to,
+    required double ppm,
+    required int rowIndex,
+    required PlayheadChannel channelObj,
+    required bool showTitles,
+  }) {
+    // The painted layer the scroll only translates: no rebuild and no repaint
+    // while the time axis moves.
+    final canvas = GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTapUp: (details) => _tapPainted(rowIndex, details.localPosition.dx, from, ppm),
+      child: CustomPaint(
+        key: Key('epg-row-canvas-${channelObj.id}'),
+        size: Size((to - from) * ppm, _u(_m.rowHeight)),
+        painter: GuideRowPainter(
+          cells: painted,
+          scale: _scale,
+          showTitles: showTitles,
+          titleStyle: DefaultTextStyle.of(context).style.copyWith(
+            color: Colors.white,
+            fontSize: 16 * _scale,
+          ),
+          textScaler: MediaQuery.textScalerOf(context),
+          now: () => _now.toUtc(),
+          repaint: _nowNotifier,
+        ),
+      ),
+    );
+    return ClipRect(
+      child: AnimatedBuilder(
+        animation: _hController,
+        // The cells are laid out from the left edge of the built range, not from
+        // the start of the window, so the scroll has to subtract that origin too.
+        builder: (context, child) =>
+            Transform.translate(offset: Offset((from - _hCurrent) * ppm, 0), child: child),
+        child: singleLayerProbe ? canvas : RepaintBoundary(child: canvas),
+      ),
     );
   }
 

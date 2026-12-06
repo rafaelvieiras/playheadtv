@@ -225,6 +225,22 @@ class BootTrace {
   static const _heartbeatPeriod = Duration(milliseconds: 50);
   static const _heartbeatFloorMs = 80;
 
+  /// Keeps the heartbeat running after the boot marks are written, so a stall
+  /// later in the session gets a number too.
+  ///
+  /// The boot recording ends when the channel is on air, and a viewer's freeze an
+  /// hour later is the same phenomenon — an isolate that stopped running — with no
+  /// trace at all. A run whose OSD took 7.3 s to show thirteen frames looked like a
+  /// rendering problem until the window's own numbers said the frames were cheap
+  /// and there were almost none of them.
+  static void watchStalls() {
+    if (!perfTraceEnabled) return;
+    _watchStalls = true;
+  }
+
+  static bool _watchStalls = false;
+  static const _stallFloorMs = 400;
+
   static void startHeartbeat() {
     if (!perfTraceEnabled || _heartbeat != null) return;
     if (!_clock.isRunning) _clock.start();
@@ -233,6 +249,18 @@ class BootTrace {
       final now = _clock.elapsedMilliseconds;
       final gap = now - last;
       last = now;
+      if (_flushed && _watchStalls) {
+        if (gap >= _stallFloorMs) {
+          Log.info('boot', 'stall: ${gap}ms at ${now}ms since start');
+          unawaited(PerfTrace.appendLine(jsonEncode({
+            'window': 'stall',
+            'at': DateTime.now().toUtc().toIso8601String(),
+            'at_ms': now,
+            'gap': gap,
+          })));
+        }
+        return;
+      }
       if (gap >= _heartbeatFloorMs) _gaps.add((now, gap));
     });
   }
@@ -254,7 +282,7 @@ class BootTrace {
     if (_flushed || _marks.isEmpty) return;
     _flushed = true;
     final byName = {for (final m in _marks) m.$1: m.$2};
-    stopHeartbeat();
+    if (!_watchStalls) stopHeartbeat();
     Log.info('boot', 'phases (ms since start): ${byName.entries.map((e) => '${e.key}=${e.value}').join(' ')}');
     if (_gaps.isNotEmpty) {
       Log.info('boot', 'isolate gaps: ${_gaps.map((g) => '${g.$2}ms@${g.$1}').join(' ')}');

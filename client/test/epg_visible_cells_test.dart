@@ -98,4 +98,22 @@ void main() {
     // nothing to hide on a row this sparse.
     expect(cellsOf(tester, film), greaterThanOrEqualTo(4));
   });
+
+  testWidgets('moving the focus along the time axis rebuilds only the focused row', (tester) async {
+    await pumpGuide(tester, seed());
+    final state = tester.state<EpgOverlayState>(find.byKey(const Key('epg')));
+    final before = state.rowsRebuilt;
+    expect(before, greaterThan(0), reason: 'the opening frame builds every row once');
+
+    // One step to the right: the focus column moves, so the focused row has to be
+    // rebuilt (its border and its progress leave one cell and enter another). The
+    // row that is not focused has nothing new to draw and must keep its cells.
+    state.moveColumn(1);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(state.rowsRebuilt - before, 1,
+        reason: 'a key press rebuilds the focused row only; rebuilding a row that '
+            'did not change hands the painter a new list and repaints it for nothing');
+  });
 }

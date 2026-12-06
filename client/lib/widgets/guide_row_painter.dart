@@ -47,6 +47,16 @@ class PaintedCell {
   String toString() => 'PaintedCell($channelId/$entryId @ $rect)';
 }
 
+/// Temporary ceiling measurement: paints the rows as plain fills, with no border,
+/// no title, no progress and no wash. It answers "how much of the pan is drawing
+/// the contents" against "how much is moving them".
+const bool plainPanProbe = bool.fromEnvironment('PLAYHEADTV_EPG_PLAIN_PAN');
+
+/// Second ceiling: drops the per-row `RepaintBoundary`, so the whole grid is one
+/// layer instead of one per row. It answers whether the layer-per-row is what the
+/// raster cannot afford while the grid moves.
+const bool singleLayerProbe = bool.fromEnvironment('PLAYHEADTV_EPG_SINGLE_LAYER');
+
 /// Paints every program of one guide row.
 ///
 /// A cell used to be a widget tree — a positioned box, a gesture detector, a focus
@@ -136,6 +146,12 @@ class GuideRowPainter extends CustomPainter {
     final wash = Paint()..color = _wash;
     final bar = Paint()..color = _progress;
 
+    if (plainPanProbe) {
+      for (final c in cells) {
+        canvas.drawRect(c.rect, Paint()..color = _background);
+      }
+      return;
+    }
     for (final c in cells) {
       final rect = c.rect;
       final inset = (c.focused ? 3 : 1) * scale;
