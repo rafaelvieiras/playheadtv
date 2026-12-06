@@ -41,7 +41,7 @@ jobs:
         run: go vet ./...
       - name: Test
         working-directory: backend
-        run: go test ./...
+        run: go test -p 4 ./...
 
   webui:
     name: Web UI (build, test)
@@ -85,7 +85,9 @@ jobs:
         run: flutter analyze
       - name: Unit tests
         working-directory: client
-        run: flutter test
+        # tool/test.sh caps the worker count: one isolate per core is what puts a
+        # developer's desktop into swap, and the suite does not get faster.
+        run: tool/test.sh
       - name: Launcher and install script tests
         working-directory: client
         run: tool/test_launcher.sh
