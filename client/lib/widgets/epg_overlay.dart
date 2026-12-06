@@ -49,6 +49,7 @@ import '../epg_guide.dart';
 import '../cache/schedule_cache.dart';
 import '../main.dart' show jellyfinBackdropUrl;
 import '../playhead_api.dart';
+import '../services/animation_settings.dart';
 import '../services/perf_trace.dart';
 import '../ui/form_factor.dart';
 import '../ui/guide_metrics.dart';
@@ -191,9 +192,17 @@ class EpgOverlayState extends State<EpgOverlay> with SingleTickerProviderStateMi
   double get _hOffsetMinutes => _hTo;
   set _hOffsetMinutes(double v) {
     if (v == _hTo) return;
-    _hFrom = _hCurrent;
     _hTo = v;
-    unawaited(_hController.forward(from: 0));
+    if (!AnimationSettings.guideScrollAllowed) {
+      // Jump: the rows are translated once, into their final place. Painting the
+      // grid costs ~40 ms a frame on a television box, and a glide is fifteen of
+      // those; a viewer who turned it off in Settings wants the picture now.
+      _hFrom = v;
+      _hController.value = 1.0;
+    } else {
+      _hFrom = _hCurrent;
+      unawaited(_hController.forward(from: 0));
+    }
     _rebuildRowsIfTheyLeftTheBuiltRange();
   }
 
@@ -209,6 +218,13 @@ class EpgOverlayState extends State<EpgOverlay> with SingleTickerProviderStateMi
   }
 
   double get _hCurrent => _hFrom + (_hTo - _hFrom) * Curves.easeOut.transform(_hController.value);
+
+  /// Where the visible span starts right now, and where it is heading, in minutes
+  /// from the window start. A test reads these to tell a glide from a jump.
+  @visibleForTesting
+  double get timeOffsetMinutes => _hCurrent;
+  @visibleForTesting
+  double get timeOffsetTargetMinutes => _hTo;
 
   // The minutes the rows were last built for. A row holds only the cells that
   // this range can show: the window it reads is four and a half hours on open and
@@ -535,7 +551,11 @@ class EpgOverlayState extends State<EpgOverlay> with SingleTickerProviderStateMi
     final offset = _verticalController.offset;
     if ((target - offset).abs() < 0.5) return;
     if (animate) {
-      unawaited(_verticalController.animateTo(target, duration: _scrollAnimation, curve: Curves.easeOut));
+      if (AnimationSettings.guideScrollAllowed) {
+        unawaited(_verticalController.animateTo(target, duration: _scrollAnimation, curve: Curves.easeOut));
+      } else {
+        _verticalController.jumpTo(target);
+      }
     } else {
       _verticalController.jumpTo(target);
     }
@@ -555,7 +575,11 @@ class EpgOverlayState extends State<EpgOverlay> with SingleTickerProviderStateMi
     if (target == null) return;
     target = target.clamp(0.0, _verticalController.position.maxScrollExtent);
     if (animate) {
-      unawaited(_verticalController.animateTo(target, duration: _scrollAnimation, curve: Curves.easeOut));
+      if (AnimationSettings.guideScrollAllowed) {
+        unawaited(_verticalController.animateTo(target, duration: _scrollAnimation, curve: Curves.easeOut));
+      } else {
+        _verticalController.jumpTo(target);
+      }
     } else {
       _verticalController.jumpTo(target);
     }

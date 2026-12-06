@@ -57,6 +57,7 @@ import 'services/settings_service.dart';
 import 'services/loudness_probe.dart';
 import 'services/loudness_service.dart';
 import 'services/audio_preamp.dart';
+import 'services/animation_settings.dart';
 import 'services/app_window.dart';
 import 'services/stream_preferences_service.dart';
 import 'services/stream_selection_resolver.dart';
@@ -1355,6 +1356,14 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
     BootTrace.mark('player_init');
     try {
       _settings = await SettingsService.create();
+      // Animations, read once when the player boots: a viewer changing them in
+      // Settings gets the new choice on the next open, which is where the guide
+      // and the overlays are built anyway.
+      // A measurement build may force every animation off, to time the still
+      // version of a screen without walking through Settings on the device.
+      const noAnimations = bool.fromEnvironment('PLAYHEADTV_NO_ANIMATIONS');
+      AnimationSettings.allAllowed.value = _settings.animationsAllowed && !noAnimations;
+      AnimationSettings.guideScroll.value = _settings.guideScrollAnimation && !noAnimations;
       // Channel change policy (Settings -> Playback): the delay before the picture
       // changes, how long the banner stays once it does, and the corner.
       _switchDelay = _settings.channelSwitchDelaySeconds == null

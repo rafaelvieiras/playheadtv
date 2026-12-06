@@ -180,6 +180,8 @@ class SettingsService implements UpdateNoticeStore {
   static const _channelBannerSecondsKey = 'channel_banner_seconds';
   static const _zapConfirmSkipsDelayKey = 'zap_confirm_skips_delay';
   static const _guidePickSkipsDelayKey = 'guide_pick_skips_delay';
+  static const _animationsAllowedKey = 'animations_allowed';
+  static const _guideScrollAnimationKey = 'guide_scroll_animation';
   static const _channelBannerCornerKey = 'channel_banner_corner';
 
   int? get channelSwitchDelaySeconds {
@@ -203,6 +205,17 @@ class SettingsService implements UpdateNoticeStore {
   bool get guidePickSkipsDelay => _prefs.getBool(_guidePickSkipsDelayKey) ?? true;
 
   Future<void> setGuidePickSkipsDelay(bool value) => _prefs.setBool(_guidePickSkipsDelayKey, value);
+
+  /// The master animation switch. On by default: a viewer who never opens
+  /// Settings keeps what the app always did.
+  bool get animationsAllowed => _prefs.getBool(_animationsAllowedKey) ?? true;
+
+  Future<void> setAnimationsAllowed(bool value) => _prefs.setBool(_animationsAllowedKey, value);
+
+  /// The guide's glide between two positions (see [AnimationSettings]).
+  bool get guideScrollAnimation => _prefs.getBool(_guideScrollAnimationKey) ?? true;
+
+  Future<void> setGuideScrollAnimation(bool value) => _prefs.setBool(_guideScrollAnimationKey, value);
 
   int? get channelBannerSeconds {
     final v = _prefs.getInt(_channelBannerSecondsKey);

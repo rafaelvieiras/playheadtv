@@ -13,6 +13,7 @@ import 'package:flutter/services.dart';
 import '../channel_switch.dart';
 import '../input/input_action.dart';
 import '../main.dart' show AppConfig;
+import '../services/animation_settings.dart';
 import '../services/app_window.dart';
 import '../clock.dart';
 import '../dimmer.dart';
@@ -214,6 +215,30 @@ class _SettingsPageState extends State<SettingsPage> {
     }));
   }
 
+  // Select flips the master animation switch and applies it at once: the guide
+  // and the overlays read it when an animation would start, so the next key press
+  // is already still.
+  void _toggleAnimations() {
+    final settings = _settings;
+    if (settings == null) return;
+    final next = !settings.animationsAllowed;
+    AnimationSettings.allAllowed.value = next;
+    unawaited(settings.setAnimationsAllowed(next).then((_) {
+      if (mounted) setState(() {});
+    }));
+  }
+
+  // Select flips the guide's glide between two positions.
+  void _toggleGuideScroll() {
+    final settings = _settings;
+    if (settings == null) return;
+    final next = !settings.guideScrollAnimation;
+    AnimationSettings.guideScroll.value = next;
+    unawaited(settings.setGuideScrollAnimation(next).then((_) {
+      if (mounted) setState(() {});
+    }));
+  }
+
   // Select flips the always-on clock and applies it at once.
   void _toggleClock() {
     final settings = _settings;
@@ -403,6 +428,32 @@ class _SettingsPageState extends State<SettingsPage> {
                       key: const Key('settings-guide-pick-value'),
                     ),
                     onTap: _toggleGuidePick,
+                  ),
+                if (_settings != null)
+                  ListTile(
+                    key: const Key('settings-animations-tile'),
+                    leading: const Icon(AppIcons.animations),
+                    title: const Text('Animations'),
+                    subtitle: Text(
+                      _settings!.animationsAllowed ? 'On' : 'Off',
+                      key: const Key('settings-animations-value'),
+                    ),
+                    onTap: _toggleAnimations,
+                  ),
+                if (_settings != null)
+                  ListTile(
+                    key: const Key('settings-guide-scroll-tile'),
+                    leading: const Icon(AppIcons.guideScroll),
+                    title: const Text('Guide scrolls smoothly'),
+                    subtitle: Text(
+                      !_settings!.animationsAllowed
+                          ? 'Off (animations are off)'
+                          : _settings!.guideScrollAnimation
+                              ? 'On'
+                              : 'Off',
+                      key: const Key('settings-guide-scroll-value'),
+                    ),
+                    onTap: _settings!.animationsAllowed ? _toggleGuideScroll : null,
                   ),
                 if (_settings != null)
                   ListTile(

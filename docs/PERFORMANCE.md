@@ -289,3 +289,42 @@ Three lessons, in the order they were learned:
 
 What is left is the video engine and the network: opening a stream costs 2.6 s on this
 device, of which ~0.6 s is Dart, and the decoder capability check a further 0.3 s.
+
+## Moving the guide along the time axis, 2026-12-06
+
+`epg_navigate` was 38-60 ms of raster p95 per frame on the box, with every one of the
+~45 frames of a 1.5 s window missing the budget. The ladder, each step measured on the
+device with the same six key presses:
+
+| what was drawn | layers | raster p95 |
+|---|---|---|
+| the grid as it is (titles, borders, progress, dim) | one per row | 38-60 ms |
+| plain fills only | one per row | 30-51 ms |
+| plain fills only | one | 26-43 ms |
+
+So the contents are about 8 ms, the layers about 5 ms, and **the other 30 ms are the grid
+being replayed at all** — few hundred draw ops of a display list, every frame. Three
+things follow from that, and only the last one is worth shipping:
+
+1. **Rebuilding every row per key press was a real defect** even though it was not the
+   cost: a key press that changes one row's focus handed a fresh cell list to all of
+   them, and a row repaints when its list changes. The lists are kept per row now, and a
+   test counts the rebuilds (it fails with the old code: two rows rebuilt per press in a
+   two-channel fixture).
+2. **Capturing the grid and gliding the picture does not work on this device.** The
+   capture is `RenderRepaintBoundary.toImage`, and it cost 150-250 ms per capture: the
+   pan got *worse* — frames per window fell from 43-50 to 26-37 and the worst frame went
+   from ~145 ms to 230-300 ms. A texture is only worth it when producing it is cheaper
+   than the frames it saves, and here it is not.
+3. **The honest lever is not animating.** Painting the grid once, in its final place,
+   costs one 40 ms frame instead of fifteen. It is a setting (Settings > Animations,
+   master and per animation) because it is a preference, not a fix: the glide is what
+   makes the guide feel slow on this box, and a viewer can have the picture at once.
+
+The jump was measured too, with every animation off (`--dart-define=PLAYHEADTV_NO_ANIMATIONS`):
+`epg_navigate` kept the same 41-48 frames per window and the same 36-73 ms of raster p95. That
+result is worth as much as the others: **the window is not filled by the pan.** A press costs one
+frame of 40-70 ms and the rest of the frames belong to something else that is running while the
+guide is open — the channel keeps playing behind it, and every video frame recomposites the screen.
+Until that is separated with a probe that pauses the video, no further work on the row painting can
+be justified by these numbers.

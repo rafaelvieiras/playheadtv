@@ -13,6 +13,9 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ### Added
 
+- Settings has an animation switch, and under it one for the guide: with animations
+  off the time axis jumps to the new position in a single frame, which also removes
+  the fifteen frames a glide costs.
 - Two escapes from the channel-change delay, both on by default and both
   switchable in Settings: Select, pressed while a change is announced, tunes the
   channel the banner names at once; and a channel picked in the guide skips the

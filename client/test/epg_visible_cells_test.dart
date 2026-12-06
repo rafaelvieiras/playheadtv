@@ -8,6 +8,7 @@
 import 'guide_paint_probe.dart';
 import 'package:client/cache/schedule_cache.dart';
 import 'package:client/playhead_api.dart';
+import 'package:client/services/animation_settings.dart';
 import 'package:client/ui/form_factor.dart';
 import 'package:client/ui/ui_scale.dart';
 import 'package:client/widgets/epg_overlay.dart';
@@ -116,4 +117,53 @@ void main() {
         reason: 'a key press rebuilds the focused row only; rebuilding a row that '
             'did not change hands the painter a new list and repaints it for nothing');
   });
+
+  // The guide's glide is a setting, and the two switches have to mean what they
+  // say: fine-grained off is a jump, and the master switch cannot be undone by it.
+  Future<EpgOverlayState> scrolledState(WidgetTester tester) async {
+    await pumpGuide(tester, seed());
+    final state = tester.state<EpgOverlayState>(find.byKey(const Key('epg')));
+    for (var i = 0; i < 120 && state.timeOffsetTargetMinutes == 0; i++) {
+      state.moveColumn(1);
+      await tester.pump();
+    }
+    expect(state.timeOffsetTargetMinutes, greaterThan(0),
+        reason: 'the test needs a move that actually scrolls the time axis');
+    return state;
+  }
+
+  tearDown(() {
+    AnimationSettings.allAllowed.value = true;
+    AnimationSettings.guideScroll.value = true;
+  });
+
+  testWidgets('the guide glides into its new time when the animation is on', (tester) async {
+    AnimationSettings.guideScroll.value = true;
+    final state = await scrolledState(tester);
+    state.moveColumn(1);
+    await tester.pump();
+    expect(state.timeOffsetMinutes, lessThan(state.timeOffsetTargetMinutes),
+        reason: 'one frame into a glide, the span is still short of where it is going');
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(state.timeOffsetMinutes, closeTo(state.timeOffsetTargetMinutes, 0.001));
+  });
+
+  testWidgets('turning the guide animation off makes it jump in one frame', (tester) async {
+    AnimationSettings.guideScroll.value = false;
+    final state = await scrolledState(tester);
+    state.moveColumn(1);
+    await tester.pump();
+    expect(state.timeOffsetMinutes, closeTo(state.timeOffsetTargetMinutes, 0.001),
+        reason: 'with the animation off the rows are in their final place on the first frame');
+  });
+
+  testWidgets('the master switch wins over the fine-grained one', (tester) async {
+    AnimationSettings.allAllowed.value = false;
+    AnimationSettings.guideScroll.value = true;
+    final state = await scrolledState(tester);
+    state.moveColumn(1);
+    await tester.pump();
+    expect(state.timeOffsetMinutes, closeTo(state.timeOffsetTargetMinutes, 0.001));
+  });
+
 }

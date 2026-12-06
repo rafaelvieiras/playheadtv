@@ -38,4 +38,6 @@ abstract final class AppIcons {
   static const IconData bannerTime = Symbols.schedule;
   static const IconData zapConfirm = Symbols.touch_app;
   static const IconData guidePick = Symbols.event_available;
+  static const IconData animations = Symbols.animation;
+  static const IconData guideScroll = Symbols.swipe;
 }
