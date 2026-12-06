@@ -52,12 +52,22 @@ for i in $(seq 1 "$ROUNDS"); do
   trace="/tmp/perf-trace-$LABEL-$i.jsonl"
   rm -f "$trace"
 
-  bash tool/perf_baseline.sh --serial "$SERIAL" --keep > "$log" 2>&1
-  code=$?
-  [ "$code" -eq 0 ] || fail "round $i: perf_baseline.sh exited $code, see $log"
-
   device_trace="/tmp/perf_trace.jsonl"
-  rm -f "$device_trace"
+  # A box that has just been asleep sometimes starts the activity and never runs
+  # it: no trace, no crash, nothing in the app log. That is a launch, not a
+  # measurement, so it gets one retry — and only for a missing trace.
+  for attempt in 1 2; do
+    rm -f "$device_trace"
+    bash tool/perf_baseline.sh --serial "$SERIAL" --keep > "$log" 2>&1
+    code=$?
+    [ -s "$device_trace" ] && break
+    if [ "$attempt" = 2 ]; then
+      fail "round $i: the run left no trace twice (baseline exit $code, see $log). Was the build made with PLAYHEADTV_PERF_TRACE=true, and did the app actually start?"
+    fi
+    echo "round $i: no trace, the app did not start — retrying once" >&2
+    sleep 10
+  done
+  [ "$code" -eq 0 ] || fail "round $i: perf_baseline.sh exited $code, see $log"
   [ -s "$device_trace" ] || fail "round $i: no trace at $device_trace. Was the build made with PLAYHEADTV_PERF_TRACE=true, and did the run reach the guide?"
   [ "$(stat -c %Y "$device_trace")" -ge "$started" ] || fail "round $i: the trace is older than the round, so it belongs to an earlier run"
   cp "$device_trace" "$trace"
