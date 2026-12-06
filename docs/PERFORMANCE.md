@@ -107,6 +107,38 @@ the drawing isolate.
 holds a key on this ATV image. The script names the injector it used, so the gap is
 visible in its output instead of looking like a slow screen.
 
+## After the cell filter, television, 2026-12-05
+
+The same box, the same round, with `_buildChannelRow` limited to the cells of the
+span (a music row went from 90 cells to 72 at open). This table exists because the
+change did **not** do what it was supposed to, and a negative result measured is
+worth more than a guess repeated.
+
+| window | before | after |
+| --- | --- | --- |
+| boot, channel on air | 7778 ms | 7659 ms |
+| `osd_open` | 19 frames, 5 jank, build 9.3 ms | 23 frames, 4 jank, build 9.8 ms |
+| `epg_open` | **1 frame, build 512 ms**, max 574 ms | **3 frames, build 472 ms**, max 532 ms |
+| `epg_navigate` (six crossings) | 35-44 frames, 30-44 jank, build 8-13 ms | 27-41 frames, 26-41 jank, build **9-58 ms** |
+| `channel_change` | 20 frames, 3 jank, build 18.6 ms | 47 frames, 31 jank, build 21 ms |
+| `mosaic_open` | 39 frames, 12 jank, build 10.5 ms | 46 frames, **4 jank**, build 5.1 ms |
+
+What this says:
+
+- **Crossing a row did not get cheaper.** Every frame of the six crossings still
+  janks, and two of them got *worse* on the build side (58 ms and 44 ms), which is
+  what a full row rebuild looks like — the range the rows were built for can be
+  left by a single row crossing, and then the whole row is built again.
+- **`epg_open` barely moved**: 512 ms to 472 ms. A 20% cut in cells bought 8% of
+  the frame. So the half-second is not the number of cells; something else in the
+  load is paying it.
+- The two windows that did improve are not the ones under investigation
+  (`mosaic_open` and `osd_open`), so they are noise as far as this change goes.
+
+The next measurement has to come from inside the load, not from outside it: count
+the cells built, and time `cache.entries`, `buildGuideCells` and the first layout
+separately. Guessing at the frame from the outside has now cost two rounds.
+
 ## Baseline: the television, 2026-12-05
 
 Xiaomi Mi Box 3 (`MIBOX3`), Android 9, **armeabi-v7a** (the box is 32-bit), profile
