@@ -116,12 +116,16 @@ same box:
 | --- | --- | --- |
 | `epg_read` (SQLite + JSON per entry) | **264 ms** | **33 ms** |
 | `epg_cells` (`buildGuideCells`) | 16 ms | 18 ms |
-| `epg_first_layout` (widgets to first frame) | 276 ms | 175-219 ms |
+| `epg_first_layout` (widgets to first frame) | 276 ms | 175-244 ms — **within noise, no claim** |
 | `epg_open`, the whole window | **560 ms** | **275 ms**, then **229 ms** on a second open |
 
 `epg_read` was a SQLite query **plus a `jsonDecode` per row**, 1373 of them, paid
 again on every open. The cache now decodes a channel once and filters the list in
 memory, dropping it on every write path.
+
+Repeat runs of one build put the noise on this box at ±20-40 ms for both numbers,
+so a 30 ms difference between builds is not a result. Only the `epg_read` change is
+larger than the noise, and it is the only one claimed here.
 
 Two things the numbers also say:
 

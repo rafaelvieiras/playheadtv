@@ -21,6 +21,8 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ### Changed
 
+- Guide cells carry one listener per row instead of one per cell while the titles
+  fill in, and a cell whose title is not shown builds no text at all.
 - The guide's details panel gives the synopsis two lines instead of three, on a
   television as well as on a phone. A row of programs is worth more than the
   third line of a plot, and the rest is one press of Details away.

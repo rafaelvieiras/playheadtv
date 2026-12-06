@@ -24,6 +24,11 @@ const perfTraceEnabled = bool.fromEnvironment('PLAYHEADTV_PERF_TRACE');
 /// be timed with and without the image work. Never set in a shipped build.
 const perfTraceNoImages = bool.fromEnvironment('PLAYHEADTV_NO_IMAGES');
 
+/// Measurement build only: every guide cell paints as one flat colour, no
+/// gesture, no selector, no title. It separates the cost of a cell's contents
+/// from the cost of laying out hundreds of positioned children.
+const perfTracePlainCells = bool.fromEnvironment('PLAYHEADTV_CELLS_PLAIN');
+
 /// Frame statistics of one window, as the JSON the suites and the device trace
 /// both report. Frames over 1.5x the 60 Hz budget count as jank (the DevTools
 /// criterion).
