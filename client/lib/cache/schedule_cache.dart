@@ -195,11 +195,13 @@ class ScheduleCache {
       }
       insert.close();
       _db.execute('DELETE FROM epg_entry WHERE channel_id NOT IN (SELECT id FROM channel)');
+      _decoded.clear();
       _db.execute('COMMIT');
     } catch (_) {
       _db.execute('ROLLBACK');
       rethrow;
     }
+    _decoded.clear();
     _emit(const CacheChange({}, channelsChanged: true));
     return true;
   }
@@ -208,34 +210,40 @@ class ScheduleCache {
 
   EpgEntry _entryOf(Row row) => EpgEntry.fromJson(jsonDecode(row['json'] as String) as Map<String, dynamic>);
 
+  // Every entry of a channel, decoded once and kept. The rows are stored as JSON,
+  // so reading them means parsing; a guide that reads 1373 entries paid 264 ms of
+  // parsing per open on a television box, ten times what the same work costs on a
+  // desktop. The list is dropped when the channel's rows change, so nothing is
+  // served from here that the database no longer holds.
+  final Map<String, List<EpgEntry>> _decoded = {};
+
+  List<EpgEntry> _decodedOf(String channelId) => _decoded[channelId] ??= [
+        for (final row in _db.select('SELECT json FROM epg_entry WHERE channel_id = ? ORDER BY start_at, end_at', [channelId])) _entryOf(row),
+      ];
+
   /// The channel's entries overlapping [start, end), ordered by start and
   /// never beyond the window ([horizonEnd]).
   List<EpgEntry> entries(String channelId, DateTime start, DateTime end) {
     final limit = horizonEnd;
     final cappedEnd = end.isAfter(limit) ? limit : end;
     return [
-      for (final row in _db.select(
-        'SELECT json FROM epg_entry WHERE channel_id = ? AND end_at > ? AND start_at < ? ORDER BY start_at, end_at',
-        [channelId, start.toUtc().millisecondsSinceEpoch, cappedEnd.toUtc().millisecondsSinceEpoch],
-      ))
-        _entryOf(row),
+      for (final e in _decodedOf(channelId))
+        if (e.endAt.isAfter(start) && e.startAt.isBefore(cappedEnd)) e,
     ];
   }
 
   /// Entries starting at or after [from], up to the window.
-  List<EpgEntry> entriesFrom(String channelId, DateTime from) => [
-        for (final row in _db.select(
-          'SELECT json FROM epg_entry WHERE channel_id = ? AND start_at >= ? AND start_at < ? ORDER BY start_at, end_at',
-          [channelId, from.toUtc().millisecondsSinceEpoch, horizonEnd.millisecondsSinceEpoch],
-        ))
-          _entryOf(row),
-      ];
+  List<EpgEntry> entriesFrom(String channelId, DateTime from) {
+    final limit = horizonEnd;
+    return [
+      for (final e in _decodedOf(channelId))
+        if (!e.startAt.isBefore(from) && e.startAt.isBefore(limit)) e,
+    ];
+  }
 
   /// Every cached entry of the channel, regardless of the window (what the
   /// "loop the last known programming" fallback replays).
-  List<EpgEntry> allEntries(String channelId) => [
-        for (final row in _db.select('SELECT json FROM epg_entry WHERE channel_id = ? ORDER BY start_at, end_at', [channelId])) _entryOf(row),
-      ];
+  List<EpgEntry> allEntries(String channelId) => _decodedOf(channelId);
 
   /// Whether anything of the channel is still on air or ahead at [t].
   bool hasProgrammingAfter(String channelId, DateTime t) =>
@@ -287,6 +295,9 @@ class ScheduleCache {
       _db.execute('ROLLBACK');
       rethrow;
     }
+    // Rows changed (and the prune above may have dropped some for every channel),
+    // so nothing decoded before this call is trusted.
+    _decoded.clear();
     if (changed.isNotEmpty) _emit(CacheChange(changed));
     return changed;
   }

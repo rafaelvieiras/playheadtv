@@ -332,7 +332,10 @@ class EpgOverlayState extends State<EpgOverlay> with SingleTickerProviderStateMi
   ];
 
   void _rebuildCells() {
+    final watch = Stopwatch()..start();
     _entriesByChannel = [for (final raw in _rawByChannel) _cellsOf(raw)];
+    final cells = _entriesByChannel.fold<int>(0, (n, row) => n + row.length);
+    PerfTrace.span('epg_cells', watch, count: cells);
     _recomputeBoundary();
   }
 
@@ -369,7 +372,9 @@ class EpgOverlayState extends State<EpgOverlay> with SingleTickerProviderStateMi
     _maxWindowEnd = widget.cache.horizonEnd;
 
     try {
+      final readWatch = Stopwatch()..start();
       final results = [for (final c in widget.channels) _readWindow(c)];
+      PerfTrace.span('epg_read', readWatch, count: results.fold<int>(0, (n, row) => n + row.length));
       if (!mounted) return;
 
       final channelIndex = widget.channels.indexWhere((c) => c.id == widget.currentChannelId);
@@ -381,6 +386,7 @@ class EpgOverlayState extends State<EpgOverlay> with SingleTickerProviderStateMi
         if (liveIdx >= 0) initialCol = liveIdx;
       }
 
+      final layoutWatch = Stopwatch()..start();
       setState(() {
         _rawByChannel = results;
         _rebuildCells();
@@ -394,6 +400,19 @@ class EpgOverlayState extends State<EpgOverlay> with SingleTickerProviderStateMi
         _settleHorizontally();
       });
       WidgetsBinding.instance.addPostFrameCallback((_) {
+        // Time from the state change to the frame that drew it: the third phase
+        // of opening the guide, after the cache read and the cells.
+        PerfTrace.span('epg_first_layout', layoutWatch, count: _entriesByChannel.length);
+        // What the image side was doing in that frame: a decode on the platform
+        // thread holds the first layout, and the count tells it apart from work
+        // the widget tree did itself.
+        final images = PaintingBinding.instance.imageCache;
+        PerfTrace.note('epg_images', {
+          'cached': images.currentSize,
+          'cached_kb': images.currentSizeBytes ~/ 1024,
+          'live': images.liveImageCount,
+          'pending': images.pendingImageCount,
+        });
         // Opening the guide scrolls the channel on air to the middle of the
         // list, so a viewer lands on what they were watching instead of at the
         // top of fifty channels. Near either end the target is clamped: the list

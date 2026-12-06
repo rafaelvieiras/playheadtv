@@ -20,6 +20,10 @@ import '../log/log.dart';
 
 const perfTraceEnabled = bool.fromEnvironment('PLAYHEADTV_PERF_TRACE');
 
+/// Measurement build only: paints no channel logo and no artwork, so a screen can
+/// be timed with and without the image work. Never set in a shipped build.
+const perfTraceNoImages = bool.fromEnvironment('PLAYHEADTV_NO_IMAGES');
+
 /// Frame statistics of one window, as the JSON the suites and the device trace
 /// both report. Frames over 1.5x the 60 Hz budget count as jank (the DevTools
 /// criterion).
@@ -137,10 +141,49 @@ class PerfTrace {
     });
   }
 
+  /// Records a phase of a longer job as its own line. Only one window can be open
+  /// at a time, so a load that has to be broken down cannot nest windows; it stops
+  /// a watch around each phase instead. [count] is whatever the phase produced,
+  /// which is what tells a slow phase from a phase with more work than it should
+  /// have.
+  static void span(String name, Stopwatch watch, {int? count}) {
+    if (!perfTraceEnabled) return;
+    unawaited(
+      _append(
+        jsonEncode({
+          'window': name,
+          'at': DateTime.now().toUtc().toIso8601String(),
+          'span_ms': watch.elapsedMilliseconds,
+          'count': ?count,
+        }),
+      ),
+    );
+  }
+
+  /// Records free-form numbers under [name]: how many images were live, how many
+  /// bytes they held, how many decodes were still queued. A phase span cannot
+  /// carry that, and guessing at them from the outside is what cost a round.
+  static void note(String name, Map<String, Object?> data) {
+    if (!perfTraceEnabled) return;
+    unawaited(
+      _append(
+        jsonEncode({'window': name, 'at': DateTime.now().toUtc().toIso8601String(), ...data}),
+      ),
+    );
+  }
+
   /// Appends one JSON line to the trace file.
   static Future<void> appendLine(String line) => _append(line);
 
-  static Future<void> _append(String line) async {
+  // Writes are chained, not fired in parallel: two phases recorded in the same
+  // tick (the cache read and the cells of one load) opened the file at the same
+  // time and their lines came out interleaved and unreadable, which looks exactly
+  // like a phase that never ran.
+  static Future<void> _writes = Future<void>.value();
+
+  static Future<void> _append(String line) => _writes = _writes.then((_) => _appendNow(line));
+
+  static Future<void> _appendNow(String line) async {
     try {
       var file = _file;
       if (file == null) {

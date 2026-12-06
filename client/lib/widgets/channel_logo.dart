@@ -8,6 +8,7 @@
 // be downloaded — falls back to whatever the caller prints instead (normally
 // the channel name), never to an empty space: the logo replaces the name, it
 // never hides the channel. It never takes focus or pointer events.
+import '../services/perf_trace.dart' show perfTraceNoImages;
 import 'package:flutter/material.dart';
 
 import '../cache/offline_runtime.dart';
@@ -53,6 +54,10 @@ class ChannelLogo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Measurement build only (PLAYHEADTV_NO_IMAGES): the same screen with the
+    // image work removed, so the difference between the two runs is what the
+    // images cost.
+    if (perfTraceNoImages) return fallback(context);
     return ArtImage(
       url,
       imageKey: imageKey,

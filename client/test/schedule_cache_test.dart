@@ -282,4 +282,33 @@ void main() {
     expect(cache.etag, isNull);
     expect(cache.lastSyncAt, isNull);
   });
+
+  test('entries are decoded once, and the memo is dropped when the rows change', () {
+    final now = DateTime.utc(2030, 1, 1, 12);
+    final cache = ScheduleCache.inMemory(clock: () => now);
+    cache.replaceChannels([PlayheadChannel(id: 'c', number: 1, name: 'C')]);
+    EpgEntry entry(String id, int startMin, int len) => EpgEntry(
+      id: id,
+      kind: 'program',
+      catalogItemId: 'item-$id',
+      startAt: now.add(Duration(minutes: startMin)),
+      endAt: now.add(Duration(minutes: startMin + len)),
+      title: 'T $id',
+    );
+    final from = now.subtract(const Duration(hours: 1));
+    final to = now.add(const Duration(hours: 4));
+
+    cache.applySnapshot({'c': [entry('a', -10, 60)]}, from: from);
+    final first = cache.entries('c', from, to);
+    expect(first.map((e) => e.id), ['a']);
+
+    // The rows are stored as JSON: reading them again must reuse the decoded
+    // objects instead of parsing the same text a second time.
+    final again = cache.entries('c', from, to);
+    expect(identical(first.first, again.first), isTrue);
+
+    // A snapshot replaces the rows, so the memo must not answer for it.
+    cache.applySnapshot({'c': [entry('b', 60, 60)]}, from: now);
+    expect(cache.entries('c', from, to).map((e) => e.id), ['b']);
+  });
 }

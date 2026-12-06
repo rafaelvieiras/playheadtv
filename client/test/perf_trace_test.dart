@@ -32,6 +32,14 @@ void main() {
     });
   });
 
+  test('a phase span is a no-op too, with or without a count', () {
+    expect(perfTraceEnabled, isFalse);
+    // The phases of a load are recorded as spans, not windows (only one window
+    // can be open at a time). Off, they must neither throw nor schedule.
+    PerfTrace.span('epg_read', Stopwatch()..start(), count: 3);
+    PerfTrace.span('epg_cells', Stopwatch()..start());
+  });
+
   test('tracing is a no-op unless the build turns it on', () {
     expect(perfTraceEnabled, isFalse);
     // Must not throw or schedule anything.

@@ -53,6 +53,12 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ### Fixed
 
+- The cache decodes a channel's programs once instead of on every read. Entries
+  are stored as JSON, so every guide read was a SQLite query plus a parse per
+  entry — 1373 of them on opening the guide, which cost 264 ms on a television box
+  against 26 ms of the same work on a desktop. The decoded list is dropped
+  whenever the channel's rows change, so nothing is served from it that the
+  database no longer holds.
 - The guide builds only the cells its span can show. A row's window is four and a
   half hours when the guide opens and grows by three hours per extension, while
   the grid shows three: on a music channel with three-minute items that is dozens
