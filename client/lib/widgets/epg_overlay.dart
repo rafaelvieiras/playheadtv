@@ -783,10 +783,14 @@ class EpgOverlayState extends State<EpgOverlay> with SingleTickerProviderStateMi
       for (var col = 0; col < entries.length; col++) {
         final cell = entries[col];
         if (!cell.displayEnd.isAfter(_windowStart)) continue;
-        final startMin = _minutesFrom(cell.displayStart);
+        // A program that began before the window opens shows only the part that is
+        // inside it. Clamping the start for the position alone laid its whole
+        // duration over the programs that follow: a two-hour film covered three
+        // cells and left the row looking wrong (docs/PERFORMANCE.md).
+        final startMin = _minutesFrom(cell.displayStart).clamp(0.0, double.infinity);
         final endMin = _minutesFrom(cell.displayEnd);
         if (endMin < from || startMin > to) continue;
-        final left = (startMin.clamp(0.0, double.infinity) - from) * ppm + margin;
+        final left = (startMin - from) * ppm + margin;
         final width = ((endMin - startMin) * ppm - 2 * margin).clamp(4.0, double.infinity);
         painted.add(
           PaintedCell(

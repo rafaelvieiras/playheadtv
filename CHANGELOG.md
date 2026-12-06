@@ -79,6 +79,10 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ### Fixed
 
+- A program that had already started when the guide opened no longer draws over the
+  programs after it. Only the part inside the window belongs on the grid; the whole
+  duration was being laid down from the left edge, so a two-hour film covered three
+  cells and the row read as one box with a title spilling out of it.
 - The bar showing how far the program on air has got now follows the clock. It was
   painting the value captured when the cell was built, so it could sit minutes
   behind; the goldens recorded it at a fifth of the program instead of the actual
