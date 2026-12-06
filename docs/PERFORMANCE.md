@@ -260,3 +260,32 @@ Two things to know about a box:
 - **The connection definitions.** The profile build carries them through
   `--dart-define-from-file` (they outrank whatever the device stored), so the box
   does not have to be re-paired after the install.
+
+## Cold start on the box, 2026-12-06
+
+Measured on the television (Mi Box 3, Android 9), profile build, three cold starts per
+configuration, reading `[boot] phases` and `[boot] isolate gaps` from the app's own log.
+`PerfTrace` windows answer "how long did a screen take"; `BootTrace` answers "where did the
+startup go", and the isolate heartbeat answers the question neither of them can: whether the
+isolate that draws was free while a step was in flight.
+
+| step | before | after |
+|---|---|---|
+| first frame | 1851-2052 ms | **740-1099 ms** |
+| cached guide decoded to answer "can this device play it" | ~70k entries, 1447-1464 ms frozen | 7 ms |
+| `warm_start` after the runtime opened | ~3000 ms | 68-425 ms |
+| channel on air | 6503-8345 ms | 4184-4748 ms |
+
+Three lessons, in the order they were learned:
+
+1. **A mark says when a phase ended, never that the isolate was free.** Two marks 1.4 s
+   apart looked like the step between them was slow; it was another task of the same
+   isolate holding the queue. Only the heartbeat told them apart.
+2. **Ask the small question.** Deciding whether a channel can play needs the next six
+   hours, not the whole cached window.
+3. **Record the answer where the data is already decoded.** The cache has every entry
+   decoded while it writes a snapshot, so the per-channel requirements cost nothing to
+   produce there and a handful of rows to read at startup.
+
+What is left is the video engine and the network: opening a stream costs 2.6 s on this
+device, of which ~0.6 s is Dart, and the decoder capability check a further 0.3 s.
