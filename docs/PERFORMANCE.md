@@ -345,3 +345,22 @@ Two consequences worth keeping:
   that disappears on a desktop GPU is untouched on a television box.
 - The next question about the guide's frame rate has to be asked with the video stopped, and
   the answer will be about compositing, not about cells.
+
+### The clamp a row painter must not lose
+
+The widget version of a cell clamped its start once and used that for both the position
+and the width. The row painter clamped it only inside the position expression, so a
+program that began before the window opened was drawn from the left edge with its whole
+duration — a two-hour film covered three cells, its title spilled over its neighbour and
+the rest of the row was painted underneath. Every channel whose first program had already
+started showed it, which reads as "the guide is broken".
+
+Two things catch it now, and both are cheap:
+
+- `test/epg_cells_do_not_overlap_test.dart` asserts the invariant over a film channel and a
+  short-program channel: no cell may reach into the next one. It fails on the old code with
+  the numbers in the message (the second film starts at 436 while the first ends at 1246).
+- The guide's golden was 1.5% away from the one painted before the row painter existed with
+  the clamp back, against 6.7% without it. **A golden is a parity check against the previous
+  renderer, not only against the previous commit**: when a rewrite lands, the distance to
+  the pre-rewrite golden is the number worth watching.
