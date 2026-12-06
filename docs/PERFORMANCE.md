@@ -1,0 +1,159 @@
+# Client performance
+
+Numbers, not impressions. The client has a built-in frame tracer for the stretches
+that hurt when they are slow: opening the guide, surfing it, the OSD, a channel
+change, the mosaic, the settings screen, and the app's own start.
+
+The tracer is `client/lib/services/perf_trace.dart`. It is **off unless the build
+turns it on**, and every call is a no-op when it is off:
+
+```bash
+flutter build apk --profile \
+    --dart-define=PLAYHEADTV_PERF_TRACE=true \
+    --dart-define-from-file=<your connection defines>
+```
+
+A window is a named stretch of time. While one is open the tracer keeps every
+frame the engine reports; when it closes it summarizes them into one JSON line in
+`perf_trace.jsonl` in the app's support directory:
+
+```bash
+adb shell run-as io.github.rafaelvieiras.playheadtv.client cat files/perf_trace.jsonl
+```
+
+## Running the baseline
+
+`client/tool/perf_baseline.sh` drives the app with the same keys a remote sends and
+prints the table:
+
+```bash
+client/tool/perf_baseline.sh                    # the only device attached
+client/tool/perf_baseline.sh --serial emulator-5554
+```
+
+It covers: boot, OSD, opening the guide, six rows of guide navigation, the details
+panel, a channel change, the mosaic and the settings screen. Each one is one window;
+`boot` is reported as two marks (`first_frame`, `channel_on_air`) instead of frames.
+
+## How to read it
+
+- **`build p95`** is the Flutter side: layout and paint of that window. Comparable
+  across machines, and the number a UI change moves.
+- **`raster p95`** is the GPU. On an emulator it is swiftshader (software) and says
+  nothing about a real device; on a television box it is the number that decides
+  whether a screen feels smooth.
+- **`jank`** counts frames over 1.5× the 60 Hz budget (the DevTools criterion).
+- **`total max`** is the worst frame of the window: the hitch a viewer notices.
+
+Compare baselines of the **same machine and the same build type**. A number from
+the emulator and a number from the television are two different rulers.
+
+## Baseline: Android TV emulator, 2026-12-04
+
+`lab-tv` AVD, Android 16 (API 36), 1920×1080, swiftshader, profile build of
+`client-v0.9.4` + the windows below, one channel from the production backend.
+
+| window | wall | frames | jank | build p95 | raster p95 | total max |
+| --- | --- | --- | --- | --- | --- | --- |
+| boot | — | — | — | — | — | first frame **676 ms**, channel on air **968 ms** |
+| `osd_open` | 400 ms | 9 | 8 | 3.6 ms | 451 ms | 480 ms |
+| `epg_open` | 37 ms | 8 | 8 | 37.7 ms | 138 ms | 177 ms |
+| `epg_navigate` (6 rows) | 3.0 s | 85 | 85 | 8.1 ms | 45 ms | 92 ms |
+| `mosaic_open` | 600 ms | 24 | 22 | 0.6 ms | 36 ms | 153 ms |
+
+Warnings about this table, so nobody quotes it as a device measurement:
+
+- **swiftshader**: the raster column is software rendering. `osd_open` at 451 ms is
+  the emulator's GPU, not the app's.
+- **`build p95` is where the app lives**: 37.7 ms for `epg_open` is over the 16.7 ms
+  budget, and 85 jank frames out of 85 in `epg_navigate` is the guide's row work.
+- The backend and the network are real; the channel is a real 1080p stream.
+
+## What the baseline already points at
+
+- `epg_open` and `epg_navigate` are the two windows that are over budget **on the
+  build side**, which is the part a code change can fix. The guide's rows are where
+  a music channel (many short programs per row) freezes for about a second when the
+  focus crosses rows on a television.
+- The app's own start is ~1 s to a channel on air on this machine; the freeze the
+  viewer reports a few seconds later is **not** in boot — it is the guide refresh
+  that arrives at ~4 s (`[sync] guide refreshed` in the log), whose merge into the
+  offline cache runs on the main isolate.
+
+## Second round, emulator, 2026-12-05
+
+Same emulator, same build, after the harness learned to reach Settings and to hold
+Select. Warm: the app had already loaded the guide once.
+
+| window | wall | frames | jank | build p95 | raster p95 | total max |
+| --- | --- | --- | --- | --- | --- | --- |
+| boot | — | — | — | — | — | first frame **666 ms**, channel on air **1229 ms** |
+| `osd_open` | 405 ms | 15 | 14 | 1.6 ms | 38 ms | 370 ms |
+| `epg_open` | 40 ms | 5 | 4 | 40 ms | 139 ms | 210 ms |
+| `epg_navigate` | 3.1 s | 79 | 78 | 6.7 ms | 53 ms | 97 ms |
+| `channel_change` | 688 ms | 10 | 8 | 5.0 ms | 66 ms | 140 ms |
+| `mosaic_open` | 601 ms | 25 | 24 | 0.6 ms | 39 ms | 191 ms |
+| `settings_open` | 866 ms | 3 | 2 | 24 ms | 54 ms | 83 ms |
+
+The number that matters here is `epg_open`: **40 ms warm against 626 ms cold** on
+the same emulator, from the first run of that day. Opening the guide was measured
+cold the first time (the offline cache still being filled) and warm the second, so
+the half second belongs to loading the guide, not to drawing it. That is the same
+place item 7 points at, and the reason the fix there is to take the merge out of
+the drawing isolate.
+
+`epg_details` is still missing from both rounds: the panel expands only after
+500 ms of a held Select, and none of the three injectors available from the host
+holds a key on this ATV image. The script names the injector it used, so the gap is
+visible in its output instead of looking like a slow screen.
+
+## Baseline: the television, 2026-12-05
+
+Xiaomi Mi Box 3 (`MIBOX3`), Android 9, **armeabi-v7a** (the box is 32-bit), profile
+build of the same commit, one channel from the production backend. This is the
+ruler for the absolute numbers.
+
+| window | wall | frames | jank | build p95 | raster p95 | total max |
+| --- | --- | --- | --- | --- | --- | --- |
+| boot | — | — | — | — | — | first frame **2075 ms**, channel on air **7778 ms** |
+| `osd_open` | 402 ms | 19 | 5 | 9.3 ms | 51 ms | 133 ms |
+| `epg_open` | 626 ms | **1** | 1 | **512.5 ms** | 60 ms | **574 ms** |
+| `epg_navigate`, first row crossing | 1.5 s | 41 | 41 | 9.1 ms | 46 ms | 130 ms |
+| `epg_navigate`, second | 1.5 s | 41 | 41 | 11.1 ms | 41 ms | 104 ms |
+| `epg_navigate`, third | 1.5 s | 38 | 38 | 13.1 ms | 49 ms | 109 ms |
+| `epg_navigate`, fourth | 1.5 s | 37 | 30 | 12.0 ms | 64 ms | 142 ms |
+| `channel_change` | 401 ms | 20 | 3 | 18.6 ms | 23 ms | 96 ms |
+| `mosaic_open` | 602 ms | 39 | 12 | 10.5 ms | 25 ms | 53 ms |
+
+What these numbers say, and this is why the boxes were worth measuring:
+
+- **Opening the guide is one 512 ms frame.** Not slow frames: a single frame that
+  builds for half a second, which is the "travada" the viewer reports. The build
+  side is the app; the GPU is not the problem (60 ms of raster).
+- **Navigating the guide janks in every frame**, and each row crossing costs one
+  frame of 100-140 ms. `_buildChannelRow` rebuilds every cell of the row on every
+  focus change, and a music channel's row holds hundreds of them.
+- **A channel change costs a frame of ~96 ms**, on a build p95 of 18.6 ms: over
+  budget, but not the whole story of the second the picture takes to come back.
+- **`channel_on_air` is 7.8 s** on this box (0.97 s on the emulator's desktop-class
+  CPU). Boot is the largest single number here and the least instrumented.
+- The raster column is real GPU here, so it can be trusted — and it says the
+  compositor is not the bottleneck: the app's own frames are.
+
+The emulator's numbers stay useful for one thing: a fast, scriptable ruler for
+regressions in CI, where the absolute values mean nothing but the deltas do.
+
+## Reproducing on a television
+
+```bash
+client/tool/perf_baseline.sh --serial <tv>
+```
+
+Two things to know about a box:
+
+- **The ABI may be 32-bit.** `adb shell getprop ro.product.cpu.abilist` decides it:
+  build with `--target-platform android-arm` for an `armeabi-v7a` box, `android-arm64`
+  otherwise. A 64-bit build installs and then dies on the missing `arm64-v8a` libs.
+- **The connection definitions.** The profile build carries them through
+  `--dart-define-from-file` (they outrank whatever the device stored), so the box
+  does not have to be re-paired after the install.

@@ -561,7 +561,11 @@ class EpgOverlayState extends State<EpgOverlay> with SingleTickerProviderStateMi
       _longPressFired = false;
       _longPressTimer = Timer(_longPressThreshold, () {
         _longPressFired = true;
-        if (mounted) _detailsExpanded = true;
+        if (!mounted) return;
+        // Perf window: the frames of the panel growing to its expanded form.
+        PerfTrace.begin('epg_details');
+        PerfTrace.endIn(const Duration(milliseconds: 600));
+        _detailsExpanded = true;
       });
       return;
     }
