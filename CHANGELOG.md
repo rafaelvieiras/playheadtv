@@ -53,6 +53,12 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ### Fixed
 
+- The guide builds only the cells its span can show. A row's window is four and a
+  half hours when the guide opens and grows by three hours per extension, while
+  the grid shows three: on a music channel with three-minute items that is dozens
+  of cells per row the viewer can never reach without scrolling, and all of them
+  were rebuilt on every focus change, which is what stalled the guide when the
+  focus crossed a row.
 - A packaged install no longer seeds `~/.config/playheadtv/config.json` with the
   example's placeholder hosts. The config file outranks the values the app stored
   when the user configured it, so a machine already pointed at its own media
