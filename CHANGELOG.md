@@ -21,6 +21,12 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ### Changed
 
+- The plugins a channel needs are now recorded when the guide is written, instead of
+  being derived from it at every startup. The entries are already decoded while the
+  cache stores them, so the answer is a free by-product there; startup now reads a
+  handful of rows, and filtering a channel list no longer reads the guide at all.
+  A channel the record knows nothing about is still read from the cache, one channel
+  at a time.
 - The startup no longer reads the whole cached guide to decide which channels this
   device can play. That question is about what a channel airs now, and it was being
   asked of every entry of every channel — about seventy thousand JSON blobs, decoded

@@ -180,7 +180,7 @@ class _MosaicPageState extends State<MosaicPage> with WidgetsBindingObserver {
     final runtime = _runtime;
     await runtime.refreshAvailability();
     if (!mounted) return;
-    final playable = playableChannels(runtime.cache, runtime.cache.channels(), runtime.availability);
+    final playable = playableChannels(runtime.cache.channels(), runtime.availability);
     final visible = playable.visible;
     final before = {for (final channel in _allChannels) channel.id};
     final after = {for (final channel in visible) channel.id};
@@ -230,7 +230,7 @@ class _MosaicPageState extends State<MosaicPage> with WidgetsBindingObserver {
       // The same refresh the backend just did may have brought a channel whose
       // source needs a plugin.
       await _runtime.refreshAvailability();
-      final playable = playableChannels(_runtime.cache, channels, _runtime.availability);
+      final playable = playableChannels(channels, _runtime.availability);
       channels = playable.visible;
       if (!mounted) return;
       if (channels.isEmpty) {

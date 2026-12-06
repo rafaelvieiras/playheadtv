@@ -19,6 +19,7 @@ import 'dart:io';
 import 'package:sqlite3/sqlite3.dart';
 
 import '../playhead_api.dart';
+import '../plugin/requirements.dart';
 
 /// Bumped whenever the tables or the stored JSON change shape in a way an old
 /// file cannot serve: opening a file of another version recreates it empty
@@ -147,6 +148,33 @@ class ScheduleCache {
 
   /// Where programming stops being served: now + [window].
   DateTime get horizonEnd => _clock().toUtc().add(window);
+
+  /// What the guide in this cache needs from the device, per channel, as recorded
+  /// when it was written ([applySnapshot]).
+  ///
+  /// Asking the guide itself at startup means decoding it — every entry of every
+  /// channel — and that froze the app for 1.4 s on the box to answer a question
+  /// about the next six hours. The answer is recorded while the entries are already
+  /// decoded and in hand, so startup reads a handful of rows instead.
+  Map<String, List<EpgRequirement>> storedRequirements() {
+    final raw = _getMeta(_requirementsKey);
+    if (raw == null) return const {};
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return const {};
+      return {
+        for (final MapEntry(:key, :value) in decoded.entries)
+          if (key is String && value is List)
+            key: EpgRequirement.parseList([for (final item in value) if (item is Map<String, dynamic>) item]),
+      };
+    } catch (_) {
+      // A record this build cannot read is not worth failing a refresh over: the
+      // caller falls back to reading the guide.
+      return const {};
+    }
+  }
+
+  static const _requirementsKey = 'channel_requirements';
 
   /// Records the window the backend reported (it is the cap [applySnapshot]
   /// applies, so it is set before the guide is stored). Null (a backend that
@@ -288,6 +316,9 @@ class ScheduleCache {
     try {
       final channelIds = {for (final row in _db.select('SELECT id FROM channel')) row['id'] as String};
       final insert = _db.prepare('INSERT INTO epg_entry (channel_id, id, start_at, end_at, json) VALUES (?, ?, ?, ?, ?)');
+      final requirements = <String, List<EpgRequirement>>{};
+      final requirementFrom = _clock().toUtc();
+      final requirementUntil = requirementFrom.add(requirementLookahead);
       for (final id in channelIds) {
         final fresh = [
           for (final e in byChannel[id] ?? const <EpgEntry>[])
@@ -301,6 +332,10 @@ class ScheduleCache {
           ))
             row['json'] as String,
         ];
+        // The entries are decoded here anyway, so the answer startup needs is a
+        // free by-product of writing them (see [storedRequirements]).
+        final needed = requirementsOfEntries(fresh, from: requirementFrom, until: requirementUntil);
+        if (needed.isNotEmpty) requirements[id] = needed.values.toList();
         final heldSorted = [...held]..sort();
         final freshSorted = [...encoded]..sort();
         if (_sameList(heldSorted, freshSorted)) continue;
@@ -312,6 +347,12 @@ class ScheduleCache {
       }
       insert.close();
       _db.execute('DELETE FROM epg_entry WHERE end_at < ?', [pruneMs]);
+      // Recorded whether or not the rows changed: the window moves with the clock,
+      // so a channel whose programs rolled over needs a fresh answer.
+      _setMeta(
+        _requirementsKey,
+        jsonEncode({for (final MapEntry(:key, :value) in requirements.entries) key: [for (final r in value) r.toJson()]}),
+      );
       _db.execute('COMMIT');
     } catch (_) {
       _db.execute('ROLLBACK');

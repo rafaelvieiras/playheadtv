@@ -11,6 +11,16 @@ import 'package:sqlite3/sqlite3.dart';
 
 final _t0 = DateTime.utc(2026, 10, 3, 12);
 
+EpgEntry _requiring(String id, DateTime start, Duration length, List<EpgRequirement> requires) => EpgEntry(
+      id: id,
+      kind: 'program',
+      catalogItemId: 'ci-$id',
+      startAt: start,
+      endAt: start.add(length),
+      title: 'Title $id',
+      requires: requires,
+    );
+
 EpgEntry _entry(String id, DateTime start, Duration length, {String kind = 'program', String? title}) => EpgEntry(
       id: id,
       kind: kind,
@@ -333,5 +343,48 @@ void main() {
 
     expect(cache.entriesInRange('c', now, now.add(const Duration(hours: 1))).map((e) => e.id), ['b', 'c']);
     expect(cache.allEntries('c').map((e) => e.id), ['a', 'b', 'c'], reason: 'the range read must not narrow the memo');
+  });
+
+  group('recorded requirements', () {
+    test('what a channel needs is recorded while the guide is written', () {
+      final cache = _cache();
+      addTearDown(cache.close);
+      cache.applySnapshot({
+        'c1': [
+          _requiring('a', _t0, const Duration(hours: 1), const [
+            EpgRequirement(id: 'alpha', minVersion: '1.2.0', config: {'url': 'u'}),
+          ]),
+        ],
+      }, from: _t0);
+      final stored = cache.storedRequirements();
+      expect(stored['c1']!.map((r) => r.id), ['alpha']);
+      expect(stored['c1']!.single.minVersion, '1.2.0');
+      // A channel whose programming needs nothing costs no row at all.
+      expect(stored.containsKey('c2'), isFalse);
+    });
+
+    test('a later guide rewrites the record instead of leaving what it knew before', () {
+      final cache = _cache();
+      addTearDown(cache.close);
+      cache.applySnapshot({
+        'c1': [
+          _requiring('a', _t0, const Duration(hours: 1), const [
+            EpgRequirement(id: 'alpha', minVersion: '1.2.0', config: {'url': 'u'}),
+          ]),
+        ],
+      }, from: _t0);
+      expect(cache.storedRequirements()['c1'], isNotEmpty);
+      // The plugin leaves the programming: the record must follow, otherwise the
+      // channel stays hidden by something that is no longer true.
+      cache.applySnapshot({'c1': [_entry('b', _t0.add(const Duration(hours: 1)), const Duration(hours: 1))]}, from: _t0);
+      expect(cache.storedRequirements().containsKey('c1'), isFalse);
+    });
+
+    test('an unreadable record is ignored rather than failing a read', () {
+      final cache = _cache();
+      addTearDown(cache.close);
+      cache.clear();
+      expect(cache.storedRequirements(), isEmpty);
+    });
   });
 }

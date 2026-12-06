@@ -17,6 +17,7 @@
 import '../cache/schedule_cache.dart';
 import '../playhead_api.dart';
 import 'plugin_manifest.dart';
+import 'requirements.dart';
 
 /// Why a channel cannot be played: a plugin the backend lacks, cannot use, or has
 /// turned off.
@@ -105,12 +106,20 @@ class PlayableChannels {
 class PluginAvailability {
   final Set<String> _missingIds;
   final Map<String, MissingPlugin> _details;
+  final Map<String, Set<String>> _channelRequirements;
 
-  const PluginAvailability._(this._missingIds, this._details);
+  const PluginAvailability._(this._missingIds, this._details, [this._channelRequirements = const {}]);
 
   /// Everything usable: the state before anything was checked, and the shape a
   /// test starts from.
   static const allUsable = PluginAvailability._({}, {});
+
+  /// The plugin ids [channelId] needs, as answered when this was computed.
+  ///
+  /// Carried here so filtering a channel list never reads the guide: it used to,
+  /// once per channel, which put the same decode back on the path that draws the
+  /// mosaic and the guide.
+  Set<String> requirementsFor(String channelId) => _channelRequirements[channelId] ?? const {};
 
   bool get isEmpty => _missingIds.isEmpty;
 
@@ -147,9 +156,16 @@ class PluginAvailability {
     List<PlayheadChannel> channels,
     PlayheadApi? api,
   ) async {
+    // Recorded when the guide was written, so the usual case decodes nothing; a
+    // channel the record knows nothing about (a guide cached by an older build, or
+    // one that arrived since) is read from the cache, one channel at a time.
+    final recorded = cache.storedRequirements();
     final requirements = <String, EpgRequirement>{};
+    final perChannel = <String, Set<String>>{};
     for (final channel in channels) {
-      for (final requirement in requirementsOf(cache, channel.id).values) {
+      final needed = recorded[channel.id] ?? requirementsOf(cache, channel.id).values;
+      if (needed.isNotEmpty) perChannel[channel.id] = {for (final r in needed) r.id};
+      for (final requirement in needed) {
         final existing = requirements[requirement.id];
         if (existing == null ||
             (requirement.minVersion != null &&
@@ -199,13 +215,13 @@ class PluginAvailability {
     return PluginAvailability._(
       {for (final id in missingIds.keys) id},
       missingIds,
+      perChannel,
     );
   }
 }
 
 /// Splits [channels] by whether this device can play them, using [availability].
 PlayableChannels playableChannels(
-  ScheduleCache cache,
   List<PlayheadChannel> channels,
   PluginAvailability availability,
 ) {
@@ -216,7 +232,7 @@ PlayableChannels playableChannels(
   final blockers = <MissingPlugin>[];
   final seen = <String>{};
   for (final channel in channels) {
-    final ids = requirementsOf(cache, channel.id).keys;
+    final ids = availability.requirementsFor(channel.id);
     if (availability.canPlay(ids)) {
       visible.add(channel);
       continue;
@@ -242,37 +258,16 @@ PlayableChannels playableChannels(
   );
 }
 
-/// The plugins a channel's cached guide needs, one entry per plugin id (the
-/// strictest minimum wins).
-/// How far ahead a channel's requirements are read.
+/// The plugins a channel's cached guide needs, read straight from the cache.
 ///
-/// The question this answers is "can this device play this channel", asked while
-/// the app is starting, so it is about what the channel airs now — not about every
-/// program the cache holds for the next two days. The whole window cost a 1.4 s
-/// freeze on the box: fifty channels of a 48 h window is ~70k entries, and each one
-/// is a JSON blob that has to be decoded to be asked whether it needs a plugin.
-///
-/// Six hours is the compromise, and it errs in the direction that hurts less: a
-/// channel that plays fine now stays visible even if it needs a plugin the day
-/// after tomorrow, because hiding what works is the worse of the two mistakes.
-const requirementLookahead = Duration(hours: 6);
-
+/// The cache records this answer when it writes the guide (see
+/// `ScheduleCache.applySnapshot`), so this is the fallback: it is used for a channel
+/// the record has nothing about, and costs one range read of that channel only.
 Map<String, EpgRequirement> requirementsOf(ScheduleCache cache, String channelId) {
-  final out = <String, EpgRequirement>{};
   final now = cache.now();
-  for (final entry in cache.entriesInRange(channelId, now, now.add(requirementLookahead))) {
-    for (final requirement in entry.requires) {
-      final existing = out[requirement.id];
-      if (existing == null) {
-        out[requirement.id] = requirement;
-        continue;
-      }
-      final oldMin = existing.minVersion;
-      final newMin = requirement.minVersion;
-      if (newMin != null && (oldMin == null || comparePluginVersions(newMin, oldMin) > 0)) {
-        out[requirement.id] = requirement;
-      }
-    }
-  }
-  return out;
+  return requirementsOfEntries(
+    cache.entriesInRange(channelId, now, now.add(requirementLookahead)),
+    from: now,
+    until: now.add(requirementLookahead),
+  );
 }

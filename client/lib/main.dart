@@ -687,8 +687,10 @@ Future<void> main() async {
   BootTrace.mark('main:binding');
   AppConfig.loadConfigFile();
   BootTrace.mark('main:config_file');
+  final prefsClock = Stopwatch()..start();
   AppConfig.applyStoredConnection((await SettingsService.create()).connection);
   BootTrace.mark('main:stored_connection');
+  Log.info('boot', 'settings: the first call on the preference store took ${prefsClock.elapsedMilliseconds}ms');
   initLogging(
     env: Platform.environment,
     file: AppConfig.fileSettings,
@@ -736,6 +738,13 @@ Future<void> main() async {
   BootTrace.mark('main:prefetch_started');
   runApp(const PlayheadSpikeApp());
   BootTrace.mark('main:runapp');
+  // Says whether the first-call cost above was the store or a platform channel the
+  // engine was not answering yet: the same round trip, once frames are running.
+  WidgetsBinding.instance.addPostFrameCallback((_) async {
+    final settings = await SettingsService.create();
+    final ms = await settings.timeStoreRoundTrip();
+    Log.info('boot', 'settings: the same store round trip after the first frame took ${ms}ms');
+  });
   WidgetsBinding.instance.addPostFrameCallback((_) => BootTrace.mark('first_frame'));
   // When the launcher started this process right after an update, confirm
   // the new version once it has stayed up for the healthy window (no-op
@@ -1416,7 +1425,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
       _cacheSub = _cache.changes.listen(_onCacheChange);
       // A channel whose plugin this device does not have is left out: offering it
       // would only produce an error screen (lib/plugin/channel_filter.dart).
-      final playable = playableChannels(_cache, channels, _runtime.availability);
+      final playable = playableChannels(channels, _runtime.availability);
       if (playable.allHiddenByPlugins) {
         Log.warn('player', 'boot: every channel needs a plugin this device lacks');
       }
@@ -1841,6 +1850,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
       // awaits anything for this; see _currentChannelRules' doc comment.
       final channelRulesFuture = _streamPrefs.ensureChannelRules(target.id);
       var upcoming = _upcomingFromCache(target.id, now);
+      BootTrace.mark('load:upcoming');
       if (upcoming.isEmpty) {
         final coldStart = _cache.allEntries(target.id).isEmpty;
         if (coldStart) Log.info('player', 'cold start: nothing cached for channel ${target.number}, waiting for the guide');
@@ -1865,7 +1875,9 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
         return;
       }
 
+    BootTrace.mark('load:rules_awaited');
     _currentChannelRules = await channelRulesFuture;
+      BootTrace.mark('load:rules');
       if (generation != _loadGeneration) return;
 
       _known = upcoming;
@@ -1875,6 +1887,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
       _epgLoadedUntil = upcoming.map((e) => e.endAt).reduce((a, b) => a.isAfter(b) ? a : b);
       final loaded = <ChannelEntry>[];
       await _expandInto(loaded, generation, notBefore: now);
+      BootTrace.mark('load:expanded');
       if (generation != _loadGeneration) return;
       if (loaded.isEmpty) {
         Log.error('player', 'channel load failed: nothing playable scheduled for channel ${target.number}');
@@ -2171,6 +2184,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
     final ({VideoPlayback playback, Duration startOffset}) opened;
     try {
       opened = await _createController(entry, seekTo: initialSeek);
+      BootTrace.mark('load:opened');
     } on UnsupportedMediaException catch (e) {
       // The program on air right now cannot be played here. Nothing is left
       // half-open and nothing plays: the card says why, and the channel returns
@@ -2194,11 +2208,14 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
     // follows corrects it slowly, once there is real audio on the wire.
     final knownLevel = _knownLevel(entry);
     final boost = await _applyBoost([?knownLevel]);
+    BootTrace.mark('load:boost');
     _itemLevel = knownLevel;
     _itemGain = knownLevel != null ? _volumeFor(knownLevel, boostDb: boost) : _enteringVolume(boostDb: boost);
     try {
       await controller.setVolume(_itemGain);
+      BootTrace.mark('load:volume');
       await controller.play();
+      BootTrace.mark('load:playing');
     } catch (_) {
       unawaited(disposeController(controller));
       rethrow;
@@ -3593,7 +3610,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
       // The availability snapshot is refreshed off this path; until it lands, the
       // list is filtered with the answer that was current a moment ago.
       unawaited(_runtime.refreshAvailability());
-      final fresh = playableChannels(_cache, _cache.channels(), _runtime.availability).visible;
+      final fresh = playableChannels(_cache.channels(), _runtime.availability).visible;
       if (fresh.isNotEmpty) {
         final currentId = _channels[_channelIndex].id;
         final at = fresh.indexWhere((c) => c.id == currentId);

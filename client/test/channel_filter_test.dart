@@ -55,8 +55,36 @@ void main() {
     dir.deleteSync(recursive: true);
   });
 
+  test('a recorded requirement is the answer, even when the guide no longer holds it', () async {
+    // The record is written with the guide; the rows age out of the six hour window
+    // hours before the next sync rewrites it. Reading the guide then finds nothing,
+    // and the channel must stay hidden anyway — the same rule as an unreachable
+    // backend: unknown hides, it never offers a channel that may not play.
+    final path = '${dir.path}/recorded.db';
+    final writer = ScheduleCache.open(path, clock: () => _t0);
+    writer.replaceChannels([PlayheadChannel(id: 'solo', number: 1, name: 'Solo')]);
+    writer.applySnapshot({
+      'solo': [
+        _entry(
+          id: 's1',
+          channelId: 'solo',
+          requires: const [EpgRequirement(id: 'fake', minVersion: '1.0.0', config: {'url': 'u'})],
+        ),
+      ],
+    }, from: _t0);
+    writer.close();
+
+    final later = ScheduleCache.open(path, clock: () => _t0.add(const Duration(hours: 7)));
+    addTearDown(later.close);
+    // Proof that the guide read alone would answer nothing: the entry is gone from
+    // the window the question is asked about.
+    expect(requirementsOf(later, 'solo'), isEmpty);
+    final availability = await PluginAvailability.compute(later, later.channels(), null);
+    expect(playableChannels(later.channels(), availability).hidden.map((h) => h.channel.id), ['solo']);
+  });
+
   test('a channel without requirements is always visible', () {
-    final result = playableChannels(cache, cache.channels(), PluginAvailability.allUsable);
+    final result = playableChannels(cache.channels(), PluginAvailability.allUsable);
     expect(result.visible.map((c) => c.id), contains('plain'));
     expect(result.hidden, isEmpty);
   });
@@ -122,13 +150,13 @@ void main() {
   });
 
   test('a channel with no cached entry stays visible', () {
-    final result = playableChannels(cache, cache.channels(), PluginAvailability.allUsable);
+    final result = playableChannels(cache.channels(), PluginAvailability.allUsable);
     expect(result.visible.map((c) => c.id), contains('empty'));
   });
 
   test('a channel needing a plugin that is not installed is hidden', () async {
     final availability = await PluginAvailability.compute(cache, cache.channels(), _api(installed: const []));
-    final result = playableChannels(cache, cache.channels(), availability);
+    final result = playableChannels(cache.channels(), availability);
 
     expect(result.visible.map((c) => c.id), isNot(contains('plugin')));
     expect(result.hidden.single.channel.id, 'plugin');
@@ -140,20 +168,20 @@ void main() {
     final availability = await PluginAvailability.compute(
         cache, cache.channels(), _api(installed: _installedSection('1.2.0')));
     expect(availability.isEmpty, isTrue);
-    expect(playableChannels(cache, cache.channels(), availability).hidden, isEmpty);
+    expect(playableChannels(cache.channels(), availability).hidden, isEmpty);
   });
 
   test('an installed plugin older than the guide needs hides the channel', () async {
     final availability = await PluginAvailability.compute(
         cache, cache.channels(), _api(installed: _installedSection('0.9.0')));
-    final result = playableChannels(cache, cache.channels(), availability);
+    final result = playableChannels(cache.channels(), availability);
     expect(result.hidden.single.reason, contains('1.0.0'));
   });
 
   test('a plugin that is only turned off says this remote can fix it', () async {
     final availability = await PluginAvailability.compute(
         cache, cache.channels(), _api(installed: _installedSection('1.2.0', enabled: false)));
-    final result = playableChannels(cache, cache.channels(), availability);
+    final result = playableChannels(cache.channels(), availability);
 
     expect(result.hidden.single.reason, contains('turned off'));
     expect(result.nextStep, contains('Settings > Plugins'));
@@ -161,7 +189,7 @@ void main() {
 
   test('a plugin that is not installed says the admin installs it', () async {
     final availability = await PluginAvailability.compute(cache, cache.channels(), _api(installed: const []));
-    final result = playableChannels(cache, cache.channels(), availability);
+    final result = playableChannels(cache.channels(), availability);
 
     expect(result.nextStep, contains('admin'));
     expect(result.nextStep, isNot(contains('Settings > Plugins')));
@@ -216,6 +244,7 @@ PlayheadApi _api({required List<Map<String, dynamic>> installed, bool configured
         headers: {'content-type': 'application/json'},
       ));
   return PlayheadApi(baseUrl: 'http://backend.test:9394', client: client);
+
 }
 
 List<Map<String, dynamic>> _installedSection(String version, {bool enabled = true}) => [

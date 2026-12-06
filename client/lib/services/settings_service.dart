@@ -296,6 +296,22 @@ class SettingsService implements UpdateNoticeStore {
     return settings;
   }
 
+  /// How long one round trip to the preference store takes right now, in ms.
+  ///
+  /// The first call at startup is expensive (367 ms measured on the box) and the
+  /// question is *why*: a slow store, or an engine that is not answering platform
+  /// channels yet during boot. Asking again after the first frame separates the two
+  /// — if this returns a few milliseconds, the cost was the startup, not the store.
+  Future<int> timeStoreRoundTrip() async {
+    final clock = Stopwatch()..start();
+    try {
+      await _prefs.reload();
+    } catch (_) {
+      // A store that cannot reload still answers the question with its timing.
+    }
+    return clock.elapsedMilliseconds;
+  }
+
   String? get lastWatchedChannelId => _prefs.getString(_lastWatchedKey);
 
   List<String> get recentChannelIds => _prefs.getStringList(_recentChannelsKey) ?? const [];
