@@ -28,6 +28,7 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
+
 import 'video/playback_capability.dart';
 import 'video/video_engine.dart';
 
@@ -67,11 +68,15 @@ import 'pages/mosaic_page.dart';
 import 'pages/pairing_page.dart';
 import 'pages/server_url_page.dart';
 import 'services/device_identity.dart';
-import 'services/pairing_boot.dart' show BootRoute, ServerUrlResolver, decideBootRoute;
+import 'services/pairing_boot.dart'
+    show BootRoute, ServerUrlResolver, decideBootRoute;
 import 'util/controller_lifecycle.dart';
 import 'util/open_retry.dart';
-import 'epg_guide.dart' as guide show defaultTailAttributionCap, tailAttributionCap;
-import 'epg_guide.dart' show buildGuideCells, guideContextLookback, guideContextReachFor;
+import 'epg_guide.dart'
+    as guide
+    show defaultTailAttributionCap, tailAttributionCap;
+import 'epg_guide.dart'
+    show buildGuideCells, guideContextLookback, guideContextReachFor;
 import 'osd_subject.dart';
 import 'playback_promotion.dart';
 import 'playback_stall.dart';
@@ -120,7 +125,9 @@ class AppConfig {
   // ships with `defaultChannelSwitchDelaySeconds`; a test boot starts with none,
   // because every suite written before the delay expects the picture to change
   // on the key press (`overrideForTest` resets it).
-  static Duration _channelSwitchDelayDefault = Duration(seconds: defaultChannelSwitchDelaySeconds);
+  static Duration _channelSwitchDelayDefault = Duration(
+    seconds: defaultChannelSwitchDelaySeconds,
+  );
   // The config file's settings (lib/config/config_file.dart), read once at
   // boot by loadConfigFile. A packaged install configures itself here; each
   // getter below falls back to it when neither a test override nor a
@@ -145,57 +152,68 @@ class AppConfig {
 
   /// The file's value when it has one, else the typed one.
   static Map<String, Object?> get _withStored => {
-        ..._stored.toStored(),
-        for (final e in _file.entries)
-          if (!(e.value is String && (e.value as String).isEmpty)) e.key: e.value,
-      };
+    ..._stored.toStored(),
+    for (final e in _file.entries)
+      if (!(e.value is String && (e.value as String).isEmpty)) e.key: e.value,
+  };
 
   /// True when the player has what it needs to start (media server, key, backend).
   static bool get isConnectionConfigured =>
-      jellyfinUrl.isNotEmpty && jellyfinApiKey.isNotEmpty && playheadBaseUrl.isNotEmpty;
+      jellyfinUrl.isNotEmpty &&
+      jellyfinApiKey.isNotEmpty &&
+      playheadBaseUrl.isNotEmpty;
 
   /// The config file's settings as read at boot (for the logger's level).
   static Map<String, Object?> get fileSettings => _file;
 
   static String get jellyfinUrl => resolveStringSetting(
-      override: _jellyfinUrl, define: const String.fromEnvironment('JELLYFIN_URL'), file: _withStored, key: 'jellyfin_url');
+    override: _jellyfinUrl,
+    define: const String.fromEnvironment('JELLYFIN_URL'),
+    file: _withStored,
+    key: 'jellyfin_url',
+  );
   static String get jellyfinApiKey => resolveStringSetting(
-      override: _jellyfinApiKey,
-      define: const String.fromEnvironment('JELLYFIN_API_KEY'),
-      file: _withStored,
-      key: 'jellyfin_api_key');
+    override: _jellyfinApiKey,
+    define: const String.fromEnvironment('JELLYFIN_API_KEY'),
+    file: _withStored,
+    key: 'jellyfin_api_key',
+  );
   // Playhead TV backend (Go) that materializes the schedule — see docs/ARCHITECTURE.md.
   static String get playheadBaseUrl => resolveStringSetting(
-      override: _playheadBaseUrl,
-      define: const String.fromEnvironment('PLAYHEADTV_BASE_URL'),
-      file: _withStored,
-      key: 'playhead_base_url');
+    override: _playheadBaseUrl,
+    define: const String.fromEnvironment('PLAYHEADTV_BASE_URL'),
+    file: _withStored,
+    key: 'playhead_base_url',
+  );
   // Optional: device token for the Auth flow. Empty = no Authorization header
   // is sent, which matches a backend running without auth.
   static String get playheadDeviceToken => resolveStringSetting(
-      override: _playheadDeviceToken,
-      define: const String.fromEnvironment('PLAYHEADTV_DEVICE_TOKEN'),
-      file: _withStored,
-      key: 'playhead_device_token');
+    override: _playheadDeviceToken,
+    define: const String.fromEnvironment('PLAYHEADTV_DEVICE_TOKEN'),
+    file: _withStored,
+    key: 'playhead_device_token',
+  );
   // Optional: if empty, automatically resolves the channel with the lowest
   // `number` via GET /channels instead of requiring the operator to know an ID
   // up front.
   static String get playheadChannelIdDefine => resolveStringSetting(
-      override: _playheadChannelId,
-      define: const String.fromEnvironment('PLAYHEADTV_CHANNEL_ID'),
-      file: _file,
-      key: 'playhead_channel_id');
+    override: _playheadChannelId,
+    define: const String.fromEnvironment('PLAYHEADTV_CHANNEL_ID'),
+    file: _file,
+    key: 'playhead_channel_id',
+  );
 
   // How many programs ahead of the one on air the player keeps resolved and
   // ready (the "working set"). Short items (music videos) want a larger
   // number than long ones, hence a setting: `--dart-define=WORKING_SET_SIZE=`.
   static int get workingSetSize => resolveIntSetting(
-      override: _workingSetSize,
-      defined: const bool.hasEnvironment('WORKING_SET_SIZE'),
-      define: const int.fromEnvironment('WORKING_SET_SIZE'),
-      file: _file,
-      key: 'working_set_size',
-      fallback: defaultWorkingSetSize);
+    override: _workingSetSize,
+    defined: const bool.hasEnvironment('WORKING_SET_SIZE'),
+    define: const int.fromEnvironment('WORKING_SET_SIZE'),
+    file: _file,
+    key: 'working_set_size',
+    fallback: defaultWorkingSetSize,
+  );
   // How often the background syncer refreshes the offline cache from the
   // backend (`--dart-define=EPG_SYNC_INTERVAL_MINUTES=`). Offline tolerance is
   // the window minus the time since the last refresh, so keep it well below
@@ -203,22 +221,25 @@ class AppConfig {
   static Duration get cacheSyncInterval =>
       _cacheSyncInterval ??
       Duration(
-          minutes: resolveIntSetting(
-              override: null,
-              defined: const bool.hasEnvironment('EPG_SYNC_INTERVAL_MINUTES'),
-              define: const int.fromEnvironment('EPG_SYNC_INTERVAL_MINUTES'),
-              file: _file,
-              key: 'epg_sync_interval_minutes',
-              fallback: defaultCacheSyncMinutes));
+        minutes: resolveIntSetting(
+          override: null,
+          defined: const bool.hasEnvironment('EPG_SYNC_INTERVAL_MINUTES'),
+          define: const int.fromEnvironment('EPG_SYNC_INTERVAL_MINUTES'),
+          file: _file,
+          key: 'epg_sync_interval_minutes',
+          fallback: defaultCacheSyncMinutes,
+        ),
+      );
   // What "Start in full screen" is when the user never chose (desktop only):
   // the PLAYHEADTV_FULLSCREEN environment variable, else `start_fullscreen` in
   // the config file, else on. The Settings toggle, once used, wins over it.
   static bool get startFullScreenDefault => resolveBoolSetting(
-      override: _startFullScreen,
-      envValue: Platform.environment['PLAYHEADTV_FULLSCREEN'],
-      file: _file,
-      key: 'start_fullscreen',
-      fallback: true);
+    override: _startFullScreen,
+    envValue: Platform.environment['PLAYHEADTV_FULLSCREEN'],
+    file: _file,
+    key: 'start_fullscreen',
+    fallback: true,
+  );
   // Which video engine plays (see video/video_engine.dart): the
   // PLAYHEADTV_VIDEO_ENGINE environment variable, else `video_engine` in the
   // config file. Null when neither is set: the choice saved in Settings applies,
@@ -241,36 +262,43 @@ class AppConfig {
 
   // The preload lead when the user never chose one in Settings:
   // `preload_lead_seconds` in the config file, else 20 seconds.
-  static int get preloadLeadDefaultSeconds => sanitizePreloadLeadSeconds(_file['preload_lead_seconds']);
+  static int get preloadLeadDefaultSeconds =>
+      sanitizePreloadLeadSeconds(_file['preload_lead_seconds']);
 
   // The dim level when the user never chose one in Settings:
   // `dim_level_percent` in the config file (10 to 80, steps of 10), else 50.
-  static int get dimLevelDefaultPercent => sanitizeDimLevelPercent(_file['dim_level_percent']);
+  static int get dimLevelDefaultPercent =>
+      sanitizeDimLevelPercent(_file['dim_level_percent']);
 
   // The dim level in force: the user's Settings choice, else the installation
   // default.
-  static int configuredDimLevel(SettingsService settings) => settings.dimLevelPercent ?? dimLevelDefaultPercent;
+  static int configuredDimLevel(SettingsService settings) =>
+      settings.dimLevelPercent ?? dimLevelDefaultPercent;
 
   // Whether the dimmer comes back on at launch: only if the viewer left it on.
-  static bool configuredDimActive(SettingsService settings) => settings.dimActive ?? false;
+  static bool configuredDimActive(SettingsService settings) =>
+      settings.dimActive ?? false;
 
   // The configured preload lead (before the adaptive growth): a test override
   // (not clamped, so a test can shrink it), else the user's Settings choice,
   // else the installation default.
   static Duration configuredPreloadLead(SettingsService settings) =>
-      _preloadLead ?? Duration(seconds: settings.preloadLeadSeconds ?? preloadLeadDefaultSeconds);
+      _preloadLead ??
+      Duration(
+        seconds: settings.preloadLeadSeconds ?? preloadLeadDefaultSeconds,
+      );
 
   // Leveling: measure each piece of audio on the device and pull the player's
   // volume down to a common target (`loudness_enabled`/`loudness_target_lufs`
   // in the config file). On by default: without it a channel change between a
   // quiet film and a loud cartoon is a 9 dB jump.
   static bool get loudnessEnabled => resolveBoolSetting(
-        override: null,
-        envValue: const String.fromEnvironment('LOUDNESS_LEVELING'),
-        file: _file,
-        key: 'loudness_enabled',
-        fallback: true,
-      );
+    override: null,
+    envValue: const String.fromEnvironment('LOUDNESS_LEVELING'),
+    file: _file,
+    key: 'loudness_enabled',
+    fallback: true,
+  );
 
   static double get loudnessTargetLufs => readLoudnessTarget(_file);
 
@@ -281,11 +309,13 @@ class AppConfig {
   static double get loudnessMaxBoostDb => readLoudnessMaxBoost(_file);
 
   // Base of the preload retry back-off, shrunk by tests.
-  static Duration get preloadRetryBase => _preloadRetryBase ?? defaultPreloadRetryBase;
+  static Duration get preloadRetryBase =>
+      _preloadRetryBase ?? defaultPreloadRetryBase;
 
   // How long a channel load may run before a further switch stops waiting
   // for it (see _switchToChannelIndex); shrunk by tests.
-  static Duration get channelLoadStallBound => _channelLoadStallBound ?? defaultChannelLoadStallBound;
+  static Duration get channelLoadStallBound =>
+      _channelLoadStallBound ?? defaultChannelLoadStallBound;
 
   // Where the offline cache lives, only overridden by integration tests; null
   // (the app) means the platform's application support/cache directories.
@@ -316,7 +346,8 @@ class AppConfig {
   }) {
     // Not part of the app's config: the guide's tail cap, shrunk by tests so a
     // tail goes past it within seconds. Every override resets it.
-    guide.tailAttributionCap = tailAttributionCap ?? guide.defaultTailAttributionCap;
+    guide.tailAttributionCap =
+        tailAttributionCap ?? guide.defaultTailAttributionCap;
     // A new configuration is a new app: forget the previous run's cache,
     // syncer and shared runtime. Without an explicit directory each override
     // gets a fresh one, so a test never inherits another's cache.
@@ -335,7 +366,9 @@ class AppConfig {
     _preloadRetryBase = preloadRetryBase;
     _channelLoadStallBound = channelLoadStallBound;
     _channelSwitchDelayDefault = channelSwitchDelay;
-    _cacheDir = cacheDir ?? Directory.systemTemp.createTempSync('playheadtv_cache_').path;
+    _cacheDir =
+        cacheDir ??
+        Directory.systemTemp.createTempSync('playheadtv_cache_').path;
   }
 }
 
@@ -380,7 +413,8 @@ const channelInputMaxDigits = 3;
 class ChannelEntry {
   final String id;
   final String label;
-  final Duration clipDuration; // item duration in the schedule (epg_entry end_at - start_at)
+  final Duration
+  clipDuration; // item duration in the schedule (epg_entry end_at - start_at)
   // The EPG's real, wall-clock scheduled start (epg_entry.start_at) — see
   // issue #9. `clipDuration` alone only says how long to play the item once
   // started; `startAt` is what lets _crossfadeTo tell an interior schedule
@@ -389,6 +423,7 @@ class ChannelEntry {
   final DateTime startAt;
   final int programOrdinal;
   final EpgEntry? program;
+
   /// The unit's video file, when the guide said what it is: the player asks the
   /// device whether it can decode it before it builds a player for it (see
   /// lib/video/playback_capability.dart). Null means "nobody knows", which is
@@ -401,13 +436,18 @@ class ChannelEntry {
   // The unit plays from here for `clipDuration`, so every seek into it (a
   // preload, a tune-in in the middle, a resync) is relative to this offset.
   final Duration itemOffset;
-  const ChannelEntry(this.id, this.label, this.clipDuration, this.startAt,
-      {this.programOrdinal = 0,
-      this.program,
-      this.videoCodec,
-      this.width,
-      this.height,
-      this.itemOffset = Duration.zero});
+  const ChannelEntry(
+    this.id,
+    this.label,
+    this.clipDuration,
+    this.startAt, {
+    this.programOrdinal = 0,
+    this.program,
+    this.videoCodec,
+    this.width,
+    this.height,
+    this.itemOffset = Duration.zero,
+  });
 
   // What the OSD shows: the guide program this unit belongs to (a tail's
   // generic title and whole span, not its clip's).
@@ -421,19 +461,28 @@ class ChannelEntry {
 /// any with a non-positive duration, are dropped (see AGENTS.md on bad
 /// durations). Requires [program] to be resolved (see
 /// PlayheadApi.resolveCatalog).
-List<ChannelEntry> unitsOfProgram(EpgEntry program, int ordinal, {DateTime? notBefore}) {
+List<ChannelEntry> unitsOfProgram(
+  EpgEntry program,
+  int ordinal, {
+  DateTime? notBefore,
+}) {
   if (!program.isTailGroup) {
     final ext = program.externalId;
     if (ext == null || !program.endAt.isAfter(program.startAt)) return const [];
     if (notBefore != null && !program.endAt.isAfter(notBefore)) return const [];
     return [
-      ChannelEntry(ext, program.displayTitle, program.endAt.difference(program.startAt), program.startAt,
-          programOrdinal: ordinal,
-          program: program,
-          videoCodec: program.videoCodec,
-          width: program.width,
-          height: program.height,
-          itemOffset: Duration(milliseconds: program.itemOffsetMs)),
+      ChannelEntry(
+        ext,
+        program.displayTitle,
+        program.endAt.difference(program.startAt),
+        program.startAt,
+        programOrdinal: ordinal,
+        program: program,
+        videoCodec: program.videoCodec,
+        width: program.width,
+        height: program.height,
+        itemOffset: Duration(milliseconds: program.itemOffsetMs),
+      ),
     ];
   }
   return [
@@ -441,12 +490,17 @@ List<ChannelEntry> unitsOfProgram(EpgEntry program, int ordinal, {DateTime? notB
       if (clip.externalId != null &&
           clip.endAt.isAfter(clip.startAt) &&
           (notBefore == null || clip.endAt.isAfter(notBefore)))
-        ChannelEntry(clip.externalId!, clip.title ?? program.displayTitle, clip.endAt.difference(clip.startAt), clip.startAt,
-            programOrdinal: ordinal,
-            program: program,
-            videoCodec: clip.videoCodec,
-            width: clip.width,
-            height: clip.height),
+        ChannelEntry(
+          clip.externalId!,
+          clip.title ?? program.displayTitle,
+          clip.endAt.difference(clip.startAt),
+          clip.startAt,
+          programOrdinal: ordinal,
+          program: program,
+          videoCodec: clip.videoCodec,
+          width: clip.width,
+          height: clip.height,
+        ),
   ];
 }
 
@@ -458,7 +512,10 @@ List<ChannelEntry> unitsOfProgram(EpgEntry program, int ordinal, {DateTime? notB
 /// started), so the boot prefetch asks the backend for exactly the url that
 /// playback is about to need. Null when nothing is playable yet: the cache
 /// knows nothing, or the first program already ended.
-({ChannelEntry entry, Duration seek, Duration position})? headUnitOf(List<EpgEntry> upcoming, DateTime now) {
+({ChannelEntry entry, Duration seek, Duration position})? headUnitOf(
+  List<EpgEntry> upcoming,
+  DateTime now,
+) {
   if (upcoming.isEmpty) return null;
   final units = unitsOfProgram(upcoming.first, 0, notBefore: now);
   if (units.isEmpty) return null;
@@ -492,7 +549,8 @@ Future<void> prefetchFirstChannel() async {
   try {
     final settings = await SettingsService.create();
     final channelId = settings.lastWatchedChannelId;
-    if (channelId == null) return; // the mosaic is the first screen: no route yet
+    if (channelId == null)
+      return; // the mosaic is the first screen: no route yet
     final runtime = await OfflineRuntime.ensure();
     final now = DateTime.now().toUtc();
     final upcoming = runtime.cache
@@ -502,18 +560,30 @@ Future<void> prefetchFirstChannel() async {
     final head = headUnitOf(upcoming, now);
     final program = head?.entry.program;
     final itemId = program?.catalogItemId;
-    if (head == null || program == null || itemId == null || itemId.isEmpty) return;
+    if (head == null || program == null || itemId == null || itemId.isEmpty)
+      return;
     final requires = program.requires;
     if (requires.isEmpty) return;
     if (StreamCache.instance.lookup(itemId, head.position) != null) return;
     final stream = await runtime.api
-        .playUrl(itemId, startAt: head.position, modes: pluginPlaybackModes(videoEngine))
+        .playUrl(
+          itemId,
+          startAt: head.position,
+          modes: pluginPlaybackModes(videoEngine),
+        )
         .timeout(const Duration(seconds: 30));
     StreamCache.instance.store(itemId, head.position, stream);
-    Log.info('player', 'boot prefetch: item ${head.entry.id} resolved by "${requires.first.id}" in '
-        '${started.elapsedMilliseconds}ms (start=${head.position.inSeconds}s, mode=${stream.mode})');
+    Log.info(
+      'player',
+      'boot prefetch: item ${head.entry.id} resolved by "${requires.first.id}" in '
+          '${started.elapsedMilliseconds}ms (start=${head.position.inSeconds}s, mode=${stream.mode})',
+    );
   } on Object catch (e) {
-    Log.debug('player', 'boot prefetch did nothing (${started.elapsedMilliseconds}ms)', error: e);
+    Log.debug(
+      'player',
+      'boot prefetch did nothing (${started.elapsedMilliseconds}ms)',
+      error: e,
+    );
   }
 }
 
@@ -523,7 +593,8 @@ Future<void> prefetchFirstChannel() async {
 /// appending clips to a run that reaches the end of its window). [extraUnits]
 /// are the new clips of that run, only when it was already expanded into
 /// playable units ([knownExpanded] covers it). Null when nothing grew.
-({List<EpgEntry> known, DateTime cursor, List<ChannelEntry> extraUnits})? growKnown({
+({List<EpgEntry> known, DateTime cursor, List<ChannelEntry> extraUnits})?
+growKnown({
   required List<EpgEntry> known,
   required int knownExpanded,
   required DateTime cursor,
@@ -534,14 +605,22 @@ Future<void> prefetchFirstChannel() async {
   final last = known.isEmpty ? null : known.last;
   final longer = last == null || !last.isTailGroup
       ? null
-      : valid.where((e) => e.isTailGroup && e.startAt == last.startAt && e.endAt.isAfter(last.endAt)).firstOrNull;
+      : valid
+            .where(
+              (e) =>
+                  e.isTailGroup &&
+                  e.startAt == last.startAt &&
+                  e.endAt.isAfter(last.endAt),
+            )
+            .firstOrNull;
   if (fresh.isEmpty && longer == null) return null;
   var extra = const <ChannelEntry>[];
   var next = known;
   var newCursor = cursor;
   if (longer != null) {
     final ordinal = known.length - 1;
-    if (ordinal < knownExpanded) extra = unitsOfProgram(longer, ordinal, notBefore: last!.endAt);
+    if (ordinal < knownExpanded)
+      extra = unitsOfProgram(longer, ordinal, notBefore: last!.endAt);
     next = [...known.take(ordinal), longer];
     if (longer.endAt.isAfter(newCursor)) newCursor = longer.endAt;
   }
@@ -637,7 +716,6 @@ const playbackBufferMaxMs = 30000;
 // plugin feeding a stream it copies, never transcodes, which is what makes a
 // plugin channel playable here at all.
 
-
 String streamUrl(String itemId) =>
     '${AppConfig.jellyfinUrl}/Videos/$itemId/stream?Static=true&ApiKey=${AppConfig.jellyfinApiKey}';
 
@@ -651,7 +729,8 @@ String jellyfinImageUrl(String itemId, String tag, {int maxWidth = 400}) =>
 /// what an episode shows, and its tag is not on the episode's own metadata
 /// (tried against a real library: 200, image/jpeg). A 404 means the source has
 /// no fanart for it, and the panel then keeps its plain dark background.
-String jellyfinBackdropUrl(String itemId, {String? tag, int maxWidth = 1920}) => tag == null
+String jellyfinBackdropUrl(String itemId, {String? tag, int maxWidth = 1920}) =>
+    tag == null
     ? '${AppConfig.jellyfinUrl}/Items/$itemId/Images/Backdrop/0?maxWidth=$maxWidth&ApiKey=${AppConfig.jellyfinApiKey}'
     : '${AppConfig.jellyfinUrl}/Items/$itemId/Images/Backdrop?tag=$tag&maxWidth=$maxWidth&ApiKey=${AppConfig.jellyfinApiKey}';
 
@@ -662,7 +741,9 @@ String jellyfinBackdropUrl(String itemId, {String? tag, int maxWidth = 1920}) =>
 Future<void> applyStartupFullScreen() async {
   final settings = await SettingsService.create();
   BootTrace.mark('fullscreen:settings');
-  await FullScreenController.shared.apply(settings.startFullScreen(AppConfig.startFullScreenDefault));
+  await FullScreenController.shared.apply(
+    settings.startFullScreen(AppConfig.startFullScreenDefault),
+  );
   BootTrace.mark('fullscreen:applied');
 }
 
@@ -691,7 +772,10 @@ Future<void> main() async {
   final prefsClock = Stopwatch()..start();
   AppConfig.applyStoredConnection((await SettingsService.create()).connection);
   BootTrace.mark('main:stored_connection');
-  Log.info('boot', 'settings: the first call on the preference store took ${prefsClock.elapsedMilliseconds}ms');
+  Log.info(
+    'boot',
+    'settings: the first call on the preference store took ${prefsClock.elapsedMilliseconds}ms',
+  );
   initLogging(
     env: Platform.environment,
     file: AppConfig.fileSettings,
@@ -710,9 +794,19 @@ Future<void> main() async {
   // opening a schedule cache, so only a configured install prewarms.
   if (AppConfig.isConnectionConfigured) {
     final prewarm = Stopwatch()..start();
-    unawaited(OfflineRuntime.ensure().then(
-        (_) => Log.info('cache', 'offline runtime opened in ${prewarm.elapsedMilliseconds}ms (boot prewarm)'),
-        onError: (Object e) => Log.warn('cache', 'prewarming the offline runtime failed', error: e)));
+    unawaited(
+      OfflineRuntime.ensure().then(
+        (_) => Log.info(
+          'cache',
+          'offline runtime opened in ${prewarm.elapsedMilliseconds}ms (boot prewarm)',
+        ),
+        onError: (Object e) => Log.warn(
+          'cache',
+          'prewarming the offline runtime failed',
+          error: e,
+        ),
+      ),
+    );
   }
   // A device with no reachable log file needs the log on screen to be readable
   // at all, so the peek build also records every level.
@@ -725,11 +819,14 @@ Future<void> main() async {
   }
   await applyStartupFullScreen();
   BootTrace.mark('fullscreen_applied');
-  selectVideoEngine(resolveVideoEngineKind(
-    AppConfig.videoEngineSetting ?? (await SettingsService.create()).videoEngine,
-    isAndroid: Platform.isAndroid,
-    onFallback: (reason) => Log.warn('video', 'using fvp: $reason'),
-  ));
+  selectVideoEngine(
+    resolveVideoEngineKind(
+      AppConfig.videoEngineSetting ??
+          (await SettingsService.create()).videoEngine,
+      isAndroid: Platform.isAndroid,
+      onFallback: (reason) => Log.warn('video', 'using fvp: $reason'),
+    ),
+  );
   Log.info('video', 'engine: ${videoEngine.name}');
   videoEngine.register();
   BootTrace.mark('engine_registered');
@@ -745,9 +842,14 @@ Future<void> main() async {
   WidgetsBinding.instance.addPostFrameCallback((_) async {
     final settings = await SettingsService.create();
     final ms = await settings.timeStoreRoundTrip();
-    Log.info('boot', 'settings: the same store round trip after the first frame took ${ms}ms');
+    Log.info(
+      'boot',
+      'settings: the same store round trip after the first frame took ${ms}ms',
+    );
   });
-  WidgetsBinding.instance.addPostFrameCallback((_) => BootTrace.mark('first_frame'));
+  WidgetsBinding.instance.addPostFrameCallback(
+    (_) => BootTrace.mark('first_frame'),
+  );
   // When the launcher started this process right after an update, confirm
   // the new version once it has stayed up for the healthy window (no-op
   // otherwise); an unconfirmed update is rolled back by the next start.
@@ -830,7 +932,11 @@ class PlayheadSpikeApp extends StatelessWidget {
       // The form-factor host is ABOVE the UI scale host because the scale
       // depends on the form factor.
       builder: (context, child) => ClientFormFactorHost(
-        child: UiScaleHost(child: BackKeyGuard(child: UpdateOverlayHost(child: child ?? const SizedBox.shrink()))),
+        child: UiScaleHost(
+          child: BackKeyGuard(
+            child: UpdateOverlayHost(child: child ?? const SizedBox.shrink()),
+          ),
+        ),
       ),
       theme: ThemeData.dark(),
       home: const _InitialRouteResolver(),
@@ -863,7 +969,9 @@ class _InitialRouteResolverState extends State<_InitialRouteResolver> {
   // channel when there is one, else the mosaic.
   static Widget _homePage(SettingsService settings) {
     final lastWatched = settings.lastWatchedChannelId;
-    return lastWatched != null ? ChannelPlayerPage(initialChannelId: lastWatched) : const MosaicPage();
+    return lastWatched != null
+        ? ChannelPlayerPage(initialChannelId: lastWatched)
+        : const MosaicPage();
   }
 
   Future<void> _resolve() async {
@@ -874,24 +982,38 @@ class _InitialRouteResolverState extends State<_InitialRouteResolver> {
     // First-run routing lives in pairing_boot.dart so the decision is pure Dart
     // and unit tested: a complete connection goes straight home, a known server
     // URL goes to quick-connect pairing, otherwise we ask the user to type one.
-    final serverUrl = ServerUrlResolver.knownServerUrl(storedBackendUrl: settings.chosenServerUrl);
-    final route = decideBootRoute(configured: AppConfig.isConnectionConfigured, serverUrl: serverUrl);
+    final serverUrl = ServerUrlResolver.knownServerUrl(
+      storedBackendUrl: settings.chosenServerUrl,
+    );
+    final route = decideBootRoute(
+      configured: AppConfig.isConnectionConfigured,
+      serverUrl: serverUrl,
+    );
     if (route == BootRoute.pairing) {
-      Navigator.of(context).pushReplacement(MaterialPageRoute(
-        builder: (_) => PairingPage(
-          serverUrl: serverUrl,
-          // Clear the stack: the pairing page may have a secondary screen above it.
-          onDone: (doneContext) => Navigator.of(doneContext)
-              .pushAndRemoveUntil(MaterialPageRoute(builder: (_) => _homePage(settings)), (route) => false),
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(
+          builder: (_) => PairingPage(
+            serverUrl: serverUrl,
+            // Clear the stack: the pairing page may have a secondary screen above it.
+            onDone: (doneContext) => Navigator.of(doneContext)
+                .pushAndRemoveUntil(
+                  MaterialPageRoute(builder: (_) => _homePage(settings)),
+                  (route) => false,
+                ),
+          ),
         ),
-      ));
+      );
       return;
     }
     if (route == BootRoute.serverUrl) {
-      Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const ServerUrlPage()));
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(builder: (_) => const ServerUrlPage()),
+      );
       return;
     }
-    Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => _homePage(settings)));
+    Navigator.of(
+      context,
+    ).pushReplacement(MaterialPageRoute(builder: (_) => _homePage(settings)));
   }
 
   // The layout family for the whole process, decided before any page builds
@@ -901,20 +1023,28 @@ class _InitialRouteResolverState extends State<_InitialRouteResolver> {
   // and falls back to the layout the app has always drawn. No-op elsewhere.
   static Future<void> _resolveFormFactor(Size size) async {
     final started = DateTime.now();
-    final identity = await DeviceIdentity.detect()
-        .timeout(const Duration(seconds: 2), onTimeout: () => (isTv: false, model: null));
+    final identity = await DeviceIdentity.detect().timeout(
+      const Duration(seconds: 2),
+      onTimeout: () => (isTv: false, model: null),
+    );
     final formFactor = resolveFormFactor(
       size: size,
       isTelevision: identity.isTv,
       isMobilePlatform: Platform.isAndroid || Platform.isIOS,
     );
     ClientFormFactorState.notifier.value = formFactor;
-    Log.info('boot', 'form factor ${formFactor.name} in ${DateTime.now().difference(started).inMilliseconds}ms');
+    Log.info(
+      'boot',
+      'form factor ${formFactor.name} in ${DateTime.now().difference(started).inMilliseconds}ms',
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    return const Scaffold(backgroundColor: playerBackgroundColor, body: Center(child: CircularProgressIndicator()));
+    return const Scaffold(
+      backgroundColor: playerBackgroundColor,
+      body: Center(child: CircularProgressIndicator()),
+    );
   }
 }
 
@@ -982,12 +1112,17 @@ class _LogPeekState extends State<_LogPeek> {
               color: const Color(0xDD000000),
               padding: const EdgeInsets.all(6),
               child: DefaultTextStyle(
-                style: const TextStyle(color: Colors.white, fontSize: 11, height: 1.2),
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 11,
+                  height: 1.2,
+                ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
-                    for (final String line in _lines) Text(line, maxLines: 2, overflow: TextOverflow.ellipsis),
+                    for (final String line in _lines)
+                      Text(line, maxLines: 2, overflow: TextOverflow.ellipsis),
                   ],
                 ),
               ),
@@ -999,7 +1134,8 @@ class _LogPeekState extends State<_LogPeek> {
   }
 }
 
-class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindingObserver {
+class _ChannelPlayerPageState extends State<ChannelPlayerPage>
+    with WidgetsBindingObserver {
   // Each slot holds the VideoPlayback of the item that is playing
   // (active) or being preloaded (inactive). Unlike media_kit, video_player/fvp
   // doesn't reuse the same instance to switch media — every new item is a new
@@ -1108,7 +1244,19 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
   final ValueNotifier<Rect?> _epgPreviewRect = ValueNotifier<Rect?>(null);
 
   final ValueNotifier<bool> _epgOpenNotifier = ValueNotifier(false);
-  final GlobalKey<EpgOverlayState> _epgOverlayKey = GlobalKey<EpgOverlayState>();
+
+  /// Measurement build: stop the picture while the guide is open.
+  ///
+  /// The guide costs 40-70 ms a frame on a television box with every animation off
+  /// and an idle guide painting nothing, which leaves the channel still playing
+  /// behind it as the suspect. Freezing the picture answers that — it is a probe,
+  /// never a behaviour, so it is a compile-time flag and the app is unchanged
+  /// without it.
+  static const bool probePauseUnderGuide = bool.fromEnvironment(
+    'PLAYHEADTV_PROBE_PAUSE_VIDEO',
+  );
+  final GlobalKey<EpgOverlayState> _epgOverlayKey =
+      GlobalKey<EpgOverlayState>();
 
   // Debug overlay (D key — InputAction.debugOverlay): same isolated
   // ValueNotifier pattern as above, for the same reason (never cause a rebuild
@@ -1119,7 +1267,9 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
   // because that build exists to show it, and the OSD's Logs button turns it
   // off without stopping the log — the log keeps recording to its file and to
   // the platform console either way.
-  final ValueNotifier<bool> _debugLogVisibleNotifier = ValueNotifier(logPeekEnabled);
+  final ValueNotifier<bool> _debugLogVisibleNotifier = ValueNotifier(
+    logPeekEnabled,
+  );
 
   // Tier 1 track selector overlay (arrowRight — InputAction.trackSelector):
   // same isolated ValueNotifier pattern as above, for the same GL-texture
@@ -1130,7 +1280,8 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
   // while a channel loads). Same isolated ValueNotifier pattern as above: it
   // changes with the on-air entry and never rebuilds the video widgets.
   final ValueNotifier<EpgWatermark?> _watermarkNotifier = ValueNotifier(null);
-  final GlobalKey<TrackSelectorOverlayState> _trackSelectorKey = GlobalKey<TrackSelectorOverlayState>();
+  final GlobalKey<TrackSelectorOverlayState> _trackSelectorKey =
+      GlobalKey<TrackSelectorOverlayState>();
 
   // The Enter KeyDownEvent that OPENS the EPG is handled outside the overlay
   // (by the switch below, with `_epgOpenNotifier.value` still false); the
@@ -1159,7 +1310,8 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
 
   /// True when a held-arrow repeat may move the focus now (and records the step).
   bool _epgHoldRepeat() {
-    if (_epgLastStep.isRunning && _epgLastStep.elapsed < epgHoldRepeatInterval) return false;
+    if (_epgLastStep.isRunning && _epgLastStep.elapsed < epgHoldRepeatInterval)
+      return false;
     _epgLastStep
       ..reset()
       ..start();
@@ -1262,12 +1414,17 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
   // instead of a spinner. A viewer surfing five channels in three seconds
   // contacts the media server zero times. See docs/ARCHITECTURE.md "Channel
   // change" and lib/channel_switch.dart for the policy.
-  Duration _switchDelay = const Duration(seconds: defaultChannelSwitchDelaySeconds);
+  Duration _switchDelay = const Duration(
+    seconds: defaultChannelSwitchDelaySeconds,
+  );
   // Two escapes from that delay, both on by default and both switchable in
   // Settings (they are the difference between surfing and choosing).
   bool _zapConfirmSkipsDelay = true; // Select commits an announced change
-  bool _guidePickSkipsDelay = true; // picking a channel in the guide tunes at once
-  Duration _bannerDuration = const Duration(seconds: defaultChannelBannerSeconds);
+  bool _guidePickSkipsDelay =
+      true; // picking a channel in the guide tunes at once
+  Duration _bannerDuration = const Duration(
+    seconds: defaultChannelBannerSeconds,
+  );
   BannerCorner _bannerCorner = BannerCorner.topLeft;
   // The switch waiting for its delay to elapse (null: none pending).
   int? _pendingSwitchIndex;
@@ -1278,7 +1435,8 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
   // What the banner says, and the subject the OSD describes while a channel is
   // announced but has no controller yet (that is what makes the OSD usable over
   // the spinner — it reads the guide, not the stream).
-  final ValueNotifier<ChannelBannerData?> _bannerNotifier = ValueNotifier<ChannelBannerData?>(null);
+  final ValueNotifier<ChannelBannerData?> _bannerNotifier =
+      ValueNotifier<ChannelBannerData?>(null);
 
   // Bumped whenever what the OSD describes changes without a page rebuild: the
   // announcement of a channel change (`_pendingChannel`/`_pendingSubject`).
@@ -1334,8 +1492,22 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
         _osdArmed = false;
       }
     });
-    if (AppConfig.jellyfinUrl.isEmpty || AppConfig.jellyfinApiKey.isEmpty || AppConfig.playheadBaseUrl.isEmpty) {
-      _status = 'ERROR: the media server and the Playhead TV backend are not configured. '
+    if (probePauseUnderGuide) {
+      _epgOpenNotifier.addListener(() {
+        final head = _headController;
+        if (head == null) return;
+        if (_epgOpenNotifier.value) {
+          unawaited(_bestEffort(() => head.pause()));
+        } else {
+          unawaited(_bestEffort(() => head.play()));
+        }
+      });
+    }
+    if (AppConfig.jellyfinUrl.isEmpty ||
+        AppConfig.jellyfinApiKey.isEmpty ||
+        AppConfig.playheadBaseUrl.isEmpty) {
+      _status =
+          'ERROR: the media server and the Playhead TV backend are not configured. '
           'Set them in Settings > Connection (or via the config file / --dart-define).';
       return;
     }
@@ -1362,8 +1534,10 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
       // A measurement build may force every animation off, to time the still
       // version of a screen without walking through Settings on the device.
       const noAnimations = bool.fromEnvironment('PLAYHEADTV_NO_ANIMATIONS');
-      AnimationSettings.allAllowed.value = _settings.animationsAllowed && !noAnimations;
-      AnimationSettings.guideScroll.value = _settings.guideScrollAnimation && !noAnimations;
+      AnimationSettings.allAllowed.value =
+          _settings.animationsAllowed && !noAnimations;
+      AnimationSettings.guideScroll.value =
+          _settings.guideScrollAnimation && !noAnimations;
       // Channel change policy (Settings -> Playback): the delay before the picture
       // changes, how long the banner stays once it does, and the corner.
       _switchDelay = _settings.channelSwitchDelaySeconds == null
@@ -1371,7 +1545,9 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
           : Duration(seconds: _settings.channelSwitchDelaySeconds!);
       _zapConfirmSkipsDelay = _settings.zapConfirmSkipsDelay;
       _guidePickSkipsDelay = _settings.guidePickSkipsDelay;
-      _bannerDuration = Duration(seconds: _settings.channelBannerSeconds ?? defaultChannelBannerSeconds);
+      _bannerDuration = Duration(
+        seconds: _settings.channelBannerSeconds ?? defaultChannelBannerSeconds,
+      );
       _bannerCorner = BannerCorner.fromName(_settings.channelBannerCorner);
       _loudnessOn = _settings.loudnessEnabled ?? _loudnessOn;
       _loudnessTarget = _settings.loudnessTargetLufs ?? _loudnessTarget;
@@ -1385,7 +1561,8 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
       ClockOverlaySettings.alwaysVisible.value = _settings.clockAlwaysVisible;
       ClockOverlaySettings.opacityPct.value = _settings.clockOpacityPct;
       ClockOverlaySettings.scale.value = _settings.clockScale;
-      _debugLogVisibleNotifier.value = _settings.debugLogVisible ?? logPeekEnabled;
+      _debugLogVisibleNotifier.value =
+          _settings.debugLogVisible ?? logPeekEnabled;
       _runtime = await OfflineRuntime.ensure();
       BootTrace.mark('runtime_open');
       _streamPrefs = await StreamPreferencesService.create(_runtime.api);
@@ -1393,17 +1570,23 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
       _streamPrefsReady = true;
       // Which channel is tuned: the one asked for (last watched, or the dart-define),
       // else the first.
-      final wantedId = widget.initialChannelId ??
-          (AppConfig.playheadChannelIdDefine.isNotEmpty ? AppConfig.playheadChannelIdDefine : null);
+      final wantedId =
+          widget.initialChannelId ??
+          (AppConfig.playheadChannelIdDefine.isNotEmpty
+              ? AppConfig.playheadChannelIdDefine
+              : null);
       int pickIndex(List<PlayheadChannel> list) {
-        final found = wantedId == null ? -1 : list.indexWhere((c) => c.id == wantedId);
+        final found = wantedId == null
+            ? -1
+            : list.indexWhere((c) => c.id == wantedId);
         return found >= 0 ? found : 0;
       }
 
       // The channel asked for is known to the cache (or none was asked for, so the first
       // one plays). A channel the cache has never heard of, a new one for instance,
       // needs the refresh first: playing another channel in its place would be wrong.
-      bool knowsWanted(List<PlayheadChannel> list) => wantedId == null || list.any((c) => c.id == wantedId);
+      bool knowsWanted(List<PlayheadChannel> list) =>
+          wantedId == null || list.any((c) => c.id == wantedId);
 
       // Tier 2-4 stream rules ride alongside the startup refresh (a failure keeps the
       // cached rules, see StreamPreferencesService).
@@ -1415,11 +1598,18 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
       // `_onCacheChange` (reload when what is on air changed, else in place), so the
       // network is never on the way to the picture. Only a first run, with nothing
       // cached for the channel yet, has to wait for the backend.
-      final warm = channels.isNotEmpty &&
+      final warm =
+          channels.isNotEmpty &&
           knowsWanted(channels) &&
-          _upcomingFromCache(channels[pickIndex(channels)].id, DateTime.now().toUtc()).isNotEmpty;
+          _upcomingFromCache(
+            channels[pickIndex(channels)].id,
+            DateTime.now().toUtc(),
+          ).isNotEmpty;
       if (!warm) {
-        await _runtime.syncer.syncNow().timeout(startupSyncWait, onTimeout: () => SyncOutcome.offline);
+        await _runtime.syncer.syncNow().timeout(
+          startupSyncWait,
+          onTimeout: () => SyncOutcome.offline,
+        );
         BootTrace.mark('sync_done');
         channels = _cache.channels();
         if (channels.isEmpty) {
@@ -1440,22 +1630,34 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
       // would only produce an error screen (lib/plugin/channel_filter.dart).
       final playable = playableChannels(channels, _runtime.availability);
       if (playable.allHiddenByPlugins) {
-        Log.warn('player', 'boot: every channel needs a plugin this device lacks');
+        Log.warn(
+          'player',
+          'boot: every channel needs a plugin this device lacks',
+        );
       }
       channels = playable.visible;
       if (channels.isEmpty) {
-        Log.error('player', 'boot: no channels available (sync ok=${_runtime.syncer.status.value.lastSucceeded})');
+        Log.error(
+          'player',
+          'boot: no channels available (sync ok=${_runtime.syncer.status.value.lastSucceeded})',
+        );
         if (playable.allHiddenByPlugins) {
           if (!mounted) return;
-          setState(() => _status = 'ERROR: no channel can play on this device yet. '
-              '${playable.reasons.join(' ')} ${playable.nextStep ?? ''}'.trimRight());
+          setState(
+            () => _status =
+                'ERROR: no channel can play on this device yet. '
+                        '${playable.reasons.join(' ')} ${playable.nextStep ?? ''}'
+                    .trimRight(),
+          );
           return;
         }
         if (!mounted) return;
         final error = _runtime.syncer.status.value.lastError;
-        setState(() => _status = _runtime.syncer.status.value.lastSucceeded
-            ? 'ERROR: no channels configured on the backend (GET /channels is empty)'
-            : 'ERROR: failed to load channel list: $error');
+        setState(
+          () => _status = _runtime.syncer.status.value.lastSucceeded
+              ? 'ERROR: no channels configured on the backend (GET /channels is empty)'
+              : 'ERROR: failed to load channel list: $error',
+        );
         return;
       }
       final sorted = channels;
@@ -1468,7 +1670,12 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
       await _loadAndPlayChannel(sorted[index], generation: _loadGeneration);
       unawaited(_settings.recordWatched(sorted[index].id));
     } catch (e, st) {
-      Log.error('player', 'boot: failed to load the channel list', error: e, stack: st);
+      Log.error(
+        'player',
+        'boot: failed to load the channel list',
+        error: e,
+        stack: st,
+      );
       if (!mounted) return;
       setState(() => _status = 'ERROR: failed to load channel list: $e');
     }
@@ -1484,7 +1691,8 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
     // walks from the channel the viewer asked for, not from the one still on
     // screen: five quick presses cross five channels instead of landing on the
     // same neighbour again.
-    final next = ((_pendingSwitchIndex ?? _channelIndex) + delta) % _channels.length;
+    final next =
+        ((_pendingSwitchIndex ?? _channelIndex) + delta) % _channels.length;
     final normalized = next < 0 ? next + _channels.length : next;
     await _switchToChannelIndex(normalized);
   }
@@ -1499,7 +1707,11 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
   // With `load: false` it only tears down (the app went to the background): no
   // watched-record, no schedule fetch, and the page is left idle until
   // `_resumePlayback` switches back to `targetIndex`.
-  Future<void> _switchToChannelIndex(int targetIndex, {bool load = true, bool immediate = false}) async {
+  Future<void> _switchToChannelIndex(
+    int targetIndex, {
+    bool load = true,
+    bool immediate = false,
+  }) async {
     final target = _channels[targetIndex];
     // A channel change with a delay: announce it now, move the picture later.
     // Nothing is torn down and nothing is fetched while the delay runs — that is
@@ -1508,7 +1720,11 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
     // [immediate] is the commit of a delay that has already run: arming again
     // from there would restart the delay for ever (measured: the commit re-armed
     // its own target in an endless loop and the channel never changed).
-    if (load && !immediate && _switchDelay > Duration.zero && _currentIndex >= 0 && _activePlayback != null) {
+    if (load &&
+        !immediate &&
+        _switchDelay > Duration.zero &&
+        _currentIndex >= 0 &&
+        _activePlayback != null) {
       _armPendingSwitch(targetIndex);
       return;
     }
@@ -1518,7 +1734,10 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
     if (load) unawaited(_settings.recordWatched(target.id));
 
     final generation = ++_loadGeneration;
-    Log.info('player', 'switch to channel ${target.number} (generation $generation)');
+    Log.info(
+      'player',
+      'switch to channel ${target.number} (generation $generation)',
+    );
     PerfTrace.begin('channel_change');
     _advanceTimer?.cancel();
     _resetPreload();
@@ -1613,7 +1832,10 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
       // the deferral is released then (see _armStallRelease), so a source
       // that never opens cannot hold navigation hostage.
       _pendingChannelSwitchTarget = targetIndex;
-      Log.debug('player', 'switch deferred behind the load in flight (generation $generation)');
+      Log.debug(
+        'player',
+        'switch deferred behind the load in flight (generation $generation)',
+      );
       _armStallRelease();
       return;
     }
@@ -1622,19 +1844,29 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
   }
 
   bool get _inFlightLoadStalled =>
-      DateTime.now().difference(_channelLoadStartedAt) >= AppConfig.channelLoadStallBound;
+      DateTime.now().difference(_channelLoadStartedAt) >=
+      AppConfig.channelLoadStallBound;
 
   // Schedules the release of the switch deferred behind the in-flight load for
   // the moment that load counts as stalled.
   void _armStallRelease() {
     if (_stallReleaseTimer != null) return;
-    final remaining = AppConfig.channelLoadStallBound - DateTime.now().difference(_channelLoadStartedAt);
+    final remaining =
+        AppConfig.channelLoadStallBound -
+        DateTime.now().difference(_channelLoadStartedAt);
     _stallReleaseTimer = Timer(remaining.isNegative ? Duration.zero : remaining, () {
       _stallReleaseTimer = null;
       final pending = _pendingChannelSwitchTarget;
-      if (!mounted || pending == null || !_channelLoadInFlight || pending >= _channels.length) return;
+      if (!mounted ||
+          pending == null ||
+          !_channelLoadInFlight ||
+          pending >= _channels.length)
+        return;
       _pendingChannelSwitchTarget = null;
-      Log.warn('player', 'channel load stalled past ${AppConfig.channelLoadStallBound.inMilliseconds}ms; releasing the deferred switch');
+      Log.warn(
+        'player',
+        'channel load stalled past ${AppConfig.channelLoadStallBound.inMilliseconds}ms; releasing the deferred switch',
+      );
       // The stalled load aborts on its next generation check, and a
       // controller it creates late is disposed by _startChannel.
       unawaited(_runChannelLoad(_channels[pending], _loadGeneration));
@@ -1657,7 +1889,10 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
     _channelLoadGeneration = generation;
     _channelLoadStartedAt = DateTime.now();
     await _loadAndPlayChannel(target, generation: generation);
-    Log.debug('player', 'channel load call returned after ${DateTime.now().difference(_channelLoadStartedAt).inMilliseconds}ms (generation $generation, superseded=${generation != _loadGeneration})');
+    Log.debug(
+      'player',
+      'channel load call returned after ${DateTime.now().difference(_channelLoadStartedAt).inMilliseconds}ms (generation $generation, superseded=${generation != _loadGeneration})',
+    );
     if (_channelLoadGeneration != generation) return;
     _channelLoadInFlight = false;
     _stallReleaseTimer?.cancel();
@@ -1678,8 +1913,10 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
   // slips through would churn real controller create/dispose cycles until the
   // process runs out of file descriptors — reproduced 2026-09-30, see
   // AGENTS.md).
-  List<EpgEntry> _upcomingFromCache(String channelId, DateTime now) =>
-      _cache.entries(channelId, now, _cache.horizonEnd).where((e) => e.endAt.isAfter(now) && e.endAt.isAfter(e.startAt)).toList();
+  List<EpgEntry> _upcomingFromCache(String channelId, DateTime now) => _cache
+      .entries(channelId, now, _cache.horizonEnd)
+      .where((e) => e.endAt.isAfter(now) && e.endAt.isAfter(e.startAt))
+      .toList();
 
   // One last refresh attempt when the cache has nothing ahead, to tell "the
   // backend really has nothing" (it answered) from "the cache ran out while
@@ -1695,8 +1932,13 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
   // refresh and still bounded, and it is only paid when there is nothing to play.
   static const coldStartSyncBound = Duration(seconds: 20);
 
-  Future<bool> _backendUnreachable({Duration bound = const Duration(seconds: 4)}) async {
-    final outcome = await _runtime.syncer.syncNow().timeout(bound, onTimeout: () => SyncOutcome.offline);
+  Future<bool> _backendUnreachable({
+    Duration bound = const Duration(seconds: 4),
+  }) async {
+    final outcome = await _runtime.syncer.syncNow().timeout(
+      bound,
+      onTimeout: () => SyncOutcome.offline,
+    );
     return outcome != SyncOutcome.updated && outcome != SyncOutcome.unchanged;
   }
 
@@ -1704,9 +1946,14 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
   // copies shifted in time with their own ids: the last exhaustedLoopSpan of
   // what the cache holds, in order. Empty when the cache holds nothing.
   List<EpgEntry> _loopedEntries(String channelId, DateTime from) {
-    final all = _cache.allEntries(channelId).where((e) => e.endAt.isAfter(e.startAt)).toList();
+    final all = _cache
+        .allEntries(channelId)
+        .where((e) => e.endAt.isAfter(e.startAt))
+        .toList();
     if (all.isEmpty) return const [];
-    final lastEnd = all.map((e) => e.endAt).reduce((a, b) => a.isAfter(b) ? a : b);
+    final lastEnd = all
+        .map((e) => e.endAt)
+        .reduce((a, b) => a.isAfter(b) ? a : b);
     final cutoff = lastEnd.subtract(exhaustedLoopSpan);
     final source = all.where((e) => !e.startAt.isBefore(cutoff)).toList();
     if (source.isEmpty) return const [];
@@ -1725,7 +1972,9 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
     final looped = _loopedEntries(_channels[_channelIndex].id, from);
     if (looped.isEmpty) return false;
     _known = [..._known, ...looped];
-    _epgLoadedUntil = _known.map((e) => e.endAt).reduce((a, b) => a.isAfter(b) ? a : b);
+    _epgLoadedUntil = _known
+        .map((e) => e.endAt)
+        .reduce((a, b) => a.isAfter(b) ? a : b);
     return true;
   }
 
@@ -1742,12 +1991,17 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
   // ---------------------------------------------------------------------------
 
   /// The picture the viewer is watching right now, if any (the active slot).
-  VideoPlayback? get _activePlayback => _aIsActive ? _controllerA : _controllerB;
+  VideoPlayback? get _activePlayback =>
+      _aIsActive ? _controllerA : _controllerB;
 
   /// What the guide says is on air on [channelId] at [now], read from the
   /// offline cache: enough to announce a channel before its stream is open.
   OsdSubject? _programOnAir(String channelId, DateTime now) {
-    final raw = _cache.entries(channelId, now.subtract(guideContextLookback), now.add(const Duration(hours: 6)));
+    final raw = _cache.entries(
+      channelId,
+      now.subtract(guideContextLookback),
+      now.add(const Duration(hours: 6)),
+    );
     if (raw.isEmpty) return null;
     for (final cell in buildGuideCells(raw)) {
       if (!cell.displayStart.isAfter(now) && cell.displayEnd.isAfter(now)) {
@@ -1757,11 +2011,13 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
     return null;
   }
 
-  String? _bannerLogoUrl(PlayheadChannel channel) => channelLogoUrl(channel) ?? channel.guideArtUrl;
+  String? _bannerLogoUrl(PlayheadChannel channel) =>
+      channelLogoUrl(channel) ?? channel.guideArtUrl;
 
   /// The banner's contents for [channel], described by [subject] when the guide
   /// knows what is on air.
-  ChannelBannerData _bannerData(PlayheadChannel channel, OsdSubject? subject) => ChannelBannerData(
+  ChannelBannerData _bannerData(PlayheadChannel channel, OsdSubject? subject) =>
+      ChannelBannerData(
         number: channel.number,
         name: channel.name,
         logoUrl: _bannerLogoUrl(channel),
@@ -1785,13 +2041,18 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
     // the spinner), and nothing else in the page rebuilds it.
     _announceNotifier.value++;
     final at = channelSwitchLoadAt(_switchDelay);
-    Log.info('player',
-        'channel ${target.number} announced; the picture changes in ${_switchDelay.inMilliseconds}ms (load starts in ${at.inMilliseconds}ms)');
+    Log.info(
+      'player',
+      'channel ${target.number} announced; the picture changes in ${_switchDelay.inMilliseconds}ms (load starts in ${at.inMilliseconds}ms)',
+    );
     if (at <= Duration.zero) {
       unawaited(_commitPendingSwitch(targetIndex));
       return;
     }
-    _switchTimer = Timer(at, () => unawaited(_commitPendingSwitch(targetIndex)));
+    _switchTimer = Timer(
+      at,
+      () => unawaited(_commitPendingSwitch(targetIndex)),
+    );
   }
 
   /// The delay is over: the load starts now, and the picture of the channel being
@@ -1817,7 +2078,10 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
     _bannerNotifier.value = data;
     // A channel that never comes up still loses the banner, and the spinner says
     // the rest; without this a stuck source would leave the card up forever.
-    _bannerHardTimer = Timer(bannerHardLifetime(_switchDelay, _bannerDuration), _hideBanner);
+    _bannerHardTimer = Timer(
+      bannerHardLifetime(_switchDelay, _bannerDuration),
+      _hideBanner,
+    );
   }
 
   /// The picture is up: the banner goes away [Duration] from now (Settings ->
@@ -1844,11 +2108,17 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
     _armBannerHide();
   }
 
-  Future<void> _loadAndPlayChannel(PlayheadChannel target, {required int generation}) async {
+  Future<void> _loadAndPlayChannel(
+    PlayheadChannel target, {
+    required int generation,
+  }) async {
     _loadClock
       ..reset()
       ..start();
-    Log.info('player', 'channel load started: channel ${target.number} (generation $generation)');
+    Log.info(
+      'player',
+      'channel load started: channel ${target.number} (generation $generation)',
+    );
     try {
       final now = DateTime.now().toUtc();
       // What the OSD describes while this channel's stream is still opening, and
@@ -1866,13 +2136,22 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
       BootTrace.mark('load:upcoming');
       if (upcoming.isEmpty) {
         final coldStart = _cache.allEntries(target.id).isEmpty;
-        if (coldStart) Log.info('player', 'cold start: nothing cached for channel ${target.number}, waiting for the guide');
-        final unreachable = await _backendUnreachable(bound: coldStart ? coldStartSyncBound : const Duration(seconds: 4));
+        if (coldStart)
+          Log.info(
+            'player',
+            'cold start: nothing cached for channel ${target.number}, waiting for the guide',
+          );
+        final unreachable = await _backendUnreachable(
+          bound: coldStart ? coldStartSyncBound : const Duration(seconds: 4),
+        );
         if (generation != _loadGeneration) return;
         upcoming = _upcomingFromCache(target.id, now);
         if (upcoming.isEmpty && unreachable) {
           // The cache is exhausted: the client's own setting decides.
-          Log.warn('player', 'cache exhausted and the backend is unreachable at load (behavior=${_settings.exhaustedBehavior.name})');
+          Log.warn(
+            'player',
+            'cache exhausted and the backend is unreachable at load (behavior=${_settings.exhaustedBehavior.name})',
+          );
           if (_settings.exhaustedBehavior == ExhaustedBehavior.slate) {
             await _holdSlateAtLoad(generation);
             return;
@@ -1882,14 +2161,20 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
         }
       }
       if (upcoming.isEmpty) {
-        Log.error('player', 'channel load failed: nothing scheduled in the next ${_cache.window.inHours}h for channel ${target.number}');
+        Log.error(
+          'player',
+          'channel load failed: nothing scheduled in the next ${_cache.window.inHours}h for channel ${target.number}',
+        );
         if (!mounted) return;
-        setState(() => _status = 'ERROR: nothing scheduled in the next ${_cache.window.inHours}h for channel ${target.number}');
+        setState(
+          () => _status =
+              'ERROR: nothing scheduled in the next ${_cache.window.inHours}h for channel ${target.number}',
+        );
         return;
       }
 
-    BootTrace.mark('load:rules_awaited');
-    _currentChannelRules = await channelRulesFuture;
+      BootTrace.mark('load:rules_awaited');
+      _currentChannelRules = await channelRulesFuture;
       BootTrace.mark('load:rules');
       if (generation != _loadGeneration) return;
 
@@ -1897,15 +2182,23 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
       _osdContext = _osdContextFromCache(target.id, upcoming.first);
       if (generation != _loadGeneration) return;
       _knownExpanded = 0;
-      _epgLoadedUntil = upcoming.map((e) => e.endAt).reduce((a, b) => a.isAfter(b) ? a : b);
+      _epgLoadedUntil = upcoming
+          .map((e) => e.endAt)
+          .reduce((a, b) => a.isAfter(b) ? a : b);
       final loaded = <ChannelEntry>[];
       await _expandInto(loaded, generation, notBefore: now);
       BootTrace.mark('load:expanded');
       if (generation != _loadGeneration) return;
       if (loaded.isEmpty) {
-        Log.error('player', 'channel load failed: nothing playable scheduled for channel ${target.number}');
+        Log.error(
+          'player',
+          'channel load failed: nothing playable scheduled for channel ${target.number}',
+        );
         if (!mounted) return;
-        setState(() => _status = 'ERROR: nothing playable scheduled for channel ${target.number}');
+        setState(
+          () => _status =
+              'ERROR: nothing playable scheduled for channel ${target.number}',
+        );
         return;
       }
 
@@ -1917,13 +2210,18 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
       var head = loaded;
       Object? lastError;
       StackTrace? lastStack;
-      for (var attempt = 0; attempt < channelLoadSkips && head.isNotEmpty; attempt++) {
+      for (
+        var attempt = 0;
+        attempt < channelLoadSkips && head.isNotEmpty;
+        attempt++
+      ) {
         // "TV turned on" joins the middle of the program on air if it already
         // started, rather than going back to its beginning — only the head unit
         // gets this seek.
         var initialSeek = now.difference(head.first.startAt);
         if (initialSeek < Duration.zero) initialSeek = Duration.zero;
-        if (initialSeek > head.first.clipDuration) initialSeek = head.first.clipDuration;
+        if (initialSeek > head.first.clipDuration)
+          initialSeek = head.first.clipDuration;
         if (!mounted || generation != _loadGeneration) return;
         setState(() {
           channel = head;
@@ -1941,17 +2239,32 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
           lastStack = st;
           if (!mounted || generation != _loadGeneration) return;
           _unplayable.add(head.first.id);
-          Log.warn('player', 'unit ${head.first.id} cannot start; skipping to the next one '
-              '(attempt ${attempt + 1} of $channelLoadSkips)', error: e);
-          head = head.where((entry) => !_unplayable.contains(entry.id)).toList();
+          Log.warn(
+            'player',
+            'unit ${head.first.id} cannot start; skipping to the next one '
+                '(attempt ${attempt + 1} of $channelLoadSkips)',
+            error: e,
+          );
+          head = head
+              .where((entry) => !_unplayable.contains(entry.id))
+              .toList();
         }
       }
-      Log.error('player', 'channel load failed: could not start playback after ${_loadClock.elapsedMilliseconds}ms',
-          error: lastError, stack: lastStack);
+      Log.error(
+        'player',
+        'channel load failed: could not start playback after ${_loadClock.elapsedMilliseconds}ms',
+        error: lastError,
+        stack: lastStack,
+      );
       if (!mounted || generation != _loadGeneration) return;
       setState(() => _status = 'ERROR: could not start playback ($lastError)');
     } catch (e, st) {
-      Log.error('player', 'channel load failed: could not load the schedule', error: e, stack: st);
+      Log.error(
+        'player',
+        'channel load failed: could not load the schedule',
+        error: e,
+        stack: st,
+      );
       if (!mounted || generation != _loadGeneration) return;
       setState(() => _status = 'ERROR: failed to load the schedule: $e');
     }
@@ -1964,11 +2277,17 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
   /// next one fast once its cache is warm, so one more try recovers most of
   /// those without an error screen. Every attempt builds and, on failure,
   /// disposes its own controller (see [_createControllerOnce]).
-  Future<({VideoPlayback playback, Duration startOffset})> _createController(ChannelEntry entry,
-      {Duration? seekTo}) {
+  Future<({VideoPlayback playback, Duration startOffset})> _createController(
+    ChannelEntry entry, {
+    Duration? seekTo,
+  }) {
     return retryOpen<({VideoPlayback playback, Duration startOffset})>(
       attempt: (_) => _createControllerOnce(entry, seekTo: seekTo),
-      onRetry: (n, e) => Log.warn('player', 'item ${entry.id} failed to open (attempt $n), retrying', error: e),
+      onRetry: (n, e) => Log.warn(
+        'player',
+        'item ${entry.id} failed to open (attempt $n), retrying',
+        error: e,
+      ),
       // A decoder that does not exist, or refuses to start, will not answer
       // differently 600ms later: retrying only builds and tears down another
       // player (and another MediaCodec) for the same refusal.
@@ -1976,10 +2295,13 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
     );
   }
 
-  Future<({VideoPlayback playback, Duration startOffset})> _createControllerOnce(ChannelEntry entry,
-      {Duration? seekTo}) async {
+  Future<({VideoPlayback playback, Duration startOffset})>
+  _createControllerOnce(ChannelEntry entry, {Duration? seekTo}) async {
     if (_unplayable.contains(entry.id)) {
-      throw UnsupportedMediaException('this unit already failed on this device', codec: entry.videoCodec);
+      throw UnsupportedMediaException(
+        'this unit already failed on this device',
+        codec: entry.videoCodec,
+      );
     }
     // Before anything is built: can this device decode it at all? A program
     // whose format this box has no decoder for is never opened, so the channel
@@ -1996,7 +2318,8 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
       // all read this set to know a player must not be built for it, and to show
       // the "waiting for the next program" card instead of skipping silently.
       _unplayable.add(entry.id);
-      _unplayableReason[entry.id] = 'no decoder for ${entry.videoCodec} at ${entry.width ?? 0}x${entry.height ?? 0}';
+      _unplayableReason[entry.id] =
+          'no decoder for ${entry.videoCodec} at ${entry.width ?? 0}x${entry.height ?? 0}';
       throw UnsupportedMediaException(
         'no decoder for ${entry.videoCodec} at ${entry.width ?? 0}x${entry.height ?? 0}',
         codec: entry.videoCodec,
@@ -2007,14 +2330,26 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
     // that begins there, so seeking again would skip twice).
     final source = await _entrySource(entry, seekTo: seekTo);
     BootTrace.mark('open:source');
-    final controller = trackController(videoEngine.createNetwork(source.uri, audioUri: source.audioUri));
+    final controller = trackController(
+      videoEngine.createNetwork(source.uri, audioUri: source.audioUri),
+    );
     final clock = Stopwatch()..start();
-    Log.debug('player', 'opening item ${entry.id} (seek=${seekTo?.inSeconds ?? 0}s, offset=${entry.itemOffset.inSeconds}s)');
+    Log.debug(
+      'player',
+      'opening item ${entry.id} (seek=${seekTo?.inSeconds ?? 0}s, offset=${entry.itemOffset.inSeconds}s)',
+    );
     try {
-      final prepared = await _prepareController(controller, entry, seekTo,
-          alreadyPositioned: source.startOffset > Duration.zero);
+      final prepared = await _prepareController(
+        controller,
+        entry,
+        seekTo,
+        alreadyPositioned: source.startOffset > Duration.zero,
+      );
       BootTrace.mark('open:prepared');
-      Log.debug('player', 'item ${entry.id} opened in ${clock.elapsedMilliseconds}ms');
+      Log.debug(
+        'player',
+        'item ${entry.id} opened in ${clock.elapsedMilliseconds}ms',
+      );
       return (playback: prepared, startOffset: source.startOffset);
     } catch (e) {
       if (isUnsupportedMediaError(e)) {
@@ -2026,12 +2361,23 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
         _unplayable.add(entry.id);
         _unplayableReason[entry.id] = 'the decoder refused this file';
         unawaited(disposeController(controller));
-        throw UnsupportedMediaException('the decoder refused this file', codec: entry.videoCodec);
+        throw UnsupportedMediaException(
+          'the decoder refused this file',
+          codec: entry.videoCodec,
+        );
       }
-      Log.debug('player', 'item ${entry.id} failed to open after ${clock.elapsedMilliseconds}ms', error: e);
+      Log.debug(
+        'player',
+        'item ${entry.id} failed to open after ${clock.elapsedMilliseconds}ms',
+        error: e,
+      );
       // Whatever url was used may be the reason: never reuse it for the retry.
       final item = entry.program?.catalogItemId;
-      if (item != null && item.isNotEmpty) StreamCache.instance.forget(item, entry.itemOffset + (seekTo ?? Duration.zero));
+      if (item != null && item.isNotEmpty)
+        StreamCache.instance.forget(
+          item,
+          entry.itemOffset + (seekTo ?? Duration.zero),
+        );
       unawaited(disposeController(controller));
       rethrow;
     }
@@ -2039,7 +2385,8 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
 
   /// True when this unit has no media-server item of its own and can only be
   /// played by asking a plugin for a url (see `_entrySource`).
-  bool _needsPlugin(ChannelEntry entry) => (entry.program?.requires ?? const <EpgRequirement>[]).isNotEmpty;
+  bool _needsPlugin(ChannelEntry entry) =>
+      (entry.program?.requires ?? const <EpgRequirement>[]).isNotEmpty;
 
   /// The url this unit plays from, and where inside the item that url begins.
   ///
@@ -2055,12 +2402,18 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
   /// (the plugin starts its stream there). The engine then counts from that
   /// stream's own zero, so everything that reads a position has to add the
   /// offset back — see `_playbackOffset`.
-  Future<({Uri uri, Uri? audioUri, Duration startOffset})> _entrySource(ChannelEntry entry,
-      {Duration? seekTo}) async {
+  Future<({Uri uri, Uri? audioUri, Duration startOffset})> _entrySource(
+    ChannelEntry entry, {
+    Duration? seekTo,
+  }) async {
     final program = entry.program;
     final requires = program?.requires ?? const <EpgRequirement>[];
     if (requires.isEmpty) {
-      return (uri: Uri.parse(streamUrl(entry.id)), audioUri: null, startOffset: Duration.zero);
+      return (
+        uri: Uri.parse(streamUrl(entry.id)),
+        audioUri: null,
+        startOffset: Duration.zero,
+      );
     }
 
     final runtime = await OfflineRuntime.ensure();
@@ -2070,7 +2423,9 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
     // row the guide was built from.
     final itemId = program?.catalogItemId;
     if (itemId == null || itemId.isEmpty) {
-      throw StateError('entry ${entry.id} needs a plugin but carries no catalog item');
+      throw StateError(
+        'entry ${entry.id} needs a plugin but carries no catalog item',
+      );
     }
     // The position travels with the request: the plugin starts its stream there,
     // so a viewer who tuned in 20 minutes into a program does not wait for it.
@@ -2079,17 +2434,26 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
     // resolves the channel the app is about to open before the first frame.
     final cached = StreamCache.instance.lookup(itemId, position);
     if (cached != null) {
-      Log.debug('player', 'item ${entry.id} reusing the url resolved '
-          '${DateTime.now().difference(cached.at).inSeconds}s ago (start=${cached.requestedAt.inSeconds}s)');
+      Log.debug(
+        'player',
+        'item ${entry.id} reusing the url resolved '
+            '${DateTime.now().difference(cached.at).inSeconds}s ago (start=${cached.requestedAt.inSeconds}s)',
+      );
       // The offset is the position the CACHED stream was cut at, never this
       // one: a remux that began a bucket earlier is at most that far behind,
       // and its clock has to be read from where it actually starts.
       return _sourceOf(cached.stream, cached.requestedAt);
     }
-    final stream =
-        await runtime.api.playUrl(itemId, startAt: position, modes: pluginPlaybackModes(videoEngine));
-    Log.debug('player', 'item ${entry.id} resolved by "${requires.first.id}" '
-        '(start=${position.inSeconds}s, mode=${stream.mode}${stream.audioUri == null ? '' : ', pair'})');
+    final stream = await runtime.api.playUrl(
+      itemId,
+      startAt: position,
+      modes: pluginPlaybackModes(videoEngine),
+    );
+    Log.debug(
+      'player',
+      'item ${entry.id} resolved by "${requires.first.id}" '
+          '(start=${position.inSeconds}s, mode=${stream.mode}${stream.audioUri == null ? '' : ', pair'})',
+    );
     StreamCache.instance.store(itemId, position, stream);
     return _sourceOf(stream, position);
   }
@@ -2099,22 +2463,39 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
   /// (`remux`) starts where it was asked to, so only then does the player skip
   /// its own seek and add the offset back when reading a position. A `single`
   /// file or a `pair` is the whole item from zero, seeked by the player.
-  ({Uri uri, Uri? audioUri, Duration startOffset}) _sourceOf(PluginStream stream, Duration position) => (
-        uri: stream.uri,
-        audioUri: stream.audioUri,
-        startOffset: stream.startsAtRequestedPosition && position > Duration.zero ? position : Duration.zero,
-      );
+  ({Uri uri, Uri? audioUri, Duration startOffset}) _sourceOf(
+    PluginStream stream,
+    Duration position,
+  ) => (
+    uri: stream.uri,
+    audioUri: stream.audioUri,
+    startOffset: stream.startsAtRequestedPosition && position > Duration.zero
+        ? position
+        : Duration.zero,
+  );
 
-  Future<VideoPlayback> _prepareController(VideoPlayback controller, ChannelEntry entry, Duration? seekTo,
-      {bool alreadyPositioned = false}) async {
+  Future<VideoPlayback> _prepareController(
+    VideoPlayback controller,
+    ChannelEntry entry,
+    Duration? seekTo, {
+    bool alreadyPositioned = false,
+  }) async {
     // A native open that never resolves leaves the channel on its spinner for
     // ever — the engine's threads can wedge (fvp/libmdk's raster thread, see
     // AGENTS.md). Bound it: a stuck open becomes a failed unit, and the load
     // tries the next one instead of showing a spinner nobody can fix.
-    await controller.open().timeout(channelOpenBound, onTimeout: () {
-      Log.error('player', 'the video engine did not open in ${channelOpenBound.inSeconds}s; abandoning this unit');
-      throw TimeoutException('video open timed out after ${channelOpenBound.inSeconds}s');
-    });
+    await controller.open().timeout(
+      channelOpenBound,
+      onTimeout: () {
+        Log.error(
+          'player',
+          'the video engine did not open in ${channelOpenBound.inSeconds}s; abandoning this unit',
+        );
+        throw TimeoutException(
+          'video open timed out after ${channelOpenBound.inSeconds}s',
+        );
+      },
+    );
     // `seekTo` is a position within the entry (the "TV turned on" in the
     // middle of a program); the entry itself starts at its item offset, so the
     // later segment of a split item (same file, resumed after the break) is
@@ -2145,7 +2526,9 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
     // here because _createController is only ever called for items of the
     // channel already loaded into _channelIndex (preload/crossfade never
     // spans a channel switch).
-    final channelId = (_channelIndex >= 0 && _channelIndex < _channels.length) ? _channels[_channelIndex].id : null;
+    final channelId = (_channelIndex >= 0 && _channelIndex < _channels.length)
+        ? _channels[_channelIndex].id
+        : null;
     final tierOneOverride = channelId == null
         ? null
         : TierOneOverride(
@@ -2191,7 +2574,10 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
     return controller;
   }
 
-  Future<void> _startChannel({Duration initialSeek = Duration.zero, required int generation}) async {
+  Future<void> _startChannel({
+    Duration initialSeek = Duration.zero,
+    required int generation,
+  }) async {
     final entry = channel[0];
     // The offset is only known once the source is resolved (a remux starts where
     // it was asked to; a pair or a single file starts at its own zero), so it is
@@ -2211,7 +2597,10 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
     final controller = opened.playback;
     _playbackOffset = opened.startOffset;
     if (generation != _loadGeneration || !mounted) {
-      Log.debug('player', 'channel start abandoned after the controller opened (generation $generation, mounted=$mounted)');
+      Log.debug(
+        'player',
+        'channel start abandoned after the controller opened (generation $generation, mounted=$mounted)',
+      );
       // Switched channel again, or left the player, while the controller was
       // initializing/seeking. See serializeGlOp's doc comment for why this
       // fire-and-forget dispose still has to go through the shared queue.
@@ -2226,7 +2615,9 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
     final boost = await _applyBoost([?knownLevel]);
     BootTrace.mark('load:boost');
     _itemLevel = knownLevel;
-    _itemGain = knownLevel != null ? _volumeFor(knownLevel, boostDb: boost) : _enteringVolume(boostDb: boost);
+    _itemGain = knownLevel != null
+        ? _volumeFor(knownLevel, boostDb: boost)
+        : _enteringVolume(boostDb: boost);
     try {
       await controller.setVolume(_itemGain);
       BootTrace.mark('load:volume');
@@ -2246,7 +2637,10 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
     _screenAwake.playing = true;
     BootTrace.mark('channel_on_air');
     BootTrace.flush();
-    Log.info('player', 'channel on air ${_loadClock.elapsedMilliseconds}ms after the load started (units=${channel.length}, seek=${initialSeek.inSeconds}s)');
+    Log.info(
+      'player',
+      'channel on air ${_loadClock.elapsedMilliseconds}ms after the load started (units=${channel.length}, seek=${initialSeek.inSeconds}s)',
+    );
     // Perf window opened by the switch: the picture is up, so the frames it
     // covers are the change itself, not the channel playing afterwards.
     PerfTrace.endIn(const Duration(milliseconds: 400));
@@ -2267,10 +2661,22 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
     // full clipDuration would leave the video parked on the last frame for
     // initialSeek before the crossfade fires.
     _armStallWatch(generation);
-    _scheduleTransitions(0, remaining: entry.clipDuration - initialSeek, generation: generation);
+    _scheduleTransitions(
+      0,
+      remaining: entry.clipDuration - initialSeek,
+      generation: generation,
+    );
     // Joined mid-programme: the level is measured where the viewer landed, not
     // at the head of the file.
-    unawaited(_levelItem(entry, controller, generation, startAt: initialSeek, from: _itemGain));
+    unawaited(
+      _levelItem(
+        entry,
+        controller,
+        generation,
+        startAt: initialSeek,
+        from: _itemGain,
+      ),
+    );
     unawaited(_maybeExtendGrid(0, generation));
     if (_reconcilePending) {
       _reconcilePending = false;
@@ -2295,7 +2701,8 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
       if (_gapHoldTimer != null || _gapHoldPending != null) return;
       final head = _headController;
       final active = _aIsActive ? _controllerA : _controllerB;
-      final healthy = head != null &&
+      final healthy =
+          head != null &&
           _currentIndex >= 0 &&
           _currentIndex < channel.length &&
           identical(head, active) &&
@@ -2307,7 +2714,8 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
       // of advancing position counts.
       if (healthy && head.state.isPlaying && !head.state.isBuffering) {
         _healthySince ??= DateTime.now();
-        if (DateTime.now().difference(_healthySince!) >= playbackHealthyBeforeReset) {
+        if (DateTime.now().difference(_healthySince!) >=
+            playbackHealthyBeforeReset) {
           _pictureLostReopens = 0;
           _stallResyncs = 0;
         }
@@ -2319,22 +2727,35 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
       // video surface, the outgoing one was disposed, and nothing ever played.
       // There is no position to watch, so StallWatcher below cannot see it —
       // this is the case for the picture watchdog.
-      if (_pictureLost.observe(onAir: _onAir, healthy: healthy, now: DateTime.now())) {
+      if (_pictureLost.observe(
+        onAir: _onAir,
+        healthy: healthy,
+        now: DateTime.now(),
+      )) {
         _pictureLost.reset();
         if (_pictureLostReopens >= playbackPictureLostReopensBeforeGivingUp) {
-          Log.error('player', 'no picture for ${playbackPictureLostBound.inSeconds}s again after '
-              '$_pictureLostReopens reopen(s); giving up');
-          setState(() => _status = 'ERROR: the channel stopped playing and reopening it '
-              'did not help. Press Back and pick the channel again.');
+          Log.error(
+            'player',
+            'no picture for ${playbackPictureLostBound.inSeconds}s again after '
+                '$_pictureLostReopens reopen(s); giving up',
+          );
+          setState(
+            () => _status =
+                'ERROR: the channel stopped playing and reopening it '
+                'did not help. Press Back and pick the channel again.',
+          );
           _stallTimer?.cancel();
           _stallTimer = null;
           return;
         }
         _pictureLostReopens++;
-        Log.warn('player', 'no picture for ${playbackPictureLostBound.inSeconds}s while on air '
-            '(controller ${head == null ? 'none' : 'not in the active slot'}, '
-            'unit $_currentIndex of ${channel.length}); reopening the channel '
-            '(attempt $_pictureLostReopens of $playbackPictureLostReopensBeforeGivingUp)');
+        Log.warn(
+          'player',
+          'no picture for ${playbackPictureLostBound.inSeconds}s while on air '
+              '(controller ${head == null ? 'none' : 'not in the active slot'}, '
+              'unit $_currentIndex of ${channel.length}); reopening the channel '
+              '(attempt $_pictureLostReopens of $playbackPictureLostReopensBeforeGivingUp)',
+        );
         unawaited(_switchToChannelIndex(_channelIndex));
         return;
       }
@@ -2356,9 +2777,15 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
       if (verdict != StallState.stalled) return;
       _stall.reset();
       if (_stallResyncs >= playbackStallResyncsBeforeGivingUp) {
-        Log.error('player', 'picture stopped again at ${state.position.inSeconds}s after $_stallResyncs reopen(s); giving up');
-        setState(() => _status = 'ERROR: the picture stopped and reopening it did not help. '
-            'Press Back and pick the channel again.');
+        Log.error(
+          'player',
+          'picture stopped again at ${state.position.inSeconds}s after $_stallResyncs reopen(s); giving up',
+        );
+        setState(
+          () => _status =
+              'ERROR: the picture stopped and reopening it did not help. '
+              'Press Back and pick the channel again.',
+        );
         _stallTimer?.cancel();
         _stallTimer = null;
         return;
@@ -2370,12 +2797,17 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
       // buffered, and every nudge replayed the same twenty seconds. Reopening
       // resolves the same item again. Both were chasing a clock, not a picture —
       // so the picture is left alone and the disagreement is logged once.
-      final ahead = state.bufferedUntil == null ? Duration.zero : state.bufferedUntil! - state.position;
+      final ahead = state.bufferedUntil == null
+          ? Duration.zero
+          : state.bufferedUntil! - state.position;
       if (ahead > playbackStallBufferedAhead) {
         if (!_stallBufferedReported) {
           _stallBufferedReported = true;
-          Log.warn('player', 'the reported position stopped at ${state.position.inSeconds}s with '
-              '${ahead.inSeconds}s already buffered; leaving the picture alone');
+          Log.warn(
+            'player',
+            'the reported position stopped at ${state.position.inSeconds}s with '
+                '${ahead.inSeconds}s already buffered; leaving the picture alone',
+          );
         }
         return;
       }
@@ -2384,10 +2816,13 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
       // The buffer at the moment it stopped tells apart the two ways a picture
       // stops: a source that ended (nothing buffered ahead) from a decoder that
       // will not advance (plenty buffered, still frozen).
-      Log.warn('player', 'picture stopped at ${state.position.inSeconds}s '
-          '(buffered ahead ${state.bufferedUntil == null ? 'unknown' : '${(state.bufferedUntil! - state.position).inSeconds}s'}, '
-          'playing ${state.isPlaying}, buffering ${state.isBuffering}); reopening the channel '
-          '(attempt $_stallResyncs of $playbackStallResyncsBeforeGivingUp)');
+      Log.warn(
+        'player',
+        'picture stopped at ${state.position.inSeconds}s '
+            '(buffered ahead ${state.bufferedUntil == null ? 'unknown' : '${(state.bufferedUntil! - state.position).inSeconds}s'}, '
+            'playing ${state.isPlaying}, buffering ${state.isBuffering}); reopening the channel '
+            '(attempt $_stallResyncs of $playbackStallResyncsBeforeGivingUp)',
+      );
       unawaited(_switchToChannelIndex(_channelIndex));
     });
   }
@@ -2400,11 +2835,19 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
   // often that the box had no instance left - leaving them alive would keep the
   // next program from starting too. Nothing is retried: this program is over for
   // this device, whatever the schedule says.
-  Future<void> _enterUnplayableWait(ChannelEntry entry, String reason, int generation) async {
+  Future<void> _enterUnplayableWait(
+    ChannelEntry entry,
+    String reason,
+    int generation,
+  ) async {
     if (!mounted || generation != _loadGeneration) return;
-    if (_unplayableNotice.value?.programLabel == entry.programLabel) return; // already waiting
-    Log.warn('player', 'cannot play unit ${entry.id} on this device ($reason); '
-        'waiting for the next program after ${entry.label}');
+    if (_unplayableNotice.value?.programLabel == entry.programLabel)
+      return; // already waiting
+    Log.warn(
+      'player',
+      'cannot play unit ${entry.id} on this device ($reason); '
+          'waiting for the next program after ${entry.label}',
+    );
     _unplayable.add(entry.id);
     _advanceTimer?.cancel();
     _advanceTimer = null;
@@ -2439,7 +2882,8 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
       if (index >= 0) _currentIndex = index;
       _pictureLost.reset();
       _pictureLostReopens = 0;
-      _status = 'UNPLAYABLE: ${entry.programLabel} cannot be played on this device; '
+      _status =
+          'UNPLAYABLE: ${entry.programLabel} cannot be played on this device; '
           'waiting for the next program';
     });
     _watermarkNotifier.value = null;
@@ -2461,7 +2905,10 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
     _unplayableTimer?.cancel();
     _unplayableTimer = Timer(wait, () {
       if (!mounted || generation != _loadGeneration) return;
-      Log.info('player', 'the program after ${entry.label} is due; resuming channel');
+      Log.info(
+        'player',
+        'the program after ${entry.label} is due; resuming channel',
+      );
       unawaited(_switchToChannelIndex(_channelIndex));
     });
   }
@@ -2487,6 +2934,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
   bool _onAir = false;
   final PictureLostWatcher _pictureLost = PictureLostWatcher();
   int _pictureLostReopens = 0;
+
   /// Since when the picture has been really playing, cleared by anything that
   /// interrupts it (see the reopen budget in [_armStallWatch]).
   DateTime? _healthySince;
@@ -2494,20 +2942,30 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
   /// Non-null while the channel is waiting out a program this device cannot
   /// play. Drawn by [PlayerUnplayableNotice] (a layer, never a rebuild of this
   /// page), cleared as soon as there is a picture again.
-  final ValueNotifier<UnplayableNotice?> _unplayableNotice = ValueNotifier<UnplayableNotice?>(null);
+  final ValueNotifier<UnplayableNotice?> _unplayableNotice =
+      ValueNotifier<UnplayableNotice?>(null);
   Timer? _unplayableTimer;
 
-  void _scheduleTransitions(int index, {Duration? remaining, required int generation}) {
+  void _scheduleTransitions(
+    int index, {
+    Duration? remaining,
+    required int generation,
+  }) {
     final entry = channel[index];
     var effective = remaining ?? entry.clipDuration;
     if (effective < minTransitionInterval) effective = minTransitionInterval;
     // The lead is the configured one, grown by what recent preloads measured
     // (preload_lead.dart). An item shorter than it preloads right after it
     // starts.
-    final lead = _preloadTracker.effective(AppConfig.configuredPreloadLead(_settings));
+    final lead = _preloadTracker.effective(
+      AppConfig.configuredPreloadLead(_settings),
+    );
     _preloadTimer?.cancel();
     final preloadIn = preloadDelay(remaining: effective, lead: lead);
-    Log.debug('player', 'item $index scheduled: preload in ${preloadIn.inSeconds}s (lead ${lead.inSeconds}s), advance in ${effective.inSeconds}s');
+    Log.debug(
+      'player',
+      'item $index scheduled: preload in ${preloadIn.inSeconds}s (lead ${lead.inSeconds}s), advance in ${effective.inSeconds}s',
+    );
     _preloadTimer = Timer(preloadIn, () => _preloadNext(index + 1, generation));
 
     _advanceTimer?.cancel();
@@ -2556,7 +3014,10 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
       setState(() => _status = 'preload: ${nextEntry.label}');
       final clock = Stopwatch()..start();
       VideoPlayback? controller;
-      Log.debug('preload', 'attempt ${failures + 1} for item $nextIndex started');
+      Log.debug(
+        'preload',
+        'attempt ${failures + 1} for item $nextIndex started',
+      );
       try {
         controller = (await _createController(nextEntry)).playback;
         await controller.setVolume(0);
@@ -2569,38 +3030,65 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
           // Retrying cannot change the answer, and each attempt builds another
           // player on a box that just told us it has no decoder to spare. Stop
           // here: the transition brings the channel into the waiting state.
-          Log.warn('preload', 'item $nextIndex cannot be played on this device (${e.reason}); not retrying');
+          Log.warn(
+            'preload',
+            'item $nextIndex cannot be played on this device (${e.reason}); not retrying',
+          );
           return;
         }
         failures++;
-        Log.warn('preload', 'attempt $failures for item $nextIndex failed after ${clock.elapsedMilliseconds}ms', error: e);
+        Log.warn(
+          'preload',
+          'attempt $failures for item $nextIndex failed after ${clock.elapsedMilliseconds}ms',
+          error: e,
+        );
         if (!mounted || generation != _loadGeneration) return;
         if (failures >= preloadMaxAttempts) {
           // Out of attempts for this item: the channel keeps playing what is on
           // air and simply skips this one at its turn (the transition's own
           // "cannot start" path). Bounded on purpose - an unbounded retry loop
           // built 49 players in fifteen minutes and ran a TV box out of heap.
-          Log.error('preload', 'item $nextIndex failed $failures times; skipping it at its turn', error: e);
+          Log.error(
+            'preload',
+            'item $nextIndex failed $failures times; skipping it at its turn',
+            error: e,
+          );
           return;
         }
         if (failures >= preloadAttemptsBeforeError) {
-          if (failures == preloadAttemptsBeforeError) Log.error('preload', 'item $nextIndex failed $failures times; still retrying', error: e);
-          setState(() => _status = 'ERROR: preload of ${nextEntry.label} failed, retrying… ($e)');
+          if (failures == preloadAttemptsBeforeError)
+            Log.error(
+              'preload',
+              'item $nextIndex failed $failures times; still retrying',
+              error: e,
+            );
+          setState(
+            () => _status =
+                'ERROR: preload of ${nextEntry.label} failed, retrying… ($e)',
+          );
         }
-        await Future<void>.delayed(preloadRetryDelayFor(
-          failures: failures,
-          base: AppConfig.preloadRetryBase,
-          costlySource: _needsPlugin(nextEntry),
-        ));
+        await Future<void>.delayed(
+          preloadRetryDelayFor(
+            failures: failures,
+            base: AppConfig.preloadRetryBase,
+            costlySource: _needsPlugin(nextEntry),
+          ),
+        );
         continue;
       }
       clock.stop();
       _preloadTracker.record(clock.elapsed);
-      Log.debug('preload', 'item $nextIndex ready in ${clock.elapsedMilliseconds}ms after $failures failure(s)');
+      Log.debug(
+        'preload',
+        'item $nextIndex ready in ${clock.elapsedMilliseconds}ms after $failures failure(s)',
+      );
       // Also dropped when the bookkeeping was reset while this attempt was in
       // flight (the player restarted the channel from another item): a late
       // controller must never reach a slot of a channel that moved on.
-      if (!mounted || generation != _loadGeneration || _preloadGeneration != generation || _preloadTargetIndex != nextIndex) {
+      if (!mounted ||
+          generation != _loadGeneration ||
+          _preloadGeneration != generation ||
+          _preloadTargetIndex != nextIndex) {
         unawaited(disposeController(controller));
         return;
       }
@@ -2630,8 +3118,12 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
   // channel changed while waiting.
   Future<bool> _awaitPreload(int nextIndex, int generation) async {
     while (mounted && generation == _loadGeneration) {
-      if (_preloadGeneration == generation && _preloadReadyIndex == nextIndex) return true;
-      final inFlight = _preloadGeneration == generation && _preloadTargetIndex == nextIndex ? _preloadFuture : null;
+      if (_preloadGeneration == generation && _preloadReadyIndex == nextIndex)
+        return true;
+      final inFlight =
+          _preloadGeneration == generation && _preloadTargetIndex == nextIndex
+          ? _preloadFuture
+          : null;
       if (inFlight != null) {
         await inFlight;
         if (!mounted || generation != _loadGeneration) return false;
@@ -2652,7 +3144,10 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
 
   Future<void> _crossfadeTo(int nextIndex, int generation) async {
     if (generation != _loadGeneration) return;
-    Log.debug('crossfade', 'transition to item $nextIndex due (known units=${channel.length})');
+    Log.debug(
+      'crossfade',
+      'transition to item $nextIndex due (known units=${channel.length})',
+    );
     if (nextIndex >= channel.length) {
       // What the cache knows ran out before the extension trigger
       // (_maybeExtendGrid) found more — look once more right here before
@@ -2672,16 +3167,23 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
       // and the client's own setting decides what the channel does; if it
       // answers, the schedule really has nothing more and the retry below
       // waits for it.
-      Log.warn('crossfade', 'no unit known for item $nextIndex; checking the backend');
+      Log.warn(
+        'crossfade',
+        'no unit known for item $nextIndex; checking the backend',
+      );
       if (await _backendUnreachable()) {
         if (generation != _loadGeneration) return;
-        Log.warn('crossfade', 'backend unreachable, cache exhausted (behavior=${_settings.exhaustedBehavior.name})');
+        Log.warn(
+          'crossfade',
+          'backend unreachable, cache exhausted (behavior=${_settings.exhaustedBehavior.name})',
+        );
         if (await _extendWindowNow(generation) && nextIndex < channel.length) {
           await _resumeAt(nextIndex, generation);
           return;
         }
         if (generation != _loadGeneration) return;
-        if (_settings.exhaustedBehavior == ExhaustedBehavior.loopLast && _appendLoop()) {
+        if (_settings.exhaustedBehavior == ExhaustedBehavior.loopLast &&
+            _appendLoop()) {
           await _expandWorkingSet(generation);
           if (generation != _loadGeneration) return;
           if (nextIndex < channel.length) {
@@ -2706,9 +3208,14 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
       // Still empty: a real gap in the schedule. Don't hang forever — show a
       // status and retry periodically until something shows up, resuming on
       // its own.
-      Log.warn('crossfade', 'nothing more scheduled; retrying every ${epgGapRetryInterval.inSeconds}s');
+      Log.warn(
+        'crossfade',
+        'nothing more scheduled; retrying every ${epgGapRetryInterval.inSeconds}s',
+      );
       if (!mounted) return;
-      setState(() => _status = 'ERROR: nothing more scheduled right now — retrying…');
+      setState(
+        () => _status = 'ERROR: nothing more scheduled right now — retrying…',
+      );
       _gapRetryTimer?.cancel();
       _gapRetryTimer = Timer.periodic(epgGapRetryInterval, (t) async {
         if (generation != _loadGeneration) {
@@ -2733,35 +3240,58 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
     // for it. The channel goes to the waiting state instead, and comes back at
     // the program after it.
     if (_unplayable.contains(nextEntry.id)) {
-      await _enterUnplayableWait(nextEntry, _unplayableReason[nextEntry.id] ?? 'the video cannot be decoded here', generation);
+      await _enterUnplayableWait(
+        nextEntry,
+        _unplayableReason[nextEntry.id] ?? 'the video cannot be decoded here',
+        generation,
+      );
       return;
     }
     // Not ready yet (a slow source, a failed first attempt): keep what is on
     // air and wait for it; the preload retries a bounded number of times.
     if (_preloadGeneration != generation || _preloadReadyIndex != nextIndex) {
       final waiting = Stopwatch()..start();
-      Log.warn('crossfade', 'preload for item $nextIndex not ready at the transition; waiting');
+      Log.warn(
+        'crossfade',
+        'preload for item $nextIndex not ready at the transition; waiting',
+      );
       if (!await _awaitPreload(nextIndex, generation)) {
         // Out of attempts: this unit is not coming. Freezing on the finished
         // item is the worst answer, so it is skipped and the next one starts
         // (a hard cut, since there is nothing prepared to fade from).
-        Log.warn('crossfade', 'item $nextIndex could not be prepared; skipping it');
+        Log.warn(
+          'crossfade',
+          'item $nextIndex could not be prepared; skipping it',
+        );
         if (nextIndex + 1 < channel.length) {
           try {
             await _resumeAt(nextIndex + 1, generation);
           } catch (e) {
-            Log.error('crossfade', 'the item after $nextIndex also failed to start', error: e);
+            Log.error(
+              'crossfade',
+              'the item after $nextIndex also failed to start',
+              error: e,
+            );
             if (mounted && generation == _loadGeneration) {
-              setState(() => _status = 'ERROR: the channel could not start the next program. '
-                  'Press Back and pick the channel again.');
+              setState(
+                () => _status =
+                    'ERROR: the channel could not start the next program. '
+                    'Press Back and pick the channel again.',
+              );
             }
           }
         } else if (mounted && generation == _loadGeneration) {
-          setState(() => _status = 'ERROR: nothing more scheduled right now — retrying…');
+          setState(
+            () =>
+                _status = 'ERROR: nothing more scheduled right now — retrying…',
+          );
         }
         return;
       }
-      Log.warn('crossfade', 'preload for item $nextIndex became ready after ${waiting.elapsedMilliseconds}ms');
+      Log.warn(
+        'crossfade',
+        'preload for item $nextIndex became ready after ${waiting.elapsedMilliseconds}ms',
+      );
     }
     var incoming = _aIsActive ? _controllerB : _controllerA;
     if (incoming == null) return;
@@ -2779,8 +3309,17 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
       // Interior schedule gap — hold on the slate instead of starting
       // `incoming` early and running ahead of the EPG clock for the rest of
       // the session.
-      Log.info('crossfade', 'schedule gap of ${gap.inSeconds}s before item $nextIndex; holding the slate');
-      await _holdForGap(nextIndex: nextIndex, outgoing: outgoing, pending: incoming, gap: gap, generation: generation);
+      Log.info(
+        'crossfade',
+        'schedule gap of ${gap.inSeconds}s before item $nextIndex; holding the slate',
+      );
+      await _holdForGap(
+        nextIndex: nextIndex,
+        outgoing: outgoing,
+        pending: incoming,
+        gap: gap,
+        generation: generation,
+      );
       return;
     }
     if (gap < -epgSyncTolerance) {
@@ -2789,7 +3328,10 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
       // only let the drift accumulate further on every following item.
       var seek = -gap;
       if (seek > nextEntry.clipDuration) seek = nextEntry.clipDuration;
-      Log.info('crossfade', 'running ${(-gap).inMilliseconds}ms behind the schedule; seeking ${seek.inMilliseconds}ms into item $nextIndex');
+      Log.info(
+        'crossfade',
+        'running ${(-gap).inMilliseconds}ms behind the schedule; seeking ${seek.inMilliseconds}ms into item $nextIndex',
+      );
       await incoming.seekTo(nextEntry.itemOffset + seek);
       if (generation != _loadGeneration) return;
       seeked = seek;
@@ -2800,7 +3342,13 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
     // when it is asked to play. Promote it before the fade, so a dead one is
     // reopened instead of being put on air, and the item on screen keeps the
     // screen while that happens.
-    final promoted = await _promoteIncoming(nextIndex, incoming, nextEntry, generation, seek: seeked);
+    final promoted = await _promoteIncoming(
+      nextIndex,
+      incoming,
+      nextEntry,
+      generation,
+      seek: seeked,
+    );
     if (generation != _loadGeneration) return;
     // Null: the channel was resumed on this item another way, done here.
     if (promoted == null) return;
@@ -2817,8 +3365,12 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
     final outgoingLevel = _itemLevel;
     final boost = await _applyBoost([?outgoingLevel, ?incomingLevel]);
     if (generation != _loadGeneration) return;
-    final outgoingGain = outgoingLevel != null ? _volumeFor(outgoingLevel, boostDb: boost) : _itemGain;
-    final incomingGain = incomingLevel != null ? _volumeFor(incomingLevel, boostDb: boost) : _enteringVolume(boostDb: boost);
+    final outgoingGain = outgoingLevel != null
+        ? _volumeFor(outgoingLevel, boostDb: boost)
+        : _itemGain;
+    final incomingGain = incomingLevel != null
+        ? _volumeFor(incomingLevel, boostDb: boost)
+        : _enteringVolume(boostDb: boost);
     _itemLevel = incomingLevel;
     _itemGain = incomingGain;
     final onAir = await _rampCrossfade(
@@ -2829,7 +3381,10 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
       outgoingGain: outgoingGain,
     );
     if (generation != _loadGeneration) return;
-    Log.info('crossfade', 'item $nextIndex on air (${onAir.inMilliseconds}ms on air at the end of the ramp, seeked ${seeked.inMilliseconds}ms)');
+    Log.info(
+      'crossfade',
+      'item $nextIndex on air (${onAir.inMilliseconds}ms on air at the end of the ramp, seeked ${seeked.inMilliseconds}ms)',
+    );
     if (!mounted) return;
     final previousKey = _osdSubjectAt(_currentIndex)?.key;
     setState(() {
@@ -2846,7 +3401,11 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
     // The item has been playing since the crossfade began: what is left of it is
     // its entry minus where it joined and minus the ramp, so the next transition
     // falls on the entry's end instead of drifting by the ramp every time.
-    _scheduleTransitions(nextIndex, remaining: nextEntry.clipDuration - seeked - onAir, generation: generation);
+    _scheduleTransitions(
+      nextIndex,
+      remaining: nextEntry.clipDuration - seeked - onAir,
+      generation: generation,
+    );
     unawaited(_maybeExtendGrid(nextIndex, generation));
   }
 
@@ -2866,17 +3425,23 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
     Duration seek = Duration.zero,
   }) async {
     var controller = first;
-    for (var attempt = 0;; attempt++) {
+    for (var attempt = 0; ; attempt++) {
       if (await _awaitPlaying(controller, generation)) return controller;
       if (!mounted || generation != _loadGeneration) return null;
       _dropIncoming(controller);
       unawaited(disposeController(controller));
       if (attempt >= playbackPromotionAttempts) {
-        Log.error('crossfade', 'item $nextIndex failed to start after ${attempt + 1} attempts; resuming it with a hard cut');
+        Log.error(
+          'crossfade',
+          'item $nextIndex failed to start after ${attempt + 1} attempts; resuming it with a hard cut',
+        );
         await _resumeAt(nextIndex, generation);
         return null;
       }
-      Log.warn('crossfade', 'item $nextIndex failed to start (attempt ${attempt + 1} of ${playbackPromotionAttempts + 1}); reopening it before it airs');
+      Log.warn(
+        'crossfade',
+        'item $nextIndex failed to start (attempt ${attempt + 1} of ${playbackPromotionAttempts + 1}); reopening it before it airs',
+      );
       // A reopened unit starts from its own beginning, so the resync seek the
       // dead one had already taken has to be applied again.
       final reopened = await _openIncoming(entry, generation, seek: seek);
@@ -2991,7 +3556,11 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
       // The page was left (or the channel switched) while play() was in
       // flight: both controllers are disposed by whoever moved on.
       if (generation != _loadGeneration) return Duration.zero;
-      Log.error('crossfade', 'play of the incoming controller failed', error: e);
+      Log.error(
+        'crossfade',
+        'play of the incoming controller failed',
+        error: e,
+      );
       rethrow;
     }
     if (generation != _loadGeneration) return Duration.zero;
@@ -3028,13 +3597,16 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
       // end of the fade.
       final out = outgoing;
       final from = outgoingGain ?? 1.0;
-      if (out != null) unawaited(_bestEffort(() => out.setVolume(from * (1 - progress))));
+      if (out != null)
+        unawaited(_bestEffort(() => out.setVolume(from * (1 - progress))));
       unawaited(_bestEffort(() => incoming.setVolume(incomingGain * progress)));
       if (step >= steps) {
         t.cancel();
-        unawaited(_finishRamp(outgoing, incoming, generation).whenComplete(() {
-          if (!completer.isCompleted) completer.complete();
-        }));
+        unawaited(
+          _finishRamp(outgoing, incoming, generation).whenComplete(() {
+            if (!completer.isCompleted) completer.complete();
+          }),
+        );
       }
     });
     await completer.future;
@@ -3051,7 +3623,9 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
 
   // The channel being tuned, for the per-channel level memory.
   String? get _currentChannelId =>
-      (_channelIndex >= 0 && _channelIndex < _channels.length) ? _channels[_channelIndex].id : null;
+      (_channelIndex >= 0 && _channelIndex < _channels.length)
+      ? _channels[_channelIndex].id
+      : null;
 
   // The boost actually in force, in dB. What the effect reports, not what was
   // asked for: a platform that refused it means nothing is lifting the output,
@@ -3074,7 +3648,10 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
     // pre-amp at all, so silence is the honest report.
     if (_loudnessOn && state != null && !state.control) {
       // Leveling degrades to attenuation only; the channels still play.
-      Log.warn('loudness', 'the platform refused the pre-amp; leveling is attenuation only');
+      Log.warn(
+        'loudness',
+        'the platform refused the pre-amp; leveling is attenuation only',
+      );
     }
   }
 
@@ -3095,24 +3672,33 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
     // the middle of the switch), so keep what is in force until a level arrives.
     if (levels.isEmpty) return inForce;
     final wanted = loudnessBoostDb(
-      levels.map((level) => loudnessNeedDb(lufs: level.lufs, targetLufs: _loudnessTarget)),
+      levels.map(
+        (level) =>
+            loudnessNeedDb(lufs: level.lufs, targetLufs: _loudnessTarget),
+      ),
       maxBoostDb: _loudnessMaxBoost,
     );
     if ((wanted - inForce).abs() < 0.05) return inForce;
     _preampState = await _preamp.set(wanted);
     final actual = _activeBoostDb;
-    Log.info('loudness', 'boost ${inForce.toStringAsFixed(1)} -> ${actual.toStringAsFixed(1)}dB');
+    Log.info(
+      'loudness',
+      'boost ${inForce.toStringAsFixed(1)} -> ${actual.toStringAsFixed(1)}dB',
+    );
     return actual;
   }
 
   // The volume an item at [level] plays at, under the boost in force (or under
   // [boostDb], for a transition that is about to change it).
-  double _volumeFor(LoudnessLevel level, {double? boostDb}) => clampLoudnessGain(loudnessGain(
-        lufs: level.lufs,
-        peakDb: level.peakDb,
-        targetLufs: _loudnessTarget,
-        boostDb: boostDb ?? _activeBoostDb,
-      ));
+  double _volumeFor(LoudnessLevel level, {double? boostDb}) =>
+      clampLoudnessGain(
+        loudnessGain(
+          lufs: level.lufs,
+          peakDb: level.peakDb,
+          targetLufs: _loudnessTarget,
+          boostDb: boostDb ?? _activeBoostDb,
+        ),
+      );
 
   // The level measured for [entry] before, if any.
   //
@@ -3139,29 +3725,48 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
   // from jumping. With nothing playing, it is the level of the loudest material
   // the library holds: the first correction after it can only go up.
   double _enteringVolume({required double boostDb}) {
-    if (_headController != null && _itemGain.isFinite && _itemGain > 0) return _itemGain;
-    return loudnessConservativeGain(targetLufs: _loudnessTarget, boostDb: boostDb);
+    if (_headController != null && _itemGain.isFinite && _itemGain > 0)
+      return _itemGain;
+    return loudnessConservativeGain(
+      targetLufs: _loudnessTarget,
+      boostDb: boostDb,
+    );
   }
 
   // Measures [entry] at [startAt]. Null when there was nothing usable to
   // measure (silence, no audio track).
-  Future<LoudnessMeasurement?> _measureAudio(ChannelEntry entry, Duration startAt) async {
+  Future<LoudnessMeasurement?> _measureAudio(
+    ChannelEntry entry,
+    Duration startAt,
+  ) async {
     final measurement = await _loudnessProbe.measure(
       url: streamUrl(entry.id),
       startAt: startAt,
-      window: loudnessMeasureWindow(clipDuration: entry.clipDuration, startAt: startAt),
+      window: loudnessMeasureWindow(
+        clipDuration: entry.clipDuration,
+        startAt: startAt,
+      ),
     );
-    Log.debug('loudness', '${entry.label} at ${startAt.inSeconds}s: $measurement');
+    Log.debug(
+      'loudness',
+      '${entry.label} at ${startAt.inSeconds}s: $measurement',
+    );
     if (measurement == null) return null;
     if (!measurement.usable) {
-      Log.debug('loudness', '${entry.label}: not enough signal to level (${measurement.blocks} blocks)');
+      Log.debug(
+        'loudness',
+        '${entry.label}: not enough signal to level (${measurement.blocks} blocks)',
+      );
       return null;
     }
     return measurement;
   }
 
   // Measures [entry] at [startAt] and turns the result into a level.
-  Future<LoudnessLevel?> _measureLevel(ChannelEntry entry, Duration startAt) async {
+  Future<LoudnessLevel?> _measureLevel(
+    ChannelEntry entry,
+    Duration startAt,
+  ) async {
     final measurement = await _measureAudio(entry, startAt);
     if (measurement == null) return null;
     return LoudnessLevel(lufs: measurement.lufs, peakDb: measurement.peakDb);
@@ -3177,10 +3782,21 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
     required double from,
   }) async {
     try {
-      await _levelItemInner(entry, controller, generation, startAt: startAt, from: from);
+      await _levelItemInner(
+        entry,
+        controller,
+        generation,
+        startAt: startAt,
+        from: from,
+      );
     } catch (e, stack) {
       // Leveling is a nice-to-have: a failure here must never reach the player.
-      Log.error('loudness', 'leveling ${entry.label} failed', error: e, stack: stack);
+      Log.error(
+        'loudness',
+        'leveling ${entry.label} failed',
+        error: e,
+        stack: stack,
+      );
     }
   }
 
@@ -3192,7 +3808,10 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
     required double from,
   }) async {
     final service = _loudness;
-    Log.debug('loudness', 'leveling ${entry.label}: service=${service != null} enabled=$_loudnessOn from=$from');
+    Log.debug(
+      'loudness',
+      'leveling ${entry.label}: service=${service != null} enabled=$_loudnessOn from=$from',
+    );
     if (service == null || !_loudnessOn) return;
     // A gain measured near the item's start is the item's level; anything
     // sampled mid-programme is only what that stretch sounds like, so it levels
@@ -3206,7 +3825,10 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
     } else {
       level = await _measureLevel(entry, startAt);
       if (level == null) {
-        Log.debug('loudness', '${entry.label}: nothing usable to measure, keeping $from');
+        Log.debug(
+          'loudness',
+          '${entry.label}: nothing usable to measure, keeping $from',
+        );
         return;
       }
       if (representative) {
@@ -3214,11 +3836,13 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
       }
     }
     // The channel may have moved on while the measurement was decoding.
-    if (generation != _loadGeneration || !mounted || !identical(controller, _headController)) {
+    if (generation != _loadGeneration ||
+        !mounted ||
+        !identical(controller, _headController)) {
       Log.debug(
         'loudness',
         'measurement for ${entry.label} arrived after it left the air '
-        '(gen $generation vs $_loadGeneration, mounted=$mounted, same=${identical(controller, _headController)})',
+            '(gen $generation vs $_loadGeneration, mounted=$mounted, same=${identical(controller, _headController)})',
       );
       return;
     }
@@ -3230,8 +3854,16 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
     final volume = _volumeFor(level, boostDb: boost);
     _itemLevel = level;
     _itemGain = volume;
-    Log.info('loudness', '${entry.label}: $level, boost ${boost.toStringAsFixed(1)}dB, volume ${volumeGainDb(volume).toStringAsFixed(1)}dB');
-    await _rampGainTo(controller, from: from, to: volume, generation: generation);
+    Log.info(
+      'loudness',
+      '${entry.label}: $level, boost ${boost.toStringAsFixed(1)}dB, volume ${volumeGainDb(volume).toStringAsFixed(1)}dB',
+    );
+    await _rampGainTo(
+      controller,
+      from: from,
+      to: volume,
+      generation: generation,
+    );
   }
 
   // Levels an item before it airs (called from the preload): the fade into it
@@ -3247,14 +3879,17 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
     // remembered from a window that happened to land on quiet dialogue is worse
     // than no gain: it would be trusted forever, without measuring again.
     if (entry.clipDuration > const Duration(minutes: 3)) {
-      final mid = await _measureAudio(entry, entry.itemOffset + entry.clipDuration * 0.4);
+      final mid = await _measureAudio(
+        entry,
+        entry.itemOffset + entry.clipDuration * 0.4,
+      );
       if (mid == null) return;
       final apart = (mid.lufs - head.lufs).abs();
       if (apart > loudnessWindowDisagreementDb) {
         Log.warn(
           'loudness',
           '${entry.label}: windows ${head.lufs.toStringAsFixed(1)} and '
-          '${mid.lufs.toStringAsFixed(1)} LUFS are ${apart.toStringAsFixed(1)}dB apart, not leveling it',
+              '${mid.lufs.toStringAsFixed(1)} LUFS are ${apart.toStringAsFixed(1)}dB apart, not leveling it',
         );
         return;
       }
@@ -3284,9 +3919,13 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
       await _bestEffort(() => controller.setVolume(to));
       return;
     }
-    Log.info('loudness', 'ramping from ${fromDb.toStringAsFixed(1)}dB to ${toDb.toStringAsFixed(1)}dB');
+    Log.info(
+      'loudness',
+      'ramping from ${fromDb.toStringAsFixed(1)}dB to ${toDb.toStringAsFixed(1)}dB',
+    );
     const steps = 20;
-    final stepDuration = (toDb > fromDb ? gainRampUpDuration : gainRampDuration) ~/ steps;
+    final stepDuration =
+        (toDb > fromDb ? gainRampUpDuration : gainRampDuration) ~/ steps;
     final completer = Completer<void>();
     _gainRampTimer?.cancel();
     var i = 0;
@@ -3298,7 +3937,9 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
       }
       i++;
       final progress = (i / steps).clamp(0.0, 1.0);
-      final gain = math.pow(10.0, (fromDb + deltaDb * progress) / 20.0).toDouble();
+      final gain = math
+          .pow(10.0, (fromDb + deltaDb * progress) / 20.0)
+          .toDouble();
       // Kept current so a crossfade starting mid ramp fades from where the
       // volume actually is, not from where the ramp began.
       _itemGain = gain;
@@ -3317,7 +3958,11 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
   // controller is disposed (through the shared GL queue, not awaited: the next
   // controller's initialize is queued behind it). Whatever a platform call
   // does, the swap happens: the ramp must always complete.
-  Future<void> _finishRamp(VideoPlayback? outgoing, VideoPlayback incoming, int generation) async {
+  Future<void> _finishRamp(
+    VideoPlayback? outgoing,
+    VideoPlayback incoming,
+    int generation,
+  ) async {
     if (outgoing != null) {
       await _bestEffort(() => outgoing.setVolume(0));
       await _bestEffort(() => outgoing.pause());
@@ -3407,10 +4052,16 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
 
     _gapHoldTimer?.cancel();
     _gapHoldPending = pending;
-    Log.debug('crossfade', 'slate on air; next item $nextIndex due in ${gap.inSeconds}s');
+    Log.debug(
+      'crossfade',
+      'slate on air; next item $nextIndex due in ${gap.inSeconds}s',
+    );
     _gapHoldTimer = Timer(gap, () async {
       _gapHoldPending = null;
-      Log.info('crossfade', 'gap hold over; crossfading from the slate into item $nextIndex');
+      Log.info(
+        'crossfade',
+        'gap hold over; crossfading from the slate into item $nextIndex',
+      );
       if (generation != _loadGeneration) {
         unawaited(disposeController(pending));
         return;
@@ -3419,7 +4070,12 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
       final slateOutgoing = _aIsActive ? _controllerA : _controllerB;
       // The item waited for the whole gap held off screen, so its connection
       // had even longer to go idle: promote it before the slate leaves.
-      final ready = await _promoteIncoming(nextIndex, pending, nextEntry, generation);
+      final ready = await _promoteIncoming(
+        nextIndex,
+        pending,
+        nextEntry,
+        generation,
+      );
       if (generation != _loadGeneration) return;
       if (ready == null) return;
       setState(() {
@@ -3433,7 +4089,9 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
       final pendingLevel = _knownLevel(nextEntry);
       final pendingBoost = await _applyBoost([?pendingLevel]);
       if (generation != _loadGeneration) return;
-      final pendingGain = pendingLevel != null ? _volumeFor(pendingLevel, boostDb: pendingBoost) : _enteringVolume(boostDb: pendingBoost);
+      final pendingGain = pendingLevel != null
+          ? _volumeFor(pendingLevel, boostDb: pendingBoost)
+          : _enteringVolume(boostDb: pendingBoost);
       _itemLevel = pendingLevel;
       _itemGain = pendingGain;
       final onAir = await _rampCrossfade(
@@ -3445,7 +4103,15 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
         // wrong number would step the level at the start of the fade.
         outgoingGain: _slateGain,
       );
-      unawaited(_levelItem(nextEntry, ready, generation, startAt: Duration.zero, from: pendingGain));
+      unawaited(
+        _levelItem(
+          nextEntry,
+          ready,
+          generation,
+          startAt: Duration.zero,
+          from: pendingGain,
+        ),
+      );
       if (generation != _loadGeneration) return;
       if (!mounted) return;
       final previousKey = _osdSubjectAt(_currentIndex)?.key;
@@ -3457,7 +4123,11 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
       });
       _syncWatermark();
       if (_osdSubjectAt(nextIndex)?.key != previousKey) _showOsd();
-      _scheduleTransitions(nextIndex, remaining: nextEntry.clipDuration - onAir, generation: generation);
+      _scheduleTransitions(
+        nextIndex,
+        remaining: nextEntry.clipDuration - onAir,
+        generation: generation,
+      );
       unawaited(_maybeExtendGrid(nextIndex, generation));
     });
   }
@@ -3470,7 +4140,10 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
     if (generation != _loadGeneration) return;
     if (index >= channel.length) return;
     final entry = channel[index];
-    Log.info('player', 'resuming at item $index with a hard cut (no preload to fade from)');
+    Log.info(
+      'player',
+      'resuming at item $index with a hard cut (no preload to fade from)',
+    );
     _resetPreload();
     final VideoPlayback controller;
     try {
@@ -3526,13 +4199,26 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
   // were completed (a backend that did not enrich them is resolved once, by
   // the syncer) before they were stored, and one that still is not playable
   // is skipped by [unitsOfProgram].
-  Future<void> _expandInto(List<ChannelEntry> out, int generation, {DateTime? notBefore, int? currentOrdinal}) async {
+  Future<void> _expandInto(
+    List<ChannelEntry> out,
+    int generation, {
+    DateTime? notBefore,
+    int? currentOrdinal,
+  }) async {
     while (_knownExpanded < _known.length) {
-      final cur = currentOrdinal ?? (out.isEmpty ? null : out.first.programOrdinal);
-      if (cur != null && (_knownExpanded - 1) - cur >= AppConfig.workingSetSize) break;
+      final cur =
+          currentOrdinal ?? (out.isEmpty ? null : out.first.programOrdinal);
+      if (cur != null && (_knownExpanded - 1) - cur >= AppConfig.workingSetSize)
+        break;
       if (generation != _loadGeneration) return;
       final ordinal = _knownExpanded;
-      out.addAll(unitsOfProgram(_known[ordinal], ordinal, notBefore: ordinal == 0 ? notBefore : null));
+      out.addAll(
+        unitsOfProgram(
+          _known[ordinal],
+          ordinal,
+          notBefore: ordinal == 0 ? notBefore : null,
+        ),
+      );
       _knownExpanded = ordinal + 1;
     }
   }
@@ -3548,12 +4234,18 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
     final future = () async {
       try {
         final added = <ChannelEntry>[];
-        final current = (_currentIndex >= 0 && _currentIndex < channel.length) ? channel[_currentIndex].programOrdinal : 0;
+        final current = (_currentIndex >= 0 && _currentIndex < channel.length)
+            ? channel[_currentIndex].programOrdinal
+            : 0;
         await _expandInto(added, generation, currentOrdinal: current);
         if (generation != _loadGeneration || !mounted || added.isEmpty) return;
         setState(() => channel = [...channel, ...added]);
       } catch (e) {
-        Log.warn('player', 'topping up the working set failed; will retry', error: e);
+        Log.warn(
+          'player',
+          'topping up the working set failed; will retry',
+          error: e,
+        );
         // A failed lookup (older backend) or fetch must not bring down the
         // playback in progress — the next call tries again.
       }
@@ -3575,7 +4267,8 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
     if (generation != _loadGeneration) return;
     final loadedUntil = _epgLoadedUntil;
     if (loadedUntil == null) return;
-    if (loadedUntil.difference(DateTime.now().toUtc()) >= epgExtendThreshold) return;
+    if (loadedUntil.difference(DateTime.now().toUtc()) >= epgExtendThreshold)
+      return;
     if (_readNextFromCache()) await _expandWorkingSet(generation);
   }
 
@@ -3605,10 +4298,20 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
     final cursor = _epgLoadedUntil;
     if (cursor == null || _channelIndex >= _channels.length) return false;
     final readFrom = cursor.subtract(const Duration(milliseconds: 1));
-    final cached = _cache.entries(_channels[_channelIndex].id, readFrom, _cache.horizonEnd);
-    final growth = growKnown(known: _known, knownExpanded: _knownExpanded, cursor: cursor, cached: cached);
+    final cached = _cache.entries(
+      _channels[_channelIndex].id,
+      readFrom,
+      _cache.horizonEnd,
+    );
+    final growth = growKnown(
+      known: _known,
+      knownExpanded: _knownExpanded,
+      cursor: cursor,
+      cached: cached,
+    );
     if (growth == null) return false;
-    if (growth.extraUnits.isNotEmpty && mounted) setState(() => channel = [...channel, ...growth.extraUnits]);
+    if (growth.extraUnits.isNotEmpty && mounted)
+      setState(() => channel = [...channel, ...growth.extraUnits]);
     _known = growth.known;
     _epgLoadedUntil = growth.cursor;
     return true;
@@ -3626,7 +4329,10 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
       // The availability snapshot is refreshed off this path; until it lands, the
       // list is filtered with the answer that was current a moment ago.
       unawaited(_runtime.refreshAvailability());
-      final fresh = playableChannels(_cache.channels(), _runtime.availability).visible;
+      final fresh = playableChannels(
+        _cache.channels(),
+        _runtime.availability,
+      ).visible;
       if (fresh.isNotEmpty) {
         final currentId = _channels[_channelIndex].id;
         final at = fresh.indexWhere((c) => c.id == currentId);
@@ -3651,8 +4357,10 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
         }
       }
     }
-    if (_suspended) return; // nothing on air to reconcile; resume reloads from the cache
-    if (change.channelIds.contains(_channels[_channelIndex].id)) unawaited(_reconcileWithCache());
+    if (_suspended)
+      return; // nothing on air to reconcile; resume reloads from the cache
+    if (change.channelIds.contains(_channels[_channelIndex].id))
+      unawaited(_reconcileWithCache());
   }
 
   // Two entries are the same airing when they are the same item over the same
@@ -3662,13 +4370,18 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
   // that is playing.
   bool _sameAiring(EpgEntry a, EpgEntry b) {
     if (a.kind != b.kind || a.startAt != b.startAt) return false;
-    if (a.isTailGroup || b.isTailGroup) return a.isTailGroup && b.isTailGroup && a.clips.first.catalogItemId == b.clips.first.catalogItemId;
+    if (a.isTailGroup || b.isTailGroup)
+      return a.isTailGroup &&
+          b.isTailGroup &&
+          a.clips.first.catalogItemId == b.clips.first.catalogItemId;
     return a.catalogItemId == b.catalogItemId && a.endAt == b.endAt;
   }
 
   Future<void> _reconcileWithCache() async {
     if (!mounted || _channelIndex >= _channels.length) return;
-    if (_channelLoadInFlight || _currentIndex < 0 || _currentIndex >= channel.length) {
+    if (_channelLoadInFlight ||
+        _currentIndex < 0 ||
+        _currentIndex >= channel.length) {
       // Still loading (or holding with nothing playing): reconciled once a
       // channel is playing, or by the degraded-mode check just below.
       if (_degraded == _Degraded.none) {
@@ -3685,16 +4398,25 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
       // Playing the fallback of an exhausted cache: real programming is back,
       // so leave the fallback for it.
       if (fresh.isNotEmpty) {
-        Log.info('cache', 'reconcile: real programming is back; leaving the fallback');
+        Log.info(
+          'cache',
+          'reconcile: real programming is back; leaving the fallback',
+        );
         unawaited(_switchToChannelIndex(_channelIndex));
       }
       return;
     }
 
-    final onAirNow = fresh.where((e) => !e.startAt.isAfter(now) && e.endAt.isAfter(now)).firstOrNull;
+    final onAirNow = fresh
+        .where((e) => !e.startAt.isAfter(now) && e.endAt.isAfter(now))
+        .firstOrNull;
     final playing = channel[_currentIndex].program;
-    if (onAirNow != null && (playing == null || !_sameAiring(playing, onAirNow))) {
-      Log.info('cache', 'reconcile: what is on air changed; reloading the channel');
+    if (onAirNow != null &&
+        (playing == null || !_sameAiring(playing, onAirNow))) {
+      Log.info(
+        'cache',
+        'reconcile: what is on air changed; reloading the channel',
+      );
       // What is on air changed: switch to the new schedule, as a reset would.
       unawaited(_switchToChannelIndex(_channelIndex));
       return;
@@ -3705,32 +4427,54 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
     // preloaded controller (or a gap hold) is parked for the old next unit;
     // the next change (or the next sync) tries again.
     final inactive = _aIsActive ? _controllerB : _controllerA;
-    if (inactive != null || _gapHoldPending != null || _gapHoldTimer != null) return;
+    if (inactive != null || _gapHoldPending != null || _gapHoldTimer != null)
+      return;
     final curOrdinal = channel[_currentIndex].programOrdinal;
     if (curOrdinal >= _known.length) return;
     // A tail run on air that grew (its window end moved): the clips after the
     // ones already queued are appended below, the clip playing is untouched.
-    final grown = onAirNow != null && playing.isTailGroup && onAirNow.isTailGroup && onAirNow.endAt.isAfter(playing.endAt) ? onAirNow : null;
+    final grown =
+        onAirNow != null &&
+            playing.isTailGroup &&
+            onAirNow.isTailGroup &&
+            onAirNow.endAt.isAfter(playing.endAt)
+        ? onAirNow
+        : null;
     final curEnd = grown?.endAt ?? playing.endAt;
     final following = fresh.where((e) => !e.startAt.isBefore(curEnd)).toList();
     final held = _known.skip(curOrdinal + 1).toList();
     bool same() {
       if (held.length != following.length) return false;
       for (var i = 0; i < held.length; i++) {
-        if (jsonEncode(held[i].toJson()) != jsonEncode(following[i].toJson())) return false;
+        if (jsonEncode(held[i].toJson()) != jsonEncode(following[i].toJson()))
+          return false;
       }
       return true;
     }
 
     if (same() && grown == null) return;
-    Log.info('cache', 'reconcile: refreshed ${following.length} following program(s) in place');
-    final extra = grown == null ? const <ChannelEntry>[] : unitsOfProgram(grown, curOrdinal, notBefore: playing.endAt);
-    _known = [..._known.take(curOrdinal), grown ?? _known[curOrdinal], ...following];
+    Log.info(
+      'cache',
+      'reconcile: refreshed ${following.length} following program(s) in place',
+    );
+    final extra = grown == null
+        ? const <ChannelEntry>[]
+        : unitsOfProgram(grown, curOrdinal, notBefore: playing.endAt);
+    _known = [
+      ..._known.take(curOrdinal),
+      grown ?? _known[curOrdinal],
+      ...following,
+    ];
     _knownExpanded = curOrdinal + 1;
-    _epgLoadedUntil = _known.map((e) => e.endAt).reduce((a, b) => a.isAfter(b) ? a : b);
+    _epgLoadedUntil = _known
+        .map((e) => e.endAt)
+        .reduce((a, b) => a.isAfter(b) ? a : b);
     // The units of the programs after the one on air are replaced (the list is
     // a prefix up to the on-air program, so the indexes in use stay valid).
-    channel = [...channel.where((u) => u.programOrdinal <= curOrdinal), ...extra];
+    channel = [
+      ...channel.where((u) => u.programOrdinal <= curOrdinal),
+      ...extra,
+    ];
     await _expandWorkingSet(generation);
   }
 
@@ -3754,7 +4498,11 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
       }
       _status = 'HOLD — schedule unavailable, retrying…';
     });
-    await _rampCrossfade(outgoing: outgoing, incoming: slate, generation: generation);
+    await _rampCrossfade(
+      outgoing: outgoing,
+      incoming: slate,
+      generation: generation,
+    );
     if (generation != _loadGeneration) return;
     _degraded = _Degraded.slate;
     _startExhaustedRetry(generation);
@@ -3807,7 +4555,8 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
   DateTime? _picturePlayhead() {
     final head = _headController;
     final active = _aIsActive ? _controllerA : _controllerB;
-    if (head == null || !identical(head, active) || _headIndex != _currentIndex) return null;
+    if (head == null || !identical(head, active) || _headIndex != _currentIndex)
+      return null;
     if (_currentIndex < 0 || _currentIndex >= channel.length) return null;
     final value = head.state;
     if (!value.isInitialized) return null;
@@ -3815,8 +4564,12 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
     // already began at an offset (a plugin stream) is not the file's zero:
     // without `_playbackOffset` the OSD would claim the viewer is at the start of
     // the program while the picture is far into it.
-    return picturePlayheadAt(channel[_currentIndex].startAt, channel[_currentIndex].itemOffset,
-        channel[_currentIndex].clipDuration, value.position + _playbackOffset);
+    return picturePlayheadAt(
+      channel[_currentIndex].startAt,
+      channel[_currentIndex].itemOffset,
+      channel[_currentIndex].clipDuration,
+      value.position + _playbackOffset,
+    );
   }
 
   // What the OSD describes for unit `index` of `channel`: the guide program
@@ -3827,7 +4580,11 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
     if (current == null) return null;
     // An entry about to air (the crossfade's key check) is read as of its start.
     final now = DateTime.now().toUtc();
-    return osdSubjectFor([..._osdContext, ..._known], current, now: now.isBefore(current.startAt) ? current.startAt : now);
+    return osdSubjectFor(
+      [..._osdContext, ..._known],
+      current,
+      now: now.isBefore(current.startAt) ? current.startAt : now,
+    );
   }
 
   // The entries just before `first` that share its cell, read from the cache
@@ -3843,7 +4600,10 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
     try {
       return _cache
           .entries(channelId, first.startAt.subtract(reach), first.startAt)
-          .where((e) => e.startAt.isBefore(first.startAt) && e.endAt.isAfter(e.startAt))
+          .where(
+            (e) =>
+                e.startAt.isBefore(first.startAt) && e.endAt.isAfter(e.startAt),
+          )
           .toList();
     } catch (_) {
       return <EpgEntry>[];
@@ -3882,7 +4642,10 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
     if (buffer.length >= channelInputMaxDigits) {
       _commitChannelInput();
     } else {
-      _channelInputCommitTimer = Timer(channelInputCommitDelay, _commitChannelInput);
+      _channelInputCommitTimer = Timer(
+        channelInputCommitDelay,
+        _commitChannelInput,
+      );
     }
   }
 
@@ -3901,7 +4664,9 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
     final buffer = _channelInputBuffer;
     if (buffer == null || buffer.isEmpty) return;
     final number = int.tryParse(buffer);
-    final index = number == null ? -1 : _channels.indexWhere((c) => c.number == number);
+    final index = number == null
+        ? -1
+        : _channels.indexWhere((c) => c.number == number);
     if (index < 0) {
       setState(() {
         _channelInputBuffer = null;
@@ -3929,7 +4694,11 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
   void _showTrackToast(String message) {
     final messenger = ScaffoldMessenger.maybeOf(context);
     messenger?.showSnackBar(
-      SnackBar(key: const Key('track-toast'), content: Text(message), duration: const Duration(seconds: 2)),
+      SnackBar(
+        key: const Key('track-toast'),
+        content: Text(message),
+        duration: const Duration(seconds: 2),
+      ),
     );
   }
 
@@ -3939,7 +4708,12 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
   // TierOneOverride, consulted by _createController). Shared by both the
   // picker (TrackSelectorOverlay.onSelect) and the cycleAudioTrack
   // accelerator (_cycleTrack) — the one convergence point for tier 1 writes.
-  void _applyAudioTrack(VideoPlayback controller, String channelId, int index, String label) {
+  void _applyAudioTrack(
+    VideoPlayback controller,
+    String channelId,
+    int index,
+    String label,
+  ) {
     controller.selectAudio([index]);
     unawaited(_settings.setAudioTrackOverride(channelId, index));
     _showTrackToast('Audio: $label');
@@ -3958,7 +4732,10 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
     if (!identical(controller, _headController)) return;
     final entry = channel[_headIndex];
     await service.forgetItem(entry.id);
-    Log.info('loudness', 'audio track changed on ${entry.label}: forgetting its gain');
+    Log.info(
+      'loudness',
+      'audio track changed on ${entry.label}: forgetting its gain',
+    );
     await _levelItem(
       entry,
       controller,
@@ -3972,7 +4749,12 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
   // explicit "None" entry — setSubtitleTracks([]) disables subtitles, and
   // -1 is the sentinel TierOneOverride.subtitleIndex/StreamSelectionResolver
   // already understand as "explicit no subtitle" (see their doc comments).
-  void _applySubtitleTrack(VideoPlayback controller, String channelId, int index, String label) {
+  void _applySubtitleTrack(
+    VideoPlayback controller,
+    String channelId,
+    int index,
+    String label,
+  ) {
     controller.selectSubtitles(index == -1 ? const [] : [index]);
     unawaited(_settings.setSubtitleTrackOverride(channelId, index));
     _showTrackToast('Subtitle: $label');
@@ -4064,12 +4846,19 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
   // Most recently watched channels other than the current one, for the OSD's
   // "Channels" section (SettingsService keeps the MRU list).
   List<OsdChannelShortcut> _recentChannelShortcuts() {
-    final currentId = (_channelIndex >= 0 && _channelIndex < _channels.length) ? _channels[_channelIndex].id : null;
+    final currentId = (_channelIndex >= 0 && _channelIndex < _channels.length)
+        ? _channels[_channelIndex].id
+        : null;
     return [
       for (final id in _settings.recentChannelIds)
         if (id != currentId)
           for (final c in _channels.where((c) => c.id == id))
-            OsdChannelShortcut(id: c.id, number: c.number, name: c.name, artUrl: c.guideArtUrl),
+            OsdChannelShortcut(
+              id: c.id,
+              number: c.number,
+              name: c.name,
+              artUrl: c.guideArtUrl,
+            ),
     ];
   }
 
@@ -4079,10 +4868,15 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
   /// new value; touches only the notifier, never `setState`.
   void _syncWatermark() {
     final i = _currentIndex;
-    _watermarkNotifier.value = (i >= 0 && i < channel.length) ? channel[i].program?.watermark : null;
+    _watermarkNotifier.value = (i >= 0 && i < channel.length)
+        ? channel[i].program?.watermark
+        : null;
   }
 
-  bool get _channelLoaded => channel.isNotEmpty && _currentIndex >= 0 && _currentIndex < channel.length;
+  bool get _channelLoaded =>
+      channel.isNotEmpty &&
+      _currentIndex >= 0 &&
+      _currentIndex < channel.length;
 
   // Touch: a tap on the picture shows the OSD or hides it again. It skips the
   // "armed" state on purpose — that exists to disambiguate Select from the
@@ -4146,16 +4940,27 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
   // resolver mechanism for both paths, not two parallel ones.
   void _cycleTrack(TrackSelectorPanel panel) {
     final controller = _aIsActive ? _controllerA : _controllerB;
-    if (controller == null || _channels.isEmpty || _channelIndex >= _channels.length) return;
+    if (controller == null ||
+        _channels.isEmpty ||
+        _channelIndex >= _channels.length)
+      return;
     final info = controller.tracks;
     final channelId = _channels[_channelIndex].id;
     if (panel == TrackSelectorPanel.audio) {
       final tracks = info.audio;
       if (tracks.isEmpty) return;
       final current = _settings.getAudioTrackOverride(channelId);
-      final currentIndex = (current != null && current >= 0 && current < tracks.length) ? current : -1;
+      final currentIndex =
+          (current != null && current >= 0 && current < tracks.length)
+          ? current
+          : -1;
       final nextIndex = (currentIndex + 1) % tracks.length;
-      _applyAudioTrack(controller, channelId, nextIndex, _trackLabel(tracks[nextIndex], nextIndex));
+      _applyAudioTrack(
+        controller,
+        channelId,
+        nextIndex,
+        _trackLabel(tracks[nextIndex], nextIndex),
+      );
     } else {
       final tracks = info.subtitle;
       // -1 (the virtual "None" entry) is always part of the cycle, same set
@@ -4164,9 +4969,12 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
       if (options.length <= 1) return; // no real subtitle track to cycle to
       final current = _settings.getSubtitleTrackOverride(channelId) ?? -1;
       final currentPosition = options.indexOf(current);
-      final nextPosition = ((currentPosition < 0 ? -1 : currentPosition) + 1) % options.length;
+      final nextPosition =
+          ((currentPosition < 0 ? -1 : currentPosition) + 1) % options.length;
       final nextIndex = options[nextPosition];
-      final label = nextIndex == -1 ? 'None' : _trackLabel(tracks[nextIndex], nextIndex);
+      final label = nextIndex == -1
+          ? 'None'
+          : _trackLabel(tracks[nextIndex], nextIndex);
       _applySubtitleTrack(controller, channelId, nextIndex, label);
     }
   }
@@ -4183,7 +4991,10 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
   void _suspendPlayback() {
     if (_suspended || !mounted || _channels.isEmpty) return;
     _suspended = true;
-    Log.info('player', 'app hidden: suspending playback of channel ${_channels[_channelIndex].number}');
+    Log.info(
+      'player',
+      'app hidden: suspending playback of channel ${_channels[_channelIndex].number}',
+    );
     // Silence first, tear down after. The teardown below runs through the GL
     // queue and the network, which on a television box takes long enough for the
     // programme to be audible for seconds after Home went down; a volume of 0
@@ -4201,7 +5012,10 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
     if (!_suspended) return;
     _suspended = false;
     if (!mounted || _channels.isEmpty) return;
-    Log.info('player', 'app visible again: resuming channel ${_channels[_channelIndex].number}');
+    Log.info(
+      'player',
+      'app visible again: resuming channel ${_channels[_channelIndex].number}',
+    );
     unawaited(_switchToChannelIndex(_channelIndex));
   }
 
@@ -4232,7 +5046,8 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
       return true;
     }
     // Same as Back with nothing open (`home`): the mosaic is one Back away.
-    Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const MosaicPage()));
+    Navigator.of(context)
+        .pushReplacement(MaterialPageRoute(builder: (_) => const MosaicPage()));
     return true;
   }
 
@@ -4245,9 +5060,11 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
     Log.debug('app', 'lifecycle ${state.name}');
     _screenAwake.lifecycle(state);
     _systemBars.lifecycle(state);
-    if (state == AppLifecycleState.hidden || state == AppLifecycleState.paused) {
+    if (state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.paused) {
       _suspendPlayback();
-    } else if (state == AppLifecycleState.resumed || state == AppLifecycleState.inactive) {
+    } else if (state == AppLifecycleState.resumed ||
+        state == AppLifecycleState.inactive) {
       _resumePlayback();
     }
     if (state != AppLifecycleState.resumed || !mounted) return;
@@ -4339,7 +5156,10 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
     // While there's no loaded schedule (initial bootstrap, or right after
     // switching channel) the only visible feedback is the plain debug text —
     // the real OSD needs a valid `channel`/`_currentIndex`.
-    final hasContent = channel.isNotEmpty && _currentIndex >= 0 && _currentIndex < channel.length;
+    final hasContent =
+        channel.isNotEmpty &&
+        _currentIndex >= 0 &&
+        _currentIndex < channel.length;
     // A channel that is announced but not playing yet (the delay is running, or
     // its stream is still opening) is described from the guide: that is what
     // makes the real OSD usable over the spinner instead of the "number · name"
@@ -4347,7 +5167,8 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
     // While a change is announced (the delay is running, or the target's stream
     // is still opening) the OSD describes the *target*, the same thing the
     // banner says; once the picture is up it follows what is really on screen.
-    final announced = _pendingChannel ?? (hasContent ? _channels[_channelIndex] : null);
+    final announced =
+        _pendingChannel ?? (hasContent ? _channels[_channelIndex] : null);
     // What is on screen wins: a load also fills `_pendingChannel` (the target it
     // is opening), and preferring it here described the channel from the bare
     // program lookup instead of the guide's attribution — a filler then lost the
@@ -4379,10 +5200,11 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
       // key must not repeat any of these actions; the EPG's long-press is
       // measured by a Timer inside the overlay itself, not by KeyRepeatEvent.
       onKeyEvent: (event) {
-
         // Holding a key repeats nothing, except an arrow in the open EPG: there it
         // keeps moving the focus along the grid (see `_epgHoldRepeat`).
-        if (event is KeyRepeatEvent && !(_epgOpenNotifier.value && _isEpgArrow(event.logicalKey))) return;
+        if (event is KeyRepeatEvent &&
+            !(_epgOpenNotifier.value && _isEpgArrow(event.logicalKey)))
+          return;
         final action = _keyBindings.resolve(event.logicalKey);
 
         if (_epgOpenNotifier.value) {
@@ -4453,7 +5275,9 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
         if (action == InputAction.select &&
             (event is KeyUpEvent
                 ? _dimSelectDown
-                : _osdVisibleNotifier.value && _osdFocusNotifier.value && (_osdKey.currentState?.dimmerFocused ?? false))) {
+                : _osdVisibleNotifier.value &&
+                      _osdFocusNotifier.value &&
+                      (_osdKey.currentState?.dimmerFocused ?? false))) {
           _onDimmerSelect(event);
           return;
         }
@@ -4479,7 +5303,9 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
               // come and gone in the meantime (a second Select opened the guide and
               // Back closed it), and re-opening it here left the guide on screen
               // after the viewer had dismissed it.
-              if (_osdVisibleNotifier.value || _epgOpenNotifier.value || _trackPickerOpenNotifier.value) {
+              if (_osdVisibleNotifier.value ||
+                  _epgOpenNotifier.value ||
+                  _trackPickerOpenNotifier.value) {
                 _selectHoldTimer = null;
                 return;
               }
@@ -4508,13 +5334,18 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
         // the focused one and Back hides the OSD. Every key press restarts
         // the auto-hide countdown.
         final key = event.logicalKey;
-        final isArrow = key == LogicalKeyboardKey.arrowUp ||
+        final isArrow =
+            key == LogicalKeyboardKey.arrowUp ||
             key == LogicalKeyboardKey.arrowDown ||
             key == LogicalKeyboardKey.arrowLeft ||
             key == LogicalKeyboardKey.arrowRight;
         // Select opened the OSD and an arrow follows: enter focus mode (the
         // arrow itself is applied below as the first focus move).
-        if (_osdVisibleNotifier.value && _osdArmed && !_osdFocusNotifier.value && isArrow && _channelLoaded) {
+        if (_osdVisibleNotifier.value &&
+            _osdArmed &&
+            !_osdFocusNotifier.value &&
+            isArrow &&
+            _channelLoaded) {
           _osdFocusNotifier.value = true;
         }
         if (_osdVisibleNotifier.value && _osdFocusNotifier.value) {
@@ -4573,10 +5404,13 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
           case InputAction.cycleSubtitleTrack:
             _cycleTrack(TrackSelectorPanel.subtitle);
           case InputAction.debugOverlay:
-            _debugOverlayVisibleNotifier.value = !_debugOverlayVisibleNotifier.value;
+            _debugOverlayVisibleNotifier.value =
+                !_debugOverlayVisibleNotifier.value;
           case InputAction.home:
           case InputAction.back:
-            if (action == InputAction.back && _osdVisibleNotifier.value && _osdArmed) {
+            if (action == InputAction.back &&
+                _osdVisibleNotifier.value &&
+                _osdArmed) {
               _osdHideTimer?.cancel();
               _osdVisibleNotifier.value = false;
               return;
@@ -4586,7 +5420,9 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
             // in the player to go back to — the only place you can arrive
             // here from is the mosaic (channel selection) or a direct boot
             // into the last channel.
-            Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const MosaicPage()));
+            Navigator.of(context).pushReplacement(
+              MaterialPageRoute(builder: (_) => const MosaicPage()),
+            );
           default:
             break;
         }
@@ -4655,7 +5491,8 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
                   key: const Key('player-gestures'),
                   enabled: !epgOpen && !_trackPickerOpenNotifier.value,
                   onTapPicture: _toggleOsdFromTouch,
-                  onHorizontalFling: (direction) => unawaited(_switchChannel(direction)),
+                  onHorizontalFling: (direction) =>
+                      unawaited(_switchChannel(direction)),
                   onSwipeUp: _openEpgFromTouch,
                 ),
               ),
@@ -4663,26 +5500,38 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
             if (logPeekEnabled) _LogPeek(visible: _debugLogVisibleNotifier),
             // Loading a channel (boot or switch): a spinner in the middle of the
             // screen until playback starts. Errors keep the plain status card.
-            if (!hasContent && !_status.startsWith('ERROR') && !_status.startsWith('HOLD'))
+            if (!hasContent &&
+                !_status.startsWith('ERROR') &&
+                !_status.startsWith('HOLD'))
               const Positioned.fill(
                 child: Center(
                   child: SizedBox(
                     width: 56,
                     height: 56,
-                    child: CircularProgressIndicator(key: Key('loading-indicator'), color: Colors.white, strokeWidth: 4),
+                    child: CircularProgressIndicator(
+                      key: Key('loading-indicator'),
+                      color: Colors.white,
+                      strokeWidth: 4,
+                    ),
                   ),
                 ),
               ),
-            if (!hasContent && (_status.startsWith('ERROR') || _status.startsWith('HOLD')))
+            if (!hasContent &&
+                (_status.startsWith('ERROR') || _status.startsWith('HOLD')))
               Positioned(
                 left: 16,
                 top: 16,
                 child: ConstrainedBox(
                   // Long errors (full URLs, OS messages) wrap inside the
                   // screen instead of running off it.
-                  constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width - 32),
+                  constraints: BoxConstraints(
+                    maxWidth: MediaQuery.sizeOf(context).width - 32,
+                  ),
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
                     color: Colors.black54,
                     child: Text(
                       key: const Key('debug-status'),
@@ -4726,44 +5575,73 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
                     child: ValueListenableBuilder<int>(
                       valueListenable: _announceNotifier,
                       builder: (context, _, _) => ChannelOsd(
-                    key: _osdKey,
-                    channelNumber: announced?.number ?? 0,
-                    channelName: announced?.name ?? '',
-                    channelArtUrl: announced?.guideArtUrl,
-                    channelLogoImageId: announced?.logoImageId,
-                    itemLabel: osd?.program.displayTitle ??
-                        (hasContent ? channel[_currentIndex].programLabel : ''),
-                    nextItemLabel: osd?.next?.displayTitle,
-                    startAt: osd?.start ?? (hasContent ? channel[_currentIndex].programStartAt : DateTime.now()),
-                    endAt: osd?.end ?? (hasContent ? channel[_currentIndex].programEndAt : DateTime.now()),
-                    progressByClock: osd != null,
-                    resolveSubject: hasContent ? () => _osdSubjectAt(_currentIndex) : () => _pendingSubject,
-                    playhead: _picturePlayhead,
-                    positionOffset: () => _playbackOffset,
-                    // No controller while the channel has no picture: the OSD
-                    // still draws (the track buttons are skipped, `MediaTracks.none`).
-                    controller: hasContent ? (_aIsActive ? _controllerA : _controllerB) : null,
-                    focusMode: _osdFocusNotifier,
-                    onOpenSubtitles: () => _openTrackPicker(TrackSelectorPanel.subtitle, singlePanel: true),
-                    onOpenAudio: () => _openTrackPicker(TrackSelectorPanel.audio, singlePanel: true),
-                    onToggleDimmer: _toggleDimmer,
-                    onOpenDimmerLevel: () => unawaited(_openDimmerLevel()),
-                    showDebugLogButton: logPeekEnabled,
-                    debugLogVisible: _debugLogVisibleNotifier,
-                    onToggleDebugLog: _toggleDebugLog,
-                    recentChannels: _recentChannelShortcuts(),
-                    onSelectChannel: (channelId) {
-                      _osdHideTimer?.cancel();
-                      _osdVisibleNotifier.value = false;
-                      final targetIndex = _channels.indexWhere((c) => c.id == channelId);
-                      if (targetIndex >= 0 && targetIndex != _channelIndex) {
-                        // A channel picked in the guide is chosen, not surfed:
-                        // it skips the delay when the setting says so.
-                        unawaited(_switchToChannelIndex(targetIndex, immediate: _guidePickSkipsDelay));
-                      }
-                    },
-                  ),
+                        key: _osdKey,
+                        channelNumber: announced?.number ?? 0,
+                        channelName: announced?.name ?? '',
+                        channelArtUrl: announced?.guideArtUrl,
+                        channelLogoImageId: announced?.logoImageId,
+                        itemLabel:
+                            osd?.program.displayTitle ??
+                            (hasContent
+                                ? channel[_currentIndex].programLabel
+                                : ''),
+                        nextItemLabel: osd?.next?.displayTitle,
+                        startAt:
+                            osd?.start ??
+                            (hasContent
+                                ? channel[_currentIndex].programStartAt
+                                : DateTime.now()),
+                        endAt:
+                            osd?.end ??
+                            (hasContent
+                                ? channel[_currentIndex].programEndAt
+                                : DateTime.now()),
+                        progressByClock: osd != null,
+                        resolveSubject: hasContent
+                            ? () => _osdSubjectAt(_currentIndex)
+                            : () => _pendingSubject,
+                        playhead: _picturePlayhead,
+                        positionOffset: () => _playbackOffset,
+                        // No controller while the channel has no picture: the OSD
+                        // still draws (the track buttons are skipped, `MediaTracks.none`).
+                        controller: hasContent
+                            ? (_aIsActive ? _controllerA : _controllerB)
+                            : null,
+                        focusMode: _osdFocusNotifier,
+                        onOpenSubtitles: () => _openTrackPicker(
+                          TrackSelectorPanel.subtitle,
+                          singlePanel: true,
+                        ),
+                        onOpenAudio: () => _openTrackPicker(
+                          TrackSelectorPanel.audio,
+                          singlePanel: true,
+                        ),
+                        onToggleDimmer: _toggleDimmer,
+                        onOpenDimmerLevel: () => unawaited(_openDimmerLevel()),
+                        showDebugLogButton: logPeekEnabled,
+                        debugLogVisible: _debugLogVisibleNotifier,
+                        onToggleDebugLog: _toggleDebugLog,
+                        recentChannels: _recentChannelShortcuts(),
+                        onSelectChannel: (channelId) {
+                          _osdHideTimer?.cancel();
+                          _osdVisibleNotifier.value = false;
+                          final targetIndex = _channels.indexWhere(
+                            (c) => c.id == channelId,
+                          );
+                          if (targetIndex >= 0 &&
+                              targetIndex != _channelIndex) {
+                            // A channel picked in the guide is chosen, not surfed:
+                            // it skips the delay when the setting says so.
+                            unawaited(
+                              _switchToChannelIndex(
+                                targetIndex,
+                                immediate: _guidePickSkipsDelay,
+                              ),
+                            );
+                          }
+                        },
                       ),
+                    ),
                   ),
                 ),
               ),
@@ -4790,12 +5668,18 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
                 top: 16,
                 child: Container(
                   key: const Key('error-banner'),
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
                   decoration: BoxDecoration(
                     color: Colors.red.shade900.withValues(alpha: 0.9),
                     borderRadius: BorderRadius.circular(8),
                   ),
-                  child: Text(_status, style: const TextStyle(color: Colors.white, fontSize: 14)),
+                  child: Text(
+                    _status,
+                    style: const TextStyle(color: Colors.white, fontSize: 14),
+                  ),
                 ),
               ),
             if (_channelInputBuffer != null && _channelInputBuffer!.isNotEmpty)
@@ -4804,7 +5688,10 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
                 right: 16,
                 child: Container(
                   key: const Key('channel-input-overlay'),
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 8,
+                  ),
                   decoration: BoxDecoration(
                     color: Colors.black.withValues(alpha: 0.78),
                     borderRadius: BorderRadius.circular(8),
@@ -4812,7 +5699,11 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
                   ),
                   child: Text(
                     'Channel: ${_channelInputBuffer}_',
-                    style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
               ),
@@ -4823,7 +5714,8 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
             ValueListenableBuilder<bool>(
               valueListenable: _debugOverlayVisibleNotifier,
               builder: (context, show, _) {
-                if (!show) return const Positioned.fill(child: SizedBox.shrink());
+                if (!show)
+                  return const Positioned.fill(child: SizedBox.shrink());
                 return Positioned.fill(
                   child: IgnorePointer(
                     child: DebugOverlay(
@@ -4853,17 +5745,22 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
             ValueListenableBuilder<bool>(
               valueListenable: _epgOpenNotifier,
               builder: (context, open, _) {
-                if (!open) return const Positioned.fill(child: SizedBox.shrink());
+                if (!open)
+                  return const Positioned.fill(child: SizedBox.shrink());
                 return Positioned.fill(
                   child: EpgOverlay(
                     key: _epgOverlayKey,
                     channels: _channels,
                     cache: _cache,
                     currentChannelId: _channels[_channelIndex].id,
-                    previewRect: EpgThumbnailSetting.enabled.value ? _epgPreviewRect : null,
+                    previewRect: EpgThumbnailSetting.enabled.value
+                        ? _epgPreviewRect
+                        : null,
                     onSelectLiveChannel: (channelId) {
                       _epgOpenNotifier.value = false;
-                      final targetIndex = _channels.indexWhere((c) => c.id == channelId);
+                      final targetIndex = _channels.indexWhere(
+                        (c) => c.id == channelId,
+                      );
                       if (targetIndex >= 0 && targetIndex != _channelIndex) {
                         unawaited(_switchToChannelIndex(targetIndex));
                       }
@@ -4883,32 +5780,49 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
             ValueListenableBuilder<bool>(
               valueListenable: _trackPickerOpenNotifier,
               builder: (context, open, _) {
-                if (!open) return const Positioned.fill(child: SizedBox.shrink());
+                if (!open)
+                  return const Positioned.fill(child: SizedBox.shrink());
                 final controller = _aIsActive ? _controllerA : _controllerB;
                 final tracks = controller?.tracks ?? MediaTracks.none;
                 final audioStreams = tracks.audio;
                 final subtitleStreams = tracks.subtitle;
                 final channelId =
-                    (_channelIndex >= 0 && _channelIndex < _channels.length) ? _channels[_channelIndex].id : null;
+                    (_channelIndex >= 0 && _channelIndex < _channels.length)
+                    ? _channels[_channelIndex].id
+                    : null;
 
                 final audioOptions = [
                   for (var i = 0; i < audioStreams.length; i++)
-                    TrackOption(index: i, label: _trackLabel(audioStreams[i], i)),
+                    TrackOption(
+                      index: i,
+                      label: _trackLabel(audioStreams[i], i),
+                    ),
                 ];
                 final subtitleOptions = [
                   const TrackOption(index: -1, label: 'None'),
                   for (var i = 0; i < subtitleStreams.length; i++)
-                    TrackOption(index: i, label: _trackLabel(subtitleStreams[i], i)),
+                    TrackOption(
+                      index: i,
+                      label: _trackLabel(subtitleStreams[i], i),
+                    ),
                 ];
 
-                final currentAudioIndex = channelId == null ? null : _settings.getAudioTrackOverride(channelId);
+                final currentAudioIndex = channelId == null
+                    ? null
+                    : _settings.getAudioTrackOverride(channelId);
                 final currentSubtitleIndex =
-                    (channelId == null ? null : _settings.getSubtitleTrackOverride(channelId)) ?? -1;
+                    (channelId == null
+                        ? null
+                        : _settings.getSubtitleTrackOverride(channelId)) ??
+                    -1;
                 final audioFocus = currentAudioIndex == null
                     ? 0
-                    : audioOptions.indexWhere((o) => o.index == currentAudioIndex).clamp(0, _lastIndex(audioOptions));
-                final subtitleFocus =
-                    subtitleOptions.indexWhere((o) => o.index == currentSubtitleIndex).clamp(0, _lastIndex(subtitleOptions));
+                    : audioOptions
+                          .indexWhere((o) => o.index == currentAudioIndex)
+                          .clamp(0, _lastIndex(audioOptions));
+                final subtitleFocus = subtitleOptions
+                    .indexWhere((o) => o.index == currentSubtitleIndex)
+                    .clamp(0, _lastIndex(subtitleOptions));
 
                 return Positioned.fill(
                   child: TrackSelectorOverlay(
@@ -4920,12 +5834,24 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
                     initialAudioFocusIndex: audioFocus,
                     initialSubtitleFocusIndex: subtitleFocus,
                     onSelect: (panel, option) {
-                      final activeController = _aIsActive ? _controllerA : _controllerB;
+                      final activeController = _aIsActive
+                          ? _controllerA
+                          : _controllerB;
                       if (activeController == null || channelId == null) return;
                       if (panel == TrackSelectorPanel.audio) {
-                        _applyAudioTrack(activeController, channelId, option.index, option.label);
+                        _applyAudioTrack(
+                          activeController,
+                          channelId,
+                          option.index,
+                          option.label,
+                        );
                       } else {
-                        _applySubtitleTrack(activeController, channelId, option.index, option.label);
+                        _applySubtitleTrack(
+                          activeController,
+                          channelId,
+                          option.index,
+                          option.label,
+                        );
                       }
                       _closeTrackPicker();
                     },
@@ -4950,4 +5876,5 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage> with WidgetsBindi
   }
 }
 
-int _lastIndex(List<TrackOption> options) => options.isEmpty ? 0 : options.length - 1;
+int _lastIndex(List<TrackOption> options) =>
+    options.isEmpty ? 0 : options.length - 1;

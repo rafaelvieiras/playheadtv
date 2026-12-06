@@ -364,3 +364,22 @@ Two things catch it now, and both are cheap:
   the clamp back, against 6.7% without it. **A golden is a parity check against the previous
   renderer, not only against the previous commit**: when a rewrite lands, the distance to
   the pre-rewrite golden is the number worth watching.
+
+### Pausing the video under the guide changes nothing (desktop)
+
+`PLAYHEADTV_PROBE_PAUSE_VIDEO` pauses the stream when the guide opens and resumes it on close.
+The point was to ask whether the frames behind the guide are expensive because the video is being
+composited underneath. They are not:
+
+| video | frames per 10 presses | avg | p95 | max |
+|---|---|---|---|---|
+| paused | 86 and 66 (two runs, same build) | 6.2 / 7.2 ms | 9.0 / 16.6 ms | 17.5 / 19.3 ms |
+| playing | 95 | 7.1 ms | 10.2 ms | 20.7 ms |
+
+Two runs of the same build already spread 66 to 86 frames, so the difference against 95 is inside the
+noise, and the per-frame cost does not move at all. On the desktop the window is the **length of the
+animation** — about nine frames per key at 6-7 ms each — and not the composition.
+
+The probe stays because it answers this question in one run instead of one argument. It is also the
+cheapest way to prove a measurement is honest: the screenshots taken 1.5 s apart while the guide is
+open differ by 0 pixels with the probe and by 15 thousand without it.
