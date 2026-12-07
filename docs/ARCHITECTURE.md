@@ -3912,7 +3912,18 @@ the design.
 - **Client release**: `client-vX.Y.Z` tags, a separate sequence in the same
   repository. The client knows its own version from
   `--dart-define=PLAYHEADTV_CLIENT_VERSION` (set by the packaging script);
-  `pubspec.yaml`'s `version` is not used for releases.
+  `pubspec.yaml`'s `version` is not used for releases. An Android build for a
+  device needs that define too — without it the app believes it is `0.0.0-dev`,
+  which is the local-development build: it turns `debug` logging on, offers
+  itself an update it already has, and reports `0.0.0-dev` in the trace. Nothing
+  in the installed package shows the difference (`versionName` comes from
+  `pubspec.yaml` and stays `0.9.2`); the string in `libapp.so` is the only proof:
+
+  ```
+  flutter build apk --release --target-platform android-arm \
+    --dart-define=PLAYHEADTV_CLIENT_VERSION=0.9.5 \
+    --dart-define-from-file=<defines with the server and device token>
+  ```
 - **API version**: an integer, `buildinfo.APIVersion`, bumped only for a change
   an older client cannot cope with (a removed or reshaped field or endpoint);
   additive changes keep it. It is served by the public `GET /version`
