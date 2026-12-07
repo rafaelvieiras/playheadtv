@@ -26,6 +26,11 @@ const bool traceToConsole = bool.fromEnvironment('PLAYHEADTV_TRACE_CONSOLE');
 
 const perfTraceEnabled = bool.fromEnvironment('PLAYHEADTV_PERF_TRACE');
 
+/// Measurement build only: records every frame's raster time in the window line, so
+/// a press that costs five frames shows whether they are five equal frames or one
+/// heavy frame and four cheap ones.
+const traceFrames = bool.fromEnvironment('PLAYHEADTV_TRACE_FRAMES');
+
 /// Measurement build only: paints no channel logo and no artwork, so a screen can
 /// be timed with and without the image work. Never set in a shipped build.
 const perfTraceNoImages = bool.fromEnvironment('PLAYHEADTV_NO_IMAGES');
@@ -149,6 +154,11 @@ class PerfTrace {
         'wall_ms': wallMs,
         if (window.events > 0) 'events': window.events,
         ...summarizeFrames(window.frames),
+        if (traceFrames)
+          'rasters': [
+            for (final f in window.frames)
+              (f.rasterDuration.inMicroseconds / 1000.0).round(),
+          ],
       });
       // The only console the box has: the logger writes to a private file, and
       // `dart:developer` does not reach logcat in a profile build.

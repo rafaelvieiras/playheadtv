@@ -6,6 +6,7 @@
 // is the same Dart work the box does — the milliseconds differ, the structure does
 // not.
 import 'guide_paint_probe.dart';
+
 import 'package:client/cache/schedule_cache.dart';
 import 'package:client/playhead_api.dart';
 import 'package:client/ui/form_factor.dart';
@@ -46,28 +47,35 @@ void main() {
       ],
     }, from: now.subtract(const Duration(hours: 6)));
 
-    await tester.pumpWidget(MaterialApp(
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData.dark(),
-      builder: (context, child) => ClientFormFactorHost(child: UiScaleHost(child: child!)),
-      home: Scaffold(
-        body: EpgOverlay(
-          key: const Key('epg'),
-          channels: cache.channels(),
-          cache: cache,
-          currentChannelId: 'c1',
-          onSelectLiveChannel: (_) {},
-          onClose: () {},
-          clock: () => now,
+    await tester.pumpWidget(
+      MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: ThemeData.dark(),
+        builder: (context, child) =>
+            ClientFormFactorHost(child: UiScaleHost(child: child!)),
+        home: Scaffold(
+          body: EpgOverlay(
+            key: const Key('epg'),
+            channels: cache.channels(),
+            cache: cache,
+            currentChannelId: 'c1',
+            onSelectLiveChannel: (_) {},
+            onClose: () {},
+            clock: () => now,
+          ),
         ),
       ),
-    ));
+    );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     for (var i = 0; i < 10; i++) {
       await tester.pump(const Duration(milliseconds: 50));
     }
-    expect(paintedCountWhere(tester, (_) => true), greaterThan(0), reason: 'the guide opened');
+    expect(
+      paintedCountWhere(tester, (_) => true),
+      greaterThan(0),
+      reason: 'the guide opened',
+    );
 
     final opened = GuideRowPainter.paints;
     // Two seconds of frames with nothing pressed. The clock ticks every ten seconds
@@ -77,71 +85,175 @@ void main() {
       await tester.pump(const Duration(milliseconds: 16));
     }
     final idle = GuideRowPainter.paints - opened;
-    expect(idle, 0,
-        reason: 'idle frames repainted the rows $idle times: the guide paints only when '
-            'its own state changes, so a frame the box spends 40-70 ms on is not this');
+    expect(
+      idle,
+      0,
+      reason:
+          'idle frames repainted the rows $idle times: the guide paints only when '
+          'its own state changes, so a frame the box spends 40-70 ms on is not this',
+    );
   });
 
-  testWidgets('a clock tick moves the progress layer and leaves the rows alone', (tester) async {
+  testWidgets(
+    'a clock tick moves the progress layer and leaves the rows alone',
+    (tester) async {
+      tester.view.physicalSize = const Size(1920, 1080);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final base = DateTime.utc(2030, 1, 1, 12);
+      var now = base;
+      final cache = ScheduleCache.inMemory(clock: () => now);
+      cache.replaceChannels([
+        for (var i = 0; i < 8; i++)
+          PlayheadChannel(id: 'c$i', number: i + 1, name: 'C$i'),
+      ]);
+      cache.applySnapshot({
+        for (var i = 0; i < 8; i++)
+          'c$i': [
+            for (var n = 0; n < 8; n++)
+              EpgEntry(
+                id: 'e$i$n',
+                kind: 'program',
+                catalogItemId: 'i$i$n',
+                startAt: base.add(Duration(hours: n - 2)),
+                endAt: base.add(Duration(hours: n - 1)),
+                title: 'P$i$n',
+              ),
+          ],
+      }, from: base.subtract(const Duration(hours: 6)));
+
+      await tester.pumpWidget(
+        MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: ThemeData.dark(),
+          builder: (context, child) =>
+              ClientFormFactorHost(child: UiScaleHost(child: child!)),
+          home: Scaffold(
+            body: EpgOverlay(
+              key: const Key('epg'),
+              channels: cache.channels(),
+              cache: cache,
+              currentChannelId: 'c0',
+              onSelectLiveChannel: (_) {},
+              onClose: () {},
+              clock: () => now,
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      final rows = paintedCells(tester).map((c) => c.channelId).toSet();
+      expect(
+        rows.length,
+        greaterThan(1),
+        reason: 'more than one row is on screen',
+      );
+
+      final rowPaints = GuideRowPainter.paints;
+      final progressPaints = GuideProgressPainter.paints;
+      // Twelve seconds of frames with nothing pressed and the clock running, as on the
+      // television: at least one tick happens inside it.
+      for (var i = 0; i < 720; i++) {
+        now = base.add(Duration(milliseconds: 16 * i));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+
+      expect(
+        GuideRowPainter.paints - rowPaints,
+        0,
+        reason:
+            'a tick repainted the rows: the clock must move only the progress layer, '
+            'because a television box repaints a whole guide in 30-40 ms',
+      );
+      expect(
+        GuideProgressPainter.paints - progressPaints,
+        greaterThan(0),
+        reason:
+            'the tick did not move the progress layer, so it did not happen',
+      );
+    },
+  );
+
+  testWidgets('a horizontal press paints the rows once, not once per frame', (
+    tester,
+  ) async {
+    // The guide glides by translating a layer it already painted, so a press is one
+    // frame of work at most: the rows are painted again only when the scroll leaves
+    // the range they were built for. On the box a frame costs ~25 ms whatever it
+    // contains, so a second frame here would be a second 25 ms of lag behind every
+    // key press.
     tester.view.physicalSize = const Size(1920, 1080);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
 
     final base = DateTime.utc(2030, 1, 1, 12);
-    var now = base;
-    final cache = ScheduleCache.inMemory(clock: () => now);
-    cache.replaceChannels([for (var i = 0; i < 8; i++) PlayheadChannel(id: 'c$i', number: i + 1, name: 'C$i')]);
+    final cache = ScheduleCache.inMemory(clock: () => base);
+    cache.replaceChannels([
+      for (var i = 0; i < 8; i++)
+        PlayheadChannel(id: 'c$i', number: i + 1, name: 'C$i'),
+    ]);
     cache.applySnapshot({
       for (var i = 0; i < 8; i++)
         'c$i': [
-          for (var n = 0; n < 8; n++)
+          for (var n = 0; n < 10; n++)
             EpgEntry(
               id: 'e$i$n',
               kind: 'program',
               catalogItemId: 'i$i$n',
-              startAt: base.add(Duration(hours: n - 2)),
-              endAt: base.add(Duration(hours: n - 1)),
+              startAt: base.add(Duration(minutes: 30 * (n - 4))),
+              endAt: base.add(Duration(minutes: 30 * (n - 3))),
               title: 'P$i$n',
             ),
         ],
     }, from: base.subtract(const Duration(hours: 6)));
 
-    await tester.pumpWidget(MaterialApp(
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData.dark(),
-      builder: (context, child) => ClientFormFactorHost(child: UiScaleHost(child: child!)),
-      home: Scaffold(
-        body: EpgOverlay(
-          key: const Key('epg'),
-          channels: cache.channels(),
-          cache: cache,
-          currentChannelId: 'c0',
-          onSelectLiveChannel: (_) {},
-          onClose: () {},
-          clock: () => now,
+    await tester.pumpWidget(
+      MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: ThemeData.dark(),
+        builder: (context, child) =>
+            ClientFormFactorHost(child: UiScaleHost(child: child!)),
+        home: Scaffold(
+          body: EpgOverlay(
+            key: const Key('epg'),
+            channels: cache.channels(),
+            cache: cache,
+            currentChannelId: 'c0',
+            onSelectLiveChannel: (_) {},
+            onClose: () {},
+            clock: () => base,
+          ),
         ),
       ),
-    ));
+    );
     await tester.pump();
     for (var i = 0; i < 20; i++) {
       await tester.pump(const Duration(milliseconds: 50));
     }
-    final rows = paintedCells(tester).map((c) => c.channelId).toSet();
-    expect(rows.length, greaterThan(1), reason: 'more than one row is on screen');
-
-    final rowPaints = GuideRowPainter.paints;
-    final progressPaints = GuideProgressPainter.paints;
-    // Twelve seconds of frames with nothing pressed and the clock running, as on the
-    // television: at least one tick happens inside it.
-    for (var i = 0; i < 720; i++) {
-      now = base.add(Duration(milliseconds: 16 * i));
-      await tester.pump(const Duration(milliseconds: 16));
+    final state = tester.state<EpgOverlayState>(find.byKey(const Key('epg')));
+    // A primeira tecla mostra todos os títulos de uma vez; fica fora da conta.
+    state.moveColumn(1);
+    for (var i = 0; i < 30; i++) {
+      await tester.pump(const Duration(milliseconds: 20));
     }
 
-    expect(GuideRowPainter.paints - rowPaints, 0,
-        reason: 'a tick repainted the rows: the clock must move only the progress layer, '
-            'because a television box repaints a whole guide in 30-40 ms');
-    expect(GuideProgressPainter.paints - progressPaints, greaterThan(0),
-        reason: 'the tick did not move the progress layer, so it did not happen');
+    for (var press = 0; press < 5; press++) {
+      state.moveColumn(1);
+      var framesPainted = 0;
+      for (var i = 0; i < 30; i++) {
+        final before = GuideRowPainter.paints;
+        await tester.pump(const Duration(milliseconds: 20));
+        if (GuideRowPainter.paints > before) framesPainted++;
+      }
+      expect(
+        framesPainted,
+        lessThanOrEqualTo(1),
+        reason: 'press $press painted the rows on $framesPainted frames',
+      );
+    }
   });
 }

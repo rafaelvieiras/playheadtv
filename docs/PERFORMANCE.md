@@ -418,6 +418,27 @@ Two lessons came out of it:
   painted during the animation (0 paints in 120 frames), but they *were* being painted on every
   tick, and nothing in `epg_navigate` would ever show it.
 
+## What a window's frame count means, 2026-12-06
+
+Three numbers had been read as "the cost of a key press" for weeks and meant something else:
+
+- `epg_navigate` is a **burst** window: it stays open until 1.5 s pass with no further
+  event, plus a 0.4 s tail. A window that counts frames over 1.9 s of app life counts the
+  app's own 1 s timer as well, so "4-7 frames per press" was mostly idle frames.
+- A horizontal press in the guide **does not repaint the rows**. The glide translates a
+  layer that is already painted; the rows are painted again only when the scroll leaves the
+  range they were built for, and then all eight of them are painted inside a *single*
+  frame (`test/epg_idle_repaint_test.dart`, mutation proven: putting the glide controller
+  on the row painter makes a press paint the rows on 9 frames).
+- So the frames per press that are actually ours: **at most one**.
+
+And the floor underneath it, measured on the box with the raster of every frame in the line
+(`PLAYHEADTV_TRACE_FRAMES`): idle frames 25-28 ms, a tick 25-27 ms, a press 25-35 ms, the
+opening frame 32-59 ms. A frame costs ~25 ms whether it paints eight rows, one thin bar or
+nothing that changed. On this box the cost is presenting a frame, not drawing one, so the
+only lever left in the guide is *fewer events*, and there are none to remove: one press, one
+frame.
+
 ### Reading the trace on the box
 
 `PLAYHEADTV_TRACE_CONSOLE` mirrors every finished window to the platform console, which is the

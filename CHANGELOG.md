@@ -83,6 +83,10 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
   the program on air is a layer of its own now, so a tick that moves it paints one thin
   bar instead of the whole grid: eight row paints became zero, and the box spends one
   frame per tick instead of three or four.
+- Nothing in the guide repaints per frame anymore while you navigate: the glide moves a
+  layer that is already painted, and a horizontal press is one frame of work at most, a
+  test now says so. Measured on the box, a frame costs ~25 ms whatever it contains, so
+  frames — not paint — are what a key press costs, and there is one.
 - A program that had already started when the guide opened no longer draws over the
   programs after it. Only the part inside the window belongs on the grid; the whole
   duration was being laid down from the left edge, so a two-hour film covered three
