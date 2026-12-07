@@ -1538,6 +1538,13 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
           _settings.animationsAllowed && !noAnimations;
       AnimationSettings.guideScroll.value =
           _settings.guideScrollAnimation && !noAnimations;
+      final animationsLine =
+          'animations ${AnimationSettings.allAllowed.value ? 'on' : 'off'}, '
+          'guide glide ${AnimationSettings.guideScroll.value ? 'on' : 'off'}'
+          '${_settings.guideScrollAnimationChosen == null ? ' (installation default)' : ''}';
+      Log.info('player', animationsLine);
+      // Also in the trace, which is the only console a television box shows.
+      PerfTrace.note('boot_animations', {'line': animationsLine});
       // Channel change policy (Settings -> Playback): the delay before the picture
       // changes, how long the banner stays once it does, and the corner.
       _switchDelay = _settings.channelSwitchDelaySeconds == null

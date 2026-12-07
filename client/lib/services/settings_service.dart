@@ -7,6 +7,7 @@ import '../dimmer.dart';
 import '../preload_lead.dart';
 import '../update/semver.dart';
 import '../update/update_notices.dart';
+import 'device_identity.dart';
 import 'loudness_service.dart';
 
 /// The degraded behavior of a channel whose cached schedule ran out.
@@ -63,7 +64,12 @@ class SettingsService implements UpdateNoticeStore {
 
   final SharedPreferences _prefs;
 
-  SettingsService(this._prefs);
+  /// [isTelevision] is the installation default's only input, and defaults to what
+  /// the platform said at boot. A test passes it to ask the other question.
+  SettingsService(this._prefs, {bool? isTelevision})
+    : _isTelevision = isTelevision ?? DeviceIdentity.isTelevision;
+
+  final bool _isTelevision;
 
   /// The newest release whose "new version" banner the user dismissed: the
   /// banner is not shown again until a newer release appears.
@@ -212,8 +218,15 @@ class SettingsService implements UpdateNoticeStore {
 
   Future<void> setAnimationsAllowed(bool value) => _prefs.setBool(_animationsAllowedKey, value);
 
-  /// The guide's glide between two positions (see [AnimationSettings]).
-  bool get guideScrollAnimation => _prefs.getBool(_guideScrollAnimationKey) ?? true;
+  /// The viewer's own answer to the guide's glide, or null when they never chose.
+  bool? get guideScrollAnimationChosen => _prefs.getBool(_guideScrollAnimationKey);
+
+  /// The guide's glide between two positions (see [AnimationSettings]). Until the
+  /// viewer chooses, the installation default applies, and that default is **off on
+  /// a television**: on the box a frame costs ~25 ms whether it paints anything or
+  /// not, so a 150 ms glide spends four or five of them and does not look any
+  /// smoother than a jump (docs/PERFORMANCE.md).
+  bool get guideScrollAnimation => guideScrollAnimationChosen ?? !_isTelevision;
 
   Future<void> setGuideScrollAnimation(bool value) => _prefs.setBool(_guideScrollAnimationKey, value);
 
@@ -301,8 +314,11 @@ class SettingsService implements UpdateNoticeStore {
     }
   }
 
-  static Future<SettingsService> create() async {
-    final settings = SettingsService(await SharedPreferences.getInstance());
+  static Future<SettingsService> create({bool? isTelevision}) async {
+    final settings = SettingsService(
+      await SharedPreferences.getInstance(),
+      isTelevision: isTelevision,
+    );
     // Cheap, idempotent, and the only way an install upgraded across 0.9.1 does
     // not carry an absolute interface size into the relative model.
     await settings.dropLegacyUiScale();

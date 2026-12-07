@@ -24,6 +24,15 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ### Changed
 
+- Opening the guide builds each channel's cells once instead of twice. The opening
+  pass found the column of the program on air, threw its cells away and built them
+  again to fill the rows — 733 cells of work, about 20 ms on a television box, spent
+  on a list that was about to be replaced by an identical one.
+- The guide jumps to the new position on a television instead of gliding there. A
+  frame on the box costs about 25 ms whether it paints eight rows or a thin bar, so a
+  150 ms glide spends four or five frames to look no smoother than the jump — the
+  switch is still in Settings, and a desktop keeps the glide, where a frame costs
+  6-10 ms.
 - The plugins a channel needs are now recorded when the guide is written, instead of
   being derived from it at every startup. The entries are already decoded while the
   cache stores them, so the answer is a free by-product there; startup now reads a

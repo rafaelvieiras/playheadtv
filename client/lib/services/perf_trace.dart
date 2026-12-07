@@ -160,10 +160,6 @@ class PerfTrace {
               (f.rasterDuration.inMicroseconds / 1000.0).round(),
           ],
       });
-      // The only console the box has: the logger writes to a private file, and
-      // `dart:developer` does not reach logcat in a profile build.
-      // ignore: avoid_print
-      if (traceToConsole) print(line);
       unawaited(_append(line));
     });
   }
@@ -212,8 +208,15 @@ class PerfTrace {
   // like a phase that never ran.
   static Future<void> _writes = Future<void>.value();
 
-  static Future<void> _append(String line) =>
-      _writes = _writes.then((_) => _appendNow(line));
+  static Future<void> _append(String line) {
+    // The only console the box has: the logger writes to a private file, and
+    // `dart:developer` does not reach logcat in a profile build. Every line goes
+    // out here, phases included — a span that only reaches the file is a phase
+    // nobody on a television can read.
+    // ignore: avoid_print
+    if (traceToConsole) print(line);
+    return _writes = _writes.then((_) => _appendNow(line));
+  }
 
   static Future<void> _appendNow(String line) async {
     try {

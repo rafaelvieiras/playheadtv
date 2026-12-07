@@ -450,3 +450,44 @@ Two things cost a measurement cycle here and are worth knowing: `adb` drops the 
 between builds, so every step reconnects and fails loudly instead of measuring whatever is on
 screen; and with the stream playing, every frame is janky (15-20 frames per 250 ms at 33 ms of
 raster each), so the tick is invisible until the stream is paused.
+
+## Opening the guide: where the half second went, 2026-12-07
+
+The number carried for weeks was "`epg_open` build 472-512 ms". Splitting it on the box with
+the phases the trace already had (`epg_read`, `epg_cells`, `epg_first_layout`,
+`epg_frame_parts`) gave a different picture:
+
+| Phase | Box |
+|---|---|
+| `epg_read` — cache rows for 50 channels | 29-30 ms (1456 entries) |
+| `epg_cells` — cells from those rows | 20 ms (733 cells), **paid twice** |
+| `epg_first_layout` — state change to the drawn frame | 111-126 ms |
+| of which `rows_ms` | 2 ms |
+| of which `cells_ms` | 19-20 ms |
+| of which `header_ms` | 0 ms |
+| of which `panel_ms` | 0 ms |
+| `epg_open` wall | 165-178 ms |
+
+Two things fell out of it. The opening built every channel's cells twice: once to find the
+column of the program on air, and again inside `setState` to fill the rows. The list the first
+pass produced was identical, so the second pass was 20 ms of work thrown away at the moment the
+guide had to be fast. It is built once now (`_buildCells`).
+
+The other thing is where the half second actually is: **not in the cells**. Every phase the
+guide times itself — rows, cells, header, and the details panel that builds the title, the
+synopsis, the chips and the progress bar — adds up to 21-22 ms of a 111-126 ms frame. Those
+stopwatches wrap the functions that *produce* widgets, and producing a widget is cheap; the
+frame pays for the elements that then build from them (a dozen images and every piece of text
+on screen), which happens after those functions return.
+
+Three suspects were measured and cleared: the video shrinking into the guide's panel (`previewRect`
+removed: 133 ms, no better than 126), the panel's own build function (`panel_ms`: 0), and the art
+cache's disk answers — a build of the dozen images on screen called `cached()` for each of them,
+which was a sha256 of the URL, an `existsSync` and a `lastModifiedSync` per image per frame;
+memoizing those answers changed the frame from 111 to 114 ms, so the disk traffic was never the
+cost and the memo was reverted rather than kept as an unmeasured improvement.
+
+That leaves the frame itself: 111-126 ms spent building the elements of a screen's worth of
+widgets (a dozen images, every label and the synopsis) plus tearing down the OSD that Select
+came from. It is one composite frame, not a phase the guide owns — which is also why the wall
+clock for the whole opening sits at 165-178 ms and no longer at the 0.5 s that used to be quoted.

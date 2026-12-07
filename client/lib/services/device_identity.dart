@@ -26,12 +26,23 @@ class DeviceIdentity {
   /// Whether this is an Android TV and the hardware model name, asked of the
   /// Android side. Anything else (other platforms, a failing channel) yields a
   /// plain device with no model, so pairing never depends on it.
+  /// What the last [detect] found, for the code that runs before the first frame
+  /// and cannot wait for another platform round trip (the Settings defaults, which
+  /// are read at boot).
+  static bool get isTelevision => _isTelevision;
+  static bool _isTelevision = false;
+
   static Future<({bool isTv, String? model})> detect() async {
     if (!Platform.isAndroid) return (isTv: false, model: null);
     try {
       final info = await _channel.invokeMapMethod<String, Object?>('info');
       final model = info?['model'];
-      return (isTv: info?['tv'] == true, model: model is String && model.isNotEmpty ? model : null);
+      final isTv = info?['tv'] == true;
+      _isTelevision = isTv;
+      return (
+        isTv: isTv,
+        model: model is String && model.isNotEmpty ? model : null,
+      );
     } catch (_) {
       return (isTv: false, model: null);
     }
@@ -74,7 +85,9 @@ class DeviceIdentity {
     final raw = (hostname ?? _safeHostname()).trim();
     final cleaned = raw.replaceAll(RegExp(r'[^A-Za-z0-9._\- ]'), '').trim();
     if (cleaned.isEmpty) return defaultName;
-    return cleaned.length > maxNameLength ? cleaned.substring(0, maxNameLength) : cleaned;
+    return cleaned.length > maxNameLength
+        ? cleaned.substring(0, maxNameLength)
+        : cleaned;
   }
 
   static String _safeHostname() {
