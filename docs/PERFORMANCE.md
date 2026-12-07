@@ -491,3 +491,40 @@ That leaves the frame itself: 111-126 ms spent building the elements of a screen
 widgets (a dozen images, every label and the synopsis) plus tearing down the OSD that Select
 came from. It is one composite frame, not a phase the guide owns — which is also why the wall
 clock for the whole opening sits at 165-178 ms and no longer at the 0.5 s that used to be quoted.
+
+## Why the box feels slower with use: CPU, not memory (2026-12-07)
+
+The report was "Mr Bean for a long time, then the guide, a channel change, Home, reopening the app,
+the mosaic, another channel, the mosaic again — each round trip slower than the last". An eight
+minute soak with the trace on (six Home round trips, six mosaic round trips), plus the video
+surface's own frame history (`dumpsys SurfaceFlinger --latency`) as a witness outside the app:
+
+- **Memory does not leak per cycle.** Total PSS returned to the playing level after every channel
+  (72-96 MB), and Views, Activities and app contexts stayed at 6/1/4 for the whole session. What
+  stays is retention with a cap, not a leak: `ScheduleCache._decoded` (the guide of each channel
+  read), Flutter's `imageCache` (100 MB / 1000 images, never shrinks on its own) and
+  `GuideRowPainter._titles` (600). The mosaic is the heaviest by design (101 → 131 MB on the second
+  visit) because every tile's art lands in `imageCache`.
+- **The client's own path does not degrade.** `tune_prepare` 5-22 ms, `tune_open` 750-1200 ms,
+  `tune_boost` 0-44 ms, `tune_play` 12-70 ms, flat across six cycles; `mosaic_open` 601-635 ms.
+- **The box is CPU-bound.** In a release build, one channel held the app at **132-148% CPU** with the
+  hardware decoder at 14%, the guide at **200-350%**, the mosaic at 148-200% — on four cores. There
+  is no headroom left for anything else, which is what "slower every time" feels like: the cost of
+  one more widget lands straight on the latency the viewer sees.
+- **First picture after reopening the app: ~5.2 s** by the compositor's clock, of which ~1.0 s is
+  the client (prepare, open, play) and the rest is ExoPlayer opening the stream. Through the mosaic
+  it is ~1.3 s.
+
+Two levers came out of it. The first is that a texture-backed video costs Flutter a copy and a
+rasterization of every 1080p frame: composing it as a platform view instead
+(`--dart-define=PLAYHEADTV_VIDEO_PLATFORM_VIEW=true`, `VideoViewType.platformView`) measured
+100-123% CPU on the same channel, and the OSD, the clock and the guide all draw correctly above the
+surface. It is not the default because Flutter cannot apply opacity to a platform view, and the
+channel crossfade is an `Opacity` ramp over two videos: switching the box to surfaces means cutting
+instead of fading on television, which is a product decision and not a build flag. The second is the
+5 s startup, where the app pays a full open because Home disposes the player.
+
+The instrument that lied is worth recording: closing the `channel_change` window from an
+`addPostFrameCallback` measures the *next* frame, not the picture, and on a still screen that is
+seconds away — it reported 8388 ms of "tune-in" over 1.1 s of real work. The window `_startChannel`
+already closes 400 ms after the picture is up is the honest one.

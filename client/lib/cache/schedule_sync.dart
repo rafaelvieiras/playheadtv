@@ -174,7 +174,9 @@ class ScheduleSyncer {
     if (cache.replaceChannels(sortedChannels)) changed = true;
 
     final from = downloadStart(cache.now());
+    final snapshotWatch = Stopwatch()..start();
     final snapshot = await api.getEpgSnapshot(start: from, etag: cache.etag);
+    PerfTrace.span('sync_snapshot', snapshotWatch);
     BootTrace.mark('sync:snapshot');
     if (snapshot == null) {
       cache.markSynced(revision: meta.revision);
@@ -184,7 +186,11 @@ class ScheduleSyncer {
     // missing once, here, so the stored copy is complete.
     final resolved = await _resolveLegacy(snapshot.byChannel);
     BootTrace.mark('sync:resolved');
+    // Synchronous SQLite on the UI isolate, per channel and per entry: the one
+    // step of the refresh that can freeze the app while it runs.
+    final applyWatch = Stopwatch()..start();
     final changedChannels = cache.applySnapshot(resolved, from: from);
+    PerfTrace.span('sync_apply', applyWatch, count: resolved.length);
     BootTrace.mark('sync:stored');
     cache.markSynced(etag: snapshot.etag, revision: snapshot.revision ?? meta.revision);
     return changed || changedChannels.isNotEmpty ? SyncOutcome.updated : SyncOutcome.unchanged;

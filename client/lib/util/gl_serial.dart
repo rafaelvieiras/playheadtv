@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import '../log/log.dart';
+import '../services/perf_trace.dart';
 
 // Serializes every native video-controller lifecycle call (`initialize()`/
 // `dispose()`) across the WHOLE app behind a single FIFO chain.
@@ -59,6 +60,14 @@ Future<T> serializeGlOp<T>(Future<T> Function() op, {String label = 'op'}) {
       return await op();
     } finally {
       Log.debug('gl', () => '$label ran ${ran.elapsed.inMilliseconds}ms (waited ${waited.inMilliseconds}ms)');
+      // The queue is one FIFO for the whole app: the wait is how much native work
+      // was still ahead, and the run is what this op cost on this device. A wait
+      // that grows across a session is backlog; a run that grows is the device.
+      PerfTrace.note('gl_op', {
+        'label': label,
+        'waited_ms': waited.inMilliseconds,
+        'ran_ms': ran.elapsedMilliseconds,
+      });
     }
   });
   // The queue itself only ever waits up to glOpQueueTimeout for this op

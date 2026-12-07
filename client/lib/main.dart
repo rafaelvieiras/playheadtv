@@ -1550,6 +1550,10 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
           '(${_settings.guideScrollAnimationChosen == null ? 'installation default' : 'chosen in Settings'})';
       Log.info('player', animationsLine);
       PerfTrace.note('boot_animations', {'line': animationsLine});
+      PerfTrace.note('video_engine', {
+        'name': videoEngine.name,
+        'decoders': videoEngine.decoderSummary,
+      });
       // Channel change policy (Settings -> Playback): the delay before the picture
       // changes, how long the banner stays once it does, and the corner.
       _switchDelay = _settings.channelSwitchDelaySeconds == null
@@ -1906,6 +1910,10 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
       'player',
       'channel load call returned after ${DateTime.now().difference(_channelLoadStartedAt).inMilliseconds}ms (generation $generation, superseded=${generation != _loadGeneration})',
     );
+    // Not closed here: `_startChannel` closes this window 400ms after the picture
+    // is up. A post-frame callback at this point measured the *next* frame, which
+    // on a still screen is seconds away and looked like a slow tune-in (8388ms
+    // on the box, against 1.1s of real work).
     if (_channelLoadGeneration != generation) return;
     _channelLoadInFlight = false;
     _stallReleaseTimer?.cancel();
@@ -2128,6 +2136,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     _loadClock
       ..reset()
       ..start();
+    final prepare = Stopwatch()..start();
     Log.info(
       'player',
       'channel load started: channel ${target.number} (generation $generation)',
@@ -2247,6 +2256,10 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
         // source refusing to resolve, unsupported codec) from "the backend didn't
         // answer".
         try {
+          // Everything the load does before a player exists: the cached guide,
+          // the stream rules, the expanded units. Split from the open because a
+          // Home resume and a channel change share it and only one of them is slow.
+          PerfTrace.span('tune_prepare', prepare);
           await _startChannel(initialSeek: initialSeek, generation: generation);
           return;
         } catch (e, st) {
@@ -2295,8 +2308,10 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
   Future<({VideoPlayback playback, Duration startOffset})> _createController(
     ChannelEntry entry, {
     Duration? seekTo,
-  }) {
-    return retryOpen<({VideoPlayback playback, Duration startOffset})>(
+  }) async {
+    final watch = Stopwatch()..start();
+    try {
+      return await retryOpen<({VideoPlayback playback, Duration startOffset})>(
       attempt: (_) => _createControllerOnce(entry, seekTo: seekTo),
       onRetry: (n, e) => Log.warn(
         'player',
@@ -2308,6 +2323,11 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
       // player (and another MediaCodec) for the same refusal.
       shouldRetry: (e) => e is! UnsupportedMediaException,
     );
+    } finally {
+      // Opening a source: capability probe, HTTP, and the native initialize that
+      // waits behind the shared GL queue. One line per controller built.
+      PerfTrace.span('tune_open', watch);
+    }
   }
 
   Future<({VideoPlayback playback, Duration startOffset})>
@@ -2628,16 +2648,23 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     // before): a known number keeps the jump small, and the measurement that
     // follows corrects it slowly, once there is real audio on the wire.
     final knownLevel = _knownLevel(entry);
+    final boostWatch = Stopwatch()..start();
     final boost = await _applyBoost([?knownLevel]);
+    PerfTrace.span('tune_boost', boostWatch);
     BootTrace.mark('load:boost');
     _itemLevel = knownLevel;
     _itemGain = knownLevel != null
         ? _volumeFor(knownLevel, boostDb: boost)
         : _enteringVolume(boostDb: boost);
     try {
+      final playWatch = Stopwatch()..start();
       await controller.setVolume(_itemGain);
       BootTrace.mark('load:volume');
       await controller.play();
+      // What the engine costs to start producing: the network read of the source
+      // and the decoder's first frames. On a box this is seconds, and it is the
+      // part a Home resume pays twice.
+      PerfTrace.span('tune_play', playWatch);
       BootTrace.mark('load:playing');
     } catch (_) {
       unawaited(disposeController(controller));

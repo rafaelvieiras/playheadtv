@@ -57,6 +57,21 @@ class ExoVideoEngine implements VideoEngine {
   // a time and fades the volumes itself, so no player asks for focus.
   static final _options = VideoPlayerOptions(mixWithOthers: true);
 
+  /// Whether the picture is drawn by the platform into its own surface instead
+  /// of a Flutter texture.
+  ///
+  /// Every frame of a texture-backed video is copied and rasterized by Flutter
+  /// before it reaches the screen: measured on a Mali-450 box, a single 1080p
+  /// channel kept the app at 140-150% CPU while the hardware decoder itself
+  /// used 14%. A surface-backed view has the decoder write straight to a
+  /// buffer the display composites, which is what the device is built for.
+  static const _platformView = bool.fromEnvironment(
+    'PLAYHEADTV_VIDEO_PLATFORM_VIEW',
+  );
+  static VideoViewType get _viewType => _platformView
+      ? VideoViewType.platformView
+      : VideoViewType.textureView;
+
   @override
   VideoPlayback createNetwork(Uri uri, {Uri? audioUri}) {
     if (audioUri != null) {
@@ -65,13 +80,21 @@ class ExoVideoEngine implements VideoEngine {
       return ExoPairedPlayback(video: uri, audio: audioUri);
     }
     return _ExoPlayback(
-      VideoPlayerController.networkUrl(uri, videoPlayerOptions: _options),
+      VideoPlayerController.networkUrl(
+        uri,
+        videoPlayerOptions: _options,
+        viewType: _viewType,
+      ),
     );
   }
 
   @override
   VideoPlayback createAsset(String assetPath) => _ExoPlayback(
-        VideoPlayerController.asset(assetPath, videoPlayerOptions: _options),
+        VideoPlayerController.asset(
+          assetPath,
+          videoPlayerOptions: _options,
+          viewType: _viewType,
+        ),
       );
 }
 
