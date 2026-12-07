@@ -544,6 +544,36 @@ The cut itself is a setting (`Settings → Cut instead of fade`), **off by defau
 verified on the box: 400 ms after a channel key the new programme already fills the screen, with no
 blend between the two pictures.
 
+### Where the missing core is: the art cache scans itself on every download (2026-12-08)
+
+The per-thread numbers below came from `/proc/<pid>/task/*/stat` deltas, which is the only method that
+held up here: `dumpsys cpuinfo` and `top -n 1` both report an *average since the process started*, so
+they were still showing a process that had already died (`+0%` for the live one) and inflated the
+steady state to 132-350%. `/proc/stat` calibrates them: 4 cores over 13.6 s is 5202 jiffies, so
+`USER_HZ` is 100 and the deltas are trustworthy.
+
+| screen | app total | main (`Dart` UI) | `DartWorker` ×2 | decode | `1.raster` |
+|---|---|---|---|---|---|
+| channel | 147% | 100% | 23 + 22% | ~25% | 2% |
+| guide open | 197% | 101% | 27 + 13% | ~30% | 10% |
+| mosaic | 197% | 97% | 25 + 16% | ~25% | 18% |
+| Settings, no video | 136% | 94% | 22 + 20% | 0 | 0 |
+
+The full core on the UI thread survives with no video, no guide and a static list on screen, so it is
+not composition and not the decoder. The Dart CPU profile of a profile build (VM service
+`getCpuSamples`) names it: `ArtCache.evict` is 36% of the isolate, from `stat()` on every file of the
+cache directory, plus `DateTime` formatting.
+
+The mechanism is a boundary condition. `cache/art` holds ~1650 files whose sizes sum to just under the
+96 MB cap (`du` says 105 MB because it rounds each file up to a block). Every download raises
+`_approxBytes` past the cap, so `evict()` lists the directory and stats every file, then finds
+`total <= maxBytes` and deletes nothing — and the next download does it again. Art prefetch keeps
+asking for images, so the app stats ~1650 files per image, forever, on the UI isolate.
+
+What a fix has to do: keep the index (path, bytes, last use) in memory and update it on write and
+delete instead of walking the directory; evict in batches with hysteresis (down to ~85% of the cap) so
+one scan covers many downloads; and move any remaining scan off the UI isolate.
+
 The instrument that lied is worth recording: closing the `channel_change` window from an
 `addPostFrameCallback` measures the *next* frame, not the picture, and on a still screen that is
 seconds away — it reported 8388 ms of "tune-in" over 1.1 s of real work. The window `_startChannel`
