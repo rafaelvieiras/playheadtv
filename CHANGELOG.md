@@ -11,6 +11,8 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+## [0.9.5] - 2026-12-07 (client)
+
 ### Added
 
 - Settings has an animation switch, and under it one for the guide: with animations
