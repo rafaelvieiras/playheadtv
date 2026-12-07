@@ -95,7 +95,7 @@ void main() {
         // A cell is never allowed to reach into the next one. The four-pixel floor
         // a very short program gets is the only slack.
         expect(row[i].rect.left, greaterThanOrEqualTo(row[i - 1].rect.right - 4),
-            reason: '${channel}: "${row[i].title}" starts at ${row[i].rect.left} while '
+            reason: '$channel: "${row[i].title}" starts at ${row[i].rect.left} while '
                 '"${row[i - 1].title}" ends at ${row[i - 1].rect.right}');
       }
     }

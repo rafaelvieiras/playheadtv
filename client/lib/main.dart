@@ -549,8 +549,9 @@ Future<void> prefetchFirstChannel() async {
   try {
     final settings = await SettingsService.create();
     final channelId = settings.lastWatchedChannelId;
-    if (channelId == null)
+    if (channelId == null) {
       return; // the mosaic is the first screen: no route yet
+    }
     final runtime = await OfflineRuntime.ensure();
     final now = DateTime.now().toUtc();
     final upcoming = runtime.cache
@@ -560,8 +561,9 @@ Future<void> prefetchFirstChannel() async {
     final head = headUnitOf(upcoming, now);
     final program = head?.entry.program;
     final itemId = program?.catalogItemId;
-    if (head == null || program == null || itemId == null || itemId.isEmpty)
+    if (head == null || program == null || itemId == null || itemId.isEmpty) {
       return;
+    }
     final requires = program.requires;
     if (requires.isEmpty) return;
     if (StreamCache.instance.lookup(itemId, head.position) != null) return;
@@ -619,8 +621,9 @@ growKnown({
   var newCursor = cursor;
   if (longer != null) {
     final ordinal = known.length - 1;
-    if (ordinal < knownExpanded)
+    if (ordinal < knownExpanded) {
       extra = unitsOfProgram(longer, ordinal, notBefore: last!.endAt);
+    }
     next = [...known.take(ordinal), longer];
     if (longer.endAt.isAfter(newCursor)) newCursor = longer.endAt;
   }
@@ -1310,8 +1313,9 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
 
   /// True when a held-arrow repeat may move the focus now (and records the step).
   bool _epgHoldRepeat() {
-    if (_epgLastStep.isRunning && _epgLastStep.elapsed < epgHoldRepeatInterval)
+    if (_epgLastStep.isRunning && _epgLastStep.elapsed < epgHoldRepeatInterval) {
       return false;
+    }
     _epgLastStep
       ..reset()
       ..start();
@@ -1538,12 +1542,13 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
           _settings.animationsAllowed && !noAnimations;
       AnimationSettings.guideScroll.value =
           _settings.guideScrollAnimation && !noAnimations;
+      // The line the device's boot log gets: what the animations are, and whether
+      // the guide's glide came from the installation default or from the viewer.
       final animationsLine =
           'animations ${AnimationSettings.allAllowed.value ? 'on' : 'off'}, '
-          'guide glide ${AnimationSettings.guideScroll.value ? 'on' : 'off'}'
-          '${_settings.guideScrollAnimationChosen == null ? ' (installation default)' : ''}';
+          'guide glide ${AnimationSettings.guideScroll.value ? 'on' : 'off'} '
+          '(${_settings.guideScrollAnimationChosen == null ? 'installation default' : 'chosen in Settings'})';
       Log.info('player', animationsLine);
-      // Also in the trace, which is the only console a television box shows.
       PerfTrace.note('boot_animations', {'line': animationsLine});
       // Channel change policy (Settings -> Playback): the delay before the picture
       // changes, how long the banner stays once it does, and the corner.
@@ -1867,8 +1872,9 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
       if (!mounted ||
           pending == null ||
           !_channelLoadInFlight ||
-          pending >= _channels.length)
+          pending >= _channels.length) {
         return;
+      }
       _pendingChannelSwitchTarget = null;
       Log.warn(
         'player',
@@ -2143,11 +2149,12 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
       BootTrace.mark('load:upcoming');
       if (upcoming.isEmpty) {
         final coldStart = _cache.allEntries(target.id).isEmpty;
-        if (coldStart)
+        if (coldStart) {
           Log.info(
             'player',
             'cold start: nothing cached for channel ${target.number}, waiting for the guide',
           );
+        }
         final unreachable = await _backendUnreachable(
           bound: coldStart ? coldStartSyncBound : const Duration(seconds: 4),
         );
@@ -2227,8 +2234,9 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
         // gets this seek.
         var initialSeek = now.difference(head.first.startAt);
         if (initialSeek < Duration.zero) initialSeek = Duration.zero;
-        if (initialSeek > head.first.clipDuration)
+        if (initialSeek > head.first.clipDuration) {
           initialSeek = head.first.clipDuration;
+        }
         if (!mounted || generation != _loadGeneration) return;
         setState(() {
           channel = head;
@@ -2380,11 +2388,12 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
       );
       // Whatever url was used may be the reason: never reuse it for the retry.
       final item = entry.program?.catalogItemId;
-      if (item != null && item.isNotEmpty)
+      if (item != null && item.isNotEmpty) {
         StreamCache.instance.forget(
           item,
           entry.itemOffset + (seekTo ?? Duration.zero),
         );
+      }
       unawaited(disposeController(controller));
       rethrow;
     }
@@ -2848,8 +2857,9 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     int generation,
   ) async {
     if (!mounted || generation != _loadGeneration) return;
-    if (_unplayableNotice.value?.programLabel == entry.programLabel)
+    if (_unplayableNotice.value?.programLabel == entry.programLabel) {
       return; // already waiting
+    }
     Log.warn(
       'player',
       'cannot play unit ${entry.id} on this device ($reason); '
@@ -3063,12 +3073,13 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
           return;
         }
         if (failures >= preloadAttemptsBeforeError) {
-          if (failures == preloadAttemptsBeforeError)
+          if (failures == preloadAttemptsBeforeError) {
             Log.error(
               'preload',
               'item $nextIndex failed $failures times; still retrying',
               error: e,
             );
+          }
           setState(
             () => _status =
                 'ERROR: preload of ${nextEntry.label} failed, retrying… ($e)',
@@ -3125,8 +3136,9 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
   // channel changed while waiting.
   Future<bool> _awaitPreload(int nextIndex, int generation) async {
     while (mounted && generation == _loadGeneration) {
-      if (_preloadGeneration == generation && _preloadReadyIndex == nextIndex)
+      if (_preloadGeneration == generation && _preloadReadyIndex == nextIndex) {
         return true;
+      }
       final inFlight =
           _preloadGeneration == generation && _preloadTargetIndex == nextIndex
           ? _preloadFuture
@@ -3604,8 +3616,9 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
       // end of the fade.
       final out = outgoing;
       final from = outgoingGain ?? 1.0;
-      if (out != null)
+      if (out != null) {
         unawaited(_bestEffort(() => out.setVolume(from * (1 - progress))));
+      }
       unawaited(_bestEffort(() => incoming.setVolume(incomingGain * progress)));
       if (step >= steps) {
         t.cancel();
@@ -3732,8 +3745,9 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
   // from jumping. With nothing playing, it is the level of the loudest material
   // the library holds: the first correction after it can only go up.
   double _enteringVolume({required double boostDb}) {
-    if (_headController != null && _itemGain.isFinite && _itemGain > 0)
+    if (_headController != null && _itemGain.isFinite && _itemGain > 0) {
       return _itemGain;
+    }
     return loudnessConservativeGain(
       targetLufs: _loudnessTarget,
       boostDb: boostDb,
@@ -4215,8 +4229,9 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     while (_knownExpanded < _known.length) {
       final cur =
           currentOrdinal ?? (out.isEmpty ? null : out.first.programOrdinal);
-      if (cur != null && (_knownExpanded - 1) - cur >= AppConfig.workingSetSize)
+      if (cur != null && (_knownExpanded - 1) - cur >= AppConfig.workingSetSize) {
         break;
+      }
       if (generation != _loadGeneration) return;
       final ordinal = _knownExpanded;
       out.addAll(
@@ -4274,8 +4289,9 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     if (generation != _loadGeneration) return;
     final loadedUntil = _epgLoadedUntil;
     if (loadedUntil == null) return;
-    if (loadedUntil.difference(DateTime.now().toUtc()) >= epgExtendThreshold)
+    if (loadedUntil.difference(DateTime.now().toUtc()) >= epgExtendThreshold) {
       return;
+    }
     if (_readNextFromCache()) await _expandWorkingSet(generation);
   }
 
@@ -4317,8 +4333,9 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
       cached: cached,
     );
     if (growth == null) return false;
-    if (growth.extraUnits.isNotEmpty && mounted)
+    if (growth.extraUnits.isNotEmpty && mounted) {
       setState(() => channel = [...channel, ...growth.extraUnits]);
+    }
     _known = growth.known;
     _epgLoadedUntil = growth.cursor;
     return true;
@@ -4364,10 +4381,12 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
         }
       }
     }
-    if (_suspended)
+    if (_suspended) {
       return; // nothing on air to reconcile; resume reloads from the cache
-    if (change.channelIds.contains(_channels[_channelIndex].id))
+    }
+    if (change.channelIds.contains(_channels[_channelIndex].id)) {
       unawaited(_reconcileWithCache());
+    }
   }
 
   // Two entries are the same airing when they are the same item over the same
@@ -4377,10 +4396,11 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
   // that is playing.
   bool _sameAiring(EpgEntry a, EpgEntry b) {
     if (a.kind != b.kind || a.startAt != b.startAt) return false;
-    if (a.isTailGroup || b.isTailGroup)
+    if (a.isTailGroup || b.isTailGroup) {
       return a.isTailGroup &&
           b.isTailGroup &&
           a.clips.first.catalogItemId == b.clips.first.catalogItemId;
+    }
     return a.catalogItemId == b.catalogItemId && a.endAt == b.endAt;
   }
 
@@ -4434,8 +4454,9 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     // preloaded controller (or a gap hold) is parked for the old next unit;
     // the next change (or the next sync) tries again.
     final inactive = _aIsActive ? _controllerB : _controllerA;
-    if (inactive != null || _gapHoldPending != null || _gapHoldTimer != null)
+    if (inactive != null || _gapHoldPending != null || _gapHoldTimer != null) {
       return;
+    }
     final curOrdinal = channel[_currentIndex].programOrdinal;
     if (curOrdinal >= _known.length) return;
     // A tail run on air that grew (its window end moved): the clips after the
@@ -4453,8 +4474,9 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     bool same() {
       if (held.length != following.length) return false;
       for (var i = 0; i < held.length; i++) {
-        if (jsonEncode(held[i].toJson()) != jsonEncode(following[i].toJson()))
+        if (jsonEncode(held[i].toJson()) != jsonEncode(following[i].toJson())) {
           return false;
+        }
       }
       return true;
     }
@@ -4562,8 +4584,9 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
   DateTime? _picturePlayhead() {
     final head = _headController;
     final active = _aIsActive ? _controllerA : _controllerB;
-    if (head == null || !identical(head, active) || _headIndex != _currentIndex)
+    if (head == null || !identical(head, active) || _headIndex != _currentIndex) {
       return null;
+    }
     if (_currentIndex < 0 || _currentIndex >= channel.length) return null;
     final value = head.state;
     if (!value.isInitialized) return null;
@@ -4949,8 +4972,9 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     final controller = _aIsActive ? _controllerA : _controllerB;
     if (controller == null ||
         _channels.isEmpty ||
-        _channelIndex >= _channels.length)
+        _channelIndex >= _channels.length) {
       return;
+    }
     final info = controller.tracks;
     final channelId = _channels[_channelIndex].id;
     if (panel == TrackSelectorPanel.audio) {
@@ -5210,8 +5234,9 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
         // Holding a key repeats nothing, except an arrow in the open EPG: there it
         // keeps moving the focus along the grid (see `_epgHoldRepeat`).
         if (event is KeyRepeatEvent &&
-            !(_epgOpenNotifier.value && _isEpgArrow(event.logicalKey)))
+            !(_epgOpenNotifier.value && _isEpgArrow(event.logicalKey))) {
           return;
+        }
         final action = _keyBindings.resolve(event.logicalKey);
 
         if (_epgOpenNotifier.value) {
@@ -5721,8 +5746,9 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
             ValueListenableBuilder<bool>(
               valueListenable: _debugOverlayVisibleNotifier,
               builder: (context, show, _) {
-                if (!show)
+                if (!show) {
                   return const Positioned.fill(child: SizedBox.shrink());
+                }
                 return Positioned.fill(
                   child: IgnorePointer(
                     child: DebugOverlay(
@@ -5752,8 +5778,9 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
             ValueListenableBuilder<bool>(
               valueListenable: _epgOpenNotifier,
               builder: (context, open, _) {
-                if (!open)
+                if (!open) {
                   return const Positioned.fill(child: SizedBox.shrink());
+                }
                 return Positioned.fill(
                   child: EpgOverlay(
                     key: _epgOverlayKey,
@@ -5787,8 +5814,9 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
             ValueListenableBuilder<bool>(
               valueListenable: _trackPickerOpenNotifier,
               builder: (context, open, _) {
-                if (!open)
+                if (!open) {
                   return const Positioned.fill(child: SizedBox.shrink());
+                }
                 final controller = _aIsActive ? _controllerA : _controllerB;
                 final tracks = controller?.tracks ?? MediaTracks.none;
                 final audioStreams = tracks.audio;

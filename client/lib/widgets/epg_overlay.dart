@@ -174,8 +174,9 @@ class EpgOverlayState extends State<EpgOverlay>
   }
 
   void _showAllTitles() {
-    if (_titleRows.value < widget.channels.length * 2)
+    if (_titleRows.value < widget.channels.length * 2) {
       _titleRows.value = widget.channels.length * 2;
+    }
   }
 
   int get _focusedRow => _focus.value.row;
@@ -402,18 +403,15 @@ class EpgOverlayState extends State<EpgOverlay>
       if (c.displayEnd.isAfter(_windowStart)) c,
   ];
 
-  /// The cells of every channel, built once and timed. Opening the guide used to
-  /// ask for them twice: the first pass found the column of the program on air and
-  /// was thrown away, and the second built the identical list to fill the rows —
-  /// 733 cells of work, about 20 ms on the box (docs/PERFORMANCE.md).
+  // The cells of every channel, built once and timed. Opening the guide used to
+  // ask for them twice: the first pass found the column of the program on air and
+  // was thrown away, and the second built the identical list to fill the rows —
+  // 733 cells of work, about 20 ms on the box (docs/PERFORMANCE.md).
   List<List<GuideCell>> _buildCells(List<List<EpgEntry>> raw) {
     final watch = Stopwatch()..start();
     final cells = [for (final row in raw) _cellsOf(row)];
-    PerfTrace.span(
-      'epg_cells',
-      watch,
-      count: cells.fold<int>(0, (n, row) => n + row.length),
-    );
+    final count = cells.fold<int>(0, (n, row) => n + row.length);
+    PerfTrace.span('epg_cells', watch, count: count);
     return cells;
   }
 
@@ -471,8 +469,8 @@ class EpgOverlayState extends State<EpgOverlay>
       );
       final initialRow = channelIndex >= 0 ? channelIndex : 0;
       var initialCol = 0;
-      // The same list the rows are filled from below: building it twice was 50
-      // channels of cells thrown away at the moment the guide had to be fast.
+      // Built once for the whole opening: the column of the program on air comes
+      // from this same list, so the rows are not built a second time below.
       final initialCells = _buildCells(results);
       if (initialRow < initialCells.length) {
         final liveIdx = initialCells[initialRow].indexWhere(
@@ -578,8 +576,9 @@ class EpgOverlayState extends State<EpgOverlay>
             .round(),
       ),
     );
-    if (_windowEnd.difference(visibleRight) < _extendMargin)
+    if (_windowEnd.difference(visibleRight) < _extendMargin) {
       unawaited(_extendWindow());
+    }
   }
 
   GuideCell? get _focusedEntry {
@@ -781,8 +780,9 @@ class EpgOverlayState extends State<EpgOverlay>
   }
 
   void _tapCell(int rowIndex, int col, GuideCell cell) {
-    if (_loading || _error != null || rowIndex >= widget.channels.length)
+    if (_loading || _error != null || rowIndex >= widget.channels.length) {
       return;
+    }
     PerfTrace.burst('epg_navigate');
     _showAllTitles();
     _setFocus(rowIndex, col);
@@ -1738,8 +1738,9 @@ class EpgOverlayState extends State<EpgOverlay>
                                   final nowX =
                                       (_minutesFrom(_now.toUtc()) - _hCurrent) *
                                       ppm;
-                                  if (nowX < 0 || nowX > viewportWidth)
+                                  if (nowX < 0 || nowX > viewportWidth) {
                                     return const SizedBox.shrink();
+                                  }
                                   return Stack(
                                     clipBehavior: Clip.none,
                                     children: [
@@ -1794,9 +1795,6 @@ class EpgOverlayState extends State<EpgOverlay>
             _nowNotifier,
           ]),
           builder: (context, _) {
-            // The panel is the rest of the frame the grid does not account for:
-            // its art, its synopsis and the bar, rebuilt whenever the focus or
-            // the clock moves.
             final watch = Stopwatch()..start();
             final panel = _buildDetailsPanel();
             _panelBuildMs += watch.elapsedMicroseconds / 1000;
