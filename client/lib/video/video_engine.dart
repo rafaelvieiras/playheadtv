@@ -232,6 +232,23 @@ VideoEngine? _engine;
 /// app without `main()` still has an engine.
 VideoEngine get videoEngine => _engine ??= FvpVideoEngine();
 
+/// Whether the platform draws the picture into its own surface, when the engine
+/// in force keeps a Flutter texture otherwise.
+///
+/// Experimental: the picture is laid out with a `FittedBox` that keeps the
+/// programme's aspect ratio, and a platform view inside it lands as a strip at the
+/// top of the screen (seen on the box). The CPU measurement that motivated it —
+/// 132-148% against 100-123% on one 1080p channel — still stands, so it comes back
+/// once the video is laid out without scaling the platform view.
+void usePlatformVideoSurface(bool value) {
+  if (value) ExoVideoEngine.platformView = true;
+}
+
+/// Whether a build asks for the platform surface regardless of what the viewer
+/// chose (the measurement define). Reported at boot, because a fade over a
+/// platform view is the one combination that does not work.
+bool get platformVideoSurfaceForced => ExoVideoEngine.platformView;
+
 /// The engines the app can play with, as named in the config.
 enum VideoEngineKind {
   /// libmdk through `fvp`: every platform.

@@ -68,6 +68,40 @@ void main() {
   setUp(() {
     platform = _FakePlatform();
     VideoPlayerPlatform.instance = platform;
+    // The switch is process-wide (it describes how the platform composes the
+    // picture), so each test starts from what the app starts from.
+    ExoVideoEngine.platformView = false;
+  });
+
+  tearDown(() => ExoVideoEngine.platformView = false);
+
+  // The composition is the whole point of the setting: with a texture Flutter
+  // copies and rasterizes every frame (132-148% CPU on the box against 100-123%
+  // as a surface), so the switch has to reach the platform, not just a flag.
+  test('the picture is composed as a texture until the setting asks otherwise',
+      () async {
+    final engine = ExoVideoEngine();
+    final playback = engine.createNetwork(Uri.parse('http://host/a.mkv'));
+    await playback.open();
+    expect(platform.created.single.viewType, VideoViewType.textureView);
+    await playback.dispose();
+  });
+
+  test('asking for the platform surface reaches the player it creates', () async {
+    usePlatformVideoSurface(true);
+    final engine = ExoVideoEngine();
+    final playback = engine.createNetwork(Uri.parse('http://host/a.mkv'));
+    await playback.open();
+    expect(platform.created.single.viewType, VideoViewType.platformView);
+    await playback.dispose();
+  });
+
+  test('asking for the surface never turns it off', () async {
+    usePlatformVideoSurface(true);
+    usePlatformVideoSurface(false);
+    expect(ExoVideoEngine.platformView, isTrue,
+        reason: 'the viewer\'s setting turns it on; the build define may force '
+            'it; nothing in between turns it back off');
   });
 
   VideoAudioTrack audio(String id, String? lang, {String? label, bool selected = false, int? channels}) => VideoAudioTrack(

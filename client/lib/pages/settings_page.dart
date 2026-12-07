@@ -239,6 +239,16 @@ class _SettingsPageState extends State<SettingsPage> {
     }));
   }
 
+  // Select flips the cut channel change. It takes effect on the next channel
+  // change: the composition of the picture is decided when its player is built.
+  void _toggleCutChannelChange() {
+    final settings = _settings;
+    if (settings == null) return;
+    unawaited(settings.setCutChannelChange(!settings.cutChannelChange).then((_) {
+      if (mounted) setState(() {});
+    }));
+  }
+
   // Select flips the always-on clock and applies it at once.
   void _toggleClock() {
     final settings = _settings;
@@ -454,6 +464,21 @@ class _SettingsPageState extends State<SettingsPage> {
                       key: const Key('settings-guide-scroll-value'),
                     ),
                     onTap: _settings!.animationsAllowed ? _toggleGuideScroll : null,
+                  ),
+                if (_settings != null)
+                  ListTile(
+                    key: const Key('settings-cut-change-tile'),
+                    leading: const Icon(AppIcons.cutChange),
+                    title: const Text('Cut instead of fade'),
+                    subtitle: Text(
+                      _settings!.cutChannelChange
+                          ? 'On — channel changes cut. Lighter on a slow box '
+                                '(the picture stops being copied by Flutter), '
+                                'but no fade. Applies to the next change.'
+                          : 'Off — channel changes fade in',
+                      key: const Key('settings-cut-change-value'),
+                    ),
+                    onTap: _toggleCutChannelChange,
                   ),
                 if (_settings != null)
                   ListTile(

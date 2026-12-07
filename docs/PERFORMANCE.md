@@ -524,6 +524,26 @@ channel crossfade is an `Opacity` ramp over two videos: switching the box to sur
 instead of fading on television, which is a product decision and not a build flag. The second is the
 5 s startup, where the app pays a full open because Home disposes the player.
 
+Two things were tried and measured against that, and only one of them earned its place:
+
+- **The platform surface does not work under the current video layout.** The CPU number is real
+  (100-123% against 132-148%), but the picture is laid out with a `FittedBox` that keeps the
+  programme's aspect ratio, and a platform view inside it lands as a strip a few pixels tall at the
+  top of the screen — a black screen with a sliver of colour, seen on the box twice, with and
+  without the cut. It stays behind `PLAYHEADTV_VIDEO_PLATFORM_VIEW` (which no released build sets)
+  until the video is laid out without scaling a platform view.
+- **Keeping the player through a Home round trip did not pay.** A 30 s grace window with the player
+  muted was implemented and measured: coming back inside the window still showed the app's blurred
+  "opening" backdrop rather than a live picture, and the plain reopen it was meant to avoid is
+  ~1 s — `tune_open` measured 750-1200 ms on every channel change of the soak. The 5.2 s figure is
+  the first picture of a *cold start*, which no window can save because the process is gone. The
+  window was reverted and only the part with a real effect stayed: what was open (the guide, the
+  OSD, the banner) is closed when the app is hidden, so coming back lands on the channel.
+
+The cut itself is a setting (`Settings → Cut instead of fade`), **off by default**, and it was
+verified on the box: 400 ms after a channel key the new programme already fills the screen, with no
+blend between the two pictures.
+
 The instrument that lied is worth recording: closing the `channel_change` window from an
 `addPostFrameCallback` measures the *next* frame, not the picture, and on a still screen that is
 seconds away — it reported 8388 ms of "tune-in" over 1.1 s of real work. The window `_startChannel`

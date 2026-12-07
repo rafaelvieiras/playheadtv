@@ -62,13 +62,19 @@ class ExoVideoEngine implements VideoEngine {
   ///
   /// Every frame of a texture-backed video is copied and rasterized by Flutter
   /// before it reaches the screen: measured on a Mali-450 box, a single 1080p
-  /// channel kept the app at 140-150% CPU while the hardware decoder itself
-  /// used 14%. A surface-backed view has the decoder write straight to a
-  /// buffer the display composites, which is what the device is built for.
-  static const _platformView = bool.fromEnvironment(
+  /// channel kept the app at 132-148% CPU with the hardware decoder itself using
+  /// 14%; composed as a surface the same channel measured 100-123%.
+  ///
+  /// It cannot be turned on alone: Flutter cannot apply opacity to a platform
+  /// view, and the channel crossfade is an opacity ramp over two videos. The
+  /// setting that removes the fade (`SettingsService.cutChannelChange`) is the
+  /// one that turns this on, and the compile-time define exists to measure the
+  /// surface without touching what the viewer chose.
+  static bool platformView = bool.fromEnvironment(
     'PLAYHEADTV_VIDEO_PLATFORM_VIEW',
   );
-  static VideoViewType get _viewType => _platformView
+
+  static VideoViewType get _viewType => platformView
       ? VideoViewType.platformView
       : VideoViewType.textureView;
 

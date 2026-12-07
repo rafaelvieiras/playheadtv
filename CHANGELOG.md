@@ -11,6 +11,16 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+### Added
+
+- Settings → **Cut instead of fade** (client, off by default): a channel change
+  replaces the picture in one frame instead of crossfading into it. Worth choosing
+  on a slow box, where the 800 ms of frames the fade spends is what the viewer
+  waits through. It applies to the next change.
+- A hidden app closes what was open (guide, OSD, banner) before it suspends, so
+  coming back from Home lands on the channel instead of in the menu that was open
+  when it was left.
+
 ## [0.9.5] - 2026-12-07 (client)
 
 ### Added

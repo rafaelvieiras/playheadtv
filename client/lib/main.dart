@@ -639,6 +639,14 @@ List<ChannelEntry> channel = <ChannelEntry>[];
 
 const crossfadeDuration = Duration(milliseconds: 800);
 
+/// For a build that has to be checked on a device with the cut in force, without
+/// touching what the viewer chose. Never set in a released build: the setting is
+/// `SettingsService.cutChannelChange`, off unless somebody turns it on.
+const cutChannelChangeForced = bool.fromEnvironment(
+  'PLAYHEADTV_CUT_CHANNEL_CHANGE',
+);
+
+
 // Leveling. Five seconds of audio is what the measurement decodes: on the box
 // that costs about 2.8 s of wall clock, and a shorter window stops being about
 // the content and starts being about one sound effect.
@@ -822,15 +830,27 @@ Future<void> main() async {
   }
   await applyStartupFullScreen();
   BootTrace.mark('fullscreen_applied');
+  final bootSettings = await SettingsService.create();
   selectVideoEngine(
     resolveVideoEngineKind(
       AppConfig.videoEngineSetting ??
-          (await SettingsService.create()).videoEngine,
+          bootSettings.videoEngine,
       isAndroid: Platform.isAndroid,
       onFallback: (reason) => Log.warn('video', 'using fvp: $reason'),
     ),
   );
   Log.info('video', 'engine: ${videoEngine.name}');
+  // A cut channel change never needs opacity, and a picture the platform draws
+  // into its own surface is not copied and rasterized by Flutter: the setting
+  // that removes the fade is also what makes the cheaper path reachable.
+  // The surface is NOT the cut's business: a platform view inside the FittedBox
+  // that keeps the programme's aspect ratio is drawn as a strip at the top of the
+  // screen (seen on the box), so it stays behind its own switch until the video
+  // layout stops scaling a platform view.
+  usePlatformVideoSurface(false);
+  if (platformVideoSurfaceForced) {
+    Log.info('video', 'platform surface forced by the build, with fades');
+  }
   videoEngine.register();
   BootTrace.mark('engine_registered');
   // The channel's own resolve rides along with the start instead of after it
@@ -3613,6 +3633,20 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     // The incoming item is on air from here: the caller times its end from this
     // instant, not from the end of the ramp.
     final onAir = Stopwatch()..start();
+    if (_cutChannelChange) {
+      // Straight to the new picture: one swap of both slots, no opacity ramp and
+      // no volume ramp. `_finishRamp` is the same ending the fade reaches, so the
+      // item that leaves is disposed and the new one becomes the head exactly as
+      // before — only without the 800ms of frames the box cannot afford.
+      await _finishRamp(outgoing, incoming, generation);
+      if (generation == _loadGeneration && mounted) {
+        setState(() {
+          _opacityA = _aIsActive ? 1 : 0;
+          _opacityB = _aIsActive ? 0 : 1;
+        });
+      }
+      return onAir.elapsed;
+    }
     const steps = 30;
     final stepDuration = crossfadeDuration ~/ steps;
     final completer = Completer<void>();
@@ -5042,6 +5076,12 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
   // background and the decoders, sockets and timers stayed alive.
   bool _suspended = false;
 
+  /// Whether a channel change cuts. The viewer's choice, or a build that forces
+  /// it to be checked on a device (see [cutChannelChangeForced]).
+  bool get _cutChannelChange =>
+      cutChannelChangeForced || _settings.cutChannelChange;
+
+
   /// Stops all playback when the app leaves the screen (Android Home, a
   /// minimized window). Reuses the channel-switch teardown, so every timer,
   /// preload, gap hold and both controllers go away through the GL queue, and
@@ -5053,6 +5093,10 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
       'player',
       'app hidden: suspending playback of channel ${_channels[_channelIndex].number}',
     );
+    // Coming back has to land on the channel, not on whatever was open when Home
+    // went down: a guide left open is the app waking up in a menu it was not
+    // asked for.
+    _closeOverlaysForHiddenApp();
     // Silence first, tear down after. The teardown below runs through the GL
     // queue and the network, which on a television box takes long enough for the
     // programme to be audible for seconds after Home went down; a volume of 0
@@ -5062,6 +5106,22 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     final head = _headController;
     if (head != null) unawaited(_bestEffort(() => head.setVolume(0)));
     unawaited(_switchToChannelIndex(_channelIndex, load: false));
+  }
+
+  /// Closes what the viewer had open, so a hidden app comes back to the channel.
+  ///
+  /// A guide left open is the app waking up in a menu nobody asked for; the
+  /// viewer pressed Home over a programme and comes back to it. (A kept-alive
+  /// player was measured for this round trip and dropped: the reopen it would
+  /// have saved is ~1 s, and the picture it kept was a stale frame — see
+  /// docs/PERFORMANCE.md.)
+  void _closeOverlaysForHiddenApp() {
+    _osdHideTimer?.cancel();
+    _osdHideTimer = null;
+    _osdVisibleNotifier.value = false;
+    _trackPickerOpenNotifier.value = false;
+    _epgOpenNotifier.value = false;
+    _hideBanner();
   }
 
   /// Brings the channel back when the app is visible again, at the point the
