@@ -793,6 +793,17 @@ Design: `docs/ARCHITECTURE.md` "Releases and updates"; steps: `docs/RELEASING.md
 - **Always commit when you finish a slice of work** (a feature, a fix, a
   roadmap slice) — don't leave tested, working changes sitting in the
   working tree waiting to be asked for a commit.
+- **Run `flutter analyze` before you call a client change done** — `tool/test.sh`
+  does not run it, and the release workflow's gate does. It has been red on
+  `main` for 31 one-line `if`s that `curly_braces_in_flow_control_structures`
+  rejects, and the first `client-vX.Y.Z` tag after that built nothing. Fix them
+  with `dart fix --apply --code=curly_braces_in_flow_control_structures`, not by
+  hand.
+- **Do not run `dart format` over this repository.** It is formatted with the
+  pre-3.7 style (177 files would change), and the current formatter rewraps long
+  one-liners onto a second line, which is exactly what trips
+  `curly_braces_in_flow_control_structures` — a formatting "cleanup" of two files
+  turned the analyzer gate red.
 - Before calling anything done: `cd backend && go build ./... && go vet ./...
   && go test ./...`, and if you touched HTTP/storage, actually run the real
   binary (`go run ./cmd/server` or `docker compose up`) and hit the
