@@ -102,6 +102,10 @@ that has not yet seen the new key trusts the leaked one until it updates.
    one, update `minSupportedApiVersion`/`maxSupportedApiVersion` in
    `client/lib/update/compat.dart`. The release notes quote the range.
 3. Tag and push: `git tag client-vX.Y.Z && git push origin client-vX.Y.Z`.
+   Do not create the GitHub Release by hand: the workflow does `gh release
+   create` with the generated body and the assets, so a release that already
+   exists fails that step and nothing is attached. (The tag itself is what
+   triggers everything; the release is the output, not an input.)
 4. The workflow runs the unit tests, builds with
    `client/tool/package_linux.sh`, `client/tool/package_appimage.sh` and
    `client/tool/package_deb.sh`, signs the checksums file (see "Signing key"),
