@@ -275,7 +275,9 @@ are what keeps the claim honest (`docs/ARCHITECTURE.md` "Admin shell").
   there's no cross-page state to share, so a `ChangeNotifier` layer would be
   pure ceremony.
 - `shared_preferences` (real singleton-backed store, not mockable in
-  `integration_test -d linux` — see the gotcha below) persists: last-watched
+  `integration_test -d linux` — so a suite run writes the store of the client
+  installed on the machine that runs it; run the suites through
+  `client/tool/e2e_desktop.sh`, which keeps it in a temp home) persists: last-watched
   channel id (`SettingsService.lastWatchedChannelId`, read once at boot by
   `_InitialRouteResolver` to decide mosaic vs. straight-to-player), a short
   MRU list of recent channel ids (mosaic tiles), and key binding overrides.
@@ -815,9 +817,14 @@ Design: `docs/ARCHITECTURE.md` "Releases and updates"; steps: `docs/RELEASING.md
 - Feature/UI changes in `client/` (Flutter) require a real pass of the
   `client/integration_test/` suite (harness in
   `client/integration_test/support/`), not just `flutter analyze`. Run it
-  with `fvm flutter test integration_test/<file>.dart -d linux`, against
+  with `client/tool/e2e_desktop.sh integration_test/<file>.dart`, against
   your own isolated backend instance plus a fixture video server (no real
-  Jellyfin needed). Unlike simulating keyboard input via `xdotool` at the OS
+  Jellyfin needed). The wrapper points `XDG_DATA_HOME`/`XDG_CONFIG_HOME` at a
+  temp directory because the suites clear the real `shared_preferences` store
+  — which is the installed client's own store, on the machine running them.
+  `integration_test/flutter_test_config.dart` refuses a direct `flutter test`
+  when that store exists, instead of resetting somebody's server address,
+  device token and settings (it happened twice: 2026-11-25 and 2026-12-07). Unlike simulating keyboard input via `xdotool` at the OS
   level, these events go straight through Flutter's test binding, so they
   don't depend on the desktop session accepting synthetic input. When adding a widget a
   test needs to find reliably, give it a stable `Key` — dynamic text is a

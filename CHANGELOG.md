@@ -26,6 +26,12 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
   and the details panel followed the focus while the border stayed where it
   started. The first press worked by accident — it also brought the row's titles
   in, and that rebuild carried the new focus with it.
+- Running one integration suite on a machine with the client installed reset that
+  client: the suites clear the real `shared_preferences` store, which is the same
+  file the installed app reads, so the server address, device token, Jellyfin key,
+  scale and fullscreen were gone after it. The store is now kept in a temp home
+  (`client/tool/e2e_desktop.sh`), and a direct `flutter test` refuses to run when
+  the real store is there.
 - The border is now a layer of its own, so a press repaints one rounded rectangle
   instead of a whole row of text (and, on a press that also moves the window the
   cells were built for, instead of a whole row twice). The goldens moved by 0.3%
