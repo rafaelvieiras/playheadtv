@@ -623,6 +623,19 @@ probe matrix above is what separates "repaints too much" from "each frame costs 
 And `PLAYHEADTV_PROBE_PAUSE_VIDEO` / the two grid probes are compile-time flags: the shipped
 behaviour has no flag, because it is a decision, not a measurement.
 
+### The cell border stopped costing a row (2026-12-08)
+
+The guide's border around the focused cell used to be painted by the row painter,
+which meant the cells it painted carried a `focused` flag, which meant the cached
+cell list changed on every horizontal press. The header and the details panel
+followed the focus; the border did not, because the row only rebuilt when the focus
+changed rows — so the guide looked stuck. Repairing that by rebuilding the row per
+press is what the shape of the code asked for and is the wrong answer: a press then
+repainted a row of text (twice, on a press that also moved the window the cells were
+built for). The border is a layer of its own now, `GuideFocusBorderPainter`, and a
+press paints one rounded rectangle. `test/epg_idle_repaint_test.dart` holds the
+line: a press that leaves the window alone paints no cell.
+
 The instrument that lied is worth recording: closing the `channel_change` window from an
 `addPostFrameCallback` measures the *next* frame, not the picture, and on a still screen that is
 seconds away — it reported 8388 ms of "tune-in" over 1.1 s of real work. The window `_startChannel`

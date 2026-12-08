@@ -190,7 +190,7 @@ class SettingsService implements UpdateNoticeStore {
   static const _guidePickSkipsDelayKey = 'guide_pick_skips_delay';
   static const _animationsAllowedKey = 'animations_allowed';
   static const _guideScrollAnimationKey = 'guide_scroll_animation';
-  static const _cutChannelChangeKey = 'cut_channel_change';
+  static const _fadeChannelChangeKey = 'fade_channel_change';
   static const _channelBannerCornerKey = 'channel_banner_corner';
 
   int? get channelSwitchDelaySeconds {
@@ -233,21 +233,20 @@ class SettingsService implements UpdateNoticeStore {
 
   Future<void> setGuideScrollAnimation(bool value) => _prefs.setBool(_guideScrollAnimationKey, value);
 
-  /// Whether a channel change cuts straight to the new picture instead of
-  /// crossfading into it. **Off by default**: the fade is what the app does
-  /// everywhere else, and a cut is a different product, so it is a choice and not
-  /// a default.
+  /// Whether a channel change crossfades into the new picture instead of cutting
+  /// straight to it. **Off by default**: a cut is what the viewer asked for after
+  /// seeing the fade on the box, where 800 ms of two pictures on screen read as a
+  /// stutter rather than a transition — the incoming one is already decoding, and
+  /// the fade spends that time showing both badly. The fade is still there for
+  /// whoever wants it.
   ///
-  /// It is worth choosing on a slow device because it is also what allows the
-  /// cheaper composition: the picture is drawn by the platform into its own
-  /// surface instead of a Flutter texture, which stops Flutter from copying and
-  /// rasterizing every frame. Measured on a Mali-450 box with one 1080p channel:
-  /// 132-148% CPU with the texture, 100-123% with the surface. The trade is
-  /// visible — no fade — and Flutter cannot apply opacity to a platform view,
-  /// which is exactly why the two go together.
-  bool get cutChannelChange => _prefs.getBool(_cutChannelChangeKey) ?? false;
+  /// The composition of the picture is not tied to this. It used to be (no
+  /// opacity means a platform surface), and the surface stayed behind
+  /// `PLAYHEADTV_VIDEO_PLATFORM_VIEW` after it drew the picture as a strip at the
+  /// top of the screen under the video layout's `FittedBox`.
+  bool get fadeChannelChange => _prefs.getBool(_fadeChannelChangeKey) ?? false;
 
-  Future<void> setCutChannelChange(bool value) => _prefs.setBool(_cutChannelChangeKey, value);
+  Future<void> setFadeChannelChange(bool value) => _prefs.setBool(_fadeChannelChangeKey, value);
 
   int? get channelBannerSeconds {
     final v = _prefs.getInt(_channelBannerSecondsKey);

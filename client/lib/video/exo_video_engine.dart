@@ -65,11 +65,12 @@ class ExoVideoEngine implements VideoEngine {
   /// channel kept the app at 132-148% CPU with the hardware decoder itself using
   /// 14%; composed as a surface the same channel measured 100-123%.
   ///
-  /// It cannot be turned on alone: Flutter cannot apply opacity to a platform
-  /// view, and the channel crossfade is an opacity ramp over two videos. The
-  /// setting that removes the fade (`SettingsService.cutChannelChange`) is the
-  /// one that turns this on, and the compile-time define exists to measure the
-  /// surface without touching what the viewer chose.
+  /// It was tied to the channel-change fade for a while — Flutter cannot apply
+  /// opacity to a platform view, so only a cut could have used one — and it is
+  /// not any more: under the video layout's `FittedBox` the platform view drew
+  /// the picture as a strip at the top of the screen, twice on the box. Only a
+  /// build with the define above turns it on, so a change here is measured
+  /// before anything ships.
   static bool platformView = bool.fromEnvironment(
     'PLAYHEADTV_VIDEO_PLATFORM_VIEW',
   );

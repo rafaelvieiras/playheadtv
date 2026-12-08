@@ -259,6 +259,7 @@ class EpgOverlayState extends State<EpgOverlay>
   /// list is not counted — that is the point of keeping it.
   @visibleForTesting
   int get rowsRebuilt => _rowsRebuilt;
+  int get debugFocusedCol => _focusedCol;
   int _rowsRebuilt = 0;
 
   // Jumps to the target without animating (the first layout after a load).
@@ -855,16 +856,17 @@ class EpgOverlayState extends State<EpgOverlay>
     _cellsBuiltFrom = from;
     _cellsBuiltTo = to;
 
-    Widget buildCanvas(bool focusedRow, int reach) {
-      final focusCol = focusedRow ? _focus.value.col : -1;
+    Widget buildCanvas(bool focusedRow, int focusCol, int reach) {
       final showTitles = (rowIndex - _titleOriginRow).abs() < reach;
       final margin = _u(_cellMarginH);
       final height = _u(_m.rowHeight) - _u(8);
       // One list of what to draw, not one widget per program: a cell that already
       // aired carries its wash, a live one its progress bar, the focused one its
-      // border, and the painter decides that at paint time.
+      // border, and the painter decides that at paint time. The list is the same
+      // whatever the focus is, so a horizontal move repaints a row and does not
+      // rebuild its cells.
       final key =
-          '$rowIndex|${focusedRow ? focusCol : -1}|$showTitles|'
+          '$rowIndex|$showTitles|'
           '${from.toStringAsFixed(3)}|${to.toStringAsFixed(3)}|$_scale|$height|'
           '${identityHashCode(entries)}';
       final held = _paintedRows[key];
@@ -904,7 +906,6 @@ class EpgOverlayState extends State<EpgOverlay>
             col: col,
             cell: cell,
             rect: Rect.fromLTWH(left, _u(4), width, height),
-            focused: col == focusCol,
             title: cell.entry.displayTitle,
             showsTitle: showTitles,
           ),
@@ -925,10 +926,17 @@ class EpgOverlayState extends State<EpgOverlay>
       );
     }
 
-    return _FocusSelector<bool>(
+    // The row listens for the focus twice over: whether it is the focused row,
+    // and which cell inside it carries the border. Selecting only the first meant
+    // a horizontal move reached the header and the details panel (both listen to
+    // the focus directly) but never reached the row, so the border stayed on the
+    // cell it started from and only the row's titles, arriving in on the first
+    // move, made the focus look like it had moved once.
+    return _FocusSelector<int>(
       focus: _focus,
-      select: (p) => p.row == rowIndex,
-      builder: (context, focusedRow, _) {
+      select: (p) => p.row == rowIndex ? p.col : -1,
+      builder: (context, focusCol, _) {
+        final focusedRow = focusCol >= 0;
         final row = Container(
           key: Key('epg-row-${channelObj.id}'),
           height: _u(_m.rowHeight),
@@ -949,7 +957,7 @@ class EpgOverlayState extends State<EpgOverlay>
                 child: ValueListenableBuilder<int>(
                   valueListenable: _titleRows,
                   builder: (context, reach, _) =>
-                      buildCanvas(focusedRow, reach),
+                      buildCanvas(focusedRow, focusCol, reach),
                 ),
               ),
             ],
@@ -1000,6 +1008,33 @@ class EpgOverlayState extends State<EpgOverlay>
               generation: _boundaryGeneration,
               now: () => _now.toUtc(),
             ),
+          ),
+          // The border of the focused cell, in a layer of its own: it moves one
+          // cell per key press, and painting it through the row painter repainted
+          // a whole row of text for it — twice on a press that also crossed the
+          // built window (docs/PERFORMANCE.md).
+          _FocusSelector<int>(
+            focus: _focus,
+            select: (p) => p.row == rowIndex ? p.col : -1,
+            builder: (context, focusedCol, _) {
+              PaintedCell? hit;
+              for (final c in painted) {
+                if (c.col == focusedCol) {
+                  hit = c;
+                  break;
+                }
+              }
+              if (hit == null) return const SizedBox.shrink();
+              return Positioned.fromRect(
+                rect: hit.rect,
+                child: IgnorePointer(
+                  child: CustomPaint(
+                    key: Key('epg-row-focus-${channelObj.id}'),
+                    painter: GuideFocusBorderPainter(col: focusedCol, scale: _scale),
+                  ),
+                ),
+              );
+            },
           ),
           // The clock moves only this layer: the rows are not repainted by a tick.
           // The boundary is what keeps a tick from repainting them — a repaint

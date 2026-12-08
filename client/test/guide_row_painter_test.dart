@@ -27,7 +27,6 @@ void main() {
     col: 0,
     cell: GuideCell(entry),
     rect: rect,
-    focused: false,
     title: entry.title ?? '',
     showsTitle: true,
   );

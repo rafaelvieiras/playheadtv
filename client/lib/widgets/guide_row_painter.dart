@@ -2,9 +2,15 @@ import 'package:flutter/material.dart';
 
 import '../epg_guide.dart';
 
-/// One program of a row as the row painter draws it: where it lands, which entry
-/// it is, and whether it is the focused one. It replaces the cell widget, so the
-/// tests read this list instead of looking for a widget by key.
+/// One program of a row as the row painter draws it: where it lands and which
+/// entry it is. It replaces the cell widget, so the tests read this list instead
+/// of looking for a widget by key.
+///
+/// The focus is deliberately not here. Baked in, it made the cell list change on
+/// every horizontal move, so the row was rebuilt and repainted for a border that
+/// moves one cell — and on a press that also crossed the built window that was
+/// two repaints of a whole row of text. The painter takes the focused column as a
+/// parameter instead, and the cells are the same list whatever the focus is.
 @immutable
 class PaintedCell {
   const PaintedCell({
@@ -13,7 +19,6 @@ class PaintedCell {
     required this.col,
     required this.cell,
     required this.rect,
-    required this.focused,
     required this.title,
     required this.showsTitle,
   });
@@ -25,7 +30,6 @@ class PaintedCell {
 
   /// Position in the row canvas' own coordinates, which the scroll translates.
   final Rect rect;
-  final bool focused;
   final String title;
 
   /// Whether the title is drawn: a cell outside the rows that show titles still
@@ -165,16 +169,16 @@ class GuideRowPainter extends CustomPainter {
     }
     for (final c in cells) {
       final rect = c.rect;
-      final inset = (c.focused ? 3 : 1) * scale;
+      final insetPx = 1.0 * scale;
       // Same order the widget tree painted in: the decorated box, the progress
       // inside its content area, the title over that, and the wash for a program
       // that already aired last, so it sits over the text the way it used to.
-      _boxOf(c.focused, scale).paint(
+      _boxOf(false, scale).paint(
         canvas,
         rect.topLeft,
         ImageConfiguration(size: rect.size, devicePixelRatio: 1),
       );
-      final content = rect.deflate(inset);
+      final content = rect.deflate(insetPx);
       // A three-minute program on a television leaves a cell a few pixels wide,
       // and the title's width would be negative: a negative `maxWidth` is not a
       // narrow paragraph, it lays the whole title out at its natural width and
@@ -199,8 +203,8 @@ class GuideRowPainter extends CustomPainter {
       old.generation != generation ||
       old.scale != scale ||
       old.cells.length != cells.length ||
-      // The list is rebuilt whenever focus or the built window changes, so its
-      // identity is the honest comparison.
+      // The list is rebuilt when the built window changes, so its identity is the
+      // honest comparison.
       !identical(old.cells, cells);
 }
 
@@ -238,7 +242,7 @@ class GuideProgressPainter extends CustomPainter {
     for (final c in cells) {
       final progress = c.progressAt(at);
       if (progress == null || progress <= 0) continue;
-      final inset = (c.focused ? 3 : 1) * scale;
+      final inset = 1.0 * scale;
       final content = c.rect.deflate(inset);
       canvas.drawRect(
         Rect.fromLTWH(content.left, content.top, content.width * progress, content.height),
@@ -250,4 +254,35 @@ class GuideProgressPainter extends CustomPainter {
   @override
   bool shouldRepaint(GuideProgressPainter old) =>
       old.scale != scale || !identical(old.cells, cells);
+}
+
+/// Draws the border of the focused cell, and nothing else.
+///
+/// It is its own render object for the same reason the progress bar is: the focus
+/// moves one cell per key press, and painting that through the row painter meant
+/// repainting a whole row of text — on a press that also crossed the built window,
+/// twice. Here a press paints one rounded rectangle, and the row is left alone
+/// unless the window itself changed (docs/PERFORMANCE.md).
+class GuideFocusBorderPainter extends CustomPainter {
+  GuideFocusBorderPainter({required this.col, required this.scale, super.repaint});
+
+  /// The column this border is drawn over. Read by the tests, which used to look
+  /// for the border among the cells the row painted.
+  final int col;
+  final double scale;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Rect.fromLTWH(0, 0, size.width, size.height);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(rect, Radius.circular(4 * scale)),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3 * scale
+        ..color = Colors.white,
+    );
+  }
+
+  @override
+  bool shouldRepaint(GuideFocusBorderPainter old) => old.scale != scale || old.col != col;
 }

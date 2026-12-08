@@ -50,3 +50,14 @@ Rect paintedRect(WidgetTester tester, String key) {
 
 int paintedCountWhere(WidgetTester tester, bool Function(PaintedCell cell) test) =>
     paintedCells(tester).where(test).length;
+
+/// The column the guide draws the cell border over, or null when the row it is on
+/// is not the focused one. The border is a layer of its own, so the cells the row
+/// painted no longer carry the focus.
+int? paintedFocusedCol(WidgetTester tester) {
+  for (final painted in tester.widgetList<CustomPaint>(find.byType(CustomPaint))) {
+    final painter = painted.painter;
+    if (painter is GuideFocusBorderPainter) return painter.col;
+  }
+  return null;
+}

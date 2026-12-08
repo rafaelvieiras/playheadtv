@@ -639,9 +639,10 @@ List<ChannelEntry> channel = <ChannelEntry>[];
 
 const crossfadeDuration = Duration(milliseconds: 800);
 
-/// For a build that has to be checked on a device with the cut in force, without
-/// touching what the viewer chose. Never set in a released build: the setting is
-/// `SettingsService.cutChannelChange`, off unless somebody turns it on.
+/// For a build that has to be checked on a device with the cut in force, whatever
+/// the viewer chose. Never set in a released build: the cut is the default and
+/// the setting is `SettingsService.fadeChannelChange`, off unless somebody turns
+/// the fade on.
 const cutChannelChangeForced = bool.fromEnvironment(
   'PLAYHEADTV_CUT_CHANNEL_CHANGE',
 );
@@ -3635,10 +3636,11 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     // instant, not from the end of the ramp.
     final onAir = Stopwatch()..start();
     if (_cutChannelChange) {
-      // Straight to the new picture: one swap of both slots, no opacity ramp and
-      // no volume ramp. `_finishRamp` is the same ending the fade reaches, so the
-      // item that leaves is disposed and the new one becomes the head exactly as
-      // before — only without the 800ms of frames the box cannot afford.
+      // Straight to the new picture, which is what happens unless the viewer
+      // asked for the fade: one swap of both slots, no opacity ramp and no volume
+      // ramp. `_finishRamp` is the same ending the fade reaches, so the item that
+      // leaves is disposed and the new one becomes the head exactly as before —
+      // only without the 800ms of frames the box cannot afford.
       await _finishRamp(outgoing, incoming, generation);
       if (generation == _loadGeneration && mounted) {
         setState(() {
@@ -5077,10 +5079,10 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
   // background and the decoders, sockets and timers stayed alive.
   bool _suspended = false;
 
-  /// Whether a channel change cuts. The viewer's choice, or a build that forces
-  /// it to be checked on a device (see [cutChannelChangeForced]).
+  /// Whether a channel change cuts. The default, the viewer's choice, or a build
+  /// that forces it to be checked on a device (see [cutChannelChangeForced]).
   bool get _cutChannelChange =>
-      cutChannelChangeForced || _settings.cutChannelChange;
+      cutChannelChangeForced || !_settings.fadeChannelChange;
 
 
   /// Stops all playback when the app leaves the screen (Android Home, a

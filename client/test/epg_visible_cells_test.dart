@@ -113,9 +113,30 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
 
-    expect(state.rowsRebuilt - before, 1,
-        reason: 'a key press rebuilds the focused row only; rebuilding a row that '
-            'did not change hands the painter a new list and repaints it for nothing');
+    // Nothing to rebuild: the border the press moves is a layer of its own, and
+    // the row's cells are the same list whatever the focus is. Rebuilding a row
+    // here would hand the painter a new list and repaint a row of text for a
+    // rectangle that moved one cell.
+    expect(state.rowsRebuilt - before, 0,
+        reason: 'a horizontal press moves the border and leaves the cells alone');
+  });
+
+  testWidgets('the border follows the focus along the time axis, move after move', (tester) async {
+    await pumpGuide(tester, seed());
+    final state = tester.state<EpgOverlayState>(find.byKey(const Key('epg')));
+
+    // Two moves, not one: the first one also brings the row's titles in (that
+    // rebuild happens to carry the new focus with it), so a single move hides
+    // the bug — the second one is what the viewer sees stuck.
+    final start = paintedFocusedCol(tester);
+    expect(start, isNotNull, reason: 'the guide opens with a cell focused');
+    for (var step = 1; step <= 2; step++) {
+      state.moveColumn(1);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(paintedFocusedCol(tester), start! + step,
+          reason: 'move $step: the border stayed on the cell it started from');
+    }
   });
 
   // The guide's glide is a setting, and the two switches have to mean what they

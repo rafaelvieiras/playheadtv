@@ -11,6 +11,26 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+### Changed
+
+- A channel change cuts straight to the new picture. The fade has been the default
+  since there was a channel to change to, and on the box it reads as a stutter: the
+  incoming picture is already decoding, so 800 ms of both pictures on screen shows
+  neither of them well. `Settings → Fade between channels` puts it back, off by
+  default.
+
+### Fixed
+
+- Moving the focus along the guide's time axis left the cell border behind after
+  the first press: the row only rebuilt when the focus changed rows, so the header
+  and the details panel followed the focus while the border stayed where it
+  started. The first press worked by accident — it also brought the row's titles
+  in, and that rebuild carried the new focus with it.
+- The border is now a layer of its own, so a press repaints one rounded rectangle
+  instead of a whole row of text (and, on a press that also moves the window the
+  cells were built for, instead of a whole row twice). The goldens moved by 0.3%
+  of their pixels, all of them inside the focused cell.
+
 ## [0.9.6] - 2026-12-08 (client)
 
 ### Changed

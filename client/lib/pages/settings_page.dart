@@ -240,12 +240,12 @@ class _SettingsPageState extends State<SettingsPage> {
     }));
   }
 
-  // Select flips the cut channel change. It takes effect on the next channel
-  // change: the composition of the picture is decided when its player is built.
-  void _toggleCutChannelChange() {
+  // Select flips the channel-change fade. It takes effect on the next channel
+  // change: the animation is decided when its player is built.
+  void _toggleFadeChannelChange() {
     final settings = _settings;
     if (settings == null) return;
-    unawaited(settings.setCutChannelChange(!settings.cutChannelChange).then((_) {
+    unawaited(settings.setFadeChannelChange(!settings.fadeChannelChange).then((_) {
       if (mounted) setState(() {});
     }));
   }
@@ -468,18 +468,18 @@ class _SettingsPageState extends State<SettingsPage> {
                   ),
                 if (_settings != null)
                   ListTile(
-                    key: const Key('settings-cut-change-tile'),
+                    key: const Key('settings-fade-change-tile'),
                     leading: const Icon(AppIcons.cutChange),
-                    title: const Text('Cut instead of fade'),
+                    title: const Text('Fade between channels'),
                     subtitle: Text(
-                      _settings!.cutChannelChange
-                          ? 'On — channel changes cut. Lighter on a slow box '
-                                '(the picture stops being copied by Flutter), '
-                                'but no fade. Applies to the next change.'
-                          : 'Off — channel changes fade in',
-                      key: const Key('settings-cut-change-value'),
+                      _settings!.fadeChannelChange
+                          ? 'On — the old picture fades into the new one over '
+                                '800 ms. Applies to the next change.'
+                          : 'Off — a channel change cuts straight to the new '
+                                'picture',
+                      key: const Key('settings-fade-change-value'),
                     ),
-                    onTap: _toggleCutChannelChange,
+                    onTap: _toggleFadeChannelChange,
                   ),
                 if (_settings != null)
                   ListTile(
