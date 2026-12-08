@@ -108,7 +108,9 @@ class SettingsService implements UpdateNoticeStore {
 
   /// Whether the guide keeps a thumbnail of the channel on air in a corner (the default), or
   /// uses the whole screen for the grid.
-  bool get epgThumbnail => _prefs.getBool(_epgThumbnailKey) ?? true;
+  // Off by default: with the live picture in the guide, every frame the stream
+  // produces rasterizes the whole grid again (docs/PERFORMANCE.md).
+  bool get epgThumbnail => _prefs.getBool(_epgThumbnailKey) ?? false;
 
   Future<void> setEpgThumbnail(bool value) => _prefs.setBool(_epgThumbnailKey, value);
 

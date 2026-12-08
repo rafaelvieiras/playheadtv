@@ -1278,6 +1278,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
   static const bool probePauseUnderGuide = bool.fromEnvironment(
     'PLAYHEADTV_PROBE_PAUSE_VIDEO',
   );
+
   final GlobalKey<EpgOverlayState> _epgOverlayKey =
       GlobalKey<EpgOverlayState>();
 
@@ -5578,7 +5579,19 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
                     height: rect.height,
                     // `child` comes from the outer builder and `child!` is the
                     // video Stack it was given: never rebuilt here.
-                    child: child!,
+                    //
+                    // Without the thumbnail the picture leaves the scene while
+                    // the guide is up. A texture nobody draws costs nothing, and
+                    // this matters more than it sounds: with the picture in the
+                    // scene the guide's whole grid is rasterized again for every
+                    // frame the stream produces (a picture nobody sees, at ~16
+                    // frames a second, was one core of the box). The stream is
+                    // untouched — same controller, same audio, no rebuffer —
+                    // and the picture is back on the first frame after the
+                    // guide closes.
+                    child: epgOpen && !EpgThumbnailSetting.enabled.value
+                        ? const SizedBox.shrink()
+                        : child!,
                   );
                 },
               ),

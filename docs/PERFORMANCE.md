@@ -589,6 +589,40 @@ The art folder went from growing without end (1652 to 1664 files in 40 s, 103 MB
 the guide open the **raster** thread is at 109%, i.e. the guide's painting is worth a whole core, which
 is the next thing to look at.
 
+### The guide costs a core, and the guide is not what costs it (2026-12-08)
+
+With the art cache fixed, the biggest single cost on the box was the guide with nothing
+moving: `1.raster` at 75-109%, with the UI thread at 10%. Four probes on the same idle guide
+told the story (per thread, 12 s window, release build):
+
+| probe | app total | `1.raster` |
+|---|---|---|
+| as shipped | 115% | 75% |
+| the stream paused while the guide is open | 18% | 8% |
+| the picture taken out of the scene, stream still running | 62% | 7% |
+| the grid as one layer instead of one per row | 131% | 80% |
+| rows painted as plain fills, no text or borders | 137% | 66% |
+
+So it is neither the grid's layer structure nor its contents: it is the **live picture**. A
+texture that is drawn makes the whole guide rasterize again for every frame the stream
+produces. The guide draws nothing and repaints nothing, and the box still spends a core
+re-rasterizing the same grid, at the pace the picture sets — about 16 frames a second,
+which is also why the guide felt heavy.
+
+The cure is to leave the picture out of the scene for as long as the guide is up. The
+stream is untouched — same controller, same audio, no rebuffer — and the picture is back on
+the first frame after the guide closes (checked on the box: the return shows live video, not
+a black frame). That is now the default: `Settings → Live picture in the guide` is off, and
+the panel shows the program's own art instead of a moving corner. Turning it on restores the
+old behaviour and pays for it. Guide idle on the box: **115% to 69%**, and the 69% left is
+the decoder and the audio, i.e. work the viewer asked for.
+
+Two instrument notes. `dumpsys SurfaceFlinger --latency` reports no frames for the Flutter
+layer on this box, even with a video playing, so it cannot be used to count frames; the
+probe matrix above is what separates "repaints too much" from "each frame costs too much".
+And `PLAYHEADTV_PROBE_PAUSE_VIDEO` / the two grid probes are compile-time flags: the shipped
+behaviour has no flag, because it is a decision, not a measurement.
+
 The instrument that lied is worth recording: closing the `channel_change` window from an
 `addPostFrameCallback` measures the *next* frame, not the picture, and on a still screen that is
 seconds away — it reported 8388 ms of "tune-in" over 1.1 s of real work. The window `_startChannel`

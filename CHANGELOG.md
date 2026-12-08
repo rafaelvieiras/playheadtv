@@ -11,6 +11,17 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+### Changed
+
+- The guide no longer keeps the live picture in the scene while it is open.
+  Drawn, the picture made the whole grid rasterize again for every frame the
+  stream produced — one core of the box to show a corner nobody looks at, and
+  about 16 frames a second of the guide's own refresh as a result. The stream
+  is untouched (same audio, no rebuffer) and the picture is back on the first
+  frame after the guide closes. `Settings → Live picture in the guide` puts it
+  back in the corner for whoever wants it, now off by default: 115% to 69% of a
+  core on the box, with the remainder being the decoder and the audio.
+
 ### Fixed
 
 - The art cache no longer walks its folder with a `stat()` per file on every

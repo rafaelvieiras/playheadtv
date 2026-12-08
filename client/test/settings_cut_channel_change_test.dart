@@ -2,9 +2,11 @@
 //
 // The fade is what the app has always done, so it stays the default on every form
 // factor: a viewer who never opens Settings must not have the look of the channel
-// change changed under them. Choosing the cut is what also allows the picture to
-// be composed by the platform into its own surface, because Flutter cannot apply
-// opacity to a platform view — the two travel together.
+// change changed under them. The cut and the platform-backed surface used to travel
+// together; they no longer do. A platform view under the video layout's FittedBox
+// drew the picture as a strip at the top of the screen (seen twice on the box), so
+// the surface stays behind PLAYHEADTV_VIDEO_PLATFORM_VIEW and the cut is decided on
+// its own.
 import 'package:client/services/settings_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';

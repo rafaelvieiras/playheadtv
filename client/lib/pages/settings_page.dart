@@ -182,7 +182,8 @@ class _SettingsPageState extends State<SettingsPage> {
     setState(() {});
   }
 
-  // Select flips whether the guide shows the channel thumbnail, and applies it at once.
+  // Select flips whether the live picture follows the guide into its corner (off by
+  // default: the picture leaves the scene instead, which is cheaper on a TV box).
   void _toggleEpgThumbnail() {
     final settings = _settings;
     if (settings == null) return;
@@ -553,9 +554,11 @@ class _SettingsPageState extends State<SettingsPage> {
                   ListTile(
                     key: const Key('settings-epg-thumbnail-tile'),
                     leading: const Icon(AppIcons.epgThumbnail),
-                    title: const Text('Show channel thumbnail in the guide'),
+                    title: const Text('Live picture in the guide'),
                     subtitle: Text(
-                      _settings!.epgThumbnail ? 'On' : 'Off',
+                      _settings!.epgThumbnail
+                          ? 'On — it shrinks into the corner, and the guide costs more'
+                          : 'Off — the picture leaves the screen while the guide is open',
                       key: const Key('settings-epg-thumbnail-value'),
                     ),
                     onTap: _toggleEpgThumbnail,
