@@ -11,6 +11,8 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+## [0.9.6] - 2026-12-08 (client)
+
 ### Changed
 
 - The guide no longer keeps the live picture in the scene while it is open.
