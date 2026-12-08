@@ -11,6 +11,15 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+### Fixed
+
+- The art cache no longer walks its folder with a `stat()` per file on every
+  download that goes over the size cap. On a folder that sits at the cap — which
+  is the steady state — that was one full core of the UI isolate for as long as
+  the app ran, with nothing on screen. The folder is read once, into an index
+  kept in memory (client: 136% to 32% of a core on an idle screen, 147% to 69%
+  with a channel playing).
+
 ### Added
 
 - Settings → **Cut instead of fade** (client, off by default): a channel change

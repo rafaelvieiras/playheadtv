@@ -570,9 +570,24 @@ The mechanism is a boundary condition. `cache/art` holds ~1650 files whose sizes
 `total <= maxBytes` and deletes nothing — and the next download does it again. Art prefetch keeps
 asking for images, so the app stats ~1650 files per image, forever, on the UI isolate.
 
-What a fix has to do: keep the index (path, bytes, last use) in memory and update it on write and
-delete instead of walking the directory; evict in batches with hysteresis (down to ~85% of the cap) so
-one scan covers many downloads; and move any remaining scan off the UI isolate.
+The fix keeps the index (name, bytes, last use) in memory, built once from the folder in its own
+isolate and updated on write and delete, so neither a lookup nor an eviction walks the directory. A
+lookup no longer stats or touches the file either: the last use is memory, and the file's modification
+time is written at most every five minutes per image, only so a restart knows what was in use.
+
+Measured on the box, same method, same states:
+
+| screen | app total before | after | main thread before | after |
+|---|---|---|---|---|
+| channel | 147% | **69%** | 100% | **16%** |
+| guide open | 197% | 168% | 101% | 16% |
+| mosaic | 197% | 153% | 97% | 57% |
+| Settings, no video | 136% | **32%** | 94% | under 3% |
+
+The art folder went from growing without end (1652 to 1664 files in 40 s, 103 MB and climbing) to flat
+(1660 to 1665 files, unchanged over 90 s). With the UI isolate released, the next cost is named: with
+the guide open the **raster** thread is at 109%, i.e. the guide's painting is worth a whole core, which
+is the next thing to look at.
 
 The instrument that lied is worth recording: closing the `channel_change` window from an
 `addPostFrameCallback` measures the *next* frame, not the picture, and on a still screen that is

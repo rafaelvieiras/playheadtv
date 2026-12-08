@@ -5,18 +5,61 @@
 // this keeps working with the backend down, and keeps the posters when the
 // media server itself is momentarily out of reach.
 //
-// A file's modification time is its "last used" stamp: [cached] touches it, and
-// eviction deletes the oldest first until the folder fits [maxBytes]. File
-// names are a hash of the URL, so the media server key in a URL never lands on
-// disk as a name.
+// The folder is read ONCE, into an index of name, size and last use, and every
+// decision afterwards is made on that index: neither a lookup nor an eviction
+// touches the disk except to delete what it decided to delete. The first
+// version walked the folder with a stat() per file on every download that went
+// over the cap, and since the art folder sat permanently at the cap, one image
+// cost ~1650 stats: a full core on the UI isolate, measured on the TV box
+// (docs/PERFORMANCE.md). File names are a hash of the URL, so the media server
+// key in a URL never lands on disk as a name.
 import 'dart:async';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 
 /// Default cap of the art folder.
 const defaultArtCacheMaxBytes = 96 * 1024 * 1024;
+
+/// One file of the folder, as the index remembers it.
+class _Entry {
+  _Entry(this.bytes, this.used) : persistedAt = used;
+
+  final int bytes;
+
+  /// Last time something asked for this image (in memory, authoritative).
+  DateTime used;
+
+  /// Last time [used] reached the file's modification time, so a restart knows
+  /// what was in use without the app writing a timestamp on every lookup.
+  DateTime persistedAt;
+}
+
+/// Reads a folder into rows of `[name, bytes, modifiedMs]`, deleting the
+/// leftovers of interrupted downloads on the way. Top level so it can run in an
+/// isolate: the scan is disk work, and the UI isolate is where the pictures are.
+Future<List<Object?>> _scanFolder(String path) async {
+  final rows = <Object?>[];
+  final dir = Directory(path);
+  if (!dir.existsSync()) return rows;
+  await for (final entity in dir.list(followLinks: false)) {
+    if (entity is! File) continue;
+    final name = entity.uri.pathSegments.last;
+    if (name.endsWith('.part')) {
+      try {
+        await entity.delete();
+      } catch (_) {}
+      continue;
+    }
+    try {
+      final stat = await entity.stat();
+      rows.add([name, stat.size, stat.modified.millisecondsSinceEpoch]);
+    } catch (_) {}
+  }
+  return rows;
+}
 
 class ArtCache {
   final Directory dir;
@@ -25,14 +68,25 @@ class ArtCache {
   final Duration timeout;
   final DateTime Function() _clock;
 
-  // Running estimate of the folder's size, so eviction only scans when the cap
-  // may actually have been crossed.
-  int? _approxBytes;
+  /// Name in the folder to what the index knows about it.
+  final _entries = <String, _Entry>{};
+  int _bytes = 0;
+  Future<void>? _indexing;
+  bool _ready = false;
+
   final _inFlight = <String, Future<File?>>{};
   final _failedAt = <String, DateTime>{};
 
+  /// Hashed names, so a rebuild does not re-hash the same URL.
+  final _names = <String, String>{};
+
   /// How long a URL that failed to download is left alone.
   static const retryAfterFailure = Duration(minutes: 1);
+
+  /// How stale a file's modification time may become before a lookup writes it
+  /// again. The stamp only has to survive a restart, so it is not written on
+  /// every use.
+  static const persistUsedAfter = Duration(minutes: 5);
 
   ArtCache({
     required this.dir,
@@ -45,21 +99,58 @@ class ArtCache {
 
   static String keyFor(String url) => sha256.convert(url.codeUnits).toString();
 
-  File _fileFor(String url) => File('${dir.path}/${keyFor(url)}.img');
+  String _nameFor(String url) {
+    final known = _names[url];
+    if (known != null) return known;
+    if (_names.length > 4000) _names.clear();
+    return _names[url] = '${keyFor(url)}.img';
+  }
+
+  /// Reads the folder once. Runs in its own isolate the first time, so the scan
+  /// never lands on the UI isolate, and is never repeated afterwards.
+  Future<void> _ensureIndex() {
+    if (_ready) return Future<void>.value();
+    return _indexing ??= () async {
+      List<Object?> rows;
+      try {
+        rows = await Isolate.run(() => _scanFolder(dir.path));
+      } catch (_) {
+        // An isolate that cannot start is not a reason to stop caching.
+        rows = await _scanFolder(dir.path);
+      }
+      for (final row in rows) {
+        if (row is! List) continue;
+        final name = row[0] as String;
+        final size = row[1] as int;
+        final used = DateTime.fromMillisecondsSinceEpoch(row[2] as int);
+        _entries[name] = _Entry(size, used);
+        _bytes += size;
+      }
+      _ready = true;
+    }();
+  }
 
   /// The cached file for [url], or null when it is not cached. Marks it as
   /// just used.
   File? cached(String url) {
-    final file = _fileFor(url);
-    try {
-      if (!file.existsSync()) return null;
-      final now = _clock();
-      // Touching on every build would be needless disk traffic.
-      if (now.difference(file.lastModifiedSync()) > const Duration(minutes: 1)) file.setLastModifiedSync(now);
-      return file;
-    } on FileSystemException {
-      return null;
+    final name = _nameFor(url);
+    final file = File('${dir.path}/$name');
+    final entry = _entries[name];
+    if (entry == null) {
+      // Before the index is up the folder is still the only source of truth.
+      if (_ready) return null;
+      unawaited(_ensureIndex());
+      return file.existsSync() ? file : null;
     }
+    final now = _clock();
+    entry.used = now;
+    // The stamp on disk only exists so the next run knows what was in use; it
+    // does not need to be written on every lookup.
+    if (now.difference(entry.persistedAt) > persistUsedAfter) {
+      entry.persistedAt = now;
+      unawaited(file.setLastModified(now).catchError((Object _) => file));
+    }
+    return file;
   }
 
   /// Downloads [url] into the cache (or returns the cached file). Null when it
@@ -90,66 +181,55 @@ class ArtCache {
 
   Future<File?> _tryDownload(String url, Map<String, String> headers) async {
     try {
+      await _ensureIndex();
       final response = await _client.get(Uri.parse(url), headers: headers).timeout(timeout);
       if (response.statusCode != 200 || response.bodyBytes.isEmpty) return null;
       dir.createSync(recursive: true);
-      final file = _fileFor(url);
+      final name = _nameFor(url);
+      final file = File('${dir.path}/$name');
       final part = File('${file.path}.part');
       await part.writeAsBytes(response.bodyBytes, flush: true);
       await part.rename(file.path);
-      _approxBytes = (_approxBytes ?? await _scanBytes()) + response.bodyBytes.length;
-      if (_approxBytes! > maxBytes) await evict();
+      final size = response.bodyBytes.length;
+      final previous = _entries[name];
+      _bytes += size - (previous?.bytes ?? 0);
+      _entries[name] = _Entry(size, _clock());
+      if (_bytes > maxBytes) await evict();
       return file;
     } catch (_) {
       return null;
     }
   }
 
-  Future<int> _scanBytes() async {
-    var total = 0;
-    if (!dir.existsSync()) return 0;
-    await for (final f in dir.list()) {
-      if (f is File) total += await f.length();
-    }
-    return total;
-  }
-
   /// Deletes the least recently used files until the folder fits [maxBytes];
   /// returns how many were deleted. Also clears leftovers of interrupted
-  /// downloads.
+  /// downloads, which the index drops when it is built.
   Future<int> evict() async {
-    if (!dir.existsSync()) return 0;
-    final files = <({File file, int bytes, DateTime used})>[];
-    await for (final f in dir.list()) {
-      if (f is! File) continue;
-      if (f.path.endsWith('.part')) {
-        try {
-          await f.delete();
-        } catch (_) {}
-        continue;
-      }
-      final stat = await f.stat();
-      files.add((file: f, bytes: stat.size, used: stat.modified));
-    }
-    var total = files.fold<int>(0, (sum, f) => sum + f.bytes);
-    files.sort((a, b) => a.used.compareTo(b.used));
+    await _ensureIndex();
+    if (_entries.isEmpty) return 0;
+    final ordered = _entries.entries.toList()..sort((a, b) => a.value.used.compareTo(b.value.used));
     var deleted = 0;
-    for (final f in files) {
-      if (total <= maxBytes) break;
+    for (final entry in ordered) {
+      if (_bytes <= maxBytes) break;
+      final file = File('${dir.path}/${entry.key}');
       try {
-        await f.file.delete();
-        total -= f.bytes;
-        deleted++;
+        await file.delete();
       } catch (_) {}
+      _entries.remove(entry.key);
+      _bytes -= entry.value.bytes;
+      deleted++;
     }
-    _approxBytes = total;
     return deleted;
   }
 
   /// Deletes every cached image (an explicit user action).
   Future<void> clear() async {
+    await _indexing;
     if (dir.existsSync()) await dir.delete(recursive: true);
-    _approxBytes = 0;
+    _entries.clear();
+    _bytes = 0;
+    _ready = true;
+    _indexing = null;
   }
 
   void close() => _client.close();

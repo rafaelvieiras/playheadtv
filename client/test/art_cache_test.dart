@@ -116,6 +116,46 @@ void main() {
     expect(Directory('${dir.path}/art').existsSync() ? Directory('${dir.path}/art').listSync() : const [], isEmpty);
   });
 
+  // The folder used to be walked with a stat() per file on every download that
+  // went over the cap, and on a folder that sits at its cap that is every
+  // download: one full core on the TV box. The index is built once; anything
+  // that appears in the folder later is not this cache's business.
+  test('eviction goes by the index, not by walking the folder', () async {
+    final urls = [for (var i = 0; i < 4; i++) 'http://media/$i'];
+    final art = cache(maxBytes: 450, sizes: {for (final u in urls) u: 100});
+    for (final u in urls) {
+      await art.fetch(u);
+    }
+    final foreign = File('${dir.path}/art/foreign.img')..writeAsBytesSync(bytes(500));
+    expect(await art.evict(), 0, reason: 'nothing this cache wrote is over the cap');
+    expect(foreign.existsSync(), isTrue, reason: 'a file it never wrote stays invisible');
+    expect(art.cached(urls[0]), isNotNull);
+  });
+
+  test('leftovers of an interrupted download are cleared once, by the index', () async {
+    Directory('${dir.path}/art').createSync(recursive: true);
+    final part = File('${dir.path}/art/abandoned.img.part')..writeAsBytesSync(bytes(10));
+    final art = cache(sizes: {'http://media/a': 10});
+    await art.fetch('http://media/a');
+    expect(part.existsSync(), isFalse);
+  });
+
+  test('a new instance picks the last use up from the files it finds', () async {
+    final urls = ['http://media/old', 'http://media/new'];
+    final first = cache(maxBytes: 10000, sizes: {for (final u in urls) u: 100});
+    for (final u in urls) {
+      await first.fetch(u);
+    }
+    final base = DateTime.now().subtract(const Duration(hours: 2));
+    stamp(first, urls[0], base);
+    stamp(first, urls[1], base.add(const Duration(minutes: 5)));
+    // A restart: the in-memory index is empty, the folder is all it has.
+    final second = ArtCache(dir: Directory('${dir.path}/art'), maxBytes: 150);
+    expect(await second.evict(), 1);
+    expect(second.cached('http://media/old'), isNull, reason: 'stale on disk');
+    expect(second.cached('http://media/new'), isNotNull);
+  });
+
   test('clear deletes every cached image', () async {
     final art = cache(sizes: {'http://media/a': 10});
     await art.fetch('http://media/a');
