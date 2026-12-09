@@ -421,9 +421,13 @@ class EpgOverlayState extends State<EpgOverlay>
     _recomputeBoundary();
   }
 
-  // A row's entries over the window, plus the lookback before it.
-  List<EpgEntry> _readWindow(PlayheadChannel c) =>
-      _readEpg(c, _windowStart.subtract(guideContextLookback), _windowEnd);
+  // A row's entries over the window, plus the lookback before it and the
+  // lookahead past it (see guideContextLookahead).
+  List<EpgEntry> _readWindow(PlayheadChannel c) => _readEpg(
+    c,
+    _windowStart.subtract(guideContextLookback),
+    _windowEnd.add(guideContextLookahead),
+  );
 
   // The channel's entries in the span, read from the offline cache (the
   // guide never asks the backend): already enriched (titles, art references)

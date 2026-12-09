@@ -47,6 +47,14 @@ Duration tailAttributionCap = defaultTailAttributionCap;
 /// checks.
 const guideContextLookback = Duration(hours: 2);
 
+/// How far past the window the guide reads the cache. A row is built a tenth of
+/// a span past the scroll offset, which lands a few minutes beyond the window
+/// itself, and an entry that starts exactly at the window's end is not returned
+/// by a query that ends there (the cache's range is half-open). Without this
+/// the last cell of a row could end with nothing after it while the timeline the
+/// row was drawn on still had room: a hole the viewer reads as a cut program.
+const guideContextLookahead = Duration(hours: 1);
+
 /// How far before a segment of a split item the OSD reads the cache for the
 /// segments before it. One item can be split across the whole of a long film,
 /// and every segment is announced as the item it belongs to (see
@@ -204,6 +212,29 @@ List<GuideCell> buildGuideCells(Iterable<EpgEntry> entries, {Duration tolerance 
   attribute((e) => e.kind != 'preroll', next: false);
   attribute((e) => e.kind == 'preroll', next: false);
   attribute((e) => e.kind != 'preroll', next: true);
+
+  // Whatever part of a tail no program carried still aired: the channel was not
+  // dark. Hiding it left a hole the viewer reads as the program having been cut —
+  // channel 200 showed a 165-minute "007: Operação Skyfall" with an empty stretch
+  // after it until the next film (2026-12-09). The cap decides how long the
+  // program's cell runs; past it the tail airs as a cell of its own, so a row
+  // reads as the program and then what followed it, with nothing missing.
+  for (final e in sorted) {
+    if (e.kind != 'tail' || cells[e] != null) continue;
+    final owner = cells.values.firstWhere(
+      (c) => c.absorbed.contains(e),
+      orElse: () => GuideCell(e),
+    );
+    if (identical(owner.entry, e)) {
+      cells[e] = owner; // no program took it: the whole tail is a cell
+      continue;
+    }
+    if (!e.endAt.isAfter(owner.displayEnd)) continue; // carried whole
+    final rest = GuideCell(e)
+      ..displayStart = owner.displayEnd
+      ..displayEnd = e.endAt;
+    cells[e] = rest;
+  }
 
   // A merged cell is reached through each of its segments; it is listed once,
   // at its first.

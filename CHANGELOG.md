@@ -26,6 +26,16 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
   and the details panel followed the focus while the border stayed where it
   started. The first press worked by accident — it also brought the row's titles
   in, and that rebuild carried the new focus with it.
+- A stretch of filler that nothing carried showed as a hole in the guide, so the
+  program before it looked cut: channel 200 aired a 165-minute "007: Operação
+  Skyfall" followed by 38 minutes of tail filler, and the guide drew the film
+  ending on the hour with nothing after it until the next film. The part of a
+  tail past the absorption cap is now a cell of its own, so a row reads as the
+  program and then what followed it. The OSD still names the channel over a
+  filler, and "next" still skips it.
+- A program that starts in the last minutes of the window was not read at all:
+  the guide asked the cache up to the window's end, and that range is
+  half-open, so an entry starting exactly there never became a cell.
 - Running one integration suite on a machine with the client installed reset that
   client: the suites clear the real `shared_preferences` store, which is the same
   file the installed app reads, so the server address, device token, Jellyfin key,

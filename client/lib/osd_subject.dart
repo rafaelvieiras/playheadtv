@@ -54,27 +54,42 @@ DateTime picturePlayheadAt(DateTime entryStart, Duration itemOffset, Duration cl
 OsdSubject osdSubjectFor(Iterable<EpgEntry> entries, EpgEntry current,
     {Duration tolerance = const Duration(seconds: 1), DateTime? now, Duration? tailCap}) {
   final cells = buildGuideCells(entries, tolerance: tolerance, tailCap: tailCap);
+  // The announcement's "next" is the next programme. A filler cell the guide now
+  // draws (a tail nobody carried) is not one, or the OSD would announce "Tail" as
+  // what comes next.
+  EpgEntry? nextProgram(int from) {
+    for (var j = from; j < cells.length && j >= 0; j++) {
+      if (!isHiddenGuideKind(cells[j].entry.kind)) return cells[j].entry;
+    }
+    return null;
+  }
+
   OsdSubject channelOnly(int nextIndex) => OsdSubject(
       program: current,
       start: current.startAt,
       end: current.endAt,
-      next: nextIndex >= 0 && nextIndex < cells.length ? cells[nextIndex].entry : null,
+      next: nextProgram(nextIndex),
       channelOnly: true);
   for (var i = 0; i < cells.length; i++) {
     final cell = cells[i];
     final owns = cell.entry.id == current.id || cell.absorbed.any((a) => a.id == current.id);
     if (!owns) continue;
+    // A tail that became a cell of its own (nothing carried it) is filler: it
+    // does not say what airs, so the announcement stays the channel's, the way it
+    // was when the tail was hidden. A tail carried by a program past its cap says
+    // nothing either once the program's cell has ended.
+    if (current.kind == 'tail' && identical(cell.entry, current)) return channelOnly(i + 1);
     if (current.kind == 'tail' && now != null && !now.isBefore(cell.displayEnd)) return channelOnly(i + 1);
     return OsdSubject(
       program: cell.entry,
       start: cell.displayStart,
       end: cell.displayEnd,
-      next: i + 1 < cells.length ? cells[i + 1].entry : null,
+      next: nextProgram(i + 1),
       attributed: cell.entry.id != current.id,
     );
   }
   var nextIndex = cells.indexWhere((c) => !c.displayStart.isBefore(current.endAt.subtract(tolerance)));
   if (current.kind == 'tail') return channelOnly(nextIndex);
-  final next = nextIndex >= 0 ? cells[nextIndex].entry : null;
+  final next = nextProgram(nextIndex);
   return OsdSubject(program: current, start: current.startAt, end: current.endAt, next: next);
 }

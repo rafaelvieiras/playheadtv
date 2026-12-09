@@ -59,8 +59,10 @@ void main() {
     expect(spans(cells), [['a', 0, 110]]);
   });
 
-  test('hidden entries with no program at all leave nothing to show', () {
-    expect(buildGuideCells([e('t', 'tail', 0, 10)]), isEmpty);
+  test('a tail with no program at all is still a cell', () {
+    // Nothing carries it, but something aired: hiding it left the viewer with a
+    // hole where a program of the timeline was missing.
+    expect(spans(buildGuideCells([e('t', 'tail', 0, 10)])), [['t', 0, 10]]);
   });
 
   test('a fallback is its own cell and absorbs nothing', () {
@@ -71,7 +73,9 @@ void main() {
 
   test('a real gap next to a filler is not painted over', () {
     final cells = buildGuideCells([e('a', 'program', 0, 100), e('t', 'tail', 500, 510)]);
-    expect(spans(cells), [['a', 0, 100]]);
+    // The program does not grow over the gap, and the filler 400 minutes away is
+    // a cell of its own rather than part of it.
+    expect(spans(cells), [['a', 0, 100], ['t', 500, 510]]);
   });
 
   test('now inside a hidden filler belongs to the program it was attributed to', () {
@@ -140,9 +144,9 @@ void main() {
       expect(spans(buildGuideCells([e('a', 'program', 0, 1200), e('t', 'tail', 1200, 3000)])), [['a', 0, 3000]]);
     });
 
-    test('a longer tail is absorbed for the cap only, the rest is a gap', () {
+    test('a longer tail is absorbed for the cap only, the rest is its own cell', () {
       final cells = buildGuideCells([e('a', 'program', 0, 1200), e('t', 'tail', 1200, 9000), e('b', 'program', 9000, 9600)]);
-      expect(spans(cells), [['a', 0, 3000], ['b', 9000, 9600]]);
+      expect(spans(cells), [['a', 0, 3000], ['t', 3000, 9000], ['b', 9000, 9600]]);
       expect(cells[0].absorbed.map((x) => x.id), ['t']);
       expect(cells[1].absorbed, isEmpty);
     });
@@ -155,35 +159,37 @@ void main() {
         e('t3', 'tail', 3000, 3600),
         e('b', 'program', 3600, 4200),
       ]);
-      expect(spans(cells), [['a', 0, 3000], ['b', 3600, 4200]]);
+      expect(spans(cells), [['a', 0, 3000], ['t3', 3000, 3600], ['b', 3600, 4200]]);
       expect(cells[0].absorbed.map((x) => x.id), ['t1', 't2']);
       expect(cells[1].absorbed, isEmpty);
     });
 
     test('the cap runs from the start of the tail, not from the end of the program', () {
       final cells = buildGuideCells([e('a', 'program', 0, 1200), e('post', 'postroll', 1200, 1500), e('t', 'tail', 1500, 9000)]);
-      expect(spans(cells), [['a', 0, 3300]]);
+      expect(spans(cells), [['a', 0, 3300], ['t', 3300, 9000]]);
     });
 
     test('a tail with no previous program falls to the next one only when it fits the cap', () {
       expect(spans(buildGuideCells([e('t', 'tail', 0, 1800), e('a', 'program', 1800, 2400)])), [['a', 0, 2400]]);
-      expect(spans(buildGuideCells([e('t', 'tail', 0, 3600), e('a', 'program', 3600, 4200)])), [['a', 3600, 4200]]);
+      expect(spans(buildGuideCells([e('t', 'tail', 0, 3600), e('a', 'program', 3600, 4200)])), [['t', 0, 3600], ['a', 3600, 4200]]);
     });
 
     test('the part of a tail past the cap never goes to the next program', () {
       final cells = buildGuideCells([e('a', 'program', 0, 1200), e('t1', 'tail', 1200, 3000), e('t2', 'tail', 3000, 3300), e('b', 'program', 3300, 4000)]);
-      expect(spans(cells), [['a', 0, 3000], ['b', 3300, 4000]]);
+      // It goes to nobody: it is its own cell, so the next program is not given
+      // airtime it did not have and the row has no hole either.
+      expect(spans(cells), [['a', 0, 3000], ['t2', 3000, 3300], ['b', 3300, 4000]]);
     });
 
     test('a tail followed by the next program\'s preroll: the preroll still belongs to the next program', () {
       final cells = buildGuideCells([e('a', 'program', 0, 1200), e('t', 'tail', 1200, 9000), e('pre', 'preroll', 9000, 9300), e('b', 'program', 9300, 10000)]);
-      expect(spans(cells), [['a', 0, 3000], ['b', 9000, 10000]]);
-      expect(cells[1].absorbed.map((x) => x.id), ['pre']);
+      expect(spans(cells), [['a', 0, 3000], ['t', 3000, 9000], ['b', 9000, 10000]]);
+      expect(cells[2].absorbed.map((x) => x.id), ['pre']);
     });
 
     test('the cap is a parameter', () {
       final input = [e('a', 'program', 0, 100), e('t', 'tail', 100, 1000)];
-      expect(spans(buildGuideCells(input, tailCap: const Duration(seconds: 60))), [['a', 0, 160]]);
+      expect(spans(buildGuideCells(input, tailCap: const Duration(seconds: 60))), [['a', 0, 160], ['t', 160, 1000]]);
     });
 
     test('the lookback both views read stays inside what the cache keeps, and covers the cap', () {
@@ -381,7 +387,7 @@ void main() {
         [seg('a1', 0, 100, 'g'), e('mid', 'midroll', 100, 110), seg('a2', 110, 200, 'g', 100000), e('t', 'tail', 200, 9000)],
         tailCap: const Duration(seconds: 60),
       );
-      expect(spans(cells), [['a1', 0, 260]]);
+      expect(spans(cells), [['a1', 0, 260], ['t', 260, 9000]]);
     });
 
     test('the merged cell is live from the first segment to the last, breaks included', () {
