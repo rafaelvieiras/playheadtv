@@ -11,6 +11,16 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+### Fixed
+
+- The guide keeps the program under the focus inside the visible span. The rows
+  carry an hour of programs past the loaded window (so a program crossing the
+  window end is drawn whole), but the scroll itself was limited by that window:
+  a program ending after it could never be brought into view, so the focus landed
+  on the cell and its right border stayed outside the row. The row looked like it
+  ran off the screen and never closed, and one more arrow appeared to fix it
+  because the next slice had arrived in between.
+
 ## [0.9.7] - 2026-12-09 (client)
 
 ### Changed

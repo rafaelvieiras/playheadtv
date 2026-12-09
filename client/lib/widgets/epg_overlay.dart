@@ -608,7 +608,14 @@ class EpgOverlayState extends State<EpgOverlay>
     } else if (endMin > h + span) {
       h = endMin - span < startMin ? endMin - span : startMin;
     }
-    final maxOffset = (_windowMinutes - span).clamp(0.0, double.infinity);
+    // The rows carry the slice past the window end (the guide reads an hour of
+    // lookahead so a program crossing it is drawn whole). Limiting the scroll to
+    // the window itself left the program that ends past it unreachable: the focus
+    // landed on the cell and its right border stayed outside the row, so the row
+    // looked like it ran off the screen and never closed. The scroll may go as far
+    // as the focused program needs, which is always inside the built range.
+    final limit = math.max(_windowMinutes, endMin);
+    final maxOffset = (limit - span).clamp(0.0, double.infinity);
     _hOffsetMinutes = h.clamp(0.0, maxOffset);
     final visibleLeft = _windowStart.add(
       Duration(milliseconds: (_hOffsetMinutes * 60000).round()),
