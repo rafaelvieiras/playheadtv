@@ -11,6 +11,8 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+## [0.9.7] - 2026-12-09 (client)
+
 ### Changed
 
 - A channel change cuts straight to the new picture. The fade has been the default
