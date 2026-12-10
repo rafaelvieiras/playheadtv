@@ -11,6 +11,16 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+### Added
+
+- The decoder priority is replaceable without a build. A desktop segfaulted
+  inside the CUDA decoder of the video engine (`cuCtxPushCurrent` errors, then a
+  crash in `libmdk.so` with `libnvcuvid.so` mapped), and the only way out was a
+  new release. `video_decoders` in the config file, or `PLAYHEADTV_VIDEO_DECODERS`,
+  now takes a list or a comma-separated string; the order in force is logged at
+  boot and shown as the engine's decoder policy. Empty leaves the platform
+  default alone.
+
 ## [0.10.1] - 2026-12-10 (client)
 
 ### Added

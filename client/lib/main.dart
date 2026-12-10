@@ -252,6 +252,34 @@ class AppConfig {
     return fromFile is String && fromFile.isNotEmpty ? fromFile : null;
   }
 
+  /// Decoder priority for the engine that takes one (fvp today):
+  /// `video_decoders` in the config file, or PLAYHEADTV_VIDEO_DECODERS, both
+  /// accepting a list or a comma-separated string. Null keeps the engine's own
+  /// order. This exists because a machine can crash inside one decoder while
+  /// the others are fine — the fix must not need a new build.
+  static List<String>? videoDecodersSetting([Map<String, String>? env]) {
+    final fromEnv = (env ?? Platform.environment)['PLAYHEADTV_VIDEO_DECODERS'];
+    if (fromEnv != null) {
+      final parsed = _decoderList(fromEnv);
+      if (parsed != null) return parsed;
+    }
+    final fromFile = _file['video_decoders'];
+    if (fromFile is List) {
+      return _decoderList(fromFile.whereType<String>().join(','));
+    }
+    if (fromFile is String) return _decoderList(fromFile);
+    return null;
+  }
+
+  /// "CUDA, FFmpeg" -> ['CUDA', 'FFmpeg']; nothing usable -> null.
+  static List<String>? _decoderList(String raw) {
+    final names = [
+      for (final part in raw.split(','))
+        if (part.trim().isNotEmpty) part.trim(),
+    ];
+    return names.isEmpty ? null : names;
+  }
+
   // Share of the screen the mosaic leaves free on every side for display
   // overscan: `mosaic_safe_margin_percent` in the config file (0 to 10), else
   // 2%.
@@ -862,6 +890,11 @@ Future<void> main() async {
     ),
   );
   Log.info('video', 'engine: ${videoEngine.name}');
+  // A box that crashes inside one decoder needs to be able to say "not that
+  // one" without a new build: `video_decoders` in the config file, or
+  // PLAYHEADTV_VIDEO_DECODERS, replaces the engine's priority list.
+  final decoders = AppConfig.videoDecodersSetting();
+  if (decoders != null) setVideoDecoderPreference(decoders);
   // A cut channel change never needs opacity, and a picture the platform draws
   // into its own surface is not copied and rasterized by Flutter: the setting
   // that removes the fade is also what makes the cheaper path reachable.
@@ -875,6 +908,7 @@ Future<void> main() async {
   }
   videoEngine.register();
   BootTrace.mark('engine_registered');
+  Log.info('video', 'decoders: ${videoEngine.decoderSummary}');
   // The channel's own resolve rides along with the start instead of after it
   // (see prefetchFirstChannel): the answer is reused by playback, not wasted.
   if (AppConfig.isConnectionConfigured) unawaited(prefetchFirstChannel());

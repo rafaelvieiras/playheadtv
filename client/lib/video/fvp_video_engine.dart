@@ -20,10 +20,16 @@ class FvpVideoEngine implements VideoEngine {
   @override
   bool get supportsPairedAudio => true;
 
+  /// Replaces the decoder priority libmdk is given. Null keeps each platform's
+  /// own order (below). Set before [register].
+  static List<String>? decoderOverride;
+
   @override
-  String get decoderSummary => Platform.isAndroid
-      ? 'platform default (AMediaCodec > FFmpeg)'
-      : 'CUDA > VAAPI > VDPAU > FFmpeg';
+  String get decoderSummary =>
+      decoderOverride?.join(' > ') ??
+      (Platform.isAndroid
+          ? 'platform default (AMediaCodec > FFmpeg)'
+          : 'CUDA > VAAPI > VDPAU > FFmpeg');
 
   @override
   void register() {
@@ -37,8 +43,18 @@ class FvpVideoEngine implements VideoEngine {
     // Desktop only: on Android that list has no hardware decoder, so a TV box
     // would decode in software (audio only, black picture). Leaving it unset
     // keeps fvp's own order there (AMediaCodec, then FFmpeg).
+    //
+    // A machine can crash inside one of these decoders (seen on a desktop: the
+    // CUDA path errors `cuCtxPushCurrent` and then segfaults inside libmdk, with
+    // libnvcuvid mapped in the core dump), so the order is replaceable without a
+    // rebuild: `video_decoders` in the config file or PLAYHEADTV_VIDEO_DECODERS.
+    final override = decoderOverride;
     fvp.registerWith(
-      options: Platform.isAndroid
+      options: override != null
+          ? <String, Object>{
+              'video.decoders': override,
+            }
+          : Platform.isAndroid
           ? const <String, Object>{}
           : const {
               'video.decoders': ['CUDA', 'VAAPI', 'VDPAU', 'FFmpeg'],

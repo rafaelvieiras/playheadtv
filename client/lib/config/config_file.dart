@@ -17,8 +17,14 @@
 //     "loudness_enabled": true,
 //     "loudness_target_lufs": -14,
 //     "loudness_max_boost_db": 15,
-//     "update_channel": "stable"
+//     "update_channel": "stable",
+//     "video_engine": "fvp",
+//     "video_decoders": ["FFmpeg"]
 //   }
+//
+// `video_engine` picks the player (`fvp`, `exo`, `media3`); `video_decoders`
+// replaces libmdk's decoder priority on the fvp engine, for a machine that
+// crashes or stalls inside one decoder.
 //
 // Pure Dart (no Flutter): the updater CLI reads the same file.
 import 'dart:convert';

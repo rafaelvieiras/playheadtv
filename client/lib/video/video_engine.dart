@@ -262,6 +262,17 @@ void usePlatformVideoSurface(bool value) {
 /// platform view is the one combination that does not work.
 bool get platformVideoSurfaceForced => ExoVideoEngine.platformView;
 
+/// Decoder priority for the engines that take one (fvp, through libmdk). Null
+/// keeps the engine's own order. Set it before `register()`.
+///
+/// This is a support knob, not a preference: when a machine crashes inside one
+/// decoder (a desktop segfault in the CUDA path, with `libnvcuvid` in the core
+/// dump), the owner removes that name from the list instead of waiting for a
+/// build.
+void setVideoDecoderPreference(List<String>? decoders) {
+  FvpVideoEngine.decoderOverride = decoders;
+}
+
 /// The engines the app can play with, as named in the config.
 enum VideoEngineKind {
   /// libmdk through `fvp`: every platform.

@@ -3239,6 +3239,16 @@ The client talks to the video engine only through `lib/video/video_engine.dart`:
   (`PlaybackState`: initialized, playing, buffering, position, duration,
   buffered-until, frame size, volume), the `tracks` it found (`MediaTracks`),
   `selectAudio`/`selectSubtitles`, `tune` and `dispose`. `VideoSurface` draws one.
+- The fvp engine hands libmdk a decoder priority (desktop: `CUDA > VAAPI >
+  VDPAU > FFmpeg`; Android keeps the platform order). `setVideoDecoderPreference`
+  replaces it before `register()`, from `video_decoders` in the config file or
+  `PLAYHEADTV_VIDEO_DECODERS`. It is a support knob, not a preference: a machine
+  can crash or stall inside one decoder — measured on a desktop where the CUDA
+  path logged `cuCtxPushCurrent` errors and then segfaulted inside `libmdk.so`
+  with `libnvcuvid.so` mapped in the core dump — and the owner must be able to
+  drop that name without waiting for a build. The order in force is logged at
+  boot (`[video] decoders: …`) and shown by `decoderSummary`.
+
 - Tracks are app-owned types (`AudioTrackInfo`, `SubtitleTrackInfo`,
   `VideoTrackInfo`), not the engine's. `selectAudio`/`selectSubtitles` take the
   0-based position in the matching list of `MediaTracks`, never the container's
