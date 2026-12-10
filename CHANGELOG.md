@@ -11,6 +11,8 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+## [0.9.8] - 2026-12-09 (client)
+
 ### Fixed
 
 - The guide draws every minute of its span. A row is laid out over a range wider
