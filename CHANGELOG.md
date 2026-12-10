@@ -11,6 +11,8 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-10 (client)
+
 ### Changed
 
 - Filler is no longer a cell of its own in the guide: a fallback (the channel's
@@ -21,8 +23,18 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
   programmes. A longer run cannot be attributed to anything — it is the channel
   with nothing on — so it is one cell reading "No programming" across the whole
   run instead of a cell per ident, and the OSD names the channel over it with no
-  program details. Before this, a channel whose grid left 90 minutes unfilled
-  showed a thousand cells of a ten second ident with its own title.
+  program details and no progress. Before this, a channel whose grid left 90
+  minutes unfilled showed a thousand cells of a ten second ident, each with the
+  ident's title, so the guide read as if the ident had been programmed.
+
+## [0.8.0] - 2026-12-10
+
+### Changed
+
+- The guide draws filler the way the client does: a fallback is hidden and its
+  time goes to the program next to it, and a run of fallback too long to belong
+  to a program (over 10 minutes) is one dashed "No programming" cell instead of
+  a cell per ident.
 - The web UI gets the client's rule for the part of a tail past its attribution
   cap: it is a cell of its own instead of a hole, so the row no longer loses
   airtime the channel really aired (the client has done this since 0.9.8).
