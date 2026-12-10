@@ -65,10 +65,73 @@ void main() {
     expect(spans(buildGuideCells([e('t', 'tail', 0, 10)])), [['t', 0, 10]]);
   });
 
-  test('a fallback is its own cell and absorbs nothing', () {
+  // A fallback is the channel's own filler for airtime it has nothing scheduled
+  // for. Short enough, it is the space between two programmes and belongs to the
+  // one before it; longer, it is the channel with nothing on and becomes ONE
+  // "No programming" cell, never a cell per clip.
+  test('a fallback short enough extends the previous program', () {
+    final cells = buildGuideCells([e('a', 'program', 0, 600), e('f', 'fallback', 600, 900), e('b', 'program', 900, 1500)]);
+    expect(spans(cells), [['a', 0, 900], ['b', 900, 1500]]);
+    expect(cells[0].absorbed.map((x) => x.id), ['f']);
+    expect(cells[0].noProgramming, isFalse);
+  });
+
+  test('a fallback run longer than the cap is one "No programming" cell', () {
+    // A 90 minute hole of 10 second idents: 540 entries, one cell.
+    final clips = [for (var t = 0; t < 5400; t += 10) e('f$t', 'fallback', 600 + t, 610 + t)];
+    final cells = buildGuideCells([e('a', 'program', 0, 600), ...clips, e('b', 'program', 6000, 6600)]);
+    expect(cells.map((c) => c.entry.id), ['a', 'f0', 'b']);
+    expect(spans(cells), [['a', 0, 600], ['f0', 600, 6000], ['b', 6000, 6600]]);
+    expect(cells[1].noProgramming, isTrue);
+    expect(cells[1].displayTitle, noProgrammingLabel);
+    // The rest of the run is carried by that one cell, not listed.
+    expect(cells[1].absorbed.length, clips.length - 1);
+  });
+
+  test('a fallback exactly at the cap still belongs to the previous program', () {
+    final cells = buildGuideCells([e('a', 'program', 0, 600), e('f', 'fallback', 600, 1200), e('b', 'program', 1200, 1800)]);
+    expect(spans(cells), [['a', 0, 1200], ['b', 1200, 1800]]);
+  });
+
+  test('the fallback cap is a parameter', () {
+    final entries = [e('a', 'program', 0, 600), e('f', 'fallback', 600, 1200), e('b', 'program', 1200, 1800)];
+    final cells = buildGuideCells(entries, fallbackCap: const Duration(minutes: 5));
+    expect(spans(cells), [['a', 0, 600], ['f', 600, 1200], ['b', 1200, 1800]]);
+    expect(cells[1].noProgramming, isTrue);
+  });
+
+  test('a short fallback with only a program after it goes to that one', () {
+    final cells = buildGuideCells([e('f', 'fallback', 0, 300), e('a', 'program', 300, 900)]);
+    expect(spans(cells), [['a', 0, 900]]);
+  });
+
+  test('a long fallback with no program at all is still one cell of its span', () {
+    // The airtime is not lost: it reads as the channel with nothing on.
+    final cells = buildGuideCells([e('f1', 'fallback', 0, 1800), e('f2', 'fallback', 1800, 3600)]);
+    expect(spans(cells), [['f1', 0, 3600]]);
+    expect(cells.single.noProgramming, isTrue);
+  });
+
+  test('two fallback runs separated by a real gap are two decisions', () {
+    // The 5 minute one between programmes is the film's; the 90 minute one 400
+    // minutes later is a hole nothing can be attributed to.
+    final cells = buildGuideCells([
+      e('a', 'program', 0, 600),
+      e('f1', 'fallback', 600, 900),
+      e('b', 'program', 900, 1500),
+      e('f2', 'fallback', 3000, 8400),
+    ]);
+    expect(spans(cells), [['a', 0, 900], ['b', 900, 1500], ['f2', 3000, 8400]]);
+    expect(cells[2].noProgramming, isTrue);
+  });
+
+  test('a short fallback next to a tail joins the program the tail went to', () {
+    // The tail is attributed to the program after it, which widens that program
+    // back to 50; the fallback then touches the widened cell and joins it, the
+    // same way two adjacent fillers go to one program.
     final cells = buildGuideCells([e('f', 'fallback', 0, 50), e('t', 'tail', 50, 60), e('a', 'program', 60, 100)]);
-    // The fallback is in the way of the tail's previous side, so it goes to the next program.
-    expect(spans(cells), [['f', 0, 50], ['a', 50, 100]]);
+    expect(spans(cells), [['a', 0, 100]]);
+    expect(cells.single.noProgramming, isFalse);
   });
 
   test('a real gap next to a filler is not painted over', () {

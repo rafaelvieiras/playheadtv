@@ -1,17 +1,19 @@
 // What the player OSD describes while an entry is on air: the guide's program,
-// never a filler. A hidden-kind entry (preroll, midroll, postroll, tail) is
-// part of the program the guide attributes it to (`buildGuideCells`, the one
-// attribution rule shared with the EPG), so the OSD keeps showing that
-// program, over its displayed span (the program plus the filler absorbed by
-// it). A fallback is a cell of its own and is shown as itself. A tail is
-// attributed to the previous program only for the capped time
-// (`tailAttributionCap`); past it, or with no program to attribute it to, the
-// OSD names the channel and shows no program details. Pure.
+// never a filler. A hidden-kind entry (preroll, midroll, postroll, tail,
+// fallback) is part of the program the guide attributes it to
+// (`buildGuideCells`, the one attribution rule shared with the EPG), so the OSD
+// keeps showing that program, over its displayed span (the program plus the
+// filler absorbed by it). A tail is attributed to the previous program only for
+// the capped time (`tailAttributionCap`); past it, or with no program to
+// attribute it to, the OSD names the channel and shows no program details. A run
+// of fallback filler too long to attribute is the same: the channel, not an
+// ident. Pure.
 import 'epg_guide.dart';
 import 'playhead_api.dart';
 
 class OsdSubject {
-  /// The program (or fallback) the OSD describes.
+  /// The program the OSD describes. For airtime with nothing scheduled
+  /// ([channelOnly]) it is the filler entry, and only its id and span are read.
   final EpgEntry program;
 
   /// The displayed span: the program's own span widened by its filler.
@@ -50,10 +52,11 @@ DateTime picturePlayheadAt(DateTime entryStart, Duration itemOffset, Duration cl
 /// channel, any order) at [now] (needed to tell when a partly attributed tail
 /// has passed its cap; null counts as inside it). A hidden entry no cell
 /// absorbed (nothing to attribute it to) is described as itself, over its own
-/// span, except a tail, which is the channel's.
+/// span, except a tail and a fallback too long to attribute, which are the
+/// channel's.
 OsdSubject osdSubjectFor(Iterable<EpgEntry> entries, EpgEntry current,
-    {Duration tolerance = const Duration(seconds: 1), DateTime? now, Duration? tailCap}) {
-  final cells = buildGuideCells(entries, tolerance: tolerance, tailCap: tailCap);
+    {Duration tolerance = const Duration(seconds: 1), DateTime? now, Duration? tailCap, Duration? fallbackCap}) {
+  final cells = buildGuideCells(entries, tolerance: tolerance, tailCap: tailCap, fallbackCap: fallbackCap);
   // The announcement's "next" is the next programme. A filler cell the guide now
   // draws (a tail nobody carried) is not one, or the OSD would announce "Tail" as
   // what comes next.
@@ -74,6 +77,9 @@ OsdSubject osdSubjectFor(Iterable<EpgEntry> entries, EpgEntry current,
     final cell = cells[i];
     final owns = cell.entry.id == current.id || cell.absorbed.any((a) => a.id == current.id);
     if (!owns) continue;
+    // A run of fallback filler no program could take is the channel with
+    // nothing scheduled, whichever clip of the run is on air.
+    if (cell.noProgramming) return channelOnly(i + 1);
     // A tail that became a cell of its own (nothing carried it) is filler: it
     // does not say what airs, so the announcement stays the channel's, the way it
     // was when the tail was hidden. A tail carried by a program past its cap says

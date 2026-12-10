@@ -2595,15 +2595,23 @@ the proposal" produces a collection.
     compresses roughly 6-7x.
 - Guide display (client and web UI, not the API): `GET /epg` keeps returning
   every kind, since playback needs them, but the viewers only draw `program`
-  and `fallback` entries (a fallback is the channel's own "nothing scheduled"
-  filler and stays a cell of its own). A hidden entry's time is attributed to
-  a neighbouring program, whose cell is drawn over the widened span:
-  a `preroll` extends the next program backwards; a `postroll`, `midroll`
-  or `tail` (a grouped run counts as one) extends the previous program
-  forwards. With no program on that side the other neighbour takes it; with
-  none there either, or when it does not touch the neighbour (a real gap
-  sits between them), the entry is left out and its time shows as a gap. A
-  fallback never absorbs anything. The displayed span is separate from the
+  entries, plus one "No programming" cell per stretch of fallback filler that
+  cannot be attributed (see below). A hidden entry's time is attributed to a
+  neighbouring program, whose cell is drawn over the widened span: a `preroll`
+  extends the next program backwards; a `postroll`, `midroll`, `tail` (a grouped
+  run counts as one) or `fallback` extends the previous program forwards. With
+  no program on that side the other neighbour takes it; with none there either,
+  or when it does not touch the neighbour (a real gap sits between them), the
+  entry is left out and its time shows as a gap. A fallback is the channel's own
+  filler for airtime it has nothing scheduled for, and it is hidden like the rest
+  because what fills a hole is not what the hole was: back-to-back fallback clips
+  are ONE run, a neighbour absorbs a run whole and only when the whole run fits
+  in `fallbackAttributionCap` (10 minutes), and a longer run — airtime no
+  programme can be stretched over — is one cell titled "No programming" across
+  the whole run (`GuideCell.noProgramming`), not a cell per clip. The run matters
+  because a channel with nothing scheduled airs a short ident back to back: a
+  90-minute hole is nine hundred cells of it, each with the ident's title, and the
+  guide then reads as the ident having been programmed. The displayed span is separate from the
   real one: a cell keeps its entry's own `start_at`/`end_at`, and "on air
   now" (live highlight, progress, select-to-tune) is decided on the displayed
   span, so a live filler counts as the program it was attributed to. The cell
@@ -2619,8 +2627,9 @@ the proposal" produces a collection.
   position is unknown, e.g. on the gap slate), "Up next" is the next
   visible program, and it only re-announces when the attributed program
   changes, so a filler of the same program (or another clip of a tail) never
-  pops it again. A `fallback` is described as itself, and so is a hidden entry
-  nothing could be attributed to. When the filler already on air at tune-in
+  pops it again. A hidden entry nothing could be attributed to is described as
+  itself; a "No programming" cell is the channel's, exactly like a tail past its
+  cap, whichever clip of the run is on air. When the filler already on air at tune-in
   belongs to a program that ended before the first fetched entry, the client
   reads the entries before it from the cache to find that program. A `tail`
   can last hours, so it is attributed to the previous program only for its

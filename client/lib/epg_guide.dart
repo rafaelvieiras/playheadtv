@@ -1,19 +1,28 @@
-// What the guide shows for one channel's entries: only programs (and
-// fallbacks) get a cell; preroll, midroll, postroll and tail entries are
-// hidden and the time they occupy is attributed to a neighbouring program, so
-// the grid has no false holes. Pure and dependency-free; the same rules live
-// in webui/src/lib/guideDisplay.ts.
+// What the guide shows for one channel's entries: only programs get a cell;
+// preroll, midroll, postroll, tail and fallback entries are hidden and the time
+// they occupy is attributed to a neighbouring program, so the grid has no false
+// holes. Pure and dependency-free; the same rules live in
+// webui/src/lib/guideDisplay.ts.
 //
 // Attribution, per hidden entry:
 //  - a preroll extends the NEXT program backwards (its displayed start moves
 //    earlier);
-//  - a postroll, midroll or tail extends the PREVIOUS program forwards (its
-//    displayed end moves later);
+//  - a postroll, midroll, tail or fallback extends the PREVIOUS program
+//    forwards (its displayed end moves later);
 //  - with no program on that side, it goes to the other neighbour; with none
-//    there either, the entry stays unattributed and its time shows as a gap.
+//    there either, the entry stays unattributed (see the fallback rule below).
 // A neighbour only absorbs an entry that touches it (within `tolerance`,
 // counting what it already absorbed), so a real gap next to a filler is never
-// painted over. A fallback is a visible cell of its own and absorbs nothing.
+// painted over.
+//
+// A fallback is the channel's own filler for airtime it has nothing scheduled
+// for. Consecutive fallback clips that touch are ONE run (a 90-minute hole is
+// 1,080 ten-second idents), and a neighbour absorbs a run only as a whole, and
+// only when the run fits in `fallbackAttributionCap` (10 minutes): filler short
+// enough is the space between two programmes and belongs to the one before it.
+// A longer run cannot be attributed to anything — it is the channel with nothing
+// on — so it is one cell drawn as "No programming" (`GuideCell.noProgramming`),
+// never a cell per clip.
 //
 // The segments of one split item (program entries sharing a `splitGroup`, with
 // the item's midroll breaks between them) are ONE program: a single cell from
@@ -36,6 +45,18 @@ const defaultTailAttributionCap = Duration(minutes: 30);
 /// The cap in force. A variable only so integration tests can shrink it to
 /// seconds (`AppConfig.overrideForTest`); nothing else writes it.
 Duration tailAttributionCap = defaultTailAttributionCap;
+
+/// The longest run of fallback filler a program absorbs by default. Past it the
+/// run is the channel with nothing scheduled, drawn as [noProgrammingLabel].
+const defaultFallbackAttributionCap = Duration(minutes: 10);
+
+/// The fallback cap in force. A variable only so tests can shrink it.
+Duration fallbackAttributionCap = defaultFallbackAttributionCap;
+
+/// What a guide cell says when the channel had nothing scheduled for the airtime
+/// and no program it could be attributed to. UI text, so English like the rest of
+/// the interface.
+const noProgrammingLabel = 'No programming';
 
 /// How far before a view's first instant the guide and the OSD both read the
 /// cache, so that they attribute a tail identically. The query returns every
@@ -63,7 +84,7 @@ const guideContextLookahead = Duration(hours: 1);
 /// (lib/cache/schedule_cache.dart), which a unit test checks.
 const splitGuideLookback = Duration(hours: 6);
 
-const _hiddenGuideKinds = {'preroll', 'midroll', 'postroll', 'tail'};
+const _hiddenGuideKinds = {'preroll', 'midroll', 'postroll', 'tail', 'fallback'};
 
 /// True for the entry kinds the guide never shows as a cell of their own.
 bool isHiddenGuideKind(String kind) => _hiddenGuideKinds.contains(kind);
@@ -93,11 +114,30 @@ class GuideCell {
   DateTime displayEnd;
   final List<EpgEntry> absorbed = [];
 
+  /// True for a run of fallback filler no program could take: the cell stands
+  /// for airtime with nothing scheduled, and the guide titles it
+  /// [noProgrammingLabel] instead of the clip's own title.
+  bool noProgramming = false;
+
   GuideCell(this.entry)
       : displayStart = entry.startAt,
         displayEnd = entry.endAt;
 
+  /// What the guide writes on the cell: the label for airtime with nothing
+  /// scheduled, the item's own title otherwise.
+  String get displayTitle => noProgramming ? noProgrammingLabel : entry.displayTitle;
+
   bool isLiveAt(DateTime now) => !now.isBefore(displayStart) && now.isBefore(displayEnd);
+}
+
+/// A run of back-to-back fallback clips: what the channel airs when it has
+/// nothing scheduled. Kept whole so the guide can decide about it once.
+class _FallbackRun {
+  DateTime start;
+  DateTime end;
+  final List<EpgEntry> clips;
+
+  _FallbackRun(this.start, this.end, this.clips);
 }
 
 /// Index of the cell in [cells] covering [t], else the next one starting at or
@@ -132,8 +172,10 @@ int guideIndexForTime(List<GuideCell> cells, DateTime t) {
 }
 
 /// The cells for [entries] (any order, not mutated), sorted by start.
-List<GuideCell> buildGuideCells(Iterable<EpgEntry> entries, {Duration tolerance = const Duration(seconds: 1), Duration? tailCap}) {
+List<GuideCell> buildGuideCells(Iterable<EpgEntry> entries,
+    {Duration tolerance = const Duration(seconds: 1), Duration? tailCap, Duration? fallbackCap}) {
   final cap = tailCap ?? tailAttributionCap;
+  final fbCap = fallbackCap ?? fallbackAttributionCap;
   final sorted = [...entries]..sort((a, b) {
       final byStart = a.startAt.compareTo(b.startAt);
       return byStart != 0 ? byStart : a.endAt.compareTo(b.endAt);
@@ -173,6 +215,30 @@ List<GuideCell> buildGuideCells(Iterable<EpgEntry> entries, {Duration tolerance 
   // Where the run of tail entries absorbed by a program starts.
   final tailStart = <GuideCell, DateTime>{};
 
+  // The run of fallback clips each clip belongs to, and whether a run is short
+  // enough to be attributed at all.
+  final runOf = <EpgEntry, _FallbackRun>{};
+  final runs = <_FallbackRun>[];
+  _FallbackRun? run;
+  for (final e in sorted) {
+    if (e.kind != 'fallback') {
+      run = null;
+      continue;
+    }
+    if (run != null && !e.startAt.isAfter(run.end.add(tolerance))) {
+      if (e.endAt.isAfter(run.end)) run.end = e.endAt;
+      run.clips.add(e);
+    } else {
+      run = _FallbackRun(e.startAt, e.endAt, [e]);
+      runs.add(run);
+    }
+    runOf[e] = run;
+  }
+  bool shortRun(EpgEntry e) {
+    final r = runOf[e];
+    return r == null || r.end.difference(r.start) <= fbCap;
+  }
+
   // Walks toward `next` (from the end backwards, so the nearest following
   // visible entry is known) or `previous`, and hands every hidden entry
   // accepted by `pick` to the nearest visible entry on that side when it is a
@@ -187,6 +253,9 @@ List<GuideCell> buildGuideCells(Iterable<EpgEntry> entries, {Duration tolerance 
         continue;
       }
       if (neighbour == null || done.contains(e) || !pick(e)) continue;
+      // A fallback run is attributed whole or not at all, and only when it is
+      // short enough to read as the space between two programmes.
+      if (e.kind == 'fallback' && !shortRun(e)) continue;
       if (next) {
         if (e.endAt.isBefore(neighbour.displayStart.subtract(tolerance))) continue;
         if (e.kind == 'tail' && (hasPreviousProgram[e]! || neighbour.entry.startAt.difference(e.startAt) > cap)) continue;
@@ -234,6 +303,24 @@ List<GuideCell> buildGuideCells(Iterable<EpgEntry> entries, {Duration tolerance 
       ..displayStart = owner.displayEnd
       ..displayEnd = e.endAt;
     cells[e] = rest;
+  }
+
+  // A run of fallback clips no program could take is airtime with nothing
+  // scheduled: ONE cell across the whole run, titled "No programming". Listing
+  // its clips one by one is what put 1,080 cells of a ten-second ident in a
+  // 90-minute hole.
+  for (final r in runs) {
+    if (r.clips.any(done.contains) || r.clips.any((c) => cells[c] != null)) continue;
+    final first = r.clips.first;
+    final cell = GuideCell(first)
+      ..displayStart = r.start
+      ..displayEnd = r.end
+      ..noProgramming = true;
+    cells[first] = cell;
+    for (final c in r.clips.skip(1)) {
+      cells[c] = cell;
+      cell.absorbed.add(c);
+    }
   }
 
   // A merged cell is reached through each of its segments; it is listed once,

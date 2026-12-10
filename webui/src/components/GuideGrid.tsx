@@ -35,7 +35,7 @@ import {
   findGaps,
   type Gap,
 } from '@/lib/guide'
-import type { GuideCell } from '@/lib/guideDisplay'
+import { NO_PROGRAMMING_LABEL, type GuideCell } from '@/lib/guideDisplay'
 import { isTailGroup } from '@/lib/types'
 import type { CatalogItem, EpgEntryKind, EpgItem } from '@/lib/types'
 
@@ -265,7 +265,11 @@ export function GuideGrid({
   // not on every keystroke, focus change or clock tick: `Intl` formatting is
   // the expensive part of drawing several hundred cells.
   const flat = useMemo(() => {
-    const describe = (entry: EpgItem) => {
+    const describe = (cell: GuideCell<EpgItem>) => {
+      // A stretch of filler no programme could take is airtime with nothing
+      // scheduled: the cell says so instead of naming the ident that filled it.
+      if (cell.noProgramming) return { title: NO_PROGRAMMING_LABEL, kind: '' }
+      const entry = cell.entry
       const known = epgItemTitle(entry)
       const item = isTailGroup(entry) ? undefined : titles.get(entry.catalog_item_id)
       const title = known ?? (item ? formatCatalogTitle(item) : '…')
@@ -277,9 +281,9 @@ export function GuideGrid({
     }
     return gridRows.flatMap((row, rowIndex) =>
       row.cells.map((cell, cellIndex) => {
-        const { title, kind } = describe(cell.entry)
+        const { title, kind } = describe(cell)
         const timeText = `${formatTime(cell.displayStart, timeZone)} to ${formatTime(cell.displayEnd, timeZone)}`
-        const parts = [title, kind, timeText]
+        const parts = kind ? [title, kind, timeText] : [title, timeText]
         if (channelColumn && row.channel) parts.push(row.channel.name)
         return {
           key: `${row.id}:${cell.entry.id}`,
@@ -542,12 +546,16 @@ export function GuideGrid({
                         }}
                         onClick={() => setSelectedKey(key)}
                         onKeyDown={(event) => onCellKeyDown(event, rowIndex, cellIndex)}
-                        className={`absolute top-1 flex h-[calc(100%-0.5rem)] cursor-pointer flex-col justify-center overflow-hidden rounded-md border px-2 text-left focus-visible:z-20 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none ${ENTRY_KIND_CLASSES[entry.kind]} ${
+                        className={`absolute top-1 flex h-[calc(100%-0.5rem)] cursor-pointer flex-col justify-center overflow-hidden rounded-md border px-2 text-left focus-visible:z-20 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none ${
+                          cell.noProgramming
+                            ? 'border-dashed border-destructive/60 bg-destructive/10 text-destructive'
+                            : ENTRY_KIND_CLASSES[entry.kind]
+                        } ${
                           live ? 'ring-2 ring-primary' : ''
                         } ${isSelected ? 'z-10 outline-2 outline-offset-1 outline-ring' : ''}`}
                         style={place(cell.displayStart, cell.displayEnd)}
                       >
-                        {entry.kind !== 'program' && (
+                        {entry.kind !== 'program' && !cell.noProgramming && (
                           <span className="truncate text-[10px] font-semibold uppercase tracking-wide">
                             {ENTRY_KIND_LABELS[entry.kind]}
                           </span>

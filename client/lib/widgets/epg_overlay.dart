@@ -21,12 +21,13 @@
 // now marker; the vertical list follows the focused row. Moving right past the
 // loaded window lazily fetches the next slice of `GET /epg`.
 //
-// What a row shows (`buildGuideCells`, lib/epg_guide.dart): only programs and
-// fallbacks. Preroll, midroll, postroll and tail entries have no cell; the
-// time they occupy is attributed to a neighbouring program, whose cell is
-// drawn (and focused, and highlighted as live, and described in the details
-// panel) over that widened span. Navigation only ever sees the cells, so focus
-// never lands on a hidden entry and no cell is skipped.
+// What a row shows (`buildGuideCells`, lib/epg_guide.dart): only programs, plus
+// one "No programming" cell for a stretch of fallback filler too long to belong
+// to a programme. Preroll, midroll, postroll, tail and short fallback entries
+// have no cell; the time they occupy is attributed to a neighbouring program,
+// whose cell is drawn (and focused, and highlighted as live, and described in
+// the details panel) over that widened span. Navigation only ever sees the
+// cells, so focus never lands on a hidden entry and no cell is skipped.
 //
 // Navigation: row = channel (`moveRow`, called by the parent on RAW
 // arrowUp/arrowDown — Up = previous row — bypassing KeyBindingsService),
@@ -918,7 +919,7 @@ class EpgOverlayState extends State<EpgOverlay>
             col: col,
             cell: cell,
             rect: Rect.fromLTWH(left, _u(4), width, height),
-            title: cell.entry.displayTitle,
+            title: cell.displayTitle,
             showsTitle: showTitles,
           ),
         );
@@ -1518,8 +1519,10 @@ class EpgOverlayState extends State<EpgOverlay>
     final synopsisHeight = _u(synopsisSize * 1.35 * synopsisLines);
     final logoHeight = _u((expanded ? 64 : 40) * ds);
 
+    // Airtime with nothing scheduled carries no catalog metadata: the panel
+    // shows the label, the channel and the times, nothing else.
     final chips = <Widget>[
-      if (entry.productionYear != null)
+      if (!cell.noProgramming && entry.productionYear != null)
         _detailChip(
           '${entry.productionYear}',
           fontSize: chipSize,
@@ -1624,7 +1627,7 @@ class EpgOverlayState extends State<EpgOverlay>
                   logoSlot,
                   SizedBox(height: _u(expanded ? 12 : 8)),
                   Text(
-                    entry.displayTitle,
+                    cell.displayTitle,
                     key: const Key('epg-details-title'),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
@@ -1677,9 +1680,11 @@ class EpgOverlayState extends State<EpgOverlay>
                     height: synopsisHeight,
                     width: double.infinity,
                     child: Text(
-                      (entry.overview == null || entry.overview!.isEmpty)
-                          ? (entry.genres ?? '')
-                          : entry.overview!,
+                      cell.noProgramming
+                          ? ''
+                          : (entry.overview == null || entry.overview!.isEmpty)
+                                ? (entry.genres ?? '')
+                                : entry.overview!,
                       key: const Key('epg-details-overview'),
                       maxLines: synopsisLines,
                       overflow: TextOverflow.ellipsis,
@@ -1702,7 +1707,7 @@ class EpgOverlayState extends State<EpgOverlay>
       ),
     );
 
-    final backdrop = entry.backdropArt;
+    final backdrop = cell.noProgramming ? null : entry.backdropArt;
     return LayoutBuilder(
       builder: (context, constraints) {
         // The preview is a window in the panel's own backdrop: the picture is

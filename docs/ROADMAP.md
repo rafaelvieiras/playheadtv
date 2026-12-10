@@ -1155,9 +1155,11 @@ actionable checklist.
       epg_view_test.go`, `client/test/epg_enriched_test.dart`,
       `client/integration_test/epg_window_test.dart` (request counting proxy in
       `support/request_proxy.dart`, including a legacy-backend mode).
-      Not done / known: only `tail` is grouped (a long `fallback` run of short
-      clips is still one entry per clip); only the program on air and the next
-      one are preloaded as controllers.
+      Not done / known: only `tail` is grouped in the API (a long `fallback` run
+      of short clips is still one entry per clip, since every clip plays; the
+      viewers collapse it into one "No programming" cell instead — see
+      `docs/ARCHITECTURE.md`, "Guide display"); only the program on air and the
+      next one are preloaded as controllers.
 
 - [x] Client offline cache: a local SQLite copy of the channel list and every
       channel's guide for the window (every tail clip, titles, art tags, source

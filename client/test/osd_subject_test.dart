@@ -89,12 +89,24 @@ void main() {
     expect(without.program.id, 'b');
   });
 
-  test('a fallback is described as itself', () {
-    final f = e('f', 'fallback', 0, 600);
-    final s = osdSubjectFor([f, e('a', 'program', 600, 1200)], f);
-    expect(s.program.id, 'f');
-    expect(s.attributed, isFalse);
-    expect(s.next?.id, 'a');
+  test('a long fallback run is the channel, not an ident', () {
+    // 30 minutes of filler: the guide draws it as "No programming", so the OSD
+    // names the channel and shows no program details.
+    final clips = [for (var t = 0; t < 1800; t += 10) e('f$t', 'fallback', t, t + 10)];
+    for (final clip in [clips.first, clips[90], clips.last]) {
+      final s = osdSubjectFor([...clips, e('a', 'program', 1800, 2400)], clip, now: at(50));
+      expect(s.channelOnly, isTrue, reason: clip.id);
+      expect(s.next?.id, 'a', reason: clip.id);
+    }
+  });
+
+  test('a short fallback is described as the program it was attributed to', () {
+    final f = e('f', 'fallback', 600, 900);
+    final s = osdSubjectFor([e('a', 'program', 0, 600), f, e('b', 'program', 900, 1200)], f);
+    expect(s.program.id, 'a');
+    expect(s.attributed, isTrue);
+    expect(secs(s.end), 900);
+    expect(s.next?.id, 'b');
   });
 
   test('a filler with nothing to attach to is described as itself', () {
