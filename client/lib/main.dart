@@ -2464,6 +2464,14 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
         // free instance). Same outcome for the viewer as a missing decoder, so
         // it takes the same path - and it is remembered, so the retry budget and
         // the preload do not keep asking.
+        // The viewer gets a plain sentence, but the evidence has to survive: the
+        // engine's own words are the only way to tell a missing decoder from a
+        // box out of decoder instances.
+        Log.debug(
+          'player',
+          'item ${entry.id} is unplayable on this device',
+          error: e,
+        );
         _unplayable.add(entry.id);
         _unplayableReason[entry.id] = 'the decoder refused this file';
         unawaited(disposeController(controller));
