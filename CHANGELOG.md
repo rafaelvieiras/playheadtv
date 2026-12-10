@@ -11,6 +11,8 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+## [0.9.9] - 2026-12-10 (client)
+
 ### Fixed
 
 - The focus frame follows the window, not the range the row was built for. The
