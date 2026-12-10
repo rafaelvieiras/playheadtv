@@ -3397,20 +3397,35 @@ the active one. A message may be a `String Function()` that is only built when
 the level is on.
 
 **Defaults and precedence.** A packaged build (it carries a release version,
-`PLAYHEADTV_CLIENT_VERSION`) logs `error` only; a local build (`0.0.0-dev`, what
-`flutter run` gives) logs `debug`. Sources, first valid one wins:
+`PLAYHEADTV_CLIENT_VERSION`) logs `warn` and above — the warnings are the useful
+half of a report from a device nobody can attach to (a retry, a fallback, a
+stream that had to be reopened); a local build (`0.0.0-dev`, what `flutter run`
+gives) logs `debug`. Sources, first valid one wins:
 
 1. the `PLAYHEADTV_LOG_LEVEL` environment variable,
 2. the `--dart-define=PLAYHEADTV_LOG_LEVEL=` of the build,
 3. the `log_level` key of `config.json`,
 4. the build default above.
 
-The packaging scripts pass no log define, so a release always starts at `error`
-unless the user's environment or config says otherwise. On top of that, Settings
+The packaging scripts pass no log define, so a release starts at `warn` unless
+the user's environment or config says otherwise. A build that carries the
+device's pairing token (`--dart-define=PLAYHEADTV_DEVICE_TOKEN=`) is the owner's
+own device and falls back to `debug` instead of `warn`: it records the full
+picture without being a different kind of build. Explicitness still wins — a
+`log_level` in the config or a `PLAYHEADTV_LOG_LEVEL` define overrides both. On top of that, Settings
 has a "Log level" choice (Error, Warn, Info, Debug) that applies at once and only
 until the app restarts: it is never saved, so a forgotten verbose client goes back
 to the configured level on its own (`Log.setRuntimeLevel`; `Log.configuredLevel`
 is what it returns to).
+
+**Console mirror.** Writing to the platform console is real I/O on the writer's
+thread, so it is opt-in and carries only what a live stream is for: `warn` and
+`error` lines plus one compact heartbeat every ten seconds (so a healthy session
+still shows that the mirror is connected). It turns on with
+`--dart-define=PLAYHEADTV_LOG_PEEK=true` or, without rebuilding, by creating a
+`console-on` file in the log directory
+(`adb shell touch /sdcard/Android/data/<package>/files/logs/console-on`), then
+reading it with `adb logcat`. The file keeps every level either way.
 
 **On-screen peek.** A build with
 `--dart-define=PLAYHEADTV_LOG_PEEK=true` records every level, mirrors the log to
@@ -3424,7 +3439,13 @@ tail read, never the log itself — the file and the console keep receiving
 lines. A build without the define never shows the band and never draws the
 button, so a release behaves exactly as before.
 
-**File.** `playheadtv.log` in the install's state directory, next to `update.log`
+**File.** On Android the log goes to the app's external files directory,
+`/sdcard/Android/data/<package>/files/logs/`: the support directory is private
+and `run-as` needs a debuggable build, so a shipped app's log could never leave
+the device, which is exactly why a freeze on the box used to leave nothing
+behind. The adb shell reads that directory without root, so one
+`adb pull /sdcard/Android/data/<package>/files/logs .` takes the whole history of
+a session. Everywhere else `playheadtv.log` goes to the install's state directory, next to `update.log`
 and `state.json`: the install root of the tar.gz install (`PLAYHEADTV_ROOT`),
 `${XDG_STATE_HOME:-~/.local/state}/playheadtv` for the AppImage and any other
 run, `%LOCALAPPDATA%\playheadtv` on Windows (`logDirectory` in
@@ -3432,9 +3453,42 @@ run, `%LOCALAPPDATA%\playheadtv` on Windows (`logDirectory` in
 (the debug overlay still shows it). Lines are queued in memory and written by a
 short timer, never on the calling path, so logging cannot block the UI or raster
 threads; the queue is bounded and a failing disk switches file logging off
-instead of failing on every line. The file rotates at about 2 MB: the current file plus
-`playheadtv.log.1` and `playheadtv.log.2` (6 MB at most). The updater CLI appends
-to the same file (tag `update`).
+instead of failing on every line. The app rotates at 20 MB and keeps six
+rotated files (120 MB at most, days of use), because the report arrives long
+after the freeze; the updater CLI keeps its own much smaller budget. The updater
+CLI appends to the same file (tag `update`).
+
+**Diagnostics.** `lib/log/diag.dart` answers the questions a television leaves
+open, on a clock, without anyone watching:
+
+- **A sample a second** (`debug`, tag `diag`): the engine's snapshot (playing,
+  buffering, position, buffered ahead), the media clock against the monotonic
+  wall clock, the frame counters of the last second (frames, jank, worst build
+  and raster), the process RSS every ten samples, and the context the player
+  keeps current (channel, program title and id, whether the guide is open).
+- **A freeze watchdog**: a 250 ms timer that notices the gap it could not keep.
+  A gap of 700 ms or more is a `warn` line with the context, flushed to disk
+  before the app can die inside the same freeze.
+- **Drift**: position advance against wall advance, per one-second window. A
+  window that spans a pause, a seek or more than five seconds is dropped instead
+  of counted. Three consecutive windows above 200 ms are a `warn` line, because
+  that is the offset a viewer hears as audio ahead of or behind the picture.
+- **The behaviour trail**: every line that is written is also kept in a bounded
+  ring (300 lines). An `error` line carries the newest twelve as `[trail]` lines,
+  so the path that led to the failure travels with the failure instead of
+  costing a round of guessing.
+- **A session marker** (`session.json`, renewed every ten seconds, removed on a
+  clean stop): the next start reads it. A marker left saying `foreground` means
+  the previous run died while the viewer was watching it — a kill, an ANR, a
+  power cut — and the line it produces carries when it was last alive and what it
+  was playing. A marker saying `background` is routine on Android and logs at
+  `info`.
+
+The cost is bounded and does not grow with the length of a session: one timer a
+second that reads six numbers and builds a line only when the level accepts it,
+one 250 ms timer that compares two clocks, and one frame-timing callback that
+adds integers. No per-frame work and no allocation on the frame path; every
+message is a closure, so a level that drops it never builds the text.
 
 **Redaction.** The logger redacts, not the call sites: the Jellyfin API key and
 device token the app holds (also URL-encoded), URL parameters named like `ApiKey`,
@@ -3443,10 +3497,14 @@ device token the app holds (also URL-encoded), URL parameters named like `ApiKey
 or shown. This is a safety net; a message should still not carry a secret. Long
 messages are cut at 4000 characters.
 
-**Privacy.** `error` and `warn` lines carry no media titles or file paths. `info`
-and below may carry opaque item ids, channel numbers and timings, and exception
-text from the platform, which can include a server address. The log file is never
-sent anywhere: a user shares it voluntarily, after reading it.
+**Privacy.** Call sites still put no media titles into `error` and `warn`
+messages; the diagnostics add them on purpose, because "it froze on this one" is
+what makes a report reproducible. They appear in the sampled context (channel,
+program title and id) and in the behaviour trail, which means an `error` line can
+carry them through its twelve `[trail]` lines. Paths, ids of the media server and
+exception text from the platform can include a server address. The log file is
+never sent anywhere: a user shares it voluntarily, after reading it, and the
+bundle header says so.
 
 **Sharing.** Settings -> Diagnostics shows the log path and the active level and
 has "Create log bundle", which concatenates the rotated files (oldest first) into

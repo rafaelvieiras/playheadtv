@@ -34,7 +34,7 @@ LogLevel? parseLogLevel(Object? text) {
 ///  1. the `PLAYHEADTV_LOG_LEVEL` environment variable ([env]),
 ///  2. the `--dart-define=PLAYHEADTV_LOG_LEVEL=` of the build ([define]),
 ///  3. the `log_level` key of the config file ([file]),
-///  4. [fallback]: `error` for a packaged build, `debug` for a local one.
+///  4. [fallback]: `warn` for a packaged build, `debug` for a local one.
 /// The Settings "Log level" choice is applied on top of this at run time and
 /// is never persisted.
 LogLevel resolveLogLevel({
@@ -45,9 +45,11 @@ LogLevel resolveLogLevel({
 }) =>
     parseLogLevel(env) ?? parseLogLevel(define) ?? parseLogLevel(file['log_level']) ?? fallback;
 
-/// The level a build uses when nothing sets one: `error` for a packaged build
-/// (it carries a release version), a high level for a local one.
-LogLevel defaultLogLevelFor(String appVersion) => appVersion == '0.0.0-dev' ? LogLevel.debug : LogLevel.error;
+/// The level a build uses when nothing sets one: `warn` for a packaged build
+/// (it carries a release version), a high level for a local one. `warn` and not
+/// `error` because the warnings are the useful half of a report from a device
+/// nobody can attach to: a retry, a fallback, a stream that had to be reopened.
+LogLevel defaultLogLevelFor(String appVersion) => appVersion == '0.0.0-dev' ? LogLevel.debug : LogLevel.warn;
 
 /// The levels the Settings "Log level" choice steps through.
 const logLevelChoices = [LogLevel.error, LogLevel.warn, LogLevel.info, LogLevel.debug];

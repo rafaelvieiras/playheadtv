@@ -38,6 +38,7 @@ import 'cache/stream_cache.dart';
 import 'cache/schedule_sync.dart';
 import 'config/config_file.dart';
 import 'config/connection_settings.dart';
+import 'log/diag.dart';
 import 'log/log.dart';
 import 'log/log_setup.dart';
 import 'update/app_update.dart';
@@ -766,6 +767,24 @@ Future<void> applyStartupFullScreen() async {
 /// the app is still running, and which survives its death on disk.
 Future<Directory?> _mobileLogDirectory() async {
   if (!Platform.isAndroid && !Platform.isIOS) return null;
+  // On Android the support directory is private and `run-as` needs a debuggable
+  // build, so a shipped app's log could never leave the device — which is why a
+  // freeze on the box left nothing behind. The app's external files directory
+  // needs no permission, survives a restart and the adb shell can read it:
+  //   adb pull /sdcard/Android/data/<package>/files/logs
+  // Its owner is the app, so nothing else on the device writes there.
+  if (Platform.isAndroid) {
+    try {
+      final external = await getExternalStorageDirectory();
+      if (external != null) {
+        final dir = Directory('${external.path}/logs');
+        dir.createSync(recursive: true);
+        return dir;
+      }
+    } catch (e) {
+      Log.warn('app', 'no external log directory: $e');
+    }
+  }
   try {
     return await getApplicationSupportDirectory();
   } catch (e) {
@@ -797,6 +816,10 @@ Future<void> main() async {
   );
   BootTrace.mark('main:logging');
   _installErrorLogging();
+  _configureConsoleMirror(Log.directory);
+  // Sampling, the isolate watchdog and the session marker. Started right after
+  // the log exists so an early freeze is still covered.
+  unawaited(Diag.start(version: appVersion, directory: Log.directory));
   // The offline runtime is opened before the first frame instead of while the
   // channel is being loaded: its SQLite open measured 44-892 ms (warm vs cold
   // page cache) and everything that follows reuses the same instance
@@ -823,11 +846,9 @@ Future<void> main() async {
   // A device with no reachable log file needs the log on screen to be readable
   // at all, so the peek build also records every level.
   if (logPeekEnabled) {
+    // The peek build records everything and shows it on screen; the console
+    // mirror itself was turned on above, next to the log directory.
     Log.setRuntimeLevel(LogLevel.debug);
-    // The platform console is the only channel a device without a reachable log
-    // file has, so a peek build writes there too (debugPrint, not print: the
-    // analyzer's avoid_print exists to keep app code off the console).
-    Log.mirrorTo(debugPrint);
   }
   await applyStartupFullScreen();
   BootTrace.mark('fullscreen_applied');
@@ -879,6 +900,30 @@ Future<void> main() async {
   // otherwise); an unconfirmed update is rolled back by the next start.
   scheduleHealthConfirmation();
   unawaited(_warnIfBackendIncompatible());
+}
+
+/// Turns the `adb logcat` mirror on when the build asks for it or when the log
+/// directory carries a `console-on` file. Off is the normal state: mirroring is
+/// real I/O on the writer's thread, and a session that nobody watches pays for
+/// nothing. Warnings, errors and the ten-second heartbeat are what a live
+/// stream carries — the full detail stays in the file.
+void _configureConsoleMirror(Directory? dir) {
+  var onFile = false;
+  if (dir != null) {
+    try {
+      onFile = File('${dir.path}/console-on').existsSync();
+    } catch (_) {}
+  }
+  if (!logPeekEnabled && !onFile) return;
+  Log.setConsoleMirror(
+    true,
+    sink: debugPrint,
+    minLevel: logPeekEnabled ? LogLevel.debug : LogLevel.warn,
+  );
+  Log.info(
+    'app',
+    'console mirror on (${logPeekEnabled ? 'peek build' : 'console-on file'})',
+  );
 }
 
 // Routes framework and uncaught errors to the log, then lets the default
@@ -1511,6 +1556,10 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    // The diagnostics read the active engine once a second: the position against
+    // the wall clock, the buffering flags, the channel on screen. A closure and
+    // not a subscription, so a sample costs one snapshot and nothing else.
+    Diag.playback = _diagPlayback;
     _systemBars.player = true;
     _osdVisibleNotifier.addListener(() {
       if (!_osdVisibleNotifier.value) {
@@ -5176,9 +5225,53 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
   /// to the root scope, and the key listener below stops receiving keys.
   /// Hand focus back on resume. Deliberately no `setState`: rebuilding this
   /// page risks the GL-texture bug (see AGENTS.md).
+  /// The engine as the diagnostics see it: plain numbers, no widget work. Null
+  /// while no channel has a picture (the guide over the slate, the pairing
+  /// screen), which is what tells a frozen stream from a frozen app.
+  DiagPlayback? _diagPlayback() {
+    try {
+      final active = _aIsActive ? _controllerA : _controllerB;
+      if (active == null) return null;
+      final known = channel.isNotEmpty && _currentIndex >= 0 && _currentIndex < channel.length;
+      if (!known) return null;
+      Diag.setContext('channel', '${_channels[_currentIndex].number} ${_channels[_currentIndex].name}');
+      final onAir = channel[_currentIndex].program;
+      if (onAir != null) {
+        // The title is what makes a report reproducible ("it froze on this one");
+        // the id is what makes it greppable.
+        Diag.setContext('program', onAir.displayTitle);
+        Diag.setContext('program_id', onAir.id);
+      }
+      Diag.setContext('guide', _epgOpenNotifier.value);
+      final state = active.state;
+      final ahead = state.bufferedUntil;
+      return DiagPlayback(
+        playing: state.isPlaying,
+        buffering: state.isBuffering,
+        hasError: state.hasError,
+        positionMs: state.position.inMilliseconds,
+        durationMs: state.duration.inMilliseconds,
+        bufferedAheadMs: ahead == null
+            ? null
+            : (ahead - state.position).inMilliseconds,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     Log.debug('app', 'lifecycle ${state.name}');
+    // Backgrounded is not closed: the system reclaiming a paused app is normal,
+    // so the session marker says which of the two happened.
+    if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
+      Diag.markBackground();
+    } else if (state == AppLifecycleState.resumed) {
+      Diag.markForeground();
+    } else if (state == AppLifecycleState.detached) {
+      Diag.stop();
+    }
     _screenAwake.lifecycle(state);
     _systemBars.lifecycle(state);
     if (state == AppLifecycleState.hidden ||
@@ -5203,6 +5296,9 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     // discarded (silenced, then disposed through the GL queue) instead of
     // being attached to a page that no longer exists.
     _loadGeneration++;
+    // The sampler outlives this page: without this it would keep reading a
+    // controller that is being torn down.
+    Diag.playback = null;
     Log.debug('player', 'player page disposed (generation $_loadGeneration)');
     _unplayableTimer?.cancel();
     _unplayableNotice.dispose();

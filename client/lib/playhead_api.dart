@@ -12,6 +12,7 @@ import 'dart:isolate';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
+import 'log/log.dart';
 import 'plugin/plugin_manifest.dart';
 import 'watermark.dart';
 
@@ -907,13 +908,37 @@ class PlayheadApi {
 
   Future<http.Response> _send(Uri uri, {Map<String, String> extraHeaders = const {}, Duration? timeout}) async {
     await _acquire();
+    // Every request is one line in the log at debug: the backend is where a
+    // schedule, a guide window and a channel list come from, so a "channel did
+    // not open" is often a request that answered late or with a status nobody
+    // expected. The path and the query keys only — an id or a token in a query
+    // value never reaches the log.
+    final watch = Stopwatch()..start();
+    final inFlight = _inFlight;
     try {
-      return await _client.get(uri, headers: {..._headers, ...extraHeaders}).timeout(timeout ?? this.timeout);
+      final response = await _client.get(uri, headers: {..._headers, ...extraHeaders}).timeout(timeout ?? this.timeout);
+      Log.debug(
+        'net',
+        () => 'GET ${uri.path}${_queryKeys(uri)} -> ${response.statusCode} in ${watch.elapsedMilliseconds}ms '
+            '(${response.body.length}B, ${inFlight + 1} in flight)',
+      );
+      return response;
     } catch (e) {
+      Log.warn(
+        'net',
+        () => 'GET ${uri.path}${_queryKeys(uri)} failed after ${watch.elapsedMilliseconds}ms: $e',
+      );
       throw PlayheadConnectionException(uri, e);
     } finally {
       _release();
     }
+  }
+
+  /// The query keys of [uri], with the values dropped: which parameters a
+  /// request carried is the useful part, their contents are not.
+  static String _queryKeys(Uri uri) {
+    if (uri.queryParameters.isEmpty) return '';
+    return '?${uri.queryParameters.keys.join(',')}';
   }
 
   Future<dynamic> _getJson(Uri uri, {Duration? timeout}) async {

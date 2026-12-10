@@ -11,6 +11,38 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+### Added
+
+- Diagnostics that answer what a television cannot tell you. A sample a second
+  records the engine's state, the media clock against the wall clock, the frame
+  counters of the last second and what is playing; a 250 ms watchdog notices the
+  gap the UI isolate could not keep; three windows of standing drift above
+  200 ms are reported as the audio/video offset a viewer hears; and a session
+  marker left behind says the previous run died while the viewer was watching
+  it, with the moment and the program. Every error line now carries the last
+  twelve behaviour events, so a failure arrives with the path that led to it.
+  The cost does not grow with the length of a session: one timer a second, one
+  250 ms timer and integer counters in the frame-timing callback.
+
+- On Android the log finally leaves the device: it goes to
+  `/sdcard/Android/data/<package>/files/logs/`, where the adb shell reads it
+  without root, instead of the private support directory a release build can
+  never hand over. Retention is 20 MB with six rotated files; the platform
+  console mirror carries warnings and errors and a ten-second heartbeat, and
+  turns on with a `console-on` file in that directory or with the peek build, so
+  an ordinary run pays no console I/O.
+
+### Changed
+
+- A packaged build logs `warn` and above by default instead of `error` only: the
+  warnings are what a report from an unattended device is made of. Local builds
+  still log `debug`, and so does any build carrying the device's pairing token —
+  the owner's own devices record everything without being a different kind of
+  build. An explicit `log_level` or `PLAYHEADTV_LOG_LEVEL` still wins.
+
+- Every backend request is one line with the path, the query keys (never the
+  values), the status and the time it took.
+
 ### Fixed (client, web UI)
 
 - The "No programming" label no longer breaks inside a word. A twelve-minute

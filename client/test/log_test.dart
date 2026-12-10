@@ -45,13 +45,33 @@ void main() {
       expect(resolveLogLevel(env: 'loud', file: {'log_level': 'trace'}, fallback: LogLevel.info), LogLevel.trace);
     });
 
-    test('packaged builds default to error, local builds to debug', () {
-      expect(defaultLogLevelFor('1.4.0'), LogLevel.error);
+    test('packaged builds default to warn, local builds to debug', () {
+      expect(defaultLogLevelFor('1.4.0'), LogLevel.warn);
       expect(defaultLogLevelFor('0.0.0-dev'), LogLevel.debug);
-      expect(startupLogLevel(env: {}, file: {}, appVersion: '1.4.0', define: ''), LogLevel.error);
+      expect(startupLogLevel(env: {}, file: {}, appVersion: '1.4.0', define: ''), LogLevel.warn);
       expect(startupLogLevel(env: {}, file: {}, appVersion: '0.0.0-dev', define: ''), LogLevel.debug);
       expect(startupLogLevel(env: {'PLAYHEADTV_LOG_LEVEL': 'trace'}, file: {}, appVersion: '1.4.0', define: ''),
           LogLevel.trace);
+    });
+
+    test('a build carrying its own device token records everything by default', () {
+      // The owner's box: a packaged build, but built with the device's pairing
+      // token, so the full picture is what it should keep without a rebuild.
+      expect(
+        startupLogLevel(env: {}, file: {}, appVersion: '1.4.0', define: '', ownDevice: true),
+        LogLevel.debug,
+      );
+      // Everything explicit still wins over that default.
+      expect(
+        startupLogLevel(
+          env: {},
+          file: {'log_level': 'info'},
+          appVersion: '1.4.0',
+          define: '',
+          ownDevice: true,
+        ),
+        LogLevel.info,
+      );
     });
   });
 

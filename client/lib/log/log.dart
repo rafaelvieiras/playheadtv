@@ -41,11 +41,51 @@ class Log {
   static const maxMessageLength = 4000;
   static void Function(String line)? _extraSink;
 
+  /// Recent behaviour events, attached to every error line (see
+  /// `log/diag.dart`). Null when the diagnostics are off.
+  static List<String> Function()? trailProvider;
+
+  /// Notified of every line that is written, so a bounded trail can hold the
+  /// last few hundred without the app logging anything twice. Null when the
+  /// diagnostics are off.
+  static void Function(LogLevel at, String tag, String text)? lineSink;
+
+  /// How many trail lines an error line carries: the last minute is enough to
+  /// see the path, and a longer block hides the error itself.
+  static const trailLines = 12;
+
   /// Mirrors every line to [sink] as well (the file, when there is one).
   /// Installed by a peek build so `adb logcat` sees what the app logged on a
   /// device whose log file is not reachable; null in every normal build.
   static void mirrorTo(void Function(String line)? sink) {
     _extraSink = sink;
+  }
+
+  /// Where the console mirror goes and from which level. Null is off: writing to
+  /// `logcat` is real I/O on the writer's thread, so it is opt-in and it carries
+  /// only what a person reading a live stream wants — warnings, errors, and the
+  /// heartbeat the diagnostics send with [console].
+  static void Function(String line)? _consoleSink;
+  static LogLevel _consoleMinLevel = LogLevel.warn;
+
+  static void setConsoleMirror(
+    bool on, {
+    void Function(String line)? sink,
+    LogLevel minLevel = LogLevel.warn,
+  }) {
+    _consoleMinLevel = minLevel;
+    _consoleSink = on ? (sink ?? print) : null;
+  }
+
+  static bool get consoleMirrorOn => _consoleSink != null;
+
+  /// Writes one line to the console mirror only, never to the file: the
+  /// heartbeat of a live session, which would otherwise flood the file it is
+  /// meant to describe.
+  static void console(String line) {
+    try {
+      _consoleSink?.call(line);
+    } catch (_) {}
   }
 
   /// The level in force right now.
@@ -147,14 +187,39 @@ class Log {
       final stamp = DateTime.now().toUtc().toIso8601String();
       if (text.length > maxMessageLength) text = '${text.substring(0, maxMessageLength)}... (truncated)';
       final body = _redactor.redact(text).trimRight().replaceAll('\n', '\n    ');
-      final line = '$stamp ${at.label.toUpperCase().padRight(5)} [$tag] $body';
-      _tail.addLast(line);
-      while (_tail.length > tailCapacity) {
-        _tail.removeFirst();
-      }
-      _file?.add(line);
-      _extraSink?.call(line);
+      try {
+        lineSink?.call(at, tag, body);
+      } catch (_) {}
+      _push('$stamp ${at.label.toUpperCase().padRight(5)} [$tag] $body', at);
+      // An error is read long after it happened, by someone who was not there:
+      // the trail of what the app had just been asked to do turns "Exception"
+      // into a path to reproduce. Only on errors, so the cost is per failure.
+      if (at == LogLevel.error) _pushTrail(stamp);
     } catch (_) {}
+  }
+
+  static void _pushTrail(String stamp) {
+    final provider = trailProvider;
+    if (provider == null) return;
+    try {
+      final lines = provider();
+      if (lines.isEmpty) return;
+      final first = lines.length > trailLines ? lines.length - trailLines : 0;
+      for (var i = first; i < lines.length; i++) {
+        _push('$stamp ERROR [trail] ${_redactor.redact(lines[i])}');
+      }
+    } catch (_) {}
+  }
+
+  /// One finished line: memory tail, file, console mirror.
+  static void _push(String line, [LogLevel? at]) {
+    _tail.addLast(line);
+    while (_tail.length > tailCapacity) {
+      _tail.removeFirst();
+    }
+    _file?.add(line);
+    _extraSink?.call(line);
+    if (at != null && at.index <= _consoleMinLevel.index) _consoleSink?.call(line);
   }
 
   /// Writes what is queued. Completes when it is on its way to disk.
