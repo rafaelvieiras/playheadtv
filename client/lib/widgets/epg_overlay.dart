@@ -888,6 +888,7 @@ class EpgOverlayState extends State<EpgOverlay>
           from: from,
           to: to,
           ppm: ppm,
+          span: span,
           rowIndex: rowIndex,
           channelObj: channelObj,
           showTitles: showTitles,
@@ -931,6 +932,7 @@ class EpgOverlayState extends State<EpgOverlay>
         from: from,
         to: to,
         ppm: ppm,
+        span: span,
         rowIndex: rowIndex,
         channelObj: channelObj,
         showTitles: showTitles,
@@ -993,6 +995,7 @@ class EpgOverlayState extends State<EpgOverlay>
     required double from,
     required double to,
     required double ppm,
+    required double span,
     required int rowIndex,
     required PlayheadChannel channelObj,
     required bool showTitles,
@@ -1036,8 +1039,23 @@ class EpgOverlayState extends State<EpgOverlay>
                 }
               }
               if (hit == null) return const SizedBox.shrink();
+              // The row is laid out over a range wider than the surface that
+              // draws it (a tenth of a span on each side, so the pan cannot
+              // outrun what exists). A program that ends past the visible span
+              // therefore has a rect that runs off that surface, and this border
+              // — placed on the same rect — lost its right stroke to the clip: the
+              // frame read as open and the row looked like it never closed. The
+              // frame is held to the visible span, which is where the cell itself
+              // stops being drawn.
+              final frameRect = Rect.fromLTRB(
+                math.max(hit.rect.left, span * 0.1 * ppm),
+                hit.rect.top,
+                math.min(hit.rect.right, (span * 1.1) * ppm),
+                hit.rect.bottom,
+              );
+              if (frameRect.width <= 0) return const SizedBox.shrink();
               return Positioned.fromRect(
-                rect: hit.rect,
+                rect: frameRect,
                 child: IgnorePointer(
                   child: CustomPaint(
                     key: Key('epg-row-focus-${channelObj.id}'),
@@ -1068,15 +1086,29 @@ class EpgOverlayState extends State<EpgOverlay>
       ),
     );
     return ClipRect(
-      child: AnimatedBuilder(
-        animation: _hController,
-        // The cells are laid out from the left edge of the built range, not from
-        // the start of the window, so the scroll has to subtract that origin too.
-        builder: (context, child) => Transform.translate(
-          offset: Offset((from - _hCurrent) * ppm, 0),
-          child: child,
+      // The canvas is laid out over the built range, which is wider than the
+      // window it is shown through (a tenth of a span on each side). Left to the
+      // row's constraints it was squeezed to the window's width instead, so the
+      // last minutes of every row — a tenth of a span, eighteen minutes of a
+      // three-hour window — fell outside the surface and were never drawn: a
+      // cell ending there was cut, and the focus border placed on it lost its
+      // right stroke, which is the row that "does not close". The canvas keeps
+      // its own width and the scroll moves it under the window.
+      child: OverflowBox(
+        alignment: Alignment.topLeft,
+        minWidth: 0,
+        maxWidth: double.infinity,
+        child: AnimatedBuilder(
+          animation: _hController,
+          // The cells are laid out from the left edge of the built range, not
+          // from the start of the window, so the scroll has to subtract that
+          // origin too.
+          builder: (context, child) => Transform.translate(
+            offset: Offset((from - _hCurrent) * ppm, 0),
+            child: child,
+          ),
+          child: singleLayerProbe ? canvas : RepaintBoundary(child: canvas),
         ),
-        child: singleLayerProbe ? canvas : RepaintBoundary(child: canvas),
       ),
     );
   }

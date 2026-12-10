@@ -13,13 +13,21 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ### Fixed
 
-- The guide keeps the program under the focus inside the visible span. The rows
-  carry an hour of programs past the loaded window (so a program crossing the
-  window end is drawn whole), but the scroll itself was limited by that window:
-  a program ending after it could never be brought into view, so the focus landed
-  on the cell and its right border stayed outside the row. The row looked like it
-  ran off the screen and never closed, and one more arrow appeared to fix it
-  because the next slice had arrived in between.
+- The guide draws every minute of its span. A row is laid out over a range wider
+  than the window it is seen through (a tenth of a span on each side, so the scroll
+  cannot outrun what exists), but that range was being squeezed to the window's
+  width instead: the last eighteen minutes of every row of a three-hour window fell
+  outside the surface that draws it and were never painted. A program ending there
+  was cut, and the focus border placed on that same rect lost its right stroke, so
+  the row looked like it ran off the screen and never closed. One more arrow brought
+  it back because the scroll moved the cell into the part that was drawn.
+- The scroll reaches the program under the focus even when it ends past the loaded
+  window. The rows carry an hour of lookahead (so a program crossing the window end
+  is drawn whole), but the scroll was limited by the window itself, and such a
+  program could not be brought fully into view.
+- The focus frame is drawn inside the cell. Its stroke was centred on the cell's
+  rect, so half of it lay outside; a frame on the last cell of the span lost a side
+  to the clip and read as open.
 
 ## [0.9.7] - 2026-12-09 (client)
 

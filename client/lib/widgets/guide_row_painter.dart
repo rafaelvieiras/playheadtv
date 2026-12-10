@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../epg_guide.dart';
@@ -273,12 +275,20 @@ class GuideFocusBorderPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final rect = Rect.fromLTWH(0, 0, size.width, size.height);
+    // The stroke is centred on the path, so half of it would sit outside the
+    // cell. A program whose end the scroll aligned to the right edge of the span
+    // then lost the outer half of its right stroke to the clip and the frame read
+    // as open — the row looked like it ran off the screen and never closed, and
+    // one more arrow brought it back. Inset by half the stroke: the frame is still
+    // the cell's frame, and no side can be clipped away.
+    final stroke = 3 * scale;
+    final inset = math.min(stroke / 2, math.min(size.width, size.height) / 2);
+    final rect = Rect.fromLTWH(0, 0, size.width, size.height).deflate(inset);
     canvas.drawRRect(
       RRect.fromRectAndRadius(rect, Radius.circular(4 * scale)),
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 3 * scale
+        ..strokeWidth = stroke
         ..color = Colors.white,
     );
   }
