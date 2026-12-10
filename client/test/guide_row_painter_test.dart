@@ -83,4 +83,65 @@ void main() {
     expect(aired.isEndedAt(now), isTrue);
     expect(ahead.isEndedAt(now), isFalse);
   });
+  test('a "No programming" cell breaks at its space instead of inside the word', () {
+    GuideRowPainter.clearTitleCache();
+    // Twelve minutes across a television's guide leaves about 35 logical pixels
+    // of text: "programming" alone does not fit, and the two-line layout broke it
+    // where the room ran out ("No progr" over "amming"). The label breaks at its
+    // own space instead, so the second line is cut at its end like any long word.
+    final start = now.subtract(const Duration(minutes: 5));
+    final filler = EpgEntry(
+      id: 'np',
+      kind: 'fallback',
+      catalogItemId: 'ident',
+      startAt: start,
+      endAt: start.add(const Duration(seconds: 5)),
+    );
+    final nothingScheduled = GuideCell(filler)
+      ..noProgramming = true
+      ..displayEnd = start.add(const Duration(minutes: 12));
+    final cell = PaintedCell(
+      channelId: 'c0',
+      entryId: filler.id,
+      col: 0,
+      cell: nothingScheduled,
+      rect: const Rect.fromLTWH(0, 4, 51, 40),
+      title: nothingScheduled.displayTitle,
+      showsTitle: true,
+    );
+    expect(cell.title, noProgrammingLabel);
+    expect(() => paint(painterOf([cell])), returnsNormally);
+    expect(
+      GuideRowPainter.titleCacheTexts,
+      contains('No\nprogramming'),
+      reason: 'the label is broken at its space, not inside the word',
+    );
+
+    // A cell wide enough for the whole label keeps it on one line: a long block
+    // of airtime with nothing scheduled is not an excuse for a broken one.
+    final wideCell = PaintedCell(
+      channelId: 'c0',
+      entryId: filler.id,
+      col: 1,
+      cell: nothingScheduled,
+      rect: const Rect.fromLTWH(60, 4, 400, 40),
+      title: nothingScheduled.displayTitle,
+      showsTitle: true,
+    );
+    GuideRowPainter.clearTitleCache();
+    expect(() => paint(painterOf([wideCell])), returnsNormally);
+    expect(GuideRowPainter.titleCacheTexts, [noProgrammingLabel]);
+
+    final long = cellOf(
+      program(now, const Duration(minutes: 12), title: 'A Program Title That Does Not Fit'),
+      const Rect.fromLTWH(0, 4, 51, 40),
+    );
+    GuideRowPainter.clearTitleCache();
+    expect(() => paint(painterOf([long])), returnsNormally);
+    expect(
+      GuideRowPainter.titleCacheTexts,
+      ['A Program Title That Does Not Fit'],
+      reason: 'a program keeps its own text and is ellipsized',
+    );
+  });
 }

@@ -560,7 +560,10 @@ export function GuideGrid({
                             {ENTRY_KIND_LABELS[entry.kind]}
                           </span>
                         )}
-                        <span className="truncate text-sm">{info?.title}</span>
+                        {/* A "No programming" cell can be twelve minutes wide, where
+                            the label only fits one size down; it is a note, not a
+                            title, so it takes the smaller size there. */}
+                        <span className={`truncate ${cell.noProgramming ? 'text-xs' : 'text-sm'}`}>{info?.title}</span>
                         <span className="truncate text-xs tabular-nums text-muted-foreground">
                           {info?.timeText}
                           {clips > 0 && ` · ${clips} ${clips === 1 ? 'clip' : 'clips'}`}

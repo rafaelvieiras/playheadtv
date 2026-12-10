@@ -1522,25 +1522,31 @@ class EpgOverlayState extends State<EpgOverlay>
     // Airtime with nothing scheduled carries no catalog metadata: the panel
     // shows the label, the channel and the times, nothing else.
     final chips = <Widget>[
+      // Codec, year and score belong to the clip the cell happens to hold, and a
+      // cell with nothing scheduled holds five seconds of filler: those chips
+      // would describe the ident, not the airtime. Only its length is real.
       if (!cell.noProgramming && entry.productionYear != null)
         _detailChip(
           '${entry.productionYear}',
           fontSize: chipSize,
           key: const Key('epg-details-year'),
         ),
-      if (entry.contentRating != null && entry.contentRating!.isNotEmpty)
+      if (!cell.noProgramming &&
+          entry.contentRating != null &&
+          entry.contentRating!.isNotEmpty)
         _detailChip(
           entry.contentRating!,
           fontSize: chipSize,
           key: const Key('epg-details-rating'),
         ),
-      if (videoLabel(entry.videoCodec, entry.height) != null)
+      if (!cell.noProgramming && videoLabel(entry.videoCodec, entry.height) != null)
         _detailChip(
           videoLabel(entry.videoCodec, entry.height)!,
           fontSize: chipSize,
           key: const Key('epg-details-video'),
         ),
-      if (audioLabel(entry.audioCodec, entry.audioChannels) != null)
+      if (!cell.noProgramming &&
+          audioLabel(entry.audioCodec, entry.audioChannels) != null)
         _detailChip(
           audioLabel(entry.audioCodec, entry.audioChannels)!,
           fontSize: chipSize,
@@ -1551,7 +1557,9 @@ class EpgOverlayState extends State<EpgOverlay>
         fontSize: chipSize,
         key: const Key('epg-details-duration'),
       ),
-      if (entry.communityRating != null && entry.communityRating! > 0)
+      if (!cell.noProgramming &&
+          entry.communityRating != null &&
+          entry.communityRating! > 0)
         _detailChip(
           '\u2605 ${entry.communityRating!.toStringAsFixed(1)}',
           fontSize: chipSize,

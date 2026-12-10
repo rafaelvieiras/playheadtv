@@ -7,6 +7,7 @@
 // bar belongs between the two times it describes, not across the whole panel.
 import 'guide_paint_probe.dart';
 import 'package:client/cache/schedule_cache.dart';
+import 'package:client/epg_guide.dart' show noProgrammingLabel;
 import 'package:client/playhead_api.dart';
 import 'package:client/ui/form_factor.dart';
 import 'package:client/ui/guide_metrics.dart';
@@ -187,4 +188,51 @@ void main() {
     // backdrop) must show none, and no poster in its place.
     expect(art, findsNothing);
   });
+  testWidgets('a cell with nothing scheduled carries times and channel, not the clip it holds', (tester) async {
+    // The cell stands for airtime, and the clip inside it is five seconds of an
+    // ident: its codec, its year and its score describe the filler, not what the
+    // channel is doing. Only the length of the block is real.
+    final cache = ScheduleCache.inMemory(clock: () => now);
+    cache.replaceChannels(channels);
+    EpgEntry filler(String channel, int n) => EpgEntry(
+      id: '$channel-f$n',
+      kind: 'fallback',
+      catalogItemId: 'ident',
+      startAt: now.add(Duration(minutes: 30 * n - 30)),
+      endAt: now.add(Duration(minutes: 30 * n - 29)),
+      title: 'Ident',
+      videoCodec: 'hevc',
+      height: 720,
+      audioCodec: 'aac',
+      audioChannels: 2,
+      productionYear: 2001,
+      communityRating: 8.5,
+    );
+    cache.applySnapshot({
+      for (final c in channels)
+        c.id: [
+          EpgEntry(
+            id: '${c.id}-p',
+            kind: 'program',
+            catalogItemId: 'item',
+            startAt: now.subtract(const Duration(minutes: 40)),
+            endAt: now.subtract(const Duration(minutes: 30)),
+            title: 'Before',
+          ),
+          // Thirty minutes of back-to-back filler: well past the ten-minute
+          // attribution cap, so the guide draws one block and no program.
+          for (var n = 0; n < 30; n++) filler(c.id, n),
+        ],
+    }, from: now.subtract(const Duration(hours: 3)));
+    addTearDown(cache.close);
+    await pumpGuide(tester, cache);
+
+    expect(find.text(noProgrammingLabel), findsWidgets);
+    expect(find.byKey(const Key('epg-details-duration')), findsOneWidget);
+    expect(find.byKey(const Key('epg-details-video')), findsNothing);
+    expect(find.byKey(const Key('epg-details-audio')), findsNothing);
+    expect(find.byKey(const Key('epg-details-year')), findsNothing);
+    expect(find.byKey(const Key('epg-details-score')), findsNothing);
+  });
+
 }

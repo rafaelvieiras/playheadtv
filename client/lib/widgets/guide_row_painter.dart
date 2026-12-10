@@ -112,6 +112,42 @@ class GuideRowPainter extends CustomPainter {
   // each there. The same program at the same width comes back on the next row or
   // the next open, so the laid-out paragraph is kept instead of reshaped.
   static final Map<String, TextPainter> _titles = {};
+  static final Map<String, double> _widths = {};
+
+  /// The width [text] needs on one line, so a caller can ask whether a cell is
+  /// wide enough for it before choosing how to break it.
+  static double _widthOf(String text, TextStyle style, TextScaler scaler) {
+    final key = '${style.fontSize}|${style.fontFamily}|${style.height}|'
+        '${style.letterSpacing}|${scaler.scale(100)}|$text';
+    final held = _widths[key];
+    if (held != null) return held;
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: style),
+      maxLines: 1,
+      textDirection: TextDirection.ltr,
+      textScaler: scaler,
+    )..layout();
+    final width = painter.width;
+    painter.dispose();
+    if (_widths.length > 600) _widths.remove(_widths.keys.first);
+    _widths[key] = width;
+    return width;
+  }
+
+  /// [text] with its first space turned into a line break: what a
+  /// "No programming" label gets when the cell is narrower than the label.
+  ///
+  /// A word wider than the cell does not wrap at the space it follows — the
+  /// layout breaks it wherever it runs out of room, which read "No progr" over
+  /// "amming" in a twelve-minute cell, and the two lines did fit, so nothing was
+  /// ever reported as truncated. Forced at the space, the cell reads "No" over
+  /// "progr…": the label is still a label, cut only where a label is allowed to
+  /// be cut.
+  static String _brokenAtSpace(String text) {
+    final space = text.indexOf(' ');
+    if (space <= 0) return text;
+    return '${text.substring(0, space)}\n${text.substring(space + 1)}';
+  }
 
   static TextPainter _titleOf(String text, double width, TextStyle style, TextScaler scaler) {
     final key = '${width.round()}|${style.fontSize}|${style.fontFamily}|${style.height}|'
@@ -132,10 +168,19 @@ class GuideRowPainter extends CustomPainter {
   }
 
   @visibleForTesting
-  static void clearTitleCache() => _titles.clear();
+  static void clearTitleCache() {
+    _titles.clear();
+    _widths.clear();
+  }
 
   @visibleForTesting
   static int get titleCacheSize => _titles.length;
+
+  /// The text of every paragraph laid out since the cache was cleared, so a
+  /// test can assert what a cell really wrote (not just that it painted).
+  @visibleForTesting
+  static List<String> get titleCacheTexts =>
+      _titles.keys.map((k) => k.substring(k.lastIndexOf('|') + 1)).toList();
 
   /// The box painter Flutter itself used for a cell, kept per variant: the whole
   /// point of this change is that the picture did not move, and imitating
@@ -187,7 +232,17 @@ class GuideRowPainter extends CustomPainter {
       // paints it across its neighbours. Nothing is drawn that cannot fit.
       final titleWidth = content.width - 16 * scale;
       if (showTitles && c.showsTitle && c.title.isNotEmpty && titleWidth >= 8) {
-        final text = _titleOf(c.title, titleWidth, titleStyle, textScaler);
+        // A cell with nothing scheduled is labelled "No programming", and a
+        // narrow cell cannot hold that label on one line: left to wrap, the
+        // layout breaks "programming" wherever the room runs out ("No progr"
+        // over "amming") because breaking inside the word still gives two lines
+        // that fit. That label, and only that label, is measured first and
+        // broken at its own space when it has to be. A program keeps its text
+        // and its ellipsis.
+        final text = c.cell.noProgramming &&
+                _widthOf(c.title, titleStyle, textScaler) > titleWidth
+            ? _titleOf(_brokenAtSpace(c.title), titleWidth, titleStyle, textScaler)
+            : _titleOf(c.title, titleWidth, titleStyle, textScaler);
         text.paint(
           canvas,
           Offset(content.left + 8 * scale, content.top + (content.height - text.height) / 2),

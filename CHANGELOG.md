@@ -11,6 +11,18 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+### Fixed (client, web UI)
+
+- The "No programming" label no longer breaks inside a word. A twelve-minute
+  block leaves about 35 logical pixels of text on a television, and the layout
+  broke "programming" wherever the room ran out — the cell read "No progr" over
+  "amming", and it was not reported as truncated because the two lines did fit.
+  The label is now measured first and, when the cell is narrower than it, broken
+  at its own space: "No" over "progra…".
+- The details panel of a cell with nothing scheduled no longer shows the codec,
+  year, rating and score chips. Those describe the five-second ident the cell
+  happens to hold, not the airtime; only the block's length is real.
+
 ## [0.10.0] - 2026-12-10 (client)
 
 ### Changed

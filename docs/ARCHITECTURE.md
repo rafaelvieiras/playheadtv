@@ -2608,7 +2608,12 @@ the proposal" produces a collection.
   are ONE run, a neighbour absorbs a run whole and only when the whole run fits
   in `fallbackAttributionCap` (10 minutes), and a longer run — airtime no
   programme can be stretched over — is one cell titled "No programming" across
-  the whole run (`GuideCell.noProgramming`), not a cell per clip. The run matters
+  the whole run (`GuideCell.noProgramming`), not a cell per clip. That label is the
+  one title measured before it is laid out: a narrow cell cannot hold "No
+  programming" on one line, and wrapping broke the second word wherever the room
+  ran out ("No progr" over "amming") without the paragraph ever reporting itself
+  truncated, since both lines did fit. Narrower than the label, the cell gets it
+  broken at its own space, the long word ellipsized like any other. The run matters
   because a channel with nothing scheduled airs a short ident back to back: a
   90-minute hole is nine hundred cells of it, each with the ident's title, and the
   guide then reads as the ident having been programmed. The displayed span is separate from the

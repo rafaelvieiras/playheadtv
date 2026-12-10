@@ -2,6 +2,9 @@
 <html lang="en" class="dark">
   <head>
     <meta charset="UTF-8" />
+    <!-- The SPA is served under /admin/, so every asset path has to say so: a
+         root-relative path is outside the suffix the server opens up and answers
+         401, which is what once left the tab with no icon. -->
     <link rel="icon" type="image/png" sizes="64x64" href="/admin/brand/icon-64.png" />
     <link rel="apple-touch-icon" sizes="192x192" href="/admin/brand/icon-192.png" />
     <link rel="manifest" href="/admin/manifest.webmanifest" />
@@ -9,21 +12,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Playhead TV — Admin</title>
     <meta name="description" content="Playhead TV: channels, programming and library for a simulated linear TV." />
+    <script type="module" crossorigin src="/admin/assets/index-D-78jxqz.js"></script>
+    <link rel="stylesheet" crossorigin href="/admin/assets/index-DbDX-nvi.css">
   </head>
-  <body style="margin:0;background:#050b14;color:#e8eef7;font:16px/1.6 system-ui,sans-serif">
-    <main style="max-width:34rem;margin:12vh auto;padding:0 1.5rem">
-      <h1 style="font-size:1.25rem">The admin UI is not built in this copy</h1>
-      <p style="color:#9fb0c6">
-        This file is the placeholder a source checkout carries, so that <code>go build</code> and
-        <code>go test</code> work without Node. The real page comes from the web UI build.
-      </p>
-      <pre style="background:#0b1420;padding:.9rem 1rem;border-radius:10px;overflow-x:auto"><code>cd webui
-npm ci
-npm run build</code></pre>
-      <p style="color:#9fb0c6">
-        The build writes <code>backend/internal/webui/dist/</code>, and the Go binary embeds it. Rebuild the
-        server afterwards: <code>go build ./cmd/server</code>. The published image does this already.
-      </p>
-    </main>
+  <body>
+    <div id="root"></div>
   </body>
 </html>
