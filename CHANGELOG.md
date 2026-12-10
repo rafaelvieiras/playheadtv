@@ -11,6 +11,8 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+## [0.10.1] - 2026-12-10 (client)
+
 ### Added
 
 - The host's own Media3 player (`video_engine: media3`, Android only, opt-in).
@@ -64,6 +66,10 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 - The details panel of a cell with nothing scheduled no longer shows the codec,
   year, rating and score chips. Those describe the five-second ident the cell
   happens to hold, not the airtime; only the block's length is real.
+- A unit that only one engine can play no longer hides why. The viewer keeps
+  the plain sentence, but the engine's own error was being dropped, so the log
+  said the same thing as the screen and a device-specific failure left no
+  evidence. It now goes to the log at debug level, next to the unit id.
 
 ## [0.10.0] - 2026-12-10 (client)
 
