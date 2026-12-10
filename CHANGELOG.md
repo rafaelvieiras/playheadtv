@@ -13,6 +13,16 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ### Added
 
+- The host's own Media3 player (`video_engine: media3`, Android only, opt-in).
+  The `video_player` plugin cannot take a second source, cannot be told a
+  read-ahead window, does not list subtitle tracks and reports none of the
+  counters that say whether the picture is keeping up. This player does all four:
+  dropped video frames and audio underruns reach the diagnostics sample, the
+  app's buffer tuning becomes Media3's load control, subtitle tracks are listed
+  for stream rules and the track picker, and a single source, a `pair` and an app
+  asset go through one session. The plugin's engine stays the default until a
+  device has approved this one.
+
 - Diagnostics that answer what a television cannot tell you. A sample a second
   records the engine's state, the media clock against the wall clock, the frame
   counters of the last second and what is playing; a 250 ms watchdog notices the

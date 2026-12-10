@@ -12,6 +12,7 @@
 import 'package:flutter/widgets.dart';
 
 import 'exo_video_engine.dart';
+import 'media3_engine.dart';
 import 'fvp_video_engine.dart';
 
 /// A point-in-time snapshot of a playback. Cheap to read; never cached by the
@@ -36,6 +37,16 @@ class PlaybackState {
   /// being opened again.
   final bool hasError;
 
+  /// Video frames the engine dropped since the playback opened, or null when the
+  /// engine cannot say (the `video_player` plugin cannot). A picture that drops
+  /// frames is the first sign of an audio/video pair drifting apart, and it never
+  /// shows up as an error.
+  final int? droppedVideoFrames;
+
+  /// Times the audio sink asked for samples and had none: audible as a click or
+  /// a gap, invisible everywhere else.
+  final int? audioUnderruns;
+
   const PlaybackState({
     this.isInitialized = false,
     this.isPlaying = false,
@@ -46,6 +57,8 @@ class PlaybackState {
     this.size = Size.zero,
     this.volume = 1,
     this.hasError = false,
+    this.droppedVideoFrames,
+    this.audioUnderruns,
   });
 
   static const PlaybackState uninitialized = PlaybackState();
@@ -254,8 +267,13 @@ enum VideoEngineKind {
   /// libmdk through `fvp`: every platform.
   fvp,
 
-  /// ExoPlayer (Media3): Android only.
+  /// ExoPlayer (Media3) through the `video_player` plugin: Android only.
   exo,
+
+  /// ExoPlayer (Media3) through the host's own player (`Media3Players.kt`):
+  /// Android only. It takes a read-ahead window, reports dropped frames and
+  /// audio underruns, and lists subtitle tracks — the plugin does none of that.
+  media3,
 }
 
 /// Which engine a setting asks for. [requested] is the value of the
@@ -278,6 +296,11 @@ VideoEngineKind resolveVideoEngineKind(
       if (isAndroid) return VideoEngineKind.exo;
       onFallback?.call('the ExoPlayer engine only exists on Android');
       return VideoEngineKind.fvp;
+    case 'media3':
+    case 'host':
+      if (isAndroid) return VideoEngineKind.media3;
+      onFallback?.call('the host Media3 engine only exists on Android');
+      return VideoEngineKind.fvp;
     default:
       onFallback?.call('unknown video engine "$requested"');
       return VideoEngineKind.fvp;
@@ -290,8 +313,10 @@ String videoEngineLabel(VideoEngineKind saved, {required VideoEngine running}) {
   final name = switch (saved) {
     VideoEngineKind.fvp => 'Default (libmdk)',
     VideoEngineKind.exo => 'ExoPlayer',
+    VideoEngineKind.media3 => 'ExoPlayer (host player)',
   };
   final active = switch (running) {
+    Media3Engine() => VideoEngineKind.media3,
     ExoVideoEngine() => VideoEngineKind.exo,
     _ => VideoEngineKind.fvp,
   };
@@ -304,6 +329,7 @@ void selectVideoEngine(VideoEngineKind kind) =>
     useVideoEngine(switch (kind) {
       VideoEngineKind.fvp => FvpVideoEngine(),
       VideoEngineKind.exo => ExoVideoEngine(),
+      VideoEngineKind.media3 => Media3Engine(),
     });
 
 /// Replaces the engine (a test double, or a platform choice made at startup);

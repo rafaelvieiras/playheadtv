@@ -5254,6 +5254,8 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
         bufferedAheadMs: ahead == null
             ? null
             : (ahead - state.position).inMilliseconds,
+        droppedVideoFrames: state.droppedVideoFrames,
+        skippedAudioBuffers: state.audioUnderruns,
       );
     } catch (_) {
       return null;

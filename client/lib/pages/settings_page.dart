@@ -169,7 +169,12 @@ class _SettingsPageState extends State<SettingsPage> {
   void _toggleVideoEngine() {
     final settings = _settings;
     if (settings == null) return;
-    final next = _savedVideoEngine == VideoEngineKind.exo ? VideoEngineKind.fvp : VideoEngineKind.exo;
+    // The order the row steps through: the default first, then the plugin's
+    // ExoPlayer, then the host's own player (the one that reports dropped frames
+    // and takes a read-ahead window).
+    const order = [VideoEngineKind.fvp, VideoEngineKind.exo, VideoEngineKind.media3];
+    final at = order.indexOf(_savedVideoEngine);
+    final next = order[(at + 1) % order.length];
     unawaited(settings.setVideoEngine(next.name).then((_) {
       if (mounted) setState(() {});
     }));

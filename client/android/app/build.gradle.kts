@@ -55,4 +55,7 @@ dependencies {
     // is not on this module's compile classpath. Same version the plugin
     // resolves, so the app never ships two overlapping Media3 trees.
     implementation("androidx.media3:media3-exoplayer:1.9.2")
+    // HLS is its own artifact: a channel is an `.m3u8` playlist, and the default
+    // media source factory cannot open one without it.
+    implementation("androidx.media3:media3-exoplayer-hls:1.9.2")
 }

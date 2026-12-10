@@ -37,6 +37,10 @@ class MainActivity : FlutterActivity() {
         // A plugin's `pair` answer is two addresses; the `video_player` plugin
         // opens one per player, so the app builds that player here.
         PairedVideos(applicationContext, flutterEngine.renderer, flutterEngine.dartExecutor.binaryMessenger)
+        // The app's own Media3 player (see Media3Players.kt): one source or a
+        // pair, with the read-ahead window and the counters the plugin cannot
+        // give. Its engine is opt-in until a device has approved it.
+        Media3Players(applicationContext, flutterEngine.renderer, flutterEngine.dartExecutor.binaryMessenger)
         // Whether this device can decode a format at all, asked before a player
         // is built for it (see CodecProbe.kt and lib/video/playback_capability.dart).
         CodecProbe(flutterEngine.dartExecutor.binaryMessenger)

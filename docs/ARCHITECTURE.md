@@ -3273,9 +3273,11 @@ The client talks to the video engine only through `lib/video/video_engine.dart`:
   whether the player offers `pair` at all (`pluginPlaybackModes`). `ExoVideoEngine`
   reports true as well, through a player of its own — see "Paired playback on
   Android" below.
-- Two implementations exist, both in `lib/video/`: `FvpVideoEngine` (libmdk,
-  every platform, the default) and `ExoVideoEngine` (ExoPlayer/Media3 through
-  `video_player_android`, Android only; see "ExoPlayer engine" below). They share
+- Three implementations exist, all in `lib/video/`: `FvpVideoEngine` (libmdk,
+  every platform, the default), `ExoVideoEngine` (ExoPlayer/Media3 through
+  `video_player_android`, Android only; see "ExoPlayer engine" below) and
+  `Media3Engine` (the host's own Media3 player, Android only; see "The host's own
+  Media3 player" below). They share
   `ControllerPlayback`, the playback control, state and view on top of the
   `video_player` plugin's controller. Only `lib/video/` imports `fvp` or
   `video_player`; `test/video_engine_boundary_test.dart` fails when anything else
@@ -3315,6 +3317,52 @@ user:
 - **No GL queue.** The serialization around create/dispose is libmdk's problem
   (process-global GL threads) and stays in `FvpVideoEngine`; ExoPlayer instances
   are independent.
+
+### The host's own Media3 player
+
+`Media3Engine` is the same ExoPlayer as `ExoVideoEngine`, but the app builds the
+player itself (`client/android/app/src/main/kotlin/.../Media3Players.kt`, channel
+`playheadtv/media3`) instead of going through `video_player_android`. It exists
+because four things the app needs on a television are not expressible in that
+plugin's API, and three of them are the only evidence an audio/video problem
+leaves behind:
+
+- **Dropped video frames and audio underruns.** Media3 reports both through its
+  analytics listener; the plugin reports neither. A picture that drops frames and
+  a sound card that asks for samples and finds none are a playback that is about
+  to look or sound wrong, and neither is an error — nothing else in the app can
+  see them. They travel in `PlaybackState.droppedVideoFrames` /
+  `PlaybackState.audioUnderruns` (null on an engine that cannot count, which is
+  every other one) and from there into the diagnostics sample.
+- **The read-ahead window.** `tune(PlaybackTuning)` becomes a `DefaultLoadControl`
+  with the app's four numbers. Media3 reads it when the player is built, and the
+  app tunes before it opens, so it lands; a tuning after the open is kept for the
+  next playback instead of being dropped silently (the plugin ignores it
+  entirely).
+- **The subtitle track list.** `Media3Engine` lists `C.TRACK_TYPE_TEXT` groups
+  with their language and label, which is what a stream rule matching a subtitle
+  language and the OSD's track picker need. Nothing here draws the cues: the app
+  paints its own overlays, and a caption renderer inside the player would draw
+  over the picture without the app knowing. `selectSubtitles` therefore records
+  the choice (and enables text selection on the player) while the app shows what
+  it selects.
+- **One player, every shape.** A single URL, a plugin's `pair` (merged with
+  `MergingMediaSource`, as `PairedVideos.kt` already did) and an app asset go
+  through the same session, so the pair path stops being a second implementation
+  to keep in step.
+
+What it keeps from the pair player, because those are the parts that were proved
+on a device: the texture comes from `SurfaceProducer` and the host owns it; audio
+focus is not requested (`handleAudioFocus = false`) since the crossfade fades two
+players itself; `create` answers only when the media is ready, with the track
+lists in the answer; state arrives as samples every 200 ms and at every change;
+and the position still passes through `PlayheadClock`.
+
+Choosing it: `video_engine: media3` (or `host`) in the config, or Settings ->
+"Video player" on Android, which steps through `fvp` -> `exo` -> `media3`. It is
+**opt-in**: the plugin's engine is the one every shipped build has played with,
+and a player is the last thing to swap without a device in hand. A device run is
+what promotes it.
 
 ### Paired playback on Android
 
