@@ -11,6 +11,8 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+## [0.10.2] - 2026-12-10 (client)
+
 ### Added
 
 - The decoder priority is replaceable without a build. A desktop segfaulted
