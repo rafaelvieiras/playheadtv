@@ -265,27 +265,58 @@ class GuideProgressPainter extends CustomPainter {
 /// repainting a whole row of text — on a press that also crossed the built window,
 /// twice. Here a press paints one rounded rectangle, and the row is left alone
 /// unless the window itself changed (docs/PERFORMANCE.md).
+///
+/// The frame marks what the viewer sees of the cell, so it is the cell cut to the
+/// visible window, not the cell cut to the drawn range. The two are not the same:
+/// a cell that runs past the right edge of the window is drawn to the end of its
+/// minutes, and a frame placed on that rect puts its right stroke outside the
+/// window, where nobody sees it — the frame reads as open and the row looks like
+/// it never closes. Cutting the frame to the window instead puts the stroke on
+/// the edge of the screen, and the frame closes there. [windowStart] is read at
+/// paint time because the window moves with the scroll while the cell does not.
 class GuideFocusBorderPainter extends CustomPainter {
-  GuideFocusBorderPainter({required this.col, required this.scale, super.repaint});
+  GuideFocusBorderPainter({
+    required this.col,
+    required this.scale,
+    this.cell,
+    this.windowStart,
+    this.spanPx,
+    super.repaint,
+  });
 
   /// The column this border is drawn over. Read by the tests, which used to look
   /// for the border among the cells the row painted.
   final int col;
   final double scale;
 
+  /// The focused cell, in the row's own coordinates. Null when nothing is
+  /// focused, and then nothing is painted.
+  final Rect? cell;
+
+  /// Where the visible window starts in the row's coordinates, at paint time.
+  final double Function()? windowStart;
+
+  /// The width of the visible window.
+  final double? spanPx;
+
   @override
   void paint(Canvas canvas, Size size) {
-    // The stroke is centred on the path, so half of it would sit outside the
-    // cell. A program whose end the scroll aligned to the right edge of the span
-    // then lost the outer half of its right stroke to the clip and the frame read
-    // as open — the row looked like it ran off the screen and never closed, and
-    // one more arrow brought it back. Inset by half the stroke: the frame is still
-    // the cell's frame, and no side can be clipped away.
+    final rect = cell;
+    if (rect == null) return;
     final stroke = 3 * scale;
-    final inset = math.min(stroke / 2, math.min(size.width, size.height) / 2);
-    final rect = Rect.fromLTWH(0, 0, size.width, size.height).deflate(inset);
+    // The stroke is centred on the path: half of it would fall outside whatever
+    // the frame is cut to. Inset by half, so a frame that ends on the edge of the
+    // window still shows its whole right side instead of half of it.
+    final inset = stroke / 2;
+    final from = windowStart?.call() ?? 0;
+    final width = spanPx ?? size.width;
+    final left = math.max(rect.left, from + inset);
+    final right = math.min(rect.right, from + width - inset);
+    final top = rect.top + inset;
+    final bottom = rect.bottom - inset;
+    if (right - left < stroke || bottom - top < stroke) return;
     canvas.drawRRect(
-      RRect.fromRectAndRadius(rect, Radius.circular(4 * scale)),
+      RRect.fromLTRBR(left, top, right, bottom, Radius.circular(4 * scale)),
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = stroke
@@ -294,5 +325,6 @@ class GuideFocusBorderPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(GuideFocusBorderPainter old) => old.scale != scale || old.col != col;
+  bool shouldRepaint(GuideFocusBorderPainter old) =>
+      old.scale != scale || old.col != col || old.cell != cell || old.spanPx != spanPx;
 }

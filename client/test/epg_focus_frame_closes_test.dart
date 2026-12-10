@@ -159,4 +159,120 @@ void main() {
           'span x=${top.$2}..${top.$3}, midY=$midY',
     );
   });
+
+  testWidgets('a frame on a program that runs past the window closes on the edge', (
+    tester,
+  ) async {
+    // The frame is the cell cut to the visible window, and the window is not
+    // where the rows were built: scrolling moves the window over rows that still
+    // carry the range they were built for, so a frame cut to that range stays
+    // behind and lands inside the cell. On the box (2026-12-09) the last program
+    // of a row showed the frame closing a quarter of the way into it.
+    final films = [PlayheadChannel(id: 'long', number: 2, name: 'Films')];
+    final cache = ScheduleCache.inMemory(clock: () => now)
+      ..replaceChannels(films);
+    EpgEntry entry(String id, String title, int startMin, int endMin) => EpgEntry(
+      id: id,
+      kind: 'program',
+      catalogItemId: 'item-$id',
+      startAt: now.add(Duration(minutes: startMin)),
+      endAt: now.add(Duration(minutes: endMin)),
+      title: title,
+      itemKind: 'movie',
+    );
+    cache.applySnapshot({
+      'long': [
+        entry('film', 'The long film', -30, 400),
+        entry('c', 'After', 400, 460),
+      ],
+    }, from: now.subtract(const Duration(hours: 6)));
+
+    tester.view.physicalSize = const Size(1920, 1080);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    final guide = GlobalKey();
+    await tester.pumpWidget(
+      MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: ThemeData.dark(),
+        builder: (context, child) =>
+            ClientFormFactorHost(child: UiScaleHost(child: child!)),
+        home: RepaintBoundary(
+          key: guide,
+          child: Scaffold(
+            body: EpgOverlay(
+              key: const Key('epg'),
+              channels: films,
+              cache: cache,
+              currentChannelId: 'long',
+              onSelectLiveChannel: (_) {},
+              onClose: () {},
+              clock: () => now,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+
+    final state = tester.state<EpgOverlayState>(find.byKey(const Key('epg')));
+    final rowRect = tester.getRect(find.byKey(const Key('epg-row-long')));
+    // The film is on air, so it opens under the focus; the program runs four
+    // hours past the window, so it always crosses the right edge.
+    state.panTime(-60, 10);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    final boundary = tester.renderObject(find.byKey(guide)) as RenderRepaintBoundary;
+    final bytes = await tester.runAsync(() async {
+      final image = await boundary.toImage();
+      final data = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+      return (data!.buffer.asUint8List(), image.width, image.height);
+    });
+    final data = bytes!.$1;
+    final w = bytes.$2;
+    final h = bytes.$3;
+    bool whiteAt(int x, int y) {
+      if (x < 0 || x >= w || y < 0 || y >= h) return false;
+      final i = (y * w + x) * 4;
+      return data[i] > 235 && data[i + 1] > 235 && data[i + 2] > 235;
+    }
+
+    final rowTop = rowRect.top.floor();
+    final rowBottom = rowRect.bottom.ceil();
+    final long = <(int, int, int)>[];
+    for (var y = rowTop; y < rowBottom; y++) {
+      var runStart = -1;
+      for (var x = 0; x <= w; x++) {
+        final on = x < w && whiteAt(x, y);
+        if (on && runStart < 0) runStart = x;
+        if (!on && runStart >= 0) {
+          if (x - runStart > 150) long.add((y, runStart, x - 1));
+          runStart = -1;
+        }
+      }
+    }
+    expect(long, isNotEmpty, reason: 'no frame strokes found');
+    final top = long.first;
+    final bottom = long.lastWhere(
+      (r) => (r.$2 - top.$2).abs() < 10 && r.$1 > top.$1,
+      orElse: () => top,
+    );
+    final midY = (top.$1 + bottom.$1) ~/ 2;
+    final rowRight = rowRect.right.round();
+    final closed = [for (var d = -3; d <= 0; d++) whiteAt(rowRight + d, midY)].any(
+      (v) => v,
+    );
+    expect(
+      closed,
+      isTrue,
+      reason:
+          'the frame does not close on the right edge of the window; its strokes '
+          'end at x=${top.$3} while the window ends at $rowRight',
+    );
+  });
 }

@@ -11,6 +11,17 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+### Fixed
+
+- The focus frame follows the window, not the range the row was built for. The
+  frame is the cell cut to the visible window, and that cut was computed when the
+  row was built: scrolling moves the window over rows that still hold the range
+  they were built for, so the cut stayed behind and the right side of the frame
+  landed inside the program — on a long cell, a quarter of the way into it, and
+  the end of the row looked like it never closed. The cut is read at paint time
+  now, so the frame closes on the edge of the screen and follows the scroll
+  without rebuilding the row.
+
 ## [0.9.8] - 2026-12-09 (client)
 
 ### Fixed

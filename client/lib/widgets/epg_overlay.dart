@@ -1039,27 +1039,40 @@ class EpgOverlayState extends State<EpgOverlay>
                 }
               }
               if (hit == null) return const SizedBox.shrink();
-              // The row is laid out over a range wider than the surface that
-              // draws it (a tenth of a span on each side, so the pan cannot
-              // outrun what exists). A program that ends past the visible span
-              // therefore has a rect that runs off that surface, and this border
-              // — placed on the same rect — lost its right stroke to the clip: the
-              // frame read as open and the row looked like it never closed. The
-              // frame is held to the visible span, which is where the cell itself
-              // stops being drawn.
-              final frameRect = Rect.fromLTRB(
-                math.max(hit.rect.left, span * 0.1 * ppm),
+              // The frame is the cell cut to the visible window: a cell that
+              // runs past the right edge of the window is drawn to the end of
+              // its minutes, and a frame on that rect would put its right stroke
+              // off the screen — the frame read as open. The window moves with
+              // the scroll, so the painter reads it at paint time.
+              // The frame's box is the cell held to the range the row was drawn
+              // for, so it is the size of a cell and not of the whole row. Inside
+              // it the painter holds the frame to the visible window, which is not
+              // the same thing: the window moves with the scroll over rows that
+              // still hold the range they were built for, and it is read at paint
+              // time. Its own boundary keeps that repaint off the layer the cells
+              // are painted in — otherwise a glide repaints the row every frame.
+              final box = Rect.fromLTRB(
+                math.max(hit.rect.left, 0),
                 hit.rect.top,
-                math.min(hit.rect.right, (span * 1.1) * ppm),
+                math.min(hit.rect.right, (to - from) * ppm),
                 hit.rect.bottom,
               );
-              if (frameRect.width <= 0) return const SizedBox.shrink();
+              if (box.width <= 0) return const SizedBox.shrink();
               return Positioned.fromRect(
-                rect: frameRect,
+                rect: box,
                 child: IgnorePointer(
-                  child: CustomPaint(
-                    key: Key('epg-row-focus-${channelObj.id}'),
-                    painter: GuideFocusBorderPainter(col: focusedCol, scale: _scale),
+                  child: RepaintBoundary(
+                    child: CustomPaint(
+                      key: Key('epg-row-focus-${channelObj.id}'),
+                      painter: GuideFocusBorderPainter(
+                        col: focusedCol,
+                        scale: _scale,
+                        cell: hit.rect.shift(-box.topLeft),
+                        windowStart: () => (_hCurrent - from) * ppm - box.left,
+                        spanPx: span * ppm,
+                        repaint: _hController,
+                      ),
+                    ),
                   ),
                 ),
               );

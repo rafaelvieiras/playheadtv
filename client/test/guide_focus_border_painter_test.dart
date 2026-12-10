@@ -4,15 +4,25 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// The focus frame is a stroke centred on the cell's rect: half of it sits
-/// outside the cell, and a stroke drawn on the cell's right edge is lost to
-/// whatever clips the row — the frame then reads as open and the row looks like
-/// it runs off the screen. The painter insets the stroke by half its width so no
-/// side depends on what is outside the cell.
+/// The focus frame marks what the viewer sees of the cell, so it is the cell cut
+/// to the visible window and not the cell cut to the drawn range: a cell that
+/// runs past the right edge of the window would put its right stroke off the
+/// screen, and the frame would read as open. The stroke is also centred on the
+/// path, so half of it falls outside whatever it is cut to; the painter insets it
+/// by half its width.
 void main() {
-  testWidgets('all four sides of the frame are painted inside the cell', (
-    tester,
-  ) async {
+  const w = 200;
+  const h = 76;
+
+  Future<({bool Function(int, int) white, int width, int height})> render(
+    WidgetTester tester, {
+    required Rect cell,
+    required double windowStart,
+    required double spanPx,
+  }) async {
+    tester.view.devicePixelRatio = 1.0;
+    tester.view.physicalSize = const Size(w * 2.0, h * 2.0);
+    addTearDown(tester.view.reset);
     final key = GlobalKey();
     await tester.pumpWidget(
       MaterialApp(
@@ -20,10 +30,16 @@ void main() {
           child: RepaintBoundary(
             key: key,
             child: SizedBox(
-              width: 200,
-              height: 76,
+              width: w.toDouble(),
+              height: h.toDouble(),
               child: CustomPaint(
-                painter: GuideFocusBorderPainter(col: 0, scale: 1),
+                painter: GuideFocusBorderPainter(
+                  col: 0,
+                  scale: 1,
+                  cell: cell,
+                  windowStart: () => windowStart,
+                  spanPx: spanPx,
+                ),
               ),
             ),
           ),
@@ -32,42 +48,69 @@ void main() {
     );
     await tester.pump();
 
-    final boundary =
-        tester.renderObject(find.byKey(key)) as RenderRepaintBoundary;
+    final boundary = tester.renderObject(find.byKey(key)) as RenderRepaintBoundary;
     final result = await tester.runAsync(() async {
       final image = await boundary.toImage();
       final data = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
       return (data!.buffer.asUint8List(), image.width, image.height);
     });
     final data = result!.$1;
-    final w = result.$2;
-    final h = result.$3;
-    bool whiteAt(int x, int y) {
-      final i = (y * w + x) * 4;
+    final iw = result.$2;
+    final ih = result.$3;
+    bool white(int x, int y) {
+      final i = (y * iw + x) * 4;
       return data[i] > 235 && data[i + 1] > 235 && data[i + 2] > 235;
     }
 
-    final midY = h ~/ 2;
-    final midX = w ~/ 2;
+    return (white: white, width: iw, height: ih);
+  }
+
+  bool anyIn(bool Function(int, int) white, Iterable<int> xs, int y) =>
+      xs.any((x) => white(x, y));
+
+  bool anyY(bool Function(int, int) white, Iterable<int> ys, int x) =>
+      ys.any((y) => white(x, y));
+
+  testWidgets('a cell inside the window has all four sides on its own edges', (
+    tester,
+  ) async {
+    const cell = Rect.fromLTWH(20, 10, 120, 56);
+    final r = await render(tester, cell: cell, windowStart: 0, spanPx: w.toDouble());
+    final midY = 10 + 28;
+    final midX = 20 + 60;
+    expect(anyIn(r.white, [18, 19, 20, 21, 22], midY), isTrue, reason: 'left side not painted');
+    expect(anyIn(r.white, [138, 139, 140, 141, 142], midY), isTrue, reason: 'right side not painted');
+    expect(anyY(r.white, [8, 9, 10, 11, 12], midX), isTrue, reason: 'top side not painted');
+    expect(anyY(r.white, [64, 65, 66, 67, 68], midX), isTrue, reason: 'bottom side not painted');
+  });
+
+  testWidgets('a cell that runs past the window closes on the window edge', (
+    tester,
+  ) async {
+    // The cell is 300 wide and the window 180: 120 of it are past the edge.
+    const cell = Rect.fromLTWH(20, 10, 300, 56);
+    final r = await render(tester, cell: cell, windowStart: 20, spanPx: 180);
+    final midY = 10 + 28;
+    expect(anyIn(r.white, [18, 19, 20, 21, 22], midY), isTrue, reason: 'left side not painted');
     expect(
-      [for (var x = 0; x < 6; x++) whiteAt(x, midY)].any((v) => v),
+      anyIn(r.white, [196, 197, 198, 199], midY),
       isTrue,
-      reason: 'left side not painted',
+      reason: 'the frame does not close on the right edge of the window (window ends at 200)',
     );
     expect(
-      [for (var x = w - 6; x < w; x++) whiteAt(x, midY)].any((v) => v),
-      isTrue,
-      reason: 'right side not painted',
+      anyIn(r.white, [0, 1, 2], midY),
+      isFalse,
+      reason: 'nothing is painted before the window',
     );
-    expect(
-      [for (var y = 0; y < 6; y++) whiteAt(midX, y)].any((v) => v),
-      isTrue,
-      reason: 'top side not painted',
-    );
-    expect(
-      [for (var y = h - 6; y < h; y++) whiteAt(midX, y)].any((v) => v),
-      isTrue,
-      reason: 'bottom side not painted',
-    );
+  });
+
+  testWidgets('a cell that started before the window closes on the left edge', (
+    tester,
+  ) async {
+    const cell = Rect.fromLTWH(-60, 10, 200, 56);
+    final r = await render(tester, cell: cell, windowStart: 0, spanPx: w.toDouble());
+    final midY = 10 + 28;
+    expect(anyIn(r.white, [0, 1, 2, 3], midY), isTrue, reason: 'left side not painted');
+    expect(anyIn(r.white, [138, 139, 140, 141, 142], midY), isTrue, reason: 'right side not painted');
   });
 }
