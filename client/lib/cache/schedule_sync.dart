@@ -116,6 +116,10 @@ class ScheduleSyncer {
     _timer = Timer(wait, () => unawaited(syncNow()));
   }
 
+  /// How long the last snapshot took to be written to the cache. It is the part
+  /// that runs on this isolate, so it is what a viewer feels as a freeze.
+  int _lastApplyMs = 0;
+
   Future<SyncOutcome> _sync() async {
     status.value = SyncStatus(syncing: true, lastOutcome: status.value.lastOutcome, lastAttempt: status.value.lastAttempt, lastError: status.value.lastError);
     var outcome = SyncOutcome.failed;
@@ -135,7 +139,7 @@ class ScheduleSyncer {
     }
     switch (outcome) {
       case SyncOutcome.updated:
-        Log.info('sync', 'guide refreshed: updated in ${clock.elapsedMilliseconds}ms');
+        Log.info('sync', 'guide refreshed: updated in ${clock.elapsedMilliseconds}ms, storing it took ${_lastApplyMs}ms');
       case SyncOutcome.unchanged:
         Log.debug('sync', 'guide refreshed: unchanged in ${clock.elapsedMilliseconds}ms');
       case SyncOutcome.offline:
@@ -191,6 +195,7 @@ class ScheduleSyncer {
     // step of the refresh that can freeze the app while it runs.
     final applyWatch = Stopwatch()..start();
     final changedChannels = await Diag.trackAsync('cache.apply', () => cache.applySnapshotYielding(resolved, from: from));
+    _lastApplyMs = applyWatch.elapsedMilliseconds;
     PerfTrace.span('sync_apply', applyWatch, count: resolved.length);
     BootTrace.mark('sync:stored');
     cache.markSynced(etag: snapshot.etag, revision: snapshot.revision ?? meta.revision);

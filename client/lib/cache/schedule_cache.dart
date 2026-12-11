@@ -18,6 +18,7 @@ import 'dart:io';
 
 import 'package:sqlite3/sqlite3.dart';
 
+import '../log/diag.dart';
 import '../playhead_api.dart';
 import '../plugin/requirements.dart';
 
@@ -417,32 +418,42 @@ class _SnapshotApply {
       for (final e in byChannel[id] ?? const <EpgEntry>[])
         if (e.startAt.millisecondsSinceEpoch < limitMs) e,
     ];
-    final encoded = [for (final e in fresh) jsonEncode(e.toJson())];
-    final held = [
-      for (final row in cache._db.select(
-        'SELECT json FROM epg_entry WHERE channel_id = ? AND end_at >= ? AND start_at < ? ORDER BY start_at, end_at, id',
-        [id, fromMs, limitMs],
-      ))
-        row['json'] as String,
-    ];
+    // Split, because these three are not the same kind of cost and only the
+    // stall line can say which one held the isolate (see docs/ARCHITECTURE.md).
+    final encoded = Diag.track('cache.encode', () => [for (final e in fresh) jsonEncode(e.toJson())]);
+    final held = Diag.track(
+      'cache.read',
+      () => [
+        for (final row in cache._db.select(
+          'SELECT json FROM epg_entry WHERE channel_id = ? AND end_at >= ? AND start_at < ? ORDER BY start_at, end_at, id',
+          [id, fromMs, limitMs],
+        ))
+          row['json'] as String,
+      ],
+    );
     // The entries are decoded here anyway, so the answer startup needs is a
     // free by-product of writing them (see [ScheduleCache.storedRequirements]).
     final needed = requirementsOfEntries(fresh, from: requirementFrom, until: requirementUntil);
     if (needed.isNotEmpty) requirements[id] = needed.values.toList();
-    final heldSorted = [...held]..sort();
-    final freshSorted = [...encoded]..sort();
-    if (_sameList(heldSorted, freshSorted)) return;
+    final same = Diag.track('cache.compare', () {
+      final heldSorted = [...held]..sort();
+      final freshSorted = [...encoded]..sort();
+      return _sameList(heldSorted, freshSorted);
+    });
+    if (same) return;
     changed.add(id);
-    cache._db.execute('DELETE FROM epg_entry WHERE channel_id = ? AND end_at >= ?', [id, fromMs]);
-    for (var i = 0; i < fresh.length; i++) {
-      _insert.execute([
-        id,
-        fresh[i].id,
-        fresh[i].startAt.millisecondsSinceEpoch,
-        fresh[i].endAt.millisecondsSinceEpoch,
-        encoded[i],
-      ]);
-    }
+    Diag.track('cache.write', () {
+      cache._db.execute('DELETE FROM epg_entry WHERE channel_id = ? AND end_at >= ?', [id, fromMs]);
+      for (var i = 0; i < fresh.length; i++) {
+        _insert.execute([
+          id,
+          fresh[i].id,
+          fresh[i].startAt.millisecondsSinceEpoch,
+          fresh[i].endAt.millisecondsSinceEpoch,
+          encoded[i],
+        ]);
+      }
+    });
   }
 
   /// What follows every channel: prune and the requirements record. Recorded
