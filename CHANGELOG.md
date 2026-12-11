@@ -11,6 +11,21 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+## [0.10.3] - 2026-12-10 (client)
+
+The Linux package 0.10.2 could not open on machines where the app had to create
+the video texture: the packaged native mdk SDK was a nightly build (0.40.1) that
+crashed inside `libmdk.so.0`. This release pins the SDK the packages are built
+against.
+
+### Fixed
+
+- **Linux packages no longer ship a nightly video SDK.** `client/tool/package_linux.sh`
+  pins `FVP_DEPS_URL`/`FVP_DEPS_SHA256` to mdk-sdk 0.38.0, so the same commit
+  produces the same native library. The 0.10.2 package carried 0.40.1 and
+  segfaulted before the first frame (`created fbo` never logged); with 0.38.0 the
+  same bundle boots and plays.
+
 ## [0.10.2] - 2026-12-10 (client)
 
 ### Added

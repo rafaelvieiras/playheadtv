@@ -47,6 +47,18 @@ fi
 
 BUNDLE="$CLIENT_DIR/build/linux/x64/release/bundle"
 if [ "${SKIP_BUILD:-0}" != 1 ]; then
+    # Pin the native mdk SDK. Its CMake step downloads the *nightly* build
+    # (sourceforge mdk-sdk/files/nightly) whenever no checksum is given, so the
+    # same commit produced different native code on different days. The nightly
+    # of 2026-12-10 (0.40.1) segfaulted inside libmdk before the first frame on
+    # Ubuntu 24.04 with an NVIDIA GTX 1050 Ti; 0.38.0 boots and plays. Keep the
+    # version and checksum together: the checksum is what the download is
+    # verified against, and it is per archive (this script only builds Linux).
+    # Bump both together, and try the new SDK on a real GPU before releasing
+    # (docs/ARCHITECTURE.md, Client video engine).
+    export FVP_DEPS_URL="${FVP_DEPS_URL:-https://github.com/wang-bin/mdk-sdk/releases/download/v0.38.0}"
+    export FVP_DEPS_SHA256="${FVP_DEPS_SHA256:-9ce29b1c29aa2d051e52f50af8a1578ab80f6d17955a2935514e1c69b8a23d3e}"
+    echo "package_linux.sh: mdk SDK ${FVP_DEPS_URL##*/} (sha256 ${FVP_DEPS_SHA256:0:12})"
     $FLUTTER pub get
     # No PLAYHEADTV_LOG_LEVEL define on purpose: a packaged build logs errors only
     # by default (it carries a release version); a local build logs at debug.

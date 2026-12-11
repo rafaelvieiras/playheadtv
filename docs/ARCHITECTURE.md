@@ -3249,6 +3249,20 @@ The client talks to the video engine only through `lib/video/video_engine.dart`:
   drop that name without waiting for a build. The order in force is logged at
   boot (`[video] decoders: …`) and shown by `decoderSummary`.
 
+- **The native mdk SDK is pinned, not nightly.** The fvp CMake step downloads
+  `mdk-sdk-linux-x64.tar.xz` from the sourceforge *nightly* folder unless a
+  checksum is given, so the same client commit built to different native code on
+  different days. On 2026-12-10 the nightly (mdk 0.40.1) reached the release and
+  then segfaulted inside `libmdk.so.0` before the first frame on an Ubuntu 24.04
+  machine with a GTX 1050 Ti — the app would not even open, while the same Dart
+  code on mdk 0.38.0 played. `client/tool/package_linux.sh` therefore exports
+  `FVP_DEPS_URL` and `FVP_DEPS_SHA256` (0.38.0, from the mdk-sdk GitHub
+  release) before the Linux build; the release workflow and any local packaging
+  run inherit it, and the checksum is the one the download is verified against.
+  Bump both together and play the result on a real GPU before releasing. The
+  checksum is per archive, and only the Linux build is pinned here (Android
+  builds its own SDK archive); the version is logged by the packaging script.
+
 - Tracks are app-owned types (`AudioTrackInfo`, `SubtitleTrackInfo`,
   `VideoTrackInfo`), not the engine's. `selectAudio`/`selectSubtitles` take the
   0-based position in the matching list of `MediaTracks`, never the container's
