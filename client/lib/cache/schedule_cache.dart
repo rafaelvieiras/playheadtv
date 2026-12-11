@@ -409,9 +409,12 @@ class _SnapshotApply {
 
   final changed = <String>{};
   final requirements = <String, List<EpgRequirement>>{};
-  late final PreparedStatement _insert = cache._db.prepare(
-    'INSERT INTO epg_entry (channel_id, id, start_at, end_at, json) VALUES (?, ?, ?, ?, ?)',
-  );
+
+  /// Rows per INSERT statement. Row by row, a channel of a few thousand entries
+  /// spent seconds inside SQLite on the box, and every millisecond of it was the
+  /// UI isolate not drawing; one statement per [_writeBatch] rows parses the
+  /// statement once for all of them.
+  static const _writeBatch = 100;
 
   void applyChannel(String id) {
     final fresh = [
@@ -433,7 +436,10 @@ class _SnapshotApply {
     );
     // The entries are decoded here anyway, so the answer startup needs is a
     // free by-product of writing them (see [ScheduleCache.storedRequirements]).
-    final needed = requirementsOfEntries(fresh, from: requirementFrom, until: requirementUntil);
+    final needed = Diag.track(
+      'cache.requirements',
+      () => requirementsOfEntries(fresh, from: requirementFrom, until: requirementUntil),
+    );
     if (needed.isNotEmpty) requirements[id] = needed.values.toList();
     final same = Diag.track('cache.compare', () {
       final heldSorted = [...held]..sort();
@@ -444,23 +450,38 @@ class _SnapshotApply {
     changed.add(id);
     Diag.track('cache.write', () {
       cache._db.execute('DELETE FROM epg_entry WHERE channel_id = ? AND end_at >= ?', [id, fromMs]);
-      for (var i = 0; i < fresh.length; i++) {
-        _insert.execute([
-          id,
-          fresh[i].id,
-          fresh[i].startAt.millisecondsSinceEpoch,
-          fresh[i].endAt.millisecondsSinceEpoch,
-          encoded[i],
-        ]);
-      }
+      writeEntries(cache._db, id, fresh, encoded);
     });
+  }
+
+  /// Writes [fresh] (already encoded in [encoded]) for [id], a batch of rows per
+  /// statement. Public for the tests that prove the batches store what the
+  /// row-by-row loop stored.
+  static void writeEntries(Database db, String id, List<EpgEntry> fresh, List<String> encoded) {
+    for (var at = 0; at < fresh.length; at += _writeBatch) {
+      final end = at + _writeBatch > fresh.length ? fresh.length : at + _writeBatch;
+      final placeholders = List.filled(end - at, '(?, ?, ?, ?, ?)').join(', ');
+      final statement = db.prepare('INSERT INTO epg_entry (channel_id, id, start_at, end_at, json) VALUES $placeholders');
+      try {
+        final args = <Object?>[];
+        for (var i = at; i < end; i++) {
+          args.add(id);
+          args.add(fresh[i].id);
+          args.add(fresh[i].startAt.millisecondsSinceEpoch);
+          args.add(fresh[i].endAt.millisecondsSinceEpoch);
+          args.add(encoded[i]);
+        }
+        statement.execute(args);
+      } finally {
+        statement.close();
+      }
+    }
   }
 
   /// What follows every channel: prune and the requirements record. Recorded
   /// whether or not the rows changed — the window moves with the clock, so a
   /// channel whose programs rolled over needs a fresh answer.
   void finishShared() {
-    _insert.close();
     cache._db.execute('DELETE FROM epg_entry WHERE end_at < ?', [pruneMs]);
     cache._setMeta(
       ScheduleCache._requirementsKey,

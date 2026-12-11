@@ -269,6 +269,21 @@ void main() {
 
   });
 
+  group('writing a channel in batches', () {
+    test('every row of a channel larger than one batch is stored', () {
+      final cache = _cache();
+      // 250 entries crosses the 100-row batch boundary twice.
+      final many = [
+        for (var i = 0; i < 250; i++) _entry('b$i', _t0.add(Duration(minutes: 5 * i)), const Duration(minutes: 5)),
+      ];
+      cache.applySnapshot({'c1': many}, from: _t0);
+      final stored = cache.entries('c1', _t0, _t0.add(const Duration(hours: 24)));
+      expect(stored, hasLength(250));
+      expect(stored.first.id, 'b0');
+      expect(stored.last.id, 'b249');
+    });
+  });
+
   group('persistence', () {
     late Directory dir;
     setUp(() => dir = Directory.systemTemp.createTempSync('schedule_cache_test_'));
