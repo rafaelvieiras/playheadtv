@@ -3547,6 +3547,10 @@ open, on a clock, without anyone watching:
   and raster), the process RSS every ten samples, and the context the player
   keeps current (channel, program title and id, whether the guide is open).
 - **A freeze watchdog**: a 250 ms timer that notices the gap it could not keep.
+  Each line reports the gap on the monotonic clock **and** the advance of the
+  wall clock: equal advances mean the isolate was blocked, an advance far beyond
+  them means the device was suspended through it, and only the first is a bug in
+  the app.
   A gap of 700 ms or more is a `warn` line with the context, flushed to disk
   before the app can die inside the same freeze. A gap of two seconds or more
   also carries the frame window the stall cut short (frames, jank, worst build

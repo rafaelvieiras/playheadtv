@@ -11,6 +11,12 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+### Changed (client)
+
+- A freeze line now reports the wall clock alongside the monotonic gap, so a
+  long stall says whether the isolate was blocked or the box was suspended
+  through it.
+
 ## [0.10.5] - 2026-12-11 (client)
 
 ### Fixed (client)

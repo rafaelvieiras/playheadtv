@@ -249,6 +249,9 @@ class Diag {
   static bool _background = false;
   static int _rssMb = 0;
   static int _lastStallMs = 0;
+
+  /// Epoch milliseconds at the previous heartbeat (see [_beat]).
+  static int _lastBeatWallMs = 0;
   static int _freezes = 0;
 
   static bool get running => _running;
@@ -455,6 +458,14 @@ class Diag {
 
   static void _beat() {
     try {
+      // The heartbeat measures the monotonic clock, which does not advance while
+      // the device is suspended; the wall clock does. Both advances are reported
+      // so a long gap says which happened: equal advances mean the isolate was
+      // really blocked, an advance far beyond them means the box slept through
+      // it, and only the first is a bug in the app.
+      final wallNowMs = DateTime.now().millisecondsSinceEpoch;
+      final wallGap = _lastBeatWallMs == 0 ? 0 : wallNowMs - _lastBeatWallMs;
+      _lastBeatWallMs = wallNowMs;
       final gap = _freeze?.tick(_wall.elapsedMilliseconds, floorMs: freezeFloorMs);
       if (gap == null) return;
       _freezes++;
@@ -469,7 +480,7 @@ class Diag {
       final frames = gap >= freezeReportMs ? _frameWindow() : '';
       Log.warn(
         'diag',
-        () => 'the UI isolate stopped for ${gap}ms$frames'
+        () => 'the UI isolate stopped for ${gap}ms$frames wall=${wallGap}ms'
             '${_context.isEmpty ? '' : ' ${_jsonOf(_context)}'}',
       );
       _writeMarker();
