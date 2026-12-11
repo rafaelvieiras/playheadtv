@@ -96,8 +96,14 @@ class MdkPlayback implements VideoPlayback {
   @override
   Future<void> open({String label = 'initialize', Duration? startAt}) =>
       serializeGlOp(() async {
-        final player = mdk.Player();
-        _player = player;
+        // The native player outlives one source on purpose: opening another
+        // media on the same player is what the two-player pool needs (no native
+        // create/destroy per tune-in, which is where the SDK corrupts its packet
+        // cache). Only the engine's teardown disposes it.
+        final player = _player ??= mdk.Player();
+        _failed = false;
+        _prepared = false;
+        _tracks = MediaTracks.none;
         // Before the first prepare, so the demuxer reads with the window we
         // asked for and the picture is not slaved to the audio clock.
         _applyTuning(player);
@@ -126,6 +132,8 @@ class MdkPlayback implements VideoPlayback {
         _prepared = true;
         _tracks = _readTracks(player);
         player.state = mdk.PlaybackState.paused;
+        // A reused player already has a texture: `updateTexture` releases the
+        // old one first, so a second open ends with exactly one texture.
         await _createTexture(player);
       }, label: label);
 

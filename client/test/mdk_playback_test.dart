@@ -46,6 +46,12 @@ void main() {
       expect(playback.source, 'http://host/a.m3u8');
     });
 
+    test('disposes cleanly when it was never opened', () async {
+      final playback = MdkPlayback.asset('assets/slate.png');
+      await playback.dispose();
+      expect(playback.state, PlaybackState.uninitialized);
+    });
+
     testWidgets('draws nothing until the native texture exists', (tester) async {
       final playback = MdkPlayback.network(Uri.parse('http://host/a.m3u8'));
       await tester.pumpWidget(
