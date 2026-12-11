@@ -95,6 +95,9 @@ class ScheduleCache {
         PRIMARY KEY (channel_id, id)
       )''');
     db.execute('CREATE INDEX IF NOT EXISTS epg_entry_time ON epg_entry (channel_id, start_at)');
+    // The refresh prunes by end_at alone, which without this index is a full
+    // scan of the table — seconds on a box whose storage is FUSE.
+    db.execute('CREATE INDEX IF NOT EXISTS epg_entry_end ON epg_entry (end_at)');
     db.execute('PRAGMA user_version = $scheduleCacheSchemaVersion');
     return db;
   }
@@ -336,19 +339,14 @@ class ScheduleCache {
   /// mid-way leaves the ones already written correct.
   Future<Set<String>> applySnapshotYielding(Map<String, List<EpgEntry>> byChannel, {required DateTime from}) async {
     final run = _SnapshotApply(this, byChannel, from: from);
-    for (final id in run.channelIds) {
-      _db.execute('BEGIN');
-      try {
-        run.applyChannel(id);
-        _db.execute('COMMIT');
-      } catch (_) {
-        _db.execute('ROLLBACK');
-        rethrow;
-      }
-      await Future<void>.delayed(Duration.zero);
-    }
+    // One transaction, not one per channel: on a box whose storage is FUSE each
+    // COMMIT is an fsync, and a refresh touches every channel.
     _db.execute('BEGIN');
     try {
+      for (final id in run.channelIds) {
+        run.applyChannel(id);
+        await Future<void>.delayed(Duration.zero);
+      }
       run.finishShared();
       _db.execute('COMMIT');
     } catch (_) {
@@ -482,7 +480,7 @@ class _SnapshotApply {
   /// whether or not the rows changed — the window moves with the clock, so a
   /// channel whose programs rolled over needs a fresh answer.
   void finishShared() {
-    cache._db.execute('DELETE FROM epg_entry WHERE end_at < ?', [pruneMs]);
+    Diag.track('cache.prune', () => cache._db.execute('DELETE FROM epg_entry WHERE end_at < ?', [pruneMs]));
     cache._setMeta(
       ScheduleCache._requirementsKey,
       jsonEncode({
