@@ -2629,11 +2629,22 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     Duration? seekTo, {
     bool alreadyPositioned = false,
   }) async {
+    // `seekTo` is a position within the entry (the "TV turned on" in the
+    // middle of a program); the entry itself starts at its item offset, so the
+    // later segment of a split item (same file, resumed after the break) is
+    // positioned at its resume point as soon as it is prepared, long before it
+    // is shown. A whole item has offset zero and is only seeked for a tune-in.
+    final position = entry.itemOffset + (seekTo ?? Duration.zero);
+    // An engine that can open at a position is given the position in the open.
+    // The seek right after an open is a different native path, and on libmdk it
+    // is the one that kills the read thread (docs/ARCHITECTURE.md, "Client video
+    // engine"), so it is used only where the engine cannot avoid it.
+    final opensAtPosition = videoEngine.opensAtPosition && !alreadyPositioned;
     // A native open that never resolves leaves the channel on its spinner for
     // ever — the engine's threads can wedge (fvp/libmdk's raster thread, see
     // AGENTS.md). Bound it: a stuck open becomes a failed unit, and the load
     // tries the next one instead of showing a spinner nobody can fix.
-    await controller.open().timeout(
+    await controller.open(startAt: opensAtPosition ? position : null).timeout(
       channelOpenBound,
       onTimeout: () {
         Log.error(
@@ -2645,13 +2656,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
         );
       },
     );
-    // `seekTo` is a position within the entry (the "TV turned on" in the
-    // middle of a program); the entry itself starts at its item offset, so the
-    // later segment of a split item (same file, resumed after the break) is
-    // positioned at its resume point as soon as it is prepared, long before it
-    // is shown. A whole item has offset zero and is only seeked for a tune-in.
-    final position = entry.itemOffset + (seekTo ?? Duration.zero);
-    if (!alreadyPositioned && position > Duration.zero) {
+    if (!alreadyPositioned && !opensAtPosition && position > Duration.zero) {
       await controller.seekTo(position);
     }
     // Resolve the stream (audio/subtitle) selection cascade (tiers 2-4 —

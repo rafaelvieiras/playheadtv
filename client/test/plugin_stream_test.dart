@@ -86,6 +86,8 @@ PlayheadApi _api(Map<String, dynamic> answer, {void Function(Uri)? onRequest}) =
     );
 
 class _Engine implements VideoEngine {
+  @override
+  bool get opensAtPosition => false;
   _Engine({required this.paired});
   final bool paired;
 

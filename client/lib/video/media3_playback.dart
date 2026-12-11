@@ -122,7 +122,7 @@ class Media3Playback implements VideoPlayback {
   MediaTracks get tracks => _tracks;
 
   @override
-  Future<void> open({String label = 'initialize'}) async {
+  Future<void> open({String label = 'initialize', Duration? startAt}) async {
     _installHandler();
     try {
       final created = await media3Channel.invokeMapMethod<String, Object?>('create', {

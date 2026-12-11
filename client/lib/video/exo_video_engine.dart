@@ -36,6 +36,10 @@ class ExoVideoEngine implements VideoEngine {
   @override
   String get name => 'ExoPlayer (Media3)';
 
+  // The plugin and the host player both open at zero and are seeked after.
+  @override
+  bool get opensAtPosition => false;
+
   @override
   String get decoderSummary => 'platform MediaCodec (hardware when available)';
 
@@ -118,7 +122,7 @@ class _ExoPlayback extends ControllerPlayback {
   MediaTracks get tracks => _tracks;
 
   @override
-  Future<void> open({String label = 'initialize'}) async {
+  Future<void> open({String label = 'initialize', Duration? startAt}) async {
     await controller.initialize();
     await _readTracks();
   }

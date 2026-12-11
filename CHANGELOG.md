@@ -11,6 +11,15 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+### Added (client)
+
+- A libmdk engine that uses the client's own player and texture
+  (`video_engine: mdk`). It opens a source at a position with
+  `prepare(position:)` instead of opening at zero and seeking right after,
+  which is the native path that crashes the SDK's read thread (`mdk.read`,
+  `FrameReaderImpl::scheduleForAll`) — the SIGSEGV that took the desktop client
+  down on 2026-12-10 and 2026-12-11.
+
 ### Changed (client)
 
 - A freeze line now reports the wall clock alongside the monotonic gap, so a

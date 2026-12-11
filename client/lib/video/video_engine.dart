@@ -13,6 +13,7 @@ import 'package:flutter/widgets.dart';
 
 import 'exo_video_engine.dart';
 import 'media3_engine.dart';
+import 'mdk_engine.dart';
 import 'fvp_video_engine.dart';
 
 /// A point-in-time snapshot of a playback. Cheap to read; never cached by the
@@ -165,7 +166,13 @@ abstract class VideoPlayback {
 
   /// Opens the media. The engine serializes whatever native work needs it, so
   /// callers just await. [label] only names the step in the logs.
-  Future<void> open({String label = 'initialize'});
+  ///
+  /// [startAt] is where the playback should begin (the middle of a programme, a
+  /// tune-in). Only an engine whose [VideoEngine.opensAtPosition] is true honours
+  /// it here; any other one ignores it and the caller seeks, which is why the
+  /// flag exists: a seek immediately after an open is a different, and on libmdk
+  /// a dangerous, native path.
+  Future<void> open({String label = 'initialize', Duration? startAt});
 
   Future<void> play();
   Future<void> pause();
@@ -205,6 +212,10 @@ abstract class VideoEngine {
   /// (docs/PLUGINS.md "Modes"). The player only asks a plugin for a pair when
   /// this is true, so an engine without it never receives one.
   bool get supportsPairedAudio;
+
+  /// Whether [VideoPlayback.open] takes [startAt] natively, so the caller must
+  /// not seek after opening. False for the engines that can only open at zero.
+  bool get opensAtPosition => false;
 
   /// One-time process setup, from `main()`. A harness that never calls it
   /// (the integration tests) gets the engine's defaults.
@@ -285,6 +296,11 @@ enum VideoEngineKind {
   /// Android only. It takes a read-ahead window, reports dropped frames and
   /// audio underruns, and lists subtitle tracks — the plugin does none of that.
   media3,
+
+  /// libmdk through the client's own player and texture (`mdk_playback.dart`):
+  /// every platform. It opens the source at a position instead of seeking right
+  /// after opening.
+  mdk,
 }
 
 /// Which engine a setting asks for. [requested] is the value of the
@@ -312,6 +328,8 @@ VideoEngineKind resolveVideoEngineKind(
       if (isAndroid) return VideoEngineKind.media3;
       onFallback?.call('the host Media3 engine only exists on Android');
       return VideoEngineKind.fvp;
+    case 'mdk':
+      return VideoEngineKind.mdk;
     default:
       onFallback?.call('unknown video engine "$requested"');
       return VideoEngineKind.fvp;
@@ -325,9 +343,11 @@ String videoEngineLabel(VideoEngineKind saved, {required VideoEngine running}) {
     VideoEngineKind.fvp => 'Default (libmdk)',
     VideoEngineKind.exo => 'ExoPlayer',
     VideoEngineKind.media3 => 'ExoPlayer (host player)',
+    VideoEngineKind.mdk => 'libmdk (own player)',
   };
   final active = switch (running) {
     Media3Engine() => VideoEngineKind.media3,
+    MdkEngine() => VideoEngineKind.mdk,
     ExoVideoEngine() => VideoEngineKind.exo,
     _ => VideoEngineKind.fvp,
   };
@@ -341,6 +361,7 @@ void selectVideoEngine(VideoEngineKind kind) =>
       VideoEngineKind.fvp => FvpVideoEngine(),
       VideoEngineKind.exo => ExoVideoEngine(),
       VideoEngineKind.media3 => Media3Engine(),
+      VideoEngineKind.mdk => MdkEngine(),
     });
 
 /// Replaces the engine (a test double, or a platform choice made at startup);

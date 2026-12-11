@@ -18,7 +18,7 @@ class _FakePlayback implements VideoPlayback {
   @override
   String get source => 'fake';
   @override
-  Future<void> open({String label = 'initialize'}) async {}
+  Future<void> open({String label = 'initialize', Duration? startAt}) async {}
   @override
   Future<void> play() async {}
   @override

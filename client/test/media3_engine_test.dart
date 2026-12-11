@@ -283,6 +283,8 @@ void main() {
 
 class _OtherEngine implements VideoEngine {
   @override
+  bool get opensAtPosition => false;
+  @override
   String get name => 'other';
   @override
   String get decoderSummary => 'none';

@@ -13,6 +13,10 @@ class Media3Engine implements VideoEngine {
   @override
   String get name => 'ExoPlayer (Media3, host player)';
 
+  // The plugin and the host player both open at zero and are seeked after.
+  @override
+  bool get opensAtPosition => false;
+
   @override
   String get decoderSummary => 'platform MediaCodec (hardware when available)';
 

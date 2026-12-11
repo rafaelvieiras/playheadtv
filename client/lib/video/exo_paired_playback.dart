@@ -110,7 +110,7 @@ class ExoPairedPlayback implements VideoPlayback {
   MediaTracks get tracks => _tracks;
 
   @override
-  Future<void> open({String label = 'initialize'}) async {
+  Future<void> open({String label = 'initialize', Duration? startAt}) async {
     _installHandler();
     try {
       final created = await _channel.invokeMapMethod<String, Object?>('create', {

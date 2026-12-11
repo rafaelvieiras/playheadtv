@@ -20,6 +20,9 @@ class FvpVideoEngine implements VideoEngine {
   @override
   bool get supportsPairedAudio => true;
 
+  @override
+  bool get opensAtPosition => false;
+
   /// Replaces the decoder priority libmdk is given. Null keeps each platform's
   /// own order (below). Set before [register].
   static List<String>? decoderOverride;
@@ -83,7 +86,7 @@ class _FvpPlayback extends ControllerPlayback {
   // reuse a GL object id mid-teardown (a real segfault, see gl_serial.dart).
   // So every initialize()/dispose() goes through the one shared FIFO.
   @override
-  Future<void> open({String label = 'initialize'}) => serializeGlOp(() async {
+  Future<void> open({String label = 'initialize', Duration? startAt}) => serializeGlOp(() async {
         final audio = audioUri;
         await controller.initialize();
         // After initialize, not before: preparing a media url *resets* the

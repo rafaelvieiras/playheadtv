@@ -14,6 +14,8 @@ class _FakeEngine implements VideoEngine {
   @override
   bool get supportsPairedAudio => true;
   @override
+  bool get opensAtPosition => false;
+  @override
   void register() {}
   @override
   VideoPlayback createNetwork(Uri uri, {Uri? audioUri}) =>
@@ -35,7 +37,7 @@ class _FakePlayback implements VideoPlayback {
   @override
   MediaTracks get tracks => MediaTracks.none;
   @override
-  Future<void> open({String label = 'initialize'}) async => calls.add('open');
+  Future<void> open({String label = 'initialize', Duration? startAt}) async => calls.add('open');
   @override
   Future<void> play() async => calls.add('play');
   @override

@@ -3271,6 +3271,30 @@ The client talks to the video engine only through `lib/video/video_engine.dart`:
   `patchelf`, which keeps the bundle self-contained for the tar.gz, the AppImage
   and the .deb alike.
 
+- **A tune-in opens at its position; it does not seek to it.** libmdk takes the
+  start position in `prepare(position:)`, and a seek issued right after an open
+  is the native path that kills the read thread: on 2026-12-10 and 2026-12-11 the
+  desktop client died with `SIGSEGV` (`general protection fault` in later runs)
+  inside `libmdk.so.0`, and the symbolized stack is
+  `FrameReaderImpl::seekTo -> scheduleForAll -> std::__tree_min` iterating a
+  `std::set<int>` whose root was already garbage, on the thread the SDK names
+  `mdk.read`. A core from the same family shows the other end of it:
+  `PacketCache::seek` inside `PacketIOWrapper::initCache`, that is, a *new*
+  player being opened while the previous one was torn down. `VideoPlayback.open`
+  therefore takes `startAt`, and `VideoEngine.opensAtPosition` says whether the
+  engine honours it: true for `MdkEngine` (which passes it to `prepare`), false
+  for the plugin-based engines, which keep the old open-then-seek behaviour. The
+  upstream SDK has had no commit since `v0.40.1` (2026-11-06), and that release
+  is the one that does not start at all here, so there is no version to run to.
+- **The client has its own libmdk player** (`lib/video/mdk_playback.dart`,
+  selected with `video_engine: mdk`): `mdk.Player` plus its own `Texture`, and no
+  `video_player` plugin in the middle. It exists for the position at open and
+  because the native player's lifetime then belongs to the client — which is what
+  the two-player pool needs (each `open` otherwise creates a packet cache and a
+  read thread, and the crash lives in exactly that creation/destruction overlap).
+  A pair (a plugin's separate audio) is attached after the first prepare and
+  followed by a second `prepare(position:)`, because attaching the external audio
+  resets the prepared media.
 - Tracks are app-owned types (`AudioTrackInfo`, `SubtitleTrackInfo`,
   `VideoTrackInfo`), not the engine's. `selectAudio`/`selectSubtitles` take the
   0-based position in the matching list of `MediaTracks`, never the container's
