@@ -11,6 +11,8 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+## [0.10.5] - 2026-12-11 (client)
+
 ### Fixed (client)
 
 - The diagnostics no longer freeze the picture. The session marker was renewed
