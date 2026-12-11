@@ -11,6 +11,15 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+### Fixed (client)
+
+- The diagnostics no longer freeze the picture. The session marker was renewed
+  with a synchronous write every ten seconds, in the external store the Android
+  build keeps its logs in, where one write measured about 900 ms on a television
+  box: the isolate stopped, the video frame stopped with it, and the sound — which
+  the native player keeps — went on. The renewal is asynchronous now, a slow one
+  logs itself, and a long stall line carries the frame window it cut short.
+
 ## [0.10.4] - 2026-12-10 (client)
 
 The 0.10.3 package fixed the crash on startup, and left two visible defects of

@@ -163,5 +163,86 @@ void main() {
       expect((marker['context'] as Map)['channel'], '7 Music');
       expect(marker['state'], 'background');
     });
+
+    test('a renewal off the timer lands without the caller waiting', () async {
+      await Diag.start(version: '9.9.9', directory: dir);
+      final marker = File('${dir.path}/session.json');
+      Diag.markBackground();
+      expect((jsonDecode(marker.readAsStringSync()) as Map)['state'], 'background');
+      // Foreground is the renewal that must not block: the isolate is about to
+      // draw the picture the viewer came back for.
+      Diag.markForeground();
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      expect((jsonDecode(marker.readAsStringSync()) as Map)['state'], 'foreground');
+      expect(File('${marker.path}.tmp').existsSync(), isFalse);
+    });
+
+    test('a renewal in flight when the run closes does not resurrect the marker', () async {
+      // The store is slow enough to matter on a television box, so a renewal can
+      // still be writing when the app goes away. If it renamed afterwards, the
+      // next start would report a clean stop as a run that was killed.
+      await Diag.start(version: '9.9.9', directory: dir);
+      final marker = File('${dir.path}/session.json');
+      Diag.markBackground();
+      Diag.markForeground();
+      Diag.stop();
+      expect(marker.existsSync(), isFalse);
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      expect(marker.existsSync(), isFalse);
+      expect(File('${marker.path}.tmp').existsSync(), isFalse);
+    });
+  });
+
+  group('a picture that stops while the stream plays', () {
+    late Directory dir;
+    late List<String> lines;
+
+    setUp(() {
+      dir = Directory.systemTemp.createTempSync('diag-blind');
+      lines = <String>[];
+      Log.configure(level: LogLevel.trace, extraSink: lines.add);
+    });
+
+    tearDown(() {
+      Diag.playback = null;
+      Diag.stop();
+      Log.configure(level: LogLevel.error);
+      try {
+        dir.deleteSync(recursive: true);
+      } catch (_) {}
+    });
+
+    testWidgets('is reported once the seconds stand', (tester) async {
+      // The sound comes from the native player, so a stopped picture is what the
+      // viewer hears as a freeze: no frame drawn, the stream still playing.
+      await Diag.start(version: '9.9.9', directory: dir);
+      Diag.playback = () => const DiagPlayback(
+            playing: true,
+            buffering: false,
+            hasError: false,
+            positionMs: 1000,
+            durationMs: 0,
+          );
+      await tester.pump(const Duration(seconds: 2));
+      expect(lines.where((l) => l.contains('nothing was drawn')), isEmpty);
+      await tester.pump(const Duration(seconds: 1));
+      expect(lines.where((l) => l.contains('nothing was drawn for 3s')), hasLength(1));
+      // The sampler and the watchdog are timers: a widget test may not end with
+      // one pending.
+      Diag.stop();
+      Diag.playback = null;
+    });
+  });
+
+  group('writeAtomicSync', () {
+    test('leaves the file in place and no temporary beside it', () {
+      final dir = Directory.systemTemp.createTempSync('atomic-test');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final target = File('${dir.path}/session.json');
+      target.writeAsStringSync('old');
+      writeAtomicSync(target, 'new');
+      expect(target.readAsStringSync(), 'new');
+      expect(File('${target.path}.tmp').existsSync(), isFalse);
+    });
   });
 }

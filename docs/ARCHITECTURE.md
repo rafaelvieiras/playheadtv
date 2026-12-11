@@ -3548,7 +3548,10 @@ open, on a clock, without anyone watching:
   keeps current (channel, program title and id, whether the guide is open).
 - **A freeze watchdog**: a 250 ms timer that notices the gap it could not keep.
   A gap of 700 ms or more is a `warn` line with the context, flushed to disk
-  before the app can die inside the same freeze.
+  before the app can die inside the same freeze. A gap of two seconds or more
+  also carries the frame window the stall cut short (frames, jank, worst build
+  and raster): a busy raster thread and a block in Dart look the same in the
+  timeline and have different fixes.
 - **Drift**: position advance against wall advance, per one-second window. A
   window that spans a pause, a seek or more than five seconds is dropped instead
   of counted. Three consecutive windows above 200 ms are a `warn` line, because
@@ -3564,10 +3567,22 @@ open, on a clock, without anyone watching:
   was playing. A marker saying `background` is routine on Android and logs at
   `info`.
 
+  The renewal is **asynchronous**. The marker lives next to the log, which on
+  Android is the external store (`/sdcard/Android/data/...`, FUSE); a
+  synchronous write plus rename there measured about 900 ms on a television
+  box, once every ten seconds, on the UI isolate — the diagnostics were causing
+  the picture to stop while the sound went on, and then reporting that freeze as
+  the app's. A renewal still in flight when the next one is due is dropped
+  instead of queued (the file is rewritten from live state anyway), a write
+  slower than 200 ms logs itself, and a renewal that lands after `stop` deletes
+  its temporary file instead of resurrecting a marker the next start would read
+  as a kill. The two places that cannot wait — starting up and going to the
+  background — still write synchronously.
+
 The cost is bounded and does not grow with the length of a session: one timer a
 second that reads six numbers and builds a line only when the level accepts it,
-one 250 ms timer that compares two clocks, and one frame-timing callback that
-adds integers. No per-frame work and no allocation on the frame path; every
+one 250 ms timer that compares two clocks, one ten-second file renewal that does
+not block the isolate, and one frame-timing callback that adds integers. No per-frame work and no allocation on the frame path; every
 message is a closure, so a level that drops it never builds the text.
 
 **Redaction.** The logger redacts, not the call sites: the Jellyfin API key and

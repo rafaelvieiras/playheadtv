@@ -199,6 +199,19 @@ class Diag {
   /// moment near where it died instead of where it started.
   static const markerPeriod = Duration(seconds: 10);
 
+  /// A marker write slower than this is itself worth a line. The marker lives
+  /// on the external store on Android, and a synchronous write there measured
+  /// ~900 ms per renewal on a television box: the diagnostics were producing
+  /// the freezes they exist to report. The write is asynchronous now, so no
+  /// tick can hold the isolate; the line stays to catch a store that is
+  /// genuinely slow.
+  static const markerWarnMs = 200;
+
+  /// A stall this long carries the frame window that came before it: the frames
+  /// the app managed in the last second tell a busy raster thread from a block
+  /// in Dart, and the two have different fixes.
+  static const freezeReportMs = 2000;
+
   static const trailCapacity = 300;
 
   static final Trail trail = Trail(trailCapacity);
@@ -258,10 +271,14 @@ class Diag {
     _running = true;
     _version = version;
     _dir = directory;
+    // A run starts in the foreground, whatever the previous one left behind.
+    _background = false;
     if (!_wall.isRunning) _wall.start();
     _freeze = FreezeWatch(heartbeatPeriod);
     await _readPreviousSession();
-    _writeMarker();
+    // Blocking here is fine — it is once, before the first frame — and the run
+    // has to have a marker on disk before it can die.
+    _writeMarkerNow();
     _binding = binding ?? SchedulerBinding.instance;
     _binding!.addTimingsCallback(_onTimings);
     _sampler = Timer.periodic(samplePeriod, (_) => _sample());
@@ -291,6 +308,8 @@ class Diag {
     Log.trailProvider = null;
     Log.lineSink = null;
     if (clean) {
+      // Nothing that was already writing may land after this point.
+      _markerGeneration++;
       try {
         final marker = _markerFile;
         if (marker != null && marker.existsSync()) marker.deleteSync();
@@ -319,7 +338,8 @@ class Diag {
   /// signal: the run died while the viewer was watching it.
   static void markBackground() {
     _background = true;
-    _writeMarker();
+    // Blocking on purpose: a paused app may not get another turn.
+    _writeMarkerNow();
     // A paused app may not be given another turn: what is queued goes to disk
     // now, while the process still runs.
     unawaited(Log.flush());
@@ -328,6 +348,8 @@ class Diag {
   static void markForeground() {
     if (!_background) return;
     _background = false;
+    // This one is a background-to-foreground move: the write is off the beat the
+    // viewer is about to see, so it does not have to block.
     _writeMarker();
   }
 
@@ -346,6 +368,7 @@ class Diag {
       );
       _reportDrift(drift, play);
       final frames = _frames;
+      _reportBlind(frames, play);
       final jank = _jankFrames;
       final double worst = _worstFrameMs;
       final int worstBuild = _worstBuildMs;
@@ -385,6 +408,32 @@ class Diag {
     } catch (_) {}
   }
 
+  /// Seconds in a row with nothing drawn while the stream plays. The sound comes
+  /// from the native player, so the picture can stop while the viewer still
+  /// hears it — the failure that looks like a freeze on the television and like
+  /// nothing at all from the code. Reported once it stands, then once every ten
+  /// seconds, and it carries the playback as it was.
+  static int _blindSeconds = 0;
+  static int _blindReports = 0;
+
+  /// Bounded to twenty lines a session: this one is a symptom, not a log.
+  static void _reportBlind(int frames, DiagPlayback? play) {
+    if (play == null || !play.playing || frames > 0) {
+      _blindSeconds = 0;
+      return;
+    }
+    _blindSeconds++;
+    if (_blindSeconds != 3 && _blindSeconds % 30 != 0) return;
+    if (_blindReports >= 20) return;
+    _blindReports++;
+    trail.add('blind', '${_blindSeconds}s');
+    Log.warn(
+      'diag',
+      () => 'nothing was drawn for ${_blindSeconds}s while the stream plays: '
+          '${_jsonOf(play.toJson())}${_context.isEmpty ? '' : ' ${_jsonOf(_context)}'}',
+    );
+  }
+
   /// Drift is only a finding when it stands: a single window can straddle a
   /// segment boundary. Two hundred milliseconds of standing drift is audible,
   /// so that is the warning line, and it carries the playback as it was.
@@ -417,12 +466,29 @@ class Diag {
           // evidence of it is already on disk.
         }),
       );
+      final frames = gap >= freezeReportMs ? _frameWindow() : '';
       Log.warn(
         'diag',
-        () => 'the UI isolate stopped for ${gap}ms${_context.isEmpty ? '' : ' ${_jsonOf(_context)}'}',
+        () => 'the UI isolate stopped for ${gap}ms$frames'
+            '${_context.isEmpty ? '' : ' ${_jsonOf(_context)}'}',
       );
       _writeMarker();
     } catch (_) {}
+  }
+
+  /// What the compositor managed in the second the stall cut short, as a suffix
+  /// for a long stall line. Empty when no frame was reported at all, which is
+  /// itself the answer for a block that swallowed the whole window.
+  static String _frameWindow() {
+    if (_frames == 0) return ' frames=none';
+    final parts = <String>[
+      'frames=$_frames',
+      if (_jankFrames > 0) 'jank=$_jankFrames',
+      'worst=${_worstFrameMs.toStringAsFixed(1)}',
+      'build=$_worstBuildMs',
+      'raster=$_worstRasterMs',
+    ];
+    return ' ${parts.join(' ')}';
   }
 
   static void _onTimings(List<FrameTiming> timings) {
@@ -455,11 +521,9 @@ class Diag {
     return File('${dir.path}/session.json');
   }
 
-  static void _writeMarker() {
-    final file = _markerFile;
-    if (file == null) return;
-    try {
-      final data = <String, Object?>{
+  /// What the marker says. Read only on the write path so a slow store costs
+  /// nothing until the write itself.
+  static Map<String, Object?> _markerData() => <String, Object?>{
         'version': _version,
         'opened_at': _openedAt,
         'renewed_at': DateTime.now().toUtc().toIso8601String(),
@@ -470,10 +534,65 @@ class Diag {
         'state': _background ? 'background' : 'foreground',
         'context': _context,
       };
-      file.parent.createSync(recursive: true);
-      final tmp = File('${file.path}.tmp');
-      tmp.writeAsStringSync(jsonEncode(data));
-      tmp.renameSync(file.path);
+
+  static bool _markerDirReady = false;
+  static String? _markerDirPath;
+  static bool _markerBusy = false;
+
+  /// Bumped by every stop, so a renewal that was already in flight when the run
+  /// closed drops its file instead of recreating the marker the stop just
+  /// removed (which the next start would read as a run that was killed).
+  static int _markerGeneration = 0;
+
+  static void _ensureMarkerDir(File file) {
+    final path = file.parent.path;
+    if (_markerDirReady && _markerDirPath == path) return;
+    file.parent.createSync(recursive: true);
+    _markerDirReady = true;
+    _markerDirPath = path;
+  }
+
+  /// Renews the marker without holding the isolate. A renewal that is still in
+  /// flight when the next one comes due is dropped instead of queued: the file
+  /// is rewritten from the live state every time, so a skipped renewal loses
+  /// nothing but a few seconds of resolution.
+  static void _writeMarker() {
+    unawaited(_writeMarkerAsync());
+  }
+
+  static Future<void> _writeMarkerAsync() async {
+    final file = _markerFile;
+    if (file == null || _markerBusy) return;
+    _markerBusy = true;
+    final started = _wall.elapsedMilliseconds;
+    final generation = _markerGeneration;
+    final tmp = File('${file.path}.tmp');
+    try {
+      _ensureMarkerDir(file);
+      await tmp.writeAsString(jsonEncode(_markerData()));
+      if (generation != _markerGeneration) {
+        await tmp.delete();
+        return;
+      }
+      await tmp.rename(file.path);
+      final took = _wall.elapsedMilliseconds - started;
+      if (took >= markerWarnMs) {
+        Log.warn('diag', 'the session marker took ${took}ms to write');
+      }
+    } catch (_) {
+    } finally {
+      _markerBusy = false;
+    }
+  }
+
+  /// The blocking renewal, for the two moments where the process may not get
+  /// another turn: starting up and going to the background.
+  static void _writeMarkerNow() {
+    final file = _markerFile;
+    if (file == null) return;
+    try {
+      _ensureMarkerDir(file);
+      writeAtomicSync(file, jsonEncode(_markerData()));
     } catch (_) {}
   }
 
@@ -517,3 +636,19 @@ class Diag {
 
 /// The trail hook the logger calls to attach recent events to an error line.
 typedef LogTrailProvider = List<String> Function();
+
+/// The blocking atomic write, for the two moments that cannot wait: starting up
+/// and going to the background. Writes through a temporary file and renames, so a
+/// run that dies mid-write leaves the previous marker intact instead of half of
+/// one.
+///
+/// The asynchronous form lives in the diagnostics: on Android the marker sits on
+/// the external store (`/sdcard/Android/data/...`, FUSE), where the synchronous
+/// write measured about 900 ms on a television box — once every ten seconds, on
+/// the UI isolate, which the viewer sees as the picture stopping while the sound
+/// goes on.
+void writeAtomicSync(File target, String contents) {
+  final tmp = File('${target.path}.tmp');
+  tmp.writeAsStringSync(contents);
+  tmp.renameSync(target.path);
+}
