@@ -219,9 +219,15 @@ void main() {
   });
 
   group('resolveVideoEngineKind', () {
-    test('defaults to fvp', () {
-      for (final v in [null, '', '  ', 'fvp', 'FVP']) {
+    test('the default is the own player on desktop and the plugin on Android', () {
+      for (final v in [null, '', '  ']) {
+        expect(resolveVideoEngineKind(v, isAndroid: false), VideoEngineKind.mdk, reason: '"$v"');
         expect(resolveVideoEngineKind(v, isAndroid: true), VideoEngineKind.fvp, reason: '"$v"');
+      }
+      // Naming one is never overridden by the default.
+      for (final v in ['fvp', 'FVP']) {
+        expect(resolveVideoEngineKind(v, isAndroid: true), VideoEngineKind.fvp, reason: '"$v"');
+        expect(resolveVideoEngineKind(v, isAndroid: false), VideoEngineKind.fvp, reason: '"$v"');
       }
     });
 
@@ -229,7 +235,7 @@ void main() {
       expect(resolveVideoEngineKind('exo', isAndroid: true), VideoEngineKind.exo);
       expect(resolveVideoEngineKind(' ExoPlayer ', isAndroid: true), VideoEngineKind.exo);
       final reasons = <String>[];
-      expect(resolveVideoEngineKind('exo', isAndroid: false, onFallback: reasons.add), VideoEngineKind.fvp);
+      expect(resolveVideoEngineKind('exo', isAndroid: false, onFallback: reasons.add), VideoEngineKind.mdk);
       expect(reasons.single, contains('Android'));
     });
 

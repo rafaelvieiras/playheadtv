@@ -305,34 +305,39 @@ enum VideoEngineKind {
 
 /// Which engine a setting asks for. [requested] is the value of the
 /// `PLAYHEADTV_VIDEO_ENGINE` environment variable or `video_engine` in the
-/// config file (`fvp`, `exo`; case-insensitive). Absent, empty or unknown, and
-/// `exo` anywhere but Android, give [VideoEngineKind.fvp]; [onFallback] is told
-/// why when a request could not be honored.
+/// config file (`mdk`, `fvp`, `exo`; case-insensitive). Absent or unknown gives
+/// the platform's default — [VideoEngineKind.mdk] on desktop, where the plugin
+/// engine's open-then-seek is the path that crashes libmdk's read thread, and
+/// [VideoEngineKind.fvp] on Android, where that crash has never been seen and
+/// the plugin's surface is the measured one. [onFallback] is told why when a
+/// request could not be honored.
 VideoEngineKind resolveVideoEngineKind(
   String? requested, {
   required bool isAndroid,
   void Function(String reason)? onFallback,
 }) {
+  final fallback = isAndroid ? VideoEngineKind.fvp : VideoEngineKind.mdk;
   final value = requested?.trim().toLowerCase() ?? '';
   switch (value) {
     case '':
+      return fallback;
     case 'fvp':
       return VideoEngineKind.fvp;
     case 'exo':
     case 'exoplayer':
       if (isAndroid) return VideoEngineKind.exo;
       onFallback?.call('the ExoPlayer engine only exists on Android');
-      return VideoEngineKind.fvp;
+      return fallback;
     case 'media3':
     case 'host':
       if (isAndroid) return VideoEngineKind.media3;
       onFallback?.call('the host Media3 engine only exists on Android');
-      return VideoEngineKind.fvp;
+      return fallback;
     case 'mdk':
       return VideoEngineKind.mdk;
     default:
       onFallback?.call('unknown video engine "$requested"');
-      return VideoEngineKind.fvp;
+      return fallback;
   }
 }
 

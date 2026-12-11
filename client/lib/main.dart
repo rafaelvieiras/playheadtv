@@ -886,7 +886,7 @@ Future<void> main() async {
       AppConfig.videoEngineSetting ??
           bootSettings.videoEngine,
       isAndroid: Platform.isAndroid,
-      onFallback: (reason) => Log.warn('video', 'using fvp: $reason'),
+      onFallback: (reason) => Log.warn('video', 'keeping the default engine: $reason'),
     ),
   );
   Log.info('video', 'engine: ${videoEngine.name}');

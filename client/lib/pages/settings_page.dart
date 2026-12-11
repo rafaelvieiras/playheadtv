@@ -172,7 +172,12 @@ class _SettingsPageState extends State<SettingsPage> {
     // The order the row steps through: the default first, then the plugin's
     // ExoPlayer, then the host's own player (the one that reports dropped frames
     // and takes a read-ahead window).
-    const order = [VideoEngineKind.fvp, VideoEngineKind.exo, VideoEngineKind.media3];
+    const order = [
+      VideoEngineKind.mdk,
+      VideoEngineKind.fvp,
+      VideoEngineKind.exo,
+      VideoEngineKind.media3,
+    ];
     final at = order.indexOf(_savedVideoEngine);
     final next = order[(at + 1) % order.length];
     unawaited(settings.setVideoEngine(next.name).then((_) {

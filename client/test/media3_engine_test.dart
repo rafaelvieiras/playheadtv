@@ -261,9 +261,10 @@ void main() {
       );
       expect(on, isEmpty);
 
+      // Desktop cannot run it either, and falls back to its own default.
       expect(
         resolveVideoEngineKind('media3', isAndroid: false, onFallback: on.add),
-        VideoEngineKind.fvp,
+        VideoEngineKind.mdk,
       );
       expect(on.single, contains('only exists on Android'));
     });

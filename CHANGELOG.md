@@ -11,20 +11,29 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
-### Added (client)
+## [0.10.6] - 2026-12-11 (client)
 
-- A libmdk engine that uses the client's own player and texture
-  (`video_engine: mdk`). It opens a source at a position with
-  `prepare(position:)` instead of opening at zero and seeking right after,
-  which is the native path that crashes the SDK's read thread (`mdk.read`,
-  `FrameReaderImpl::scheduleForAll`) — the SIGSEGV that took the desktop client
-  down on 2026-12-10 and 2026-12-11.
+### Fixed (client)
 
-### Changed (client)
-
+- The desktop client no longer dies inside `libmdk.so.0` on a tune-in. The
+  crash was `FrameReaderImpl::seekTo -> scheduleForAll` walking a corrupted
+  `std::set<int>` on the SDK's read thread, always right after an open: the
+  client opened at zero and seeked to the programme's position. On desktop the
+  default engine now opens *at* the position (`prepare(position:)`), so that seek
+  never happens. Measured on the machine that crashed: 3 of 3 runs died on the
+  old path, 18 minutes across two runs on the new one, with a programme change
+  and channel zaps in between.
 - A freeze line now reports the wall clock alongside the monotonic gap, so a
   long stall says whether the isolate was blocked or the box was suspended
   through it.
+
+### Added (client)
+
+- A libmdk engine that uses the client's own player and texture
+  (`video_engine: mdk`, the desktop default): it opens a source at a position
+  with `prepare(position:)`, and its native player outlives one source, which the
+  two-player pool will build on. Android stays on the plugin engine, where this
+  crash has never been seen.
 
 ## [0.10.5] - 2026-12-11 (client)
 
