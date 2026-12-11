@@ -23,7 +23,9 @@ fi
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # Default to the pin the packaging script carries, so the check and the build
 # cannot disagree: EXPECTED_MDK overrides it for an older package.
-if [ -z "${EXPECTED_MDK:-}" ] && [ -f "$HERE/package_linux.sh" ]; then
+# An explicit empty EXPECTED_MDK inspects a package from before the marker
+# existed; unset means "use the pin the build carries".
+if [ -z "${EXPECTED_MDK+set}" ] && [ -f "$HERE/package_linux.sh" ]; then
     EXPECTED_MDK=$(grep -oE 'download/v[0-9]+\.[0-9]+\.[0-9]+' "$HERE/package_linux.sh" \
         | head -1 | sed 's|download/v||')
 fi
