@@ -3262,6 +3262,14 @@ The client talks to the video engine only through `lib/video/video_engine.dart`:
   Bump both together and play the result on a real GPU before releasing. The
   checksum is per archive, and only the Linux build is pinned here (Android
   builds its own SDK archive); the version is logged by the packaging script.
+- **The native libraries are re-pointed at their own directory.** mdk 0.40
+  links against libc++ and ships it with a `RUNPATH` of `$:$/lib:$/../lib:…`
+  (the `$ORIGIN` never made it through CMake), so the loader cannot resolve
+  `libc++.so.1` from the bundle's `lib/`: `RUNPATH` is not transitive, and the
+  client's own `$ORIGIN/lib` does not apply to a library's dependencies. The
+  packaging script sets `$ORIGIN` on each `libmdk*.so*`/`libffmpeg.so*` with
+  `patchelf`, which keeps the bundle self-contained for the tar.gz, the AppImage
+  and the .deb alike.
 
 - Tracks are app-owned types (`AudioTrackInfo`, `SubtitleTrackInfo`,
   `VideoTrackInfo`), not the engine's. `selectAudio`/`selectSubtitles` take the

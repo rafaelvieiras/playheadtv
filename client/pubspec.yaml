@@ -36,7 +36,7 @@ dependencies:
   cupertino_icons: ^1.0.8
   http: ^1.6.0
   video_player: ^2.14.0
-  fvp: ^0.38.1
+  fvp: ^0.39.1
   shared_preferences: ^2.5.5
   material_symbols_icons: ^4.2960.0
   sqlite3: ^3.7.0
@@ -57,18 +57,6 @@ dev_dependencies:
   video_player_platform_interface: ^6.6.0
   integration_test:
     sdk: flutter
-
-# TEMPORARY: pub.dev fvp 0.38.1 has a lifecycle race condition
-# ("Bad state: Cannot add event after closing", wang-bin/fvp#390) that breaks
-# the channel's dual-instance preload/crossfade. The fix is not yet merged
-# upstream — pointing at the PR #391 branch (wang-bin/fvp#391) until an
-# official release ships with the fix.
-# Remove this override and go back to pub.dev once #390 is resolved upstream.
-dependency_overrides:
-  fvp:
-    git:
-      url: https://github.com/wang-bin/fvp
-      ref: copilot/fix-unhandled-exception-error
 
   # The "flutter_lints" package below contains a set of recommended lints to
   # encourage good coding practices. The lint set provided by the package is

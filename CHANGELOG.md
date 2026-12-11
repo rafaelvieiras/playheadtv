@@ -11,6 +11,29 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+## [0.10.4] - 2026-12-10 (client)
+
+The 0.10.3 package fixed the crash on startup, and left two visible defects of
+the picture: the frame was painted into a corner strip instead of the whole
+screen, and every few seconds a stale frame came back. Both were the video
+engine's renderer drawing into its framebuffer with Flutter's scissor test
+still enabled: Flutter asks for a partial repaint, and only that rectangle got
+the new frame — the rest of the texture kept whatever was there. Upstream fixed
+it by disabling the scissor around the draw (fvp 0.39.x).
+
+### Fixed
+
+- **The picture is whole again, and stops showing stale frames.** `fvp` moves to
+  0.39.1, which disables the scissor test around its draw. That also removes the
+  `dependency_overrides` block: 0.39.1 ships the official fix for the lifecycle
+  race the override pointed at a branch for (`Bad state: Cannot add event after
+  closing`, wang-bin/fvp#390).
+- **The Linux bundle starts with the 0.40 video SDK.** That SDK links against
+  libc++ and ships it with a broken `RUNPATH` (`$:$/lib:$/../lib:…`), so the
+  loader could not find `libc++.so.1` next to it and the app died at startup with
+  "error while loading shared libraries". `client/tool/package_linux.sh` now
+  points each native library at its own directory with `patchelf`.
+
 ## [0.10.3] - 2026-12-10 (client)
 
 The Linux package 0.10.2 could not open on machines where the app had to create

@@ -51,13 +51,13 @@ if [ "${SKIP_BUILD:-0}" != 1 ]; then
     # (sourceforge mdk-sdk/files/nightly) whenever no checksum is given, so the
     # same commit produced different native code on different days. The nightly
     # of 2026-12-10 (0.40.1) segfaulted inside libmdk before the first frame on
-    # Ubuntu 24.04 with an NVIDIA GTX 1050 Ti; 0.38.0 boots and plays. Keep the
-    # version and checksum together: the checksum is what the download is
-    # verified against, and it is per archive (this script only builds Linux).
-    # Bump both together, and try the new SDK on a real GPU before releasing
-    # (docs/ARCHITECTURE.md, Client video engine).
-    export FVP_DEPS_URL="${FVP_DEPS_URL:-https://github.com/wang-bin/mdk-sdk/releases/download/v0.38.0}"
-    export FVP_DEPS_SHA256="${FVP_DEPS_SHA256:-9ce29b1c29aa2d051e52f50af8a1578ab80f6d17955a2935514e1c69b8a23d3e}"
+    # Ubuntu 24.04 with an NVIDIA GTX 1050 Ti; 0.40.0 boots and plays there.
+    # Keep the version and checksum together: the checksum is what the download
+    # is verified against, and it is per archive (this script only builds
+    # Linux). Bump both together, and try the new SDK on a real GPU before
+    # releasing (docs/ARCHITECTURE.md, Client video engine).
+    export FVP_DEPS_URL="${FVP_DEPS_URL:-https://github.com/wang-bin/mdk-sdk/releases/download/v0.40.0}"
+    export FVP_DEPS_SHA256="${FVP_DEPS_SHA256:-f461b0ee72e45b818e85a59ee7b693c53442fbce691dadf178d5980fd8d2f179}"
     echo "package_linux.sh: mdk SDK ${FVP_DEPS_URL##*/} (sha256 ${FVP_DEPS_SHA256:0:12})"
     $FLUTTER pub get
     # No PLAYHEADTV_LOG_LEVEL define on purpose: a packaged build logs errors only
@@ -70,6 +70,20 @@ if [ "${SKIP_BUILD:-0}" != 1 ]; then
     $DART compile exe "${UPDATER_DEFINES[@]}" tool/updater.dart -o build/playheadtv-updater
 fi
 [ -x "$BUNDLE/client" ] || { echo "package_linux.sh: $BUNDLE/client not found" >&2; exit 1; }
+
+# The native video engine (mdk 0.40) links against libc++, and the SDK ships the
+# library with a broken RUNPATH ("$:$/lib:$/../lib:..."), so the loader cannot
+# find libc++.so.1 next to it: RUNPATH is not transitive, and the app dies at
+# startup with "error while loading shared libraries". Point each native library
+# at its own directory; the bundle carries libc++.so.1 in lib/.
+if ! command -v patchelf >/dev/null 2>&1; then
+    echo "package_linux.sh: patchelf is required to fix the native libraries' RUNPATH" >&2
+    exit 1
+fi
+for lib in "$BUNDLE"/lib/libmdk*.so* "$BUNDLE"/lib/libffmpeg.so*; do
+    [ -f "$lib" ] || continue
+    patchelf --set-rpath '$ORIGIN' "$lib"
+done
 [ -x build/playheadtv-updater ] || { echo "package_linux.sh: build/playheadtv-updater not found" >&2; exit 1; }
 # Ask the compiled updater itself what it pins (exit 0 only when it pins a key).
 if ! build/playheadtv-updater keys; then
