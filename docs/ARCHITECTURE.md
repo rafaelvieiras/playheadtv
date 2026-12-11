@@ -2687,6 +2687,17 @@ constraint free rather than a limitation.
 
 ## Client offline cache
 
+**A refresh never holds the isolate in one stretch.** Applying a snapshot
+(`ScheduleCache.applySnapshot`) is synchronous SQLite plus a `jsonEncode` per
+entry, and on a TV box it ran for 16 to 22 seconds without returning to the
+event loop: the picture stopped for exactly that long while the sound kept
+playing (the player is native). The refresh uses
+`applySnapshotYielding` — the same work, one channel per turn of the event loop,
+each channel in its own transaction, so a reader never sees a half-written
+channel and frames keep being drawn between them. `applySnapshot` stays for
+callers that already hold the isolate (tests, tooling) and for the case where
+atomicity across channels matters more than smooth frames.
+
 Principle: offline first, excluding the video flow itself. Playback already
 talks to the media server directly (on the user's own network, whether the
 backend is self-hosted or hosted), so with a complete local copy of the

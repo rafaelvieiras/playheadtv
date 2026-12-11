@@ -2,6 +2,7 @@
 // schedule cache: the window cap, reads, change detection on a refresh,
 // persistence, the schema-version rule and that only an explicit clear empties
 // it.
+import 'dart:async';
 import 'dart:io';
 
 import 'package:client/cache/schedule_cache.dart';
@@ -227,6 +228,45 @@ void main() {
       expect(cache.etag, '"7-abc"');
       expect(cache.revision, 8);
     });
+  });
+
+  group('a refresh that yields', () {
+    // The apply is synchronous SQLite plus a jsonEncode per entry, and on a TV
+    // box it held the isolate for 16 to 22 seconds in one piece. Yielding does
+    // not make the work cheaper — it stops the work from being one stretch, and
+    // these two tests are what that claim rests on.
+    final entries = [
+      for (var i = 0; i < 4; i++) _entry('e$i', _t0.add(Duration(minutes: 30 * i)), const Duration(minutes: 30)),
+    ];
+
+    test('stores exactly what the synchronous apply stores', () async {
+      final a = _cache();
+      final b = _cache();
+      final sync = a.applySnapshot({'c1': entries, 'c2': entries.sublist(0, 2)}, from: _t0);
+      final yielded = await b.applySnapshotYielding({'c1': entries, 'c2': entries.sublist(0, 2)}, from: _t0);
+      expect(yielded, sync);
+      for (final channel in ['c1', 'c2']) {
+        expect(
+          [for (final e in b.entries(channel, _t0, _t0.add(const Duration(hours: 3)))) e.id],
+          [for (final e in a.entries(channel, _t0, _t0.add(const Duration(hours: 3)))) e.id],
+        );
+      }
+      // The requirements record is a by-product of the apply; both paths write it.
+      expect(b.storedRequirements().keys.toSet(), a.storedRequirements().keys.toSet());
+    });
+
+    test('the event loop runs while the channels are being written', () async {
+      final cache = _cache();
+      var applying = true;
+      final sawRunning = <bool>[];
+      final timer = Timer(Duration.zero, () => sawRunning.add(applying));
+      await cache.applySnapshotYielding({'c1': entries, 'c2': entries}, from: _t0);
+      applying = false;
+      await Future<void>.delayed(Duration.zero);
+      timer.cancel();
+      expect(sawRunning, [true], reason: 'a timer queued before the apply must have run while it was still applying');
+    });
+
   });
 
   group('persistence', () {

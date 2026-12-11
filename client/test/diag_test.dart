@@ -245,4 +245,30 @@ void main() {
       expect(File('${target.path}.tmp').existsSync(), isFalse);
     });
   });
+
+  group('a stall says what was running', () {
+    // The freeze line could only say the isolate stopped, which left the reader
+    // guessing between the player, the cache and the guide. A span that ends
+    // inside the block is the one that blocked: 21 seconds on a box with nothing
+    // to name is what made this necessary.
+    test('a span that ended inside the block is the one that blocked', () {
+      final spans = [('guide.paint', 1000, 1040), ('cache.apply', 1050, 8000)];
+      // A 7000 ms block ending at 8000 ms: it began at 1000 ms.
+      expect(Diag.describeRunning(7000, spans, 8000), ' during=cache.apply');
+    });
+
+    test('the longest span inside the block wins', () {
+      final spans = [('cache.open', 1000, 1200), ('cache.apply', 1000, 8000)];
+      expect(Diag.describeRunning(7000, spans, 8000), ' during=cache.apply');
+    });
+
+    test('nothing ended inside the block: it names the last one and how long ago', () {
+      final spans = [('cache.apply', 1000, 1100)];
+      expect(Diag.describeRunning(500, spans, 3000), ' last=cache.apply+1900ms');
+    });
+
+    test('nothing was traced, so it says nothing', () {
+      expect(Diag.describeRunning(5000, const [], 9000), '');
+    });
+  });
 }

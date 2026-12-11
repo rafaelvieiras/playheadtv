@@ -32,6 +32,7 @@ import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/scheduler.dart';
 
 import 'log.dart';
@@ -456,6 +457,62 @@ class Diag {
     );
   }
 
+  /// Named stretches of work on this isolate, as (name, started, ended) on the
+  /// same monotonic clock as the heartbeat.
+  ///
+  /// The freeze line alone says the isolate stopped but not what it was doing,
+  /// which leaves the reader guessing between the player, the cache and the
+  /// guide. A span that *ends inside* the block is the one that blocked: that is
+  /// what the line reports, and it turns a symptom into a cause.
+  static final List<(String, int, int)> _spans = [];
+  static const _spanCapacity = 24;
+
+  /// Runs [body], recording it under [name] whatever happens. Cheap: one tuple.
+  static T track<T>(String name, T Function() body) {
+    final started = _wall.elapsedMilliseconds;
+    try {
+      return body();
+    } finally {
+      _recordSpan(name, started);
+    }
+  }
+
+  /// The same for work that crosses an await.
+  static Future<T> trackAsync<T>(String name, Future<T> Function() body) async {
+    final started = _wall.elapsedMilliseconds;
+    try {
+      return await body();
+    } finally {
+      _recordSpan(name, started);
+    }
+  }
+
+  static void _recordSpan(String name, int started) {
+    try {
+      _spans.add((name, started, _wall.elapsedMilliseconds));
+      if (_spans.length > _spanCapacity) _spans.removeAt(0);
+    } catch (_) {}
+  }
+
+  /// What was running while the isolate was gone, for the freeze line: `during`
+  /// when a span ended inside the block (the longest one, which is the one that
+  /// ate the window), `last` plus how long ago otherwise, and empty when nothing
+  /// was ever traced. Pure so it can be tested without a timer.
+  @visibleForTesting
+  static String describeRunning(int gapMs, List<(String, int, int)> spans, int nowMs) {
+    if (spans.isEmpty) return '';
+    final blockStart = nowMs - gapMs;
+    (String, int, int)? inside;
+    for (final span in spans) {
+      if (span.$3 < blockStart) continue;
+      if (inside == null || (span.$3 - span.$2) > (inside.$3 - inside.$2)) inside = span;
+    }
+    if (inside != null) return ' during=${inside.$1}';
+    final last = spans.last;
+    final ago = nowMs - last.$3;
+    return ' last=${last.$1}+${ago < 0 ? 0 : ago}ms';
+  }
+
   static void _beat() {
     try {
       // The heartbeat measures the monotonic clock, which does not advance while
@@ -481,6 +538,7 @@ class Diag {
       Log.warn(
         'diag',
         () => 'the UI isolate stopped for ${gap}ms$frames wall=${wallGap}ms'
+            '${describeRunning(gap, _spans, _wall.elapsedMilliseconds)}'
             '${_context.isEmpty ? '' : ' ${_jsonOf(_context)}'}',
       );
       _writeMarker();

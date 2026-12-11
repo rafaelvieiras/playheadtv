@@ -14,6 +14,7 @@ import '../plugin/channel_filter.dart';
 import '../services/settings_service.dart';
 import 'art_cache.dart';
 import '../services/perf_trace.dart';
+import '../log/diag.dart';
 import 'schedule_cache.dart';
 import 'schedule_sync.dart';
 
@@ -83,7 +84,10 @@ class OfflineRuntime {
     // shows (or wipes) the schedule of the first.
     BootTrace.mark('runtime:dirs');
     final fileKey = ArtCache.keyFor(AppConfig.playheadBaseUrl).substring(0, 12);
-    final cache = ScheduleCache.open('${dataDir.path}/schedule_$fileKey.db', clientLimit: settings.cacheWindowLimit);
+    final cache = Diag.track(
+      'cache.open',
+      () => ScheduleCache.open('${dataDir.path}/schedule_$fileKey.db', clientLimit: settings.cacheWindowLimit),
+    );
     BootTrace.mark('runtime:cache_open');
     final art = ArtCache(dir: artDir);
     final token = AppConfig.playheadDeviceToken;

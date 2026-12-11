@@ -23,6 +23,7 @@ import '../playhead_api.dart';
 import 'art_cache.dart';
 import '../services/perf_trace.dart';
 import 'schedule_cache.dart';
+import '../log/diag.dart';
 import '../log/log.dart';
 
 enum SyncOutcome {
@@ -175,7 +176,7 @@ class ScheduleSyncer {
 
     final from = downloadStart(cache.now());
     final snapshotWatch = Stopwatch()..start();
-    final snapshot = await api.getEpgSnapshot(start: from, etag: cache.etag);
+    final snapshot = await Diag.trackAsync('api.snapshot', () => api.getEpgSnapshot(start: from, etag: cache.etag));
     PerfTrace.span('sync_snapshot', snapshotWatch);
     BootTrace.mark('sync:snapshot');
     if (snapshot == null) {
@@ -189,7 +190,7 @@ class ScheduleSyncer {
     // Synchronous SQLite on the UI isolate, per channel and per entry: the one
     // step of the refresh that can freeze the app while it runs.
     final applyWatch = Stopwatch()..start();
-    final changedChannels = cache.applySnapshot(resolved, from: from);
+    final changedChannels = await Diag.trackAsync('cache.apply', () => cache.applySnapshotYielding(resolved, from: from));
     PerfTrace.span('sync_apply', applyWatch, count: resolved.length);
     BootTrace.mark('sync:stored');
     cache.markSynced(etag: snapshot.etag, revision: snapshot.revision ?? meta.revision);

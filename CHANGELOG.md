@@ -11,6 +11,16 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+### Changed (client)
+
+- A refresh no longer holds the UI isolate for the whole guide. Applying a
+  snapshot is synchronous SQLite plus a `jsonEncode` per entry, and on a TV box
+  that ran for 16 to 22 seconds in one stretch — the picture stopped for exactly
+  that long while the sound kept playing. The channels are now written one per
+  turn of the event loop, each in its own transaction.
+- A freeze line now names the work that blocked it (`during=cache.apply`,
+  `last=guide.paint+900ms`) instead of only reporting the duration.
+
 ## [0.10.6] - 2026-12-11 (client)
 
 ### Fixed (client)

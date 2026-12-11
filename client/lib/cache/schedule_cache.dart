@@ -308,61 +308,54 @@ class ScheduleCache {
   /// snapshot has no entry for is emptied from [from] on: the backend has
   /// nothing there any more.
   Set<String> applySnapshot(Map<String, List<EpgEntry>> byChannel, {required DateTime from}) {
-    final fromMs = from.toUtc().millisecondsSinceEpoch;
-    final limitMs = horizonEnd.millisecondsSinceEpoch;
-    final pruneMs = _clock().toUtc().subtract(cachePastRetention).millisecondsSinceEpoch;
-    final changed = <String>{};
+    final run = _SnapshotApply(this, byChannel, from: from);
     _db.execute('BEGIN');
     try {
-      final channelIds = {for (final row in _db.select('SELECT id FROM channel')) row['id'] as String};
-      final insert = _db.prepare('INSERT INTO epg_entry (channel_id, id, start_at, end_at, json) VALUES (?, ?, ?, ?, ?)');
-      final requirements = <String, List<EpgRequirement>>{};
-      final requirementFrom = _clock().toUtc();
-      final requirementUntil = requirementFrom.add(requirementLookahead);
-      for (final id in channelIds) {
-        final fresh = [
-          for (final e in byChannel[id] ?? const <EpgEntry>[])
-            if (e.startAt.millisecondsSinceEpoch < limitMs) e,
-        ];
-        final encoded = [for (final e in fresh) jsonEncode(e.toJson())];
-        final held = [
-          for (final row in _db.select(
-            'SELECT json FROM epg_entry WHERE channel_id = ? AND end_at >= ? AND start_at < ? ORDER BY start_at, end_at, id',
-            [id, fromMs, limitMs],
-          ))
-            row['json'] as String,
-        ];
-        // The entries are decoded here anyway, so the answer startup needs is a
-        // free by-product of writing them (see [storedRequirements]).
-        final needed = requirementsOfEntries(fresh, from: requirementFrom, until: requirementUntil);
-        if (needed.isNotEmpty) requirements[id] = needed.values.toList();
-        final heldSorted = [...held]..sort();
-        final freshSorted = [...encoded]..sort();
-        if (_sameList(heldSorted, freshSorted)) continue;
-        changed.add(id);
-        _db.execute('DELETE FROM epg_entry WHERE channel_id = ? AND end_at >= ?', [id, fromMs]);
-        for (var i = 0; i < fresh.length; i++) {
-          insert.execute([id, fresh[i].id, fresh[i].startAt.millisecondsSinceEpoch, fresh[i].endAt.millisecondsSinceEpoch, encoded[i]]);
-        }
+      for (final id in run.channelIds) {
+        run.applyChannel(id);
       }
-      insert.close();
-      _db.execute('DELETE FROM epg_entry WHERE end_at < ?', [pruneMs]);
-      // Recorded whether or not the rows changed: the window moves with the clock,
-      // so a channel whose programs rolled over needs a fresh answer.
-      _setMeta(
-        _requirementsKey,
-        jsonEncode({for (final MapEntry(:key, :value) in requirements.entries) key: [for (final r in value) r.toJson()]}),
-      );
+      run.finishShared();
       _db.execute('COMMIT');
     } catch (_) {
       _db.execute('ROLLBACK');
       rethrow;
     }
-    // Rows changed (and the prune above may have dropped some for every channel),
-    // so nothing decoded before this call is trusted.
-    _decoded.clear();
-    if (changed.isNotEmpty) _emit(CacheChange(changed));
-    return changed;
+    run.publish();
+    return run.changed;
+  }
+
+  /// The same work as [applySnapshot], one channel per turn of the event loop.
+  ///
+  /// The apply is synchronous SQLite plus a `jsonEncode` per entry, and on a TV
+  /// box it ran for 16 to 22 seconds without ever returning to the event loop:
+  /// the picture stopped for exactly that long, with the sound still coming from
+  /// the native player. Nothing here gets cheaper — it stops being one long
+  /// stretch, so frames keep being drawn between channels. Each channel is its
+  /// own transaction: a reader never sees a half-written channel, and a failure
+  /// mid-way leaves the ones already written correct.
+  Future<Set<String>> applySnapshotYielding(Map<String, List<EpgEntry>> byChannel, {required DateTime from}) async {
+    final run = _SnapshotApply(this, byChannel, from: from);
+    for (final id in run.channelIds) {
+      _db.execute('BEGIN');
+      try {
+        run.applyChannel(id);
+        _db.execute('COMMIT');
+      } catch (_) {
+        _db.execute('ROLLBACK');
+        rethrow;
+      }
+      await Future<void>.delayed(Duration.zero);
+    }
+    _db.execute('BEGIN');
+    try {
+      run.finishShared();
+      _db.execute('COMMIT');
+    } catch (_) {
+      _db.execute('ROLLBACK');
+      rethrow;
+    }
+    run.publish();
+    return run.changed;
   }
 
   /// Empties the cache (an explicit user action, never done on an error).
@@ -391,4 +384,85 @@ bool _sameList(List<String> a, List<String> b) {
     if (a[i] != b[i]) return false;
   }
   return true;
+}
+
+/// One snapshot applied to [cache], channel by channel, so the synchronous and
+/// the yielding entry points run the same code. Trasactions are the caller's:
+/// the sync path wraps every channel in one, the yielding path wraps each.
+class _SnapshotApply {
+  _SnapshotApply(this.cache, this.byChannel, {required DateTime from})
+      : fromMs = from.toUtc().millisecondsSinceEpoch;
+
+  final ScheduleCache cache;
+  final Map<String, List<EpgEntry>> byChannel;
+  final int fromMs;
+
+  late final int limitMs = cache.horizonEnd.millisecondsSinceEpoch;
+  late final int pruneMs = cache._clock().toUtc().subtract(cachePastRetention).millisecondsSinceEpoch;
+  late final DateTime requirementFrom = cache._clock().toUtc();
+  late final DateTime requirementUntil = requirementFrom.add(requirementLookahead);
+
+  late final List<String> channelIds = [
+    for (final row in cache._db.select('SELECT id FROM channel')) row['id'] as String,
+  ];
+
+  final changed = <String>{};
+  final requirements = <String, List<EpgRequirement>>{};
+  late final PreparedStatement _insert = cache._db.prepare(
+    'INSERT INTO epg_entry (channel_id, id, start_at, end_at, json) VALUES (?, ?, ?, ?, ?)',
+  );
+
+  void applyChannel(String id) {
+    final fresh = [
+      for (final e in byChannel[id] ?? const <EpgEntry>[])
+        if (e.startAt.millisecondsSinceEpoch < limitMs) e,
+    ];
+    final encoded = [for (final e in fresh) jsonEncode(e.toJson())];
+    final held = [
+      for (final row in cache._db.select(
+        'SELECT json FROM epg_entry WHERE channel_id = ? AND end_at >= ? AND start_at < ? ORDER BY start_at, end_at, id',
+        [id, fromMs, limitMs],
+      ))
+        row['json'] as String,
+    ];
+    // The entries are decoded here anyway, so the answer startup needs is a
+    // free by-product of writing them (see [ScheduleCache.storedRequirements]).
+    final needed = requirementsOfEntries(fresh, from: requirementFrom, until: requirementUntil);
+    if (needed.isNotEmpty) requirements[id] = needed.values.toList();
+    final heldSorted = [...held]..sort();
+    final freshSorted = [...encoded]..sort();
+    if (_sameList(heldSorted, freshSorted)) return;
+    changed.add(id);
+    cache._db.execute('DELETE FROM epg_entry WHERE channel_id = ? AND end_at >= ?', [id, fromMs]);
+    for (var i = 0; i < fresh.length; i++) {
+      _insert.execute([
+        id,
+        fresh[i].id,
+        fresh[i].startAt.millisecondsSinceEpoch,
+        fresh[i].endAt.millisecondsSinceEpoch,
+        encoded[i],
+      ]);
+    }
+  }
+
+  /// What follows every channel: prune and the requirements record. Recorded
+  /// whether or not the rows changed — the window moves with the clock, so a
+  /// channel whose programs rolled over needs a fresh answer.
+  void finishShared() {
+    _insert.close();
+    cache._db.execute('DELETE FROM epg_entry WHERE end_at < ?', [pruneMs]);
+    cache._setMeta(
+      ScheduleCache._requirementsKey,
+      jsonEncode({
+        for (final MapEntry(:key, :value) in requirements.entries) key: [for (final r in value) r.toJson()],
+      }),
+    );
+  }
+
+  /// Rows changed (and the prune may have dropped some for every channel), so
+  /// nothing decoded before this run is trusted.
+  void publish() {
+    cache._decoded.clear();
+    if (changed.isNotEmpty) cache._emit(CacheChange(changed));
+  }
 }

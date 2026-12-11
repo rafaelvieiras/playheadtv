@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../epg_guide.dart';
+import '../log/diag.dart';
 
 /// One program of a row as the row painter draws it: where it lands and which
 /// entry it is. It replaces the cell widget, so the tests read this list instead
@@ -202,7 +203,9 @@ class GuideRowPainter extends CustomPainter {
   static int paints = 0;
 
   @override
-  void paint(Canvas canvas, Size size) {
+  void paint(Canvas canvas, Size size) => Diag.track('guide.paint', () => _paint(canvas, size));
+
+  void _paint(Canvas canvas, Size size) {
     paints++;
     if (cells.isEmpty) return;
     final at = now();
@@ -291,7 +294,9 @@ class GuideProgressPainter extends CustomPainter {
   static int paints = 0;
 
   @override
-  void paint(Canvas canvas, Size size) {
+  void paint(Canvas canvas, Size size) => Diag.track('guide.paint', () => _paint(canvas, size));
+
+  void _paint(Canvas canvas, Size size) {
     paints++;
     if (cells.isEmpty) return;
     final at = now();
