@@ -167,6 +167,16 @@ jobs:
           grep -q '^Comment\[pt_BR\]=' root/usr/share/applications/io.github.rafaelvieiras.playheadtv.desktop
           grep -q 'xml:lang="pt-BR"' root/usr/share/metainfo/io.github.rafaelvieiras.playheadtv.metainfo.xml
 
+      - name: The bundle carries the native SDK the build pinned
+        # The 0.10.2 release shipped a nightly video SDK and died before its
+        # first frame with a green run behind it. The pin protects nothing if a
+        # silent slide still passes here: the bundle records the SDK it was
+        # built with and this reads it.
+        run: |
+          chmod +x client/tool/check_deb_payload.sh
+          command -v patchelf >/dev/null || { pip install --user patchelf && export PATH="$HOME/.local/bin:$PATH"; }
+          client/tool/check_deb_payload.sh client/dist/*.deb
+
       - name: Install the .deb (clean container)
         run: |
           # The floor is Debian 13 and Ubuntu 24.04: the bundled video engine needs

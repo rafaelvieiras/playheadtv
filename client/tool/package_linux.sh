@@ -59,6 +59,12 @@ if [ "${SKIP_BUILD:-0}" != 1 ]; then
     export FVP_DEPS_URL="${FVP_DEPS_URL:-https://github.com/wang-bin/mdk-sdk/releases/download/v0.40.0}"
     export FVP_DEPS_SHA256="${FVP_DEPS_SHA256:-f461b0ee72e45b818e85a59ee7b693c53442fbce691dadf178d5980fd8d2f179}"
     echo "package_linux.sh: mdk SDK ${FVP_DEPS_URL##*/} (sha256 ${FVP_DEPS_SHA256:0:12})"
+    # The archive names the library `libmdk.so.0` whatever its version, so the
+    # bundle cannot be told apart by file name. This marker is written from the
+    # pin that the build actually used, and tool/check_deb_payload.sh reads it:
+    # the pin is only worth something if a release fails when it slides.
+    MDK_PIN_VERSION="${FVP_DEPS_URL##*/v}"
+    MDK_PIN_VERSION="${MDK_PIN_VERSION%%/}"
     $FLUTTER pub get
     # No PLAYHEADTV_LOG_LEVEL define on purpose: a packaged build logs errors only
     # by default (it carries a release version); a local build logs at debug.
@@ -70,6 +76,15 @@ if [ "${SKIP_BUILD:-0}" != 1 ]; then
     $DART compile exe "${UPDATER_DEFINES[@]}" tool/updater.dart -o build/playheadtv-updater
 fi
 [ -x "$BUNDLE/client" ] || { echo "package_linux.sh: $BUNDLE/client not found" >&2; exit 1; }
+
+# The archive names its library `libmdk.so.0` whatever its version, so a bundle
+# cannot be told apart by file name. This marker is written from the pin the
+# build used and read by tool/check_deb_payload.sh: a pin that slides in silence
+# is the bug it exists to prevent.
+if [ -n "${MDK_PIN_VERSION:-}" ]; then
+    printf 'version=%s\nsha256=%s\nurl=%s\n' \
+        "$MDK_PIN_VERSION" "$FVP_DEPS_SHA256" "$FVP_DEPS_URL" > "$BUNDLE/mdk-sdk.pin"
+fi
 
 # The native video engine (mdk 0.40) links against libc++, and the SDK ships the
 # library with a broken RUNPATH ("$:$/lib:$/../lib:..."), so the loader cannot

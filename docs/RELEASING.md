@@ -107,6 +107,10 @@ that has not yet seen the new key trusts the leaked one until it updates.
    `INSTALL_FAILED_VERSION_DOWNGRADE`; the `.deb` and the AppImage take their
    version from the tag, so this file is what keeps the APK honest). It is also
    what `dumpsys package` shows on a TV box.
+   The bundle records the native SDK it was built with (`mdk-sdk.pin`), and
+   `client/tool/check_deb_payload.sh <file.deb> [--run seconds]` reads it: run it
+   against the release's `.deb` before announcing anything, because the workflow
+   compiles the package and only this opens it.
 4. Tag and push: `git tag client-vX.Y.Z && git push origin client-vX.Y.Z`.
    Do not create the GitHub Release by hand: the workflow does `gh release
    create` with the generated body and the assets, so a release that already
