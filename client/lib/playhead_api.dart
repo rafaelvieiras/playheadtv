@@ -613,6 +613,10 @@ class StreamPreferencesMeta {
 }
 
 /// `GET /epg/meta`.
+/// The materializer's freeze margin (see `materializer.DefaultFreezeMargin`),
+/// used only when the backend predates `freeze_margin_ms`.
+const defaultFreezeMargin = Duration(hours: 3);
+
 class EpgMeta {
   final int revision;
 
@@ -620,13 +624,21 @@ class EpgMeta {
   /// the backend predates the field.
   final Duration? window;
 
-  const EpgMeta({required this.revision, this.window});
+  /// How far ahead the guide can still be rewritten (an author edit or a reset).
+  /// Beyond it the programming is frozen, which is what lets a refresh ask for the
+  /// mutable part and append the rest. Falls back to the materializer's default
+  /// for a backend that does not send it.
+  final Duration freezeMargin;
+
+  const EpgMeta({required this.revision, this.window, this.freezeMargin = defaultFreezeMargin});
 
   factory EpgMeta.fromJson(Map<String, dynamic> json) {
     final windowMs = json['window_ms'];
+    final freezeMs = json['freeze_margin_ms'];
     return EpgMeta(
       revision: json['revision'] as int? ?? 0,
       window: windowMs is int && windowMs > 0 ? Duration(milliseconds: windowMs) : null,
+      freezeMargin: freezeMs is int && freezeMs > 0 ? Duration(milliseconds: freezeMs) : defaultFreezeMargin,
     );
   }
 }
@@ -639,6 +651,22 @@ class EpgSnapshot {
   final Map<String, List<EpgEntry>> byChannel;
 
   const EpgSnapshot({required this.etag, required this.revision, required this.byChannel});
+}
+
+/// What the backend says about the guide the client already holds: one token per
+/// channel for a fixed range, so a channel that did not move costs no body.
+class EpgChanges {
+  const EpgChanges({required this.revision, required this.horizon, required this.channels});
+
+  final int? revision;
+
+  /// How far the materialized guide reaches, so the client knows where its own
+  /// tail ends instead of inferring it from the window.
+  final DateTime horizon;
+
+  /// Channel id to token. A channel with no programming in the requested range
+  /// is absent.
+  final Map<String, String> channels;
 }
 
 Map<String, List<EpgEntry>> _parseEpgByChannel(String body) {
@@ -997,9 +1025,17 @@ class PlayheadApi {
   /// validator of the copy already held) an unchanged guide answers `304` and
   /// this returns null, a few hundred bytes instead of the whole schedule.
   /// A changed one returns the new [EpgSnapshot].
-  Future<EpgSnapshot?> getEpgSnapshot({required DateTime start, String? etag}) async {
+  Future<EpgSnapshot?> getEpgSnapshot({
+    required DateTime start,
+    DateTime? end,
+    Iterable<String>? channels,
+    String? etag,
+  }) async {
+    final ids = channels == null ? const <String>[] : [...channels];
     final uri = Uri.parse('$_normalizedBaseUrl/epg').replace(queryParameters: {
       'start': start.toUtc().millisecondsSinceEpoch.toString(),
+      if (end != null) 'end': end.toUtc().millisecondsSinceEpoch.toString(),
+      if (ids.isNotEmpty) 'channels': ids.join(','),
       'group_tail': '1',
     });
     final response = await _send(uri, extraHeaders: {'If-None-Match': ?etag}, timeout: snapshotTimeout);
@@ -1016,6 +1052,32 @@ class PlayheadApi {
       etag: response.headers['etag'],
       revision: int.tryParse(response.headers['x-epg-revision'] ?? ''),
       byChannel: byChannel,
+    );
+  }
+
+  /// The per-channel tokens for [start]..[end]. Small on purpose: it is what
+  /// makes a refresh skip the channels whose guide did not move.
+  Future<EpgChanges> getEpgChanges({required DateTime start, required DateTime end}) async {
+    final uri = Uri.parse('$_normalizedBaseUrl/epg/changes').replace(queryParameters: {
+      'start': start.toUtc().millisecondsSinceEpoch.toString(),
+      'end': end.toUtc().millisecondsSinceEpoch.toString(),
+    });
+    final response = await _send(uri);
+    if (response.statusCode != 200) {
+      throw PlayheadHttpException(uri, response.statusCode, response.body);
+    }
+    final data = jsonDecode(response.body);
+    if (data is! Map) {
+      throw Exception('GET /epg/changes: expected an object, got ${data.runtimeType}');
+    }
+    final rawChannels = data['channels'];
+    return EpgChanges(
+      revision: (data['revision'] as num?)?.toInt(),
+      horizon: DateTime.fromMillisecondsSinceEpoch((data['horizon_ms'] as num?)?.toInt() ?? 0, isUtc: true),
+      channels: {
+        if (rawChannels is Map)
+          for (final MapEntry(:key, :value) in rawChannels.entries) key as String: value as String,
+      },
     );
   }
 

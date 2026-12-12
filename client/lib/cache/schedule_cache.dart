@@ -55,6 +55,18 @@ class CacheChange {
   const CacheChange(this.channelIds, {this.channelsChanged = false});
 }
 
+/// What the last refresh left for one channel.
+class ChannelSyncState {
+  const ChannelSyncState({required this.endAt, required this.token});
+
+  /// How far the guide this client holds reaches, per channel.
+  final DateTime endAt;
+
+  /// The token of the window that can still change. A refresh compares it with
+  /// the backend's and only pays for the channels that moved.
+  final String token;
+}
+
 class ScheduleCache {
   final Database _db;
   final DateTime Function() _clock;
@@ -88,12 +100,17 @@ class ScheduleCache {
     final version = db.select('PRAGMA user_version').first.values.first as int;
     if (version != scheduleCacheSchemaVersion) {
       // Another schema (an older app's file, or none yet): start over.
-      for (final table in ['epg_entry', 'channel', 'meta']) {
+      for (final table in ['epg_entry', 'channel', 'channel_sync', 'meta']) {
         db.execute('DROP TABLE IF EXISTS $table');
       }
     }
     db.execute('CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
     db.execute('CREATE TABLE IF NOT EXISTS channel (id TEXT PRIMARY KEY, position INTEGER NOT NULL, json TEXT NOT NULL)');
+    // What the last refresh left for each channel: how far its own guide reaches
+    // (`end_at`, where the next incremental fetch starts) and the token of the
+    // window it was checked against, so an unchanged channel is neither fetched
+    // nor rewritten.
+    db.execute('CREATE TABLE IF NOT EXISTS channel_sync (channel_id TEXT PRIMARY KEY, end_at INTEGER NOT NULL, token TEXT NOT NULL)');
     db.execute('''
       CREATE TABLE IF NOT EXISTS epg_entry (
         channel_id TEXT NOT NULL,
@@ -236,6 +253,7 @@ class ScheduleCache {
       }
       insert.close();
       _db.execute('DELETE FROM epg_entry WHERE channel_id NOT IN (SELECT id FROM channel)');
+      _db.execute('DELETE FROM channel_sync WHERE channel_id NOT IN (SELECT id FROM channel)');
       _decoded.clear();
       _db.execute('COMMIT');
     } catch (_) {
@@ -320,10 +338,14 @@ class ScheduleCache {
   /// Returns, and emits, the channels whose guide changed. A channel the
   /// snapshot has no entry for is emptied from [from] on: the backend has
   /// nothing there any more.
-  Set<String> applySnapshot(Map<String, List<EpgEntry>> byChannel, {required DateTime from}) {
-    final apply = _snapshotApply(byChannel, from);
+  Set<String> applySnapshot(
+    Map<String, List<EpgEntry>> byChannel, {
+    required DateTime from,
+    List<SnapshotApplyUpdate>? updates,
+  }) {
+    final apply = _snapshotApply(byChannel, from, updates: updates);
     apply.run();
-    _setMeta(_requirementsKey, apply.requirementsJsonString());
+    _setMeta(_requirementsKey, jsonEncode(apply.mergeRequirements(storedRequirements())));
     _publishApply(apply.changed);
     return apply.changed;
   }
@@ -331,9 +353,13 @@ class ScheduleCache {
   /// The same apply on another isolate, which is what a refresh uses: SQLite on
   /// this isolate is time the picture does not move. An in-memory cache (tests)
   /// has no file to open there and falls back to [applySnapshot].
-  Future<Set<String>> applySnapshotInBackground(Map<String, List<EpgEntry>> byChannel, {required DateTime from}) async {
+  Future<Set<String>> applySnapshotInBackground(
+    Map<String, List<EpgEntry>> byChannel, {
+    required DateTime from,
+    List<SnapshotApplyUpdate>? updates,
+  }) async {
     final path = _path;
-    if (path == null) return applySnapshot(byChannel, from: from);
+    if (path == null) return applySnapshot(byChannel, from: from, updates: updates);
     final now = _clock().toUtc();
     final outcome = await applySnapshotOffIsolate(
       path: path,
@@ -343,12 +369,17 @@ class ScheduleCache {
       pruneMs: now.subtract(cachePastRetention).millisecondsSinceEpoch,
       requirementFrom: now,
       requirementUntil: now.add(requirementLookahead),
+      updates: updates,
     );
     _publishApply(outcome.changed);
     return outcome.changed;
   }
 
-  SnapshotApply _snapshotApply(Map<String, List<EpgEntry>> byChannel, DateTime from) {
+  SnapshotApply _snapshotApply(
+    Map<String, List<EpgEntry>> byChannel,
+    DateTime from, {
+    List<SnapshotApplyUpdate>? updates,
+  }) {
     final now = _clock().toUtc();
     return SnapshotApply(
       db: _db,
@@ -358,6 +389,7 @@ class ScheduleCache {
       pruneMs: now.subtract(cachePastRetention).millisecondsSinceEpoch,
       requirementFrom: now,
       requirementUntil: now.add(requirementLookahead),
+      updates: updates,
     );
   }
 
@@ -368,12 +400,52 @@ class ScheduleCache {
     if (changed.isNotEmpty) _emit(CacheChange(changed));
   }
 
+  /// Where the last refresh left each channel: the end of the guide it stored
+  /// (where the next incremental fetch starts) and the token of the window that
+  /// can still change, so an untouched channel is neither fetched nor written.
+  Map<String, ChannelSyncState> channelSync() => {
+        for (final row in _db.select('SELECT channel_id, end_at, token FROM channel_sync'))
+          row['channel_id'] as String: ChannelSyncState(
+            endAt: DateTime.fromMillisecondsSinceEpoch(row['end_at'] as int, isUtc: true),
+            token: row['token'] as String,
+          ),
+      };
+
+  /// Records what [channelSync] will report next time. One transaction: a partial
+  /// record would make the next refresh re-fetch a channel it already holds.
+  void saveChannelSync(Map<String, ChannelSyncState> states) {
+    if (states.isEmpty) return;
+    _db.execute('BEGIN');
+    try {
+      _saveChannelSync(states);
+      _db.execute('COMMIT');
+    } catch (_) {
+      _db.execute('ROLLBACK');
+      rethrow;
+    }
+  }
+
+  void _saveChannelSync(Map<String, ChannelSyncState> states) {
+    final insert = _db.prepare(
+      'INSERT INTO channel_sync (channel_id, end_at, token) VALUES (?, ?, ?) '
+      'ON CONFLICT(channel_id) DO UPDATE SET end_at = excluded.end_at, token = excluded.token',
+    );
+    try {
+      for (final MapEntry(key: id, value: state) in states.entries) {
+        insert.execute([id, state.endAt.toUtc().millisecondsSinceEpoch, state.token]);
+      }
+    } finally {
+      insert.close();
+    }
+  }
+
   /// Empties the cache (an explicit user action, never done on an error).
   void clear() {
     _db.execute('BEGIN');
     try {
       _db.execute('DELETE FROM epg_entry');
       _db.execute('DELETE FROM channel');
+      _db.execute('DELETE FROM channel_sync');
       _db.execute('DELETE FROM meta');
       _db.execute('COMMIT');
     } catch (_) {

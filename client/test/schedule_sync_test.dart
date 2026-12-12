@@ -1,8 +1,13 @@
-// Unit test (mock HTTP client standing in for the backend, in-memory cache)
-// for the background syncer: the conditional `If-None-Match` refresh (200 once,
-// then 304), a refresh that finds a different schedule, and the rule that no
-// failure (backend down, rejected token, unexpected status) ever touches what
-// is cached.
+// Unit test (mock HTTP client standing in for the backend, in-memory cache) for
+// the background syncer.
+//
+// A refresh used to download and re-apply the whole guide. It can: the payload
+// was anchored to "now", so its far end slid with the clock and no validator ever
+// matched, and every sync walked tens of thousands of rows to find that a couple
+// of them had changed. The contract now is incremental, and these tests are about
+// the two requests that make it work: a small per-channel token over the part of
+// the guide that can still change, and a tail of everything after what the client
+// already holds.
 import 'dart:convert';
 
 import 'package:client/cache/schedule_cache.dart';
@@ -26,24 +31,25 @@ Map<String, dynamic> _json(String channel, String id, DateTime start, Duration l
       'title': '$title $id',
     };
 
-/// A scripted backend: serves `/channels`, `/epg/meta` and `/epg` with an ETag
-/// that changes whenever [schedule] does, honoring `If-None-Match`.
+/// A scripted backend, faithful to the three shapes the syncer uses: the guide
+/// range (`/epg`, filtered by `start`, `end` and `channels`), the per-channel
+/// tokens over a range (`/epg/changes`) and the window (`/epg/meta`).
 class _FakeBackend {
   List<Map<String, dynamic>> schedule;
   int revision = 1;
   Duration? window = const Duration(hours: 48);
+  Duration freeze = const Duration(hours: 3);
   bool down = false;
   int? failWith; // status for every request
   final requests = <http.Request>[];
 
   _FakeBackend(this.schedule);
 
-  String get etag => '"$revision-${jsonEncode(schedule).hashCode}"';
-
   http.Client get client => MockClient((request) async {
         requests.add(request);
         if (down) throw http.ClientException('connection refused');
         if (failWith != null) return http.Response('no', failWith!);
+        final query = request.url.queryParameters;
         switch (request.url.path) {
           case '/channels':
             return http.Response(
@@ -55,16 +61,81 @@ class _FakeBackend {
             );
           case '/epg/meta':
             return http.Response(
-              jsonEncode({'revision': revision, 'valid_until': 0, 'freeze_margin_ms': 0, if (window != null) 'window_ms': window!.inMilliseconds}),
+              jsonEncode({
+                'revision': revision,
+                'valid_until': 0,
+                'freeze_margin_ms': freeze.inMilliseconds,
+                if (window != null) 'window_ms': window!.inMilliseconds,
+              }),
               200,
             );
+          case '/epg/changes':
+            return http.Response(jsonEncode(_changes(query)), 200);
           case '/epg':
-            final headers = {'etag': etag, 'x-epg-revision': '$revision', 'content-type': 'application/json'};
-            if (request.headers['If-None-Match'] == etag) return http.Response('', 304, headers: headers);
-            return http.Response(jsonEncode(schedule), 200, headers: headers);
+            return http.Response(jsonEncode(_range(query)), 200, headers: {'x-epg-revision': '$revision'});
         }
         return http.Response('not found', 404);
       });
+
+  /// The rows overlapping [start, end], the same filter the backend applies.
+  List<Map<String, dynamic>> _overlapping(Map<String, String> query) {
+    final start = int.tryParse(query['start'] ?? '') ?? 0;
+    final end = int.tryParse(query['end'] ?? '') ?? (1 << 62);
+    final ids = (query['channels'] ?? query['channel_id'] ?? '')
+        .split(',')
+        .where((id) => id.isNotEmpty)
+        .toSet();
+    return [
+      for (final entry in schedule)
+        if ((entry['end_at'] as int) >= start &&
+            (entry['start_at'] as int) <= end &&
+            (ids.isEmpty || ids.contains(entry['channel_id'])))
+          entry,
+    ];
+  }
+
+  List<Map<String, dynamic>> _range(Map<String, String> query) {
+    final rows = _overlapping(query)..sort((a, b) => (a['start_at'] as int).compareTo(b['start_at'] as int));
+    return rows;
+  }
+
+  /// The same summary the backend builds: a chained FNV-1a over what each row is,
+  /// so a swapped program with identical times still moves the token.
+  Map<String, dynamic> _changes(Map<String, String> query) {
+    final rows = _overlapping(query)
+      ..sort((a, b) {
+        final byChannel = (a['channel_id'] as String).compareTo(b['channel_id'] as String);
+        if (byChannel != 0) return byChannel;
+        final byStart = (a['start_at'] as int).compareTo(b['start_at'] as int);
+        return byStart != 0 ? byStart : (a['id'] as String).compareTo(b['id'] as String);
+      });
+    final hash = <String, int>{};
+    final count = <String, int>{};
+    for (final row in rows) {
+      final channel = row['channel_id'] as String;
+      final previous = hash[channel] ?? 0;
+      hash[channel] = _fnv(previous,
+          '$channel|${row['id']}|${row['start_at']}|${row['end_at']}|${row['catalog_item_id']}|${row['kind']}');
+      count[channel] = (count[channel] ?? 0) + 1;
+    }
+    final horizon = [for (final row in schedule) row['end_at'] as int].fold<int>(0, (a, b) => a > b ? a : b);
+    return {
+      'revision': revision,
+      'horizon_ms': horizon,
+      'channels': {
+        for (final id in hash.keys) id: '${hash[id]!.toRadixString(16).padLeft(8, '0')}:${count[id]}',
+      },
+    };
+  }
+
+  int _fnv(int seed, String payload) {
+    var value = seed;
+    for (final byte in utf8.encode(payload)) {
+      value ^= byte;
+      value = (value * 0x01000193) & 0xffffffff;
+    }
+    return value;
+  }
 }
 
 void main() {
@@ -93,30 +164,30 @@ void main() {
   });
 
   List<http.Request> epgRequests() => backend.requests.where((r) => r.url.path == '/epg').toList();
+  List<String> ids(String channel) =>
+      cache.entries(channel, _now, _now.add(const Duration(hours: 6))).map((e) => e.id).toList();
 
-  test('the first refresh downloads everything, a second one is a 304 that downloads nothing', () async {
+  test('the first refresh brings the whole window in one request', () async {
     expect(await syncer.syncNow(), SyncOutcome.updated);
     expect(cache.channels().map((c) => c.id), ['c1', 'c2']);
-    expect(cache.entries('c1', _now, _now.add(const Duration(hours: 3))).map((e) => e.id), ['a', 'b']);
+    expect(ids('c1'), ['a', 'b']);
     expect(cache.revision, 1);
     expect(cache.backendWindow, const Duration(hours: 48));
     expect(cache.lastSyncAt, _now);
-    expect(epgRequests().single.headers.containsKey('If-None-Match'), isFalse);
-    expect(epgRequests().single.url.queryParameters['group_tail'], '1');
+    expect(epgRequests(), hasLength(1), reason: 'nothing to compare against: no head request on a cold start');
+    expect(epgRequests().single.url.queryParameters['start'], '${ScheduleSyncer.downloadStart(_now).millisecondsSinceEpoch}');
     // Every request carries the device token.
     expect(backend.requests.every((r) => r.headers['Authorization'] == 'Bearer tok'), isTrue);
-
-    expect(await syncer.syncNow(), SyncOutcome.unchanged);
-    final second = epgRequests().last;
-    expect(second.headers['If-None-Match'], backend.etag, reason: 'the validator of the copy held is sent back');
-    expect(cache.entries('c1', _now, _now.add(const Duration(hours: 3))).map((e) => e.id), ['a', 'b'], reason: '304 keeps the cache as is');
   });
 
-  test('a changed schedule is downloaded and replaces what changed, announcing the channel', () async {
+  test('a second refresh with nothing changed downloads no guide at all', () async {
     await syncer.syncNow();
-    final changes = <CacheChange>[];
-    cache.changes.listen(changes.add);
+    expect(await syncer.syncNow(), SyncOutcome.unchanged);
+    expect(epgRequests(), hasLength(1), reason: 'the tokens matched and the tail was empty: no body was needed');
+  });
 
+  test('an edit inside the mutable window refetches that channel only', () async {
+    await syncer.syncNow();
     backend.revision = 2;
     backend.schedule = [
       _json('c1', 'a', _now.subtract(const Duration(minutes: 10)), const Duration(hours: 1)),
@@ -124,34 +195,65 @@ void main() {
       _json('c2', 'x', _now, const Duration(hours: 2)),
     ];
     expect(await syncer.syncNow(), SyncOutcome.updated);
-    expect(epgRequests().last.headers['If-None-Match'], isNotNull, reason: 'still conditional; the answer was a 200 because it changed');
-    expect(cache.entries('c1', _now, _now.add(const Duration(hours: 3))).map((e) => e.id), ['a', 'n']);
+    final request = epgRequests().last;
+    expect(request.url.queryParameters['channels'], 'c1', reason: 'c2 did not move, so its body is not asked for');
+    expect(ids('c1'), ['a', 'n']);
+    expect(ids('c2'), ['x'], reason: 'the channel that did not move is left exactly as it was');
     expect(cache.revision, 2);
-    await Future<void>.delayed(Duration.zero);
-    expect(changes.single.channelIds, {'c1'});
   });
 
-  test('the validator is not sent for another client window limit', () async {
+  test('new programming past the tail is appended, never replacing what is held', () async {
     await syncer.syncNow();
-    cache.clientLimit = const Duration(hours: 12);
+    final before = ids('c1');
+    backend.schedule = [
+      ...backend.schedule,
+      _json('c1', 'later', _now.add(const Duration(hours: 20)), const Duration(hours: 1)),
+    ];
+    expect(await syncer.syncNow(), SyncOutcome.updated);
+    final request = epgRequests().last;
+    expect(
+      int.parse(request.url.queryParameters['start']!),
+      greaterThanOrEqualTo(ScheduleSyncer.downloadStart(_now).millisecondsSinceEpoch),
+      reason: 'the tail starts where the stored guide ends, not at the top of the window',
+    );
+    expect(int.parse(request.url.queryParameters['start']!),
+        greaterThanOrEqualTo(_now.add(const Duration(hours: 2)).millisecondsSinceEpoch),
+        reason: 'the request starts after the last entry this client already had');
+    for (final id in before) {
+      expect(ids('c1'), contains(id), reason: 'an appended tail must not drop what was stored');
+    }
+    expect(
+      cache.allEntries('c1').map((e) => e.id),
+      contains('later'),
+      reason: 'the new entry arrives from the tail request',
+    );
+  });
+
+  test('the mutable window is pinned to the hour, so two refreshes ask the same range', () async {
     await syncer.syncNow();
-    expect(epgRequests().last.headers.containsKey('If-None-Match'), isFalse);
+    await syncer.syncNow();
+    final ranges = [
+      for (final r in backend.requests.where((r) => r.url.path == '/epg/changes'))
+        '${r.url.queryParameters['start']}-${r.url.queryParameters['end']}',
+    ];
+    expect(ranges, hasLength(2));
+    expect(ranges.first, ranges.last, reason: 'a range anchored to "now" would slide and never match');
   });
 
   test('a backend that is down leaves the cache untouched and reports offline', () async {
     await syncer.syncNow();
-    final before = cache.entries('c1', _now, _now.add(const Duration(hours: 3))).map((e) => e.id).toList();
+    final before = ids('c1');
     final syncedAt = cache.lastSyncAt;
 
     backend.down = true;
     expect(await syncer.syncNow(), SyncOutcome.offline);
     expect(syncer.status.value.lastOutcome, SyncOutcome.offline);
     expect(syncer.status.value.lastSucceeded, isFalse);
-    expect(cache.entries('c1', _now, _now.add(const Duration(hours: 3))).map((e) => e.id), before);
+    expect(ids('c1'), before);
     expect(cache.channels(), hasLength(2));
     expect(cache.lastSyncAt, syncedAt, reason: 'a failed refresh is not a refresh');
 
-    // It comes back: the next refresh succeeds with no re-download needed.
+    // It comes back: the next refresh succeeds with nothing to download.
     backend.down = false;
     expect(await syncer.syncNow(), SyncOutcome.unchanged);
   });
@@ -190,7 +292,7 @@ void main() {
     expect(cache.allEntries('c1').length, 24);
   });
 
-  test('the request starts at the top of the previous hour so the validator holds for the whole hour', () {
+  test('the window starts at the top of the previous hour so the range holds for the whole hour', () {
     expect(ScheduleSyncer.downloadStart(DateTime.utc(2026, 10, 3, 12, 20)), DateTime.utc(2026, 10, 3, 11));
     expect(ScheduleSyncer.downloadStart(DateTime.utc(2026, 10, 3, 12, 59, 59)), DateTime.utc(2026, 10, 3, 11));
     expect(ScheduleSyncer.downloadStart(DateTime.utc(2026, 10, 3, 13)), DateTime.utc(2026, 10, 3, 12));

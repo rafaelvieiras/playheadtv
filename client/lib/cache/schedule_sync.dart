@@ -23,6 +23,7 @@ import '../playhead_api.dart';
 import 'art_cache.dart';
 import '../services/perf_trace.dart';
 import 'schedule_cache.dart';
+import 'snapshot_apply.dart';
 import '../log/diag.dart';
 import '../log/log.dart';
 
@@ -165,8 +166,9 @@ class ScheduleSyncer {
 
   Future<SyncOutcome> _refresh() async {
     // Boot phases: the first sync runs while the app is still drawing its first
-    // frames, so a step that blocks here is a freeze a viewer feels. The decode is
-    // already off the isolate (see getEpgSnapshot); these marks say what is left.
+    // frames, so a step that blocks here is a freeze a viewer feels. The decode and
+    // the write are off the isolate (see getEpgSnapshot and applySnapshotInBackground);
+    // these marks say what is left.
     BootTrace.mark('sync:start');
     final meta = await api.getEpgMeta();
     BootTrace.mark('sync:meta');
@@ -178,28 +180,137 @@ class ScheduleSyncer {
     cache.setBackendWindow(meta.window);
     if (cache.replaceChannels(sortedChannels)) changed = true;
 
-    final from = downloadStart(cache.now());
-    final snapshotWatch = Stopwatch()..start();
-    final snapshot = await Diag.trackAsync('api.snapshot', () => api.getEpgSnapshot(start: from, etag: cache.etag));
-    PerfTrace.span('sync_snapshot', snapshotWatch);
-    BootTrace.mark('sync:snapshot');
-    if (snapshot == null) {
-      cache.markSynced(revision: meta.revision);
-      return changed ? SyncOutcome.updated : SyncOutcome.unchanged;
+    // Both ends are absolute and pinned to the hour, so the same range is asked
+    // again and again while nothing moves. A range anchored to "now" slides with
+    // the clock, and a validator over it never matches.
+    final start = downloadStart(cache.now());
+    final headEnd = start.add(_mutableHead(meta.freezeMargin));
+
+    // Which channels moved inside the part of the guide an author can still
+    // rewrite. One small body, and an untouched channel costs neither a fetch nor
+    // a write.
+    final changes = await Diag.trackAsync('api.changes', () => api.getEpgChanges(start: start, end: headEnd));
+    BootTrace.mark('sync:changes');
+    final stored = cache.channelSync();
+    final byChannel = <String, List<EpgEntry>>{};
+    final updates = <SnapshotApplyUpdate>[];
+    // With nothing stored there is nothing to compare against: one request from
+    // the start of the window brings the whole guide, and asking for the mutable
+    // part first would be a second request for the same bytes.
+    final moved = <String>{
+      if (stored.isNotEmpty)
+        for (final channel in sortedChannels)
+          if ((stored[channel.id]?.token ?? '') != (changes.channels[channel.id] ?? '')) channel.id,
+    };
+    if (moved.isNotEmpty) {
+      final head = await Diag.trackAsync(
+        'api.head',
+        () => api.getEpgSnapshot(start: start, end: headEnd, channels: moved),
+      );
+      for (final MapEntry(key: id, value: entries) in (head?.byChannel ?? const <String, List<EpgEntry>>{}).entries) {
+        byChannel[id] = entries;
+        updates.add(SnapshotApplyUpdate(
+          id,
+          SnapshotApplyMode.replaceRange,
+          fromMs: start.millisecondsSinceEpoch,
+          toMs: headEnd.millisecondsSinceEpoch,
+        ));
+      }
+      // A channel whose token moved but that came back with nothing has had its
+      // programming removed: the range still has to be cleared.
+      for (final id in moved) {
+        if (byChannel.containsKey(id)) continue;
+        byChannel[id] = const [];
+        updates.add(SnapshotApplyUpdate(
+          id,
+          SnapshotApplyMode.replaceRange,
+          fromMs: start.millisecondsSinceEpoch,
+          toMs: headEnd.millisecondsSinceEpoch,
+        ));
+      }
     }
-    // Against a backend that predates the enriched /epg, resolve what is
-    // missing once, here, so the stored copy is complete.
-    final resolved = await _resolveLegacy(snapshot.byChannel);
+
+    // Everything after what this client already holds, in one request: new
+    // programming is not a correction, so nothing stored is dropped for it.
+    final frontier = _frontier(stored, sortedChannels.map((c) => c.id), start);
+    if (changes.horizon.isAfter(frontier)) {
+      final tail = await Diag.trackAsync(
+        'api.tail',
+        () => api.getEpgSnapshot(start: frontier, end: changes.horizon),
+      );
+      for (final MapEntry(key: id, value: entries) in (tail?.byChannel ?? const <String, List<EpgEntry>>{}).entries) {
+        byChannel[id] = [...?byChannel[id], ...entries];
+        if (!updates.any((u) => u.channelId == id)) {
+          updates.add(SnapshotApplyUpdate(id, SnapshotApplyMode.append));
+        }
+      }
+    }
+    BootTrace.mark('sync:snapshot');
+
+    // Against a backend that predates the enriched /epg, resolve what is missing
+    // once, here, so the stored copy is complete.
+    final resolved = await _resolveLegacy(byChannel);
     BootTrace.mark('sync:resolved');
-    // Synchronous SQLite on the UI isolate, per channel and per entry: the one
-    // step of the refresh that can freeze the app while it runs.
-    final applyWatch = Stopwatch()..start();
-    final changedChannels = await Diag.trackAsync('cache.apply', () => cache.applySnapshotInBackground(resolved, from: from));
-    _lastApplyMs = applyWatch.elapsedMilliseconds;
-    PerfTrace.span('sync_apply', applyWatch, count: resolved.length);
+
+    var changedChannels = const <String>{};
+    if (resolved.isNotEmpty) {
+      final applyWatch = Stopwatch()..start();
+      changedChannels = await Diag.trackAsync(
+        'cache.apply',
+        () => cache.applySnapshotInBackground(resolved, from: start, updates: updates),
+      );
+      _lastApplyMs = applyWatch.elapsedMilliseconds;
+      PerfTrace.span('sync_apply', applyWatch, count: resolved.length);
+    }
     BootTrace.mark('sync:stored');
-    cache.markSynced(etag: snapshot.etag, revision: snapshot.revision ?? meta.revision);
+    _saveChannelSync(stored, sortedChannels.map((c) => c.id), changes);
+    cache.markSynced(revision: changes.revision ?? meta.revision);
     return changed || changedChannels.isNotEmpty ? SyncOutcome.updated : SyncOutcome.unchanged;
+  }
+
+  /// How much of the guide ahead of [downloadStart] can still be rewritten: the
+  /// freeze margin, rounded up to the hour so the range is stable while it is
+  /// being asked for, and never less than two hours (a shorter range would leave
+  /// a client blind to an edit made an hour ahead).
+  static Duration _mutableHead(Duration freezeMargin) {
+    final hours = (freezeMargin.inMilliseconds / Duration.millisecondsPerHour).ceil().clamp(2, 24);
+    return Duration(hours: hours);
+  }
+
+  /// Where the incremental fetch starts: the earliest place any channel's copy
+  /// ends, so one request covers the channels that are behind and the ones that
+  /// are not simply get rows they already have (which the write ignores).
+  static DateTime _frontier(Map<String, ChannelSyncState> stored, Iterable<String> ids, DateTime start) {
+    DateTime? earliest;
+    for (final id in ids) {
+      final endAt = stored[id]?.endAt;
+      if (endAt == null) return start;
+      if (earliest == null || endAt.isBefore(earliest)) earliest = endAt;
+    }
+    return earliest ?? start;
+  }
+
+  /// What the next refresh will compare against: the token of the mutable window
+  /// the backend just reported, and how far this client's copy of each channel
+  /// now reaches.
+  void _saveChannelSync(
+    Map<String, ChannelSyncState> stored,
+    Iterable<String> ids,
+    EpgChanges changes,
+  ) {
+    final next = <String, ChannelSyncState>{};
+    for (final id in ids) {
+      // The range the backend answered covered everything up to the horizon, so
+      // a channel whose own programming stops earlier is known to have nothing
+      // between its last entry and the horizon. Recording that is what stops the
+      // next refresh from asking again for the same gap.
+      final endAt = stored[id]?.endAt;
+      next[id] = ChannelSyncState(
+        endAt: endAt == null || changes.horizon.isAfter(endAt) ? changes.horizon : endAt,
+        token: changes.channels[id] ?? '',
+      );
+    }
+    cache.saveChannelSync(next);
   }
 
   Future<Map<String, List<EpgEntry>>> _resolveLegacy(Map<String, List<EpgEntry>> byChannel) async {

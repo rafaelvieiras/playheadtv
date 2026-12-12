@@ -77,6 +77,7 @@ Future<SnapshotApplyOutcome> applySnapshotOffIsolate({
   required int pruneMs,
   required DateTime requirementFrom,
   required DateTime requirementUntil,
+  List<SnapshotApplyUpdate>? updates,
 }) {
   // The isolate starts from zero, so the database handle, the batch size and the
   // clock all come in the message rather than from this side's state. The whole
@@ -94,6 +95,7 @@ Future<SnapshotApplyOutcome> applySnapshotOffIsolate({
       pruneMs: pruneMs,
       requirementFromMs: requirementFrom.toUtc().millisecondsSinceEpoch,
       requirementUntilMs: requirementUntil.toUtc().millisecondsSinceEpoch,
+      updates: updates,
     ),
   ).then((outcome) {
     final total = watch.elapsedMilliseconds;
@@ -116,6 +118,7 @@ SnapshotApplyOutcome _applyInIsolate({
   required int pruneMs,
   required int requirementFromMs,
   required int requirementUntilMs,
+  List<SnapshotApplyUpdate>? updates,
 }) {
   final islandWatch = Stopwatch()..start();
   final db = sqlite3.open(path);
@@ -131,6 +134,7 @@ SnapshotApplyOutcome _applyInIsolate({
       pruneMs: pruneMs,
       requirementFrom: DateTime.fromMillisecondsSinceEpoch(requirementFromMs, isUtc: true),
       requirementUntil: DateTime.fromMillisecondsSinceEpoch(requirementUntilMs, isUtc: true),
+      updates: updates,
     );
     apply.run();
     // The record startup needs, written by the only connection that knows it.
@@ -138,7 +142,7 @@ SnapshotApplyOutcome _applyInIsolate({
     try {
       db.execute(
         'INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
-        [requirementsMetaKey, apply.requirementsJsonString()],
+        [requirementsMetaKey, jsonEncode(apply.mergeRequirements(_storedRequirements(db)))],
       );
       db.execute('COMMIT');
     } catch (_) {
@@ -147,7 +151,7 @@ SnapshotApplyOutcome _applyInIsolate({
     }
     return SnapshotApplyOutcome(
       changed: apply.changed,
-      requirements: apply.requirementsJson(),
+      requirements: apply.mergeRequirements(_storedRequirements(db)),
       islandMs: islandWatch.elapsedMilliseconds,
       entryCount: apply.entryCount,
     );
@@ -156,7 +160,47 @@ SnapshotApplyOutcome _applyInIsolate({
   }
 }
 
+/// The requirements record already in the database, or nothing when it is absent
+/// or unreadable (an unreadable record is replaced, never trusted).
+Map<String, Object?> _storedRequirements(Database db) {
+  final rows = db.select('SELECT value FROM meta WHERE key = ?', [requirementsMetaKey]);
+  if (rows.isEmpty) return const <String, Object?>{};
+  try {
+    final decoded = jsonDecode(rows.first['value'] as String);
+    if (decoded is Map) return Map<String, Object?>.from(decoded);
+  } catch (_) {}
+  return const <String, Object?>{};
+}
+
 /// One snapshot written into [db], channel by channel. The caller owns the
+/// transaction ([run] opens and commits one); this class only knows the work.
+/// How one channel's stored guide is brought up to date.
+enum SnapshotApplyMode {
+  /// The payload is the channel's whole stored window: a first sync, or an edit
+  /// somewhere the client cannot point at.
+  replaceWindow,
+
+  /// The payload is the window that can still change, [fromMs] to [toMs]: the
+  /// rows overlapping it are the ones an author can still rewrite, so only they
+  /// are dropped and written again.
+  replaceRange,
+
+  /// The payload is what came after the channel's own tail. Nothing stored is
+  /// removed: this is new programming, not a correction.
+  append,
+}
+
+/// One channel's update in a run.
+class SnapshotApplyUpdate {
+  const SnapshotApplyUpdate(this.channelId, this.mode, {this.fromMs, this.toMs});
+
+  final String channelId;
+  final SnapshotApplyMode mode;
+  final int? fromMs;
+  final int? toMs;
+}
+
+/// One snapshot written into [db], update by update. The caller owns the
 /// transaction ([run] opens and commits one); this class only knows the work.
 class SnapshotApply {
   SnapshotApply({
@@ -167,6 +211,7 @@ class SnapshotApply {
     required this.pruneMs,
     required this.requirementFrom,
     required this.requirementUntil,
+    this.updates,
   });
 
   final Database db;
@@ -177,6 +222,10 @@ class SnapshotApply {
   final DateTime requirementFrom;
   final DateTime requirementUntil;
 
+  /// What to do with each channel. Null means the old contract, a full snapshot:
+  /// every channel the database holds has its window replaced by [byChannel].
+  final List<SnapshotApplyUpdate>? updates;
+
   final changed = <String>{};
   final requirements = <String, List<EpgRequirement>>{};
 
@@ -185,70 +234,36 @@ class SnapshotApply {
   int get entryCount => _entryCount;
   int _entryCount = 0;
 
+  /// The channels whose stored guide was rewritten (so the requirements record
+  /// that described them is stale) and the ones only appended to (so it is not).
+  final replaced = <String>{};
+  final appended = <String>{};
+
   late final List<String> channelIds = [
     for (final row in db.select('SELECT id FROM channel')) row['id'] as String,
   ];
 
-  /// Whether the guide differs from what is stored, and if so replaces it. The
-  /// comparison is on the encoded entries: the stored JSON is what a reader
-  /// decodes, so a schedule that decodes the same is the same schedule.
-  void applyChannel(String id) {
-    final fresh = [
-      for (final e in byChannel[id] ?? const <EpgEntry>[])
-        if (e.startAt.millisecondsSinceEpoch < limitMs) e,
-    ];
-    final encoded = [for (final e in fresh) jsonEncode(e.toJson())];
-    final held = [
-      for (final row in db.select(
-        'SELECT json FROM epg_entry WHERE channel_id = ? AND end_at >= ? AND start_at < ? ORDER BY start_at, end_at, id',
-        [id, fromMs, limitMs],
-      ))
-        row['json'] as String,
-    ];
-    // The entries are decoded here anyway, so the answer startup needs is a free
-    // by-product of writing them (see `ScheduleCache.storedRequirements`).
-    final needed = requirementsOfEntries(fresh, from: requirementFrom, until: requirementUntil);
-    if (needed.isNotEmpty) requirements[id] = needed.values.toList();
-    final heldSorted = [...held]..sort();
-    final freshSorted = [...encoded]..sort();
-    if (_sameList(heldSorted, freshSorted)) return;
-    changed.add(id);
-    _entryCount += fresh.length;
-    db.execute('DELETE FROM epg_entry WHERE channel_id = ? AND end_at >= ?', [id, fromMs]);
-    writeEntries(db, id, fresh, encoded);
-  }
-
-  /// Writes [fresh] (encoded in [encoded]) for [id], [snapshotWriteBatch] rows per
-  /// statement, in the caller's transaction.
-  static void writeEntries(Database db, String id, List<EpgEntry> fresh, List<String> encoded) {
-    for (var at = 0; at < fresh.length; at += snapshotWriteBatch) {
-      final end = at + snapshotWriteBatch > fresh.length ? fresh.length : at + snapshotWriteBatch;
-      final placeholders = List.filled(end - at, '(?, ?, ?, ?, ?)').join(', ');
-      final statement = db.prepare('INSERT INTO epg_entry (channel_id, id, start_at, end_at, json) VALUES $placeholders');
-      try {
-        final args = <Object?>[];
-        for (var i = at; i < end; i++) {
-          args.add(id);
-          args.add(fresh[i].id);
-          args.add(fresh[i].startAt.millisecondsSinceEpoch);
-          args.add(fresh[i].endAt.millisecondsSinceEpoch);
-          args.add(encoded[i]);
-        }
-        statement.execute(args);
-      } finally {
-        statement.close();
-      }
-    }
-  }
-
-  /// The whole snapshot in one transaction: a COMMIT is an fsync, and on a box
-  /// whose storage is FUSE forty of them cost more than the rows did.
+  /// Runs every update in one transaction, then drops what expired.
   void run() {
     db.execute('BEGIN');
     try {
       Diag.track('cache.apply', () {
-        for (final id in channelIds) {
-          applyChannel(id);
+        final planned = updates;
+        if (planned == null) {
+          for (final id in channelIds) {
+            _replaceWindow(id);
+          }
+          return;
+        }
+        for (final update in planned) {
+          switch (update.mode) {
+            case SnapshotApplyMode.replaceWindow:
+              _replaceWindow(update.channelId);
+            case SnapshotApplyMode.replaceRange:
+              _replaceRange(update.channelId, update.fromMs!, update.toMs!);
+            case SnapshotApplyMode.append:
+              _append(update.channelId);
+          }
         }
       });
       Diag.track('cache.prune', () => db.execute('DELETE FROM epg_entry WHERE end_at < ?', [pruneMs]));
@@ -265,8 +280,120 @@ class SnapshotApply {
         for (final MapEntry(:key, :value) in requirements.entries) key: [for (final r in value) r.toJson()],
       };
 
-  /// Encoded once, stored once: the caller writes this into the meta table.
-  String requirementsJsonString() => jsonEncode(requirementsJson());
+  /// The record stored under [requirementsMetaKey], after this run: what a
+  /// replaced channel described is dropped (its rows were rewritten), what an
+  /// appended channel described is kept (its rows are still there), and anything
+  /// this run computed wins because it was just decoded from the rows.
+  Map<String, Object?> mergeRequirements(Map<String, Object?> stored) {
+    final out = <String, Object?>{...stored};
+    final computed = requirementsJson();
+    for (final id in replaced) {
+      out.remove(id);
+      if (computed.containsKey(id)) out[id] = computed[id];
+    }
+    for (final id in appended) {
+      if (computed.containsKey(id)) out[id] = computed[id];
+    }
+    return out;
+  }
+
+  List<EpgEntry> _freshOf(String id) => [
+        for (final e in byChannel[id] ?? const <EpgEntry>[])
+          if (e.startAt.millisecondsSinceEpoch < limitMs) e,
+      ];
+
+  void _recordRequirements(String id, List<EpgEntry> fresh) {
+    final needed = requirementsOfEntries(fresh, from: requirementFrom, until: requirementUntil);
+    if (needed.isNotEmpty) requirements[id] = needed.values.toList();
+  }
+
+  /// The old contract: the payload is the whole window, so what is stored is
+  /// compared and, when it differs, replaced.
+  void _replaceWindow(String id) {
+    final fresh = _freshOf(id);
+    final encoded = [for (final e in fresh) jsonEncode(e.toJson())];
+    final held = [
+      for (final row in db.select(
+        'SELECT json FROM epg_entry WHERE channel_id = ? AND end_at >= ? AND start_at < ? ORDER BY start_at, end_at, id',
+        [id, fromMs, limitMs],
+      ))
+        row['json'] as String,
+    ];
+    _recordRequirements(id, fresh);
+    final heldSorted = [...held]..sort();
+    final freshSorted = [...encoded]..sort();
+    if (_sameList(heldSorted, freshSorted)) return;
+    replaced.add(id);
+    changed.add(id);
+    _entryCount += fresh.length;
+    db.execute('DELETE FROM epg_entry WHERE channel_id = ? AND end_at >= ?', [id, fromMs]);
+    writeEntries(db, id, fresh, encoded);
+  }
+
+  /// Drops only the rows overlapping [fromMs, toMs) and writes what the backend
+  /// says now belongs there. The rest of the channel is left alone: it is outside
+  /// the part of the guide an author can still rewrite.
+  void _replaceRange(String id, int fromMs, int toMs) {
+    final fresh = _freshOf(id);
+    replaced.add(id);
+    if (fresh.isEmpty) return;
+    final encoded = [for (final e in fresh) jsonEncode(e.toJson())];
+    changed.add(id);
+    _entryCount += fresh.length;
+    db.execute(
+      'DELETE FROM epg_entry WHERE channel_id = ? AND NOT (end_at <= ? OR start_at >= ?)',
+      [id, fromMs, toMs],
+    );
+    writeEntries(db, id, fresh, encoded);
+    _recordRequirements(id, fresh);
+  }
+
+  /// Adds [fresh] to whatever the channel already holds, without touching the
+  /// window around it: this path only carries what came after the caller's tail.
+  void _append(String id) {
+    final fresh = _freshOf(id);
+    appended.add(id);
+    if (fresh.isEmpty) return;
+    final encoded = [for (final e in fresh) jsonEncode(e.toJson())];
+    final written = writeEntries(db, id, fresh, encoded);
+    if (written > 0) {
+      changed.add(id);
+      _entryCount += written;
+    }
+    _recordRequirements(id, fresh);
+  }
+
+  /// Writes [fresh] (encoded in [encoded]) for [id], [snapshotWriteBatch] rows per
+  /// statement, in the caller's transaction. Returns how many rows were new.
+  static int writeEntries(Database db, String id, List<EpgEntry> fresh, List<String> encoded) {
+    var written = 0;
+    for (var at = 0; at < fresh.length; at += snapshotWriteBatch) {
+      final end = at + snapshotWriteBatch > fresh.length ? fresh.length : at + snapshotWriteBatch;
+      final placeholders = List.filled(end - at, '(?, ?, ?, ?, ?)').join(', ');
+      // The same row can be written twice: an incremental fetch starts a little
+      // before what the caller holds so nothing is missed at the seam, and a row
+      // already stored must not abort the batch.
+      final statement = db.prepare(
+        'INSERT INTO epg_entry (channel_id, id, start_at, end_at, json) VALUES $placeholders '
+        'ON CONFLICT(channel_id, id) DO NOTHING',
+      );
+      try {
+        final args = <Object?>[];
+        for (var i = at; i < end; i++) {
+          args.add(id);
+          args.add(fresh[i].id);
+          args.add(fresh[i].startAt.millisecondsSinceEpoch);
+          args.add(fresh[i].endAt.millisecondsSinceEpoch);
+          args.add(encoded[i]);
+        }
+        statement.execute(args);
+        written += db.updatedRows;
+      } finally {
+        statement.close();
+      }
+    }
+    return written;
+  }
 }
 
 bool _sameList(List<String> a, List<String> b) {

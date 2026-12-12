@@ -54,6 +54,14 @@ void main() {
         ]);
       } else if (uri.path == '/epg/meta') {
         json({'revision': 7, 'window_ms': 48 * 3600 * 1000});
+      } else if (uri.path == '/epg/changes') {
+        // The staleness poll every refresh starts with: one token per channel
+        // over the mutable window, and how far the guide reaches.
+        json({
+          'revision': 7,
+          'horizon_ms': nowMs + 1200000,
+          'channels': {_channelId: 'deadbeef:1'},
+        });
       } else if (uri.path == '/epg') {
         epgRequests.add(uri);
         // One program on air that needs a plugin, one later program.
