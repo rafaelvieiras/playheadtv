@@ -11,6 +11,18 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+## [0.8.2] - 2026-12-12
+
+### Fixed
+
+- `GET /epg/changes` answered in 10 seconds on a 138-thousand-row guide: the
+  range scan had no index that starts with the tenant (SQLite reached the rows
+  through the series index and read the whole table), and the horizon was a plain
+  `MAX(end_at)` over every row. Two indexes bring the same call to 0.13 s —
+  5.21 s → 0.12 s for the range, 5.06 s → 0.007 s for the horizon, measured on a
+  copy of the production database. A call that answers 2.8 KB had no business
+  costing more than the download it replaces.
+
 ## [0.8.1] - 2026-12-12
 
 ### Added
