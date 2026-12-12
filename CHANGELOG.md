@@ -11,7 +11,9 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
-### Added (backend)
+## [0.8.1] - 2026-12-12
+
+### Added
 
 - `GET /epg/changes` returns one token per channel over a fixed range, a hash of
   what each row is (id, times, item, kind) so a swapped program with identical
@@ -21,7 +23,9 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 - `GET /epg` accepts `channels=a,b,c` and `end`, so a client fetches the channels
   that moved over a range whose far end does not slide with the clock.
 
-### Changed (client)
+## [0.10.14] - 2026-12-12 (client)
+
+### Changed
 
 - A refresh is incremental. It asks for the part of the guide an author can still
   rewrite (a small per-channel token, so an untouched channel costs no body), and
