@@ -247,6 +247,16 @@ func TestDeviceTokenAuthorizesEPGAndRevocationInvalidatesIt(t *testing.T) {
 		t.Fatalf("GET /epg with device token: status = %d, body = %s", rec2.Code, rec2.Body.String())
 	}
 
+	// The per-channel tokens over the guide: a client refreshes incrementally, and
+	// that poll is the half of it the device has to be able to read.
+	req = httptest.NewRequest("GET", "/epg/changes?start=0&end=1000", nil)
+	req.Header.Set("Authorization", "Bearer "+createResp.Token)
+	rec2 = httptest.NewRecorder()
+	mux.ServeHTTP(rec2, req)
+	if rec2.Code != http.StatusOK {
+		t.Fatalf("GET /epg/changes with device token: status = %d, body = %s", rec2.Code, rec2.Body.String())
+	}
+
 	// A playback client also reads which plugins exist: that is how it knows a
 	// channel from its guide can be played here at all.
 	for _, path := range []string{"/plugins"} {

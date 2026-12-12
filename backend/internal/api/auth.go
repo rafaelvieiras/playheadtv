@@ -390,9 +390,10 @@ func deleteDevice(db storage.DB) http.HandlerFunc {
 // deviceOrSessionGET are exact GET paths a device token or an app_user
 // session may both read.
 var deviceOrSessionGET = map[string]bool{
-	"/epg":      true,
-	"/epg/meta": true,
-	"/channels": true,
+	"/epg":         true,
+	"/epg/meta":    true,
+	"/epg/changes": true,
+	"/channels":    true,
 	// Which plugins exist, and whether this backend has one installed and on. A
 	// playback client needs it to know that a channel it was given can actually be
 	// played here: it decides what to show from its guide, and the guide names the
