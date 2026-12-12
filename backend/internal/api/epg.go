@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/rafaelvieiras/playheadtv/backend/internal/domain"
 	"github.com/rafaelvieiras/playheadtv/backend/internal/materializer"
@@ -14,6 +15,7 @@ import (
 func registerEPG(mux Router, db storage.DB, mat *materializer.Materializer) {
 	mux.HandleFunc("GET /epg", getEPG(db))
 	mux.HandleFunc("GET /epg/meta", getEPGMeta(db, mat))
+	registerEPGChanges(mux, db, mat)
 	mux.HandleFunc("GET /channels/{id}/epg-preview", previewChannelGridReset(db, mat))
 	mux.HandleFunc("GET /channels/{id}/epg-warnings", channelEPGWarnings(db, mat))
 }
@@ -35,6 +37,14 @@ func getEPG(db storage.DB) http.HandlerFunc {
 		if channelID := q.Get("channel_id"); channelID != "" {
 			query += " AND channel_id = ?"
 			args = append(args, channelID)
+		}
+		// Several channels in one request: a client refreshing a delta names the
+		// channels that moved instead of paying one round trip each.
+		if ids := channelFilter(q.Get("channels")); len(ids) > 0 {
+			query += " AND channel_id IN (?" + strings.Repeat(",?", len(ids)-1) + ")"
+			for _, id := range ids {
+				args = append(args, id)
+			}
 		}
 		if v := q.Get("start"); v != "" {
 			start, err := strconv.ParseInt(v, 10, 64)
