@@ -17,12 +17,28 @@ import 'dart:isolate';
 import 'package:sqlite3/sqlite3.dart';
 
 import '../log/diag.dart';
+import '../log/log.dart';
 import '../playhead_api.dart';
 import '../plugin/requirements.dart';
 
 /// What a background apply reports back to the caller.
 class SnapshotApplyOutcome {
-  const SnapshotApplyOutcome({required this.changed, required this.requirements});
+  const SnapshotApplyOutcome({
+    required this.changed,
+    required this.requirements,
+    this.islandMs = 0,
+    this.entryCount = 0,
+  });
+
+  /// How many rows this run wrote, so a slow crossing can be read against the
+  /// size of the graph that had to travel.
+  final int entryCount;
+
+  /// What the work itself took *inside* the background isolate, measured there.
+  /// The caller compares it with the total it waited: the difference is what the
+  /// message crossing cost on the UI isolate (the entries go in as a graph Dart
+  /// has to serialize there, and that cost has no span of its own).
+  final int islandMs;
 
   /// The channels whose stored guide this run replaced.
   final Set<String> changed;
@@ -31,7 +47,10 @@ class SnapshotApplyOutcome {
   /// in-memory copy (the same JSON the database now holds).
   final Map<String, Object?> requirements;
 
-  static const empty = SnapshotApplyOutcome(changed: <String>{}, requirements: <String, Object?>{});
+  static const empty = SnapshotApplyOutcome(
+    changed: <String>{},
+    requirements: <String, Object?>{},
+  );
 }
 
 /// Where the requirements record lives in the meta table. The apply records it,
@@ -60,7 +79,12 @@ Future<SnapshotApplyOutcome> applySnapshotOffIsolate({
   required DateTime requirementUntil,
 }) {
   // The isolate starts from zero, so the database handle, the batch size and the
-  // clock all come in the message rather than from this side's state.
+  // clock all come in the message rather than from this side's state. The whole
+  // wait is timed here, against the work the child measures: the difference is
+  // the message crossing, which Dart pays for on *this* isolate (it serializes
+  // the entries going in and deserializes the result coming back), and which no
+  // span can see because it happens inside Isolate.run.
+  final watch = Stopwatch()..start();
   return Isolate.run(
     () => _applyInIsolate(
       path: path,
@@ -71,7 +95,17 @@ Future<SnapshotApplyOutcome> applySnapshotOffIsolate({
       requirementFromMs: requirementFrom.toUtc().millisecondsSinceEpoch,
       requirementUntilMs: requirementUntil.toUtc().millisecondsSinceEpoch,
     ),
-  );
+  ).then((outcome) {
+    final total = watch.elapsedMilliseconds;
+    if (total >= 1500) {
+      Log.warn(
+        'cache',
+        'snapshot crossing: total=${total}ms island=${outcome.islandMs}ms'
+        ' channels=${byChannel.length} entries=${outcome.entryCount}',
+      );
+    }
+    return outcome;
+  });
 }
 
 SnapshotApplyOutcome _applyInIsolate({
@@ -83,6 +117,7 @@ SnapshotApplyOutcome _applyInIsolate({
   required int requirementFromMs,
   required int requirementUntilMs,
 }) {
+  final islandWatch = Stopwatch()..start();
   final db = sqlite3.open(path);
   try {
     // A reader on the other connection must never turn into "database is
@@ -110,7 +145,12 @@ SnapshotApplyOutcome _applyInIsolate({
       db.execute('ROLLBACK');
       rethrow;
     }
-    return SnapshotApplyOutcome(changed: apply.changed, requirements: apply.requirementsJson());
+    return SnapshotApplyOutcome(
+      changed: apply.changed,
+      requirements: apply.requirementsJson(),
+      islandMs: islandWatch.elapsedMilliseconds,
+      entryCount: apply.entryCount,
+    );
   } finally {
     db.close();
   }
@@ -140,6 +180,11 @@ class SnapshotApply {
   final changed = <String>{};
   final requirements = <String, List<EpgRequirement>>{};
 
+  /// Rows written by [run], for the log line that separates the work from the
+  /// message that carried it.
+  int get entryCount => _entryCount;
+  int _entryCount = 0;
+
   late final List<String> channelIds = [
     for (final row in db.select('SELECT id FROM channel')) row['id'] as String,
   ];
@@ -168,6 +213,7 @@ class SnapshotApply {
     final freshSorted = [...encoded]..sort();
     if (_sameList(heldSorted, freshSorted)) return;
     changed.add(id);
+    _entryCount += fresh.length;
     db.execute('DELETE FROM epg_entry WHERE channel_id = ? AND end_at >= ?', [id, fromMs]);
     writeEntries(db, id, fresh, encoded);
   }

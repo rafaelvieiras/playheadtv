@@ -548,11 +548,17 @@ class Diag {
         }),
       );
       final frames = gap >= freezeReportMs ? _frameWindow() : '';
+      // The playback as it stands at the *end* of the stall: a buffer that is
+      // still full says the decoder had data and stopped being drained, a buffer
+      // that collapsed says the network never delivered it. The two look the
+      // same on screen and have opposite fixes.
+      final play = playback?.call();
       Log.warn(
         'diag',
         () => 'the UI isolate stopped for ${gap}ms$frames wall=${wallGap}ms'
             '${describeRunning(gap, _spans, _wall.elapsedMilliseconds)}'
-            '${_context.isEmpty ? '' : ' ${_jsonOf(_context)}'}',
+            '${_context.isEmpty ? '' : ' ${_jsonOf(_context)}'}'
+            '${play == null ? '' : ' ${_jsonOf(play.toJson())}'}',
       );
       _writeMarker();
     } catch (_) {}

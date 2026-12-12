@@ -13,6 +13,12 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ### Changed (client)
 
+- The line that reports a stall now carries the playback as it stands at the end
+  of it (`playing`, `buffering`, `ahead_ms`, `pos_ms`) and the apply reports how
+  much of its wait was the island's own work. A buffer that is still full means
+  the decoder had data and stopped being drained; a buffer that collapsed means
+  the data never arrived. The two look identical on screen and have opposite
+  fixes.
 - A refresh no longer holds the UI isolate at all. Applying a snapshot is
   synchronous SQLite plus a `jsonEncode` per entry, and on a TV box it ran for 16
   to 22 seconds per sync — the picture stopped for exactly that long while the

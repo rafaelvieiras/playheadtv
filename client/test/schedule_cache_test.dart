@@ -6,6 +6,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:client/cache/schedule_cache.dart';
+import 'package:client/cache/snapshot_apply.dart';
 import 'package:client/playhead_api.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
@@ -269,6 +270,28 @@ void main() {
       expect(b.storedRequirements().keys.toSet(), a.storedRequirements().keys.toSet());
       a.close();
       b.close();
+    });
+
+    test('the outcome says how much of the wait was the island itself', () async {
+      // The wait the caller sees is the island's work plus the message that
+      // carried it, and Dart pays for the message on the caller's isolate. On the
+      // box the difference is what is left of the stall, so it has to be visible.
+      final cache = fileCache(_t0);
+      // Channels come from the file, so the writer needs them stored first.
+      cache.applySnapshot({'c1': entries.sublist(0, 1)}, from: _t0);
+      final outcome = await applySnapshotOffIsolate(
+        path: '${tmp.path}/schedule.db',
+        byChannel: {'c1': entries, 'c2': entries},
+        from: _t0,
+        limitMs: _t0.add(const Duration(hours: 6)).millisecondsSinceEpoch,
+        pruneMs: _t0.millisecondsSinceEpoch,
+        requirementFrom: _t0,
+        requirementUntil: _t0.add(const Duration(hours: 6)),
+      );
+      expect(outcome.changed, {'c1', 'c2'});
+      expect(outcome.entryCount, entries.length * 2);
+      expect(outcome.islandMs, greaterThan(0));
+      cache.close();
     });
 
     test('the caller keeps its isolate while the guide is written', () async {
