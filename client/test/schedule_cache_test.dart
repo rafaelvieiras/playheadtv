@@ -230,43 +230,60 @@ void main() {
     });
   });
 
-  group('a refresh that yields', () {
-    // The apply is synchronous SQLite plus a jsonEncode per entry, and on a TV
-    // box it held the isolate for 16 to 22 seconds in one piece. Yielding does
-    // not make the work cheaper — it stops the work from being one stretch, and
-    // these two tests are what that claim rests on.
+  group('a refresh off the UI isolate', () {
+    // SQLite on the UI isolate is time the picture does not move: on a box the
+    // write held it for seconds per sync. The apply now runs on another isolate
+    // against the same file (WAL), which needs a file cache — an in-memory one
+    // has nothing to open there.
+    late Directory tmp;
+    setUp(() => tmp = Directory.systemTemp.createTempSync('ptv-cache-'));
+    tearDown(() => tmp.deleteSync(recursive: true));
+
+    // One file per cache: two caches on one path would be the same database.
+    ScheduleCache fileCache(DateTime now, [String name = 'schedule']) {
+      final cache = ScheduleCache.open('${tmp.path}/$name.db', clock: () => now);
+      cache.replaceChannels([
+        PlayheadChannel(id: 'c1', number: 1, name: 'One'),
+        PlayheadChannel(id: 'c2', number: 2, name: 'Two'),
+      ]);
+      return cache;
+    }
+
     final entries = [
       for (var i = 0; i < 4; i++) _entry('e$i', _t0.add(Duration(minutes: 30 * i)), const Duration(minutes: 30)),
     ];
 
     test('stores exactly what the synchronous apply stores', () async {
-      final a = _cache();
-      final b = _cache();
+      final a = fileCache(_t0, 'a');
+      final b = fileCache(_t0, 'b');
       final sync = a.applySnapshot({'c1': entries, 'c2': entries.sublist(0, 2)}, from: _t0);
-      final yielded = await b.applySnapshotYielding({'c1': entries, 'c2': entries.sublist(0, 2)}, from: _t0);
-      expect(yielded, sync);
+      final off = await b.applySnapshotInBackground({'c1': entries, 'c2': entries.sublist(0, 2)}, from: _t0);
+      expect(off, sync);
       for (final channel in ['c1', 'c2']) {
         expect(
           [for (final e in b.entries(channel, _t0, _t0.add(const Duration(hours: 3)))) e.id],
           [for (final e in a.entries(channel, _t0, _t0.add(const Duration(hours: 3)))) e.id],
         );
       }
-      // The requirements record is a by-product of the apply; both paths write it.
+      // The requirements record is written by the isolate too: startup reads it.
       expect(b.storedRequirements().keys.toSet(), a.storedRequirements().keys.toSet());
+      a.close();
+      b.close();
     });
 
-    test('the event loop runs while the channels are being written', () async {
-      final cache = _cache();
+    test('the caller keeps its isolate while the guide is written', () async {
+      final cache = fileCache(_t0);
       var applying = true;
       final sawRunning = <bool>[];
       final timer = Timer(Duration.zero, () => sawRunning.add(applying));
-      await cache.applySnapshotYielding({'c1': entries, 'c2': entries}, from: _t0);
+      await cache.applySnapshotInBackground({'c1': entries, 'c2': entries}, from: _t0);
       applying = false;
       await Future<void>.delayed(Duration.zero);
       timer.cancel();
-      expect(sawRunning, [true], reason: 'a timer queued before the apply must have run while it was still applying');
+      expect(sawRunning, [true], reason: 'the event loop must have run while the write was in flight');
+      expect(cache.entries('c1', _t0, _t0.add(const Duration(hours: 3))), hasLength(4));
+      cache.close();
     });
-
   });
 
   group('writing a channel in batches', () {

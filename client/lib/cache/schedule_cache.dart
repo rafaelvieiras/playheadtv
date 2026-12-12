@@ -18,8 +18,8 @@ import 'dart:io';
 
 import 'package:sqlite3/sqlite3.dart';
 
-import '../log/diag.dart';
 import '../playhead_api.dart';
+import 'snapshot_apply.dart';
 import '../plugin/requirements.dart';
 
 /// Bumped whenever the tables or the stored JSON change shape in a way an old
@@ -63,13 +63,22 @@ class ScheduleCache {
   /// The client-side cap on the window (see [effectiveWindow]); the setting.
   Duration clientLimit;
 
-  ScheduleCache._(this._db, this.clientLimit, this._clock);
+  ScheduleCache._(this._db, this.clientLimit, this._clock, {String? path}) : _path = path; // ignore: prefer_initializing_formals
+
+  /// Where the database file lives, or null for an in-memory cache (tests): only
+  /// a file can be opened by the background isolate.
+  final String? _path;
 
   /// Opens (creating it if needed) the cache file at [path].
   factory ScheduleCache.open(String path, {Duration clientLimit = defaultClientWindowLimit, DateTime Function()? clock}) {
     final parent = File(path).parent;
     if (!parent.existsSync()) parent.createSync(recursive: true);
-    return ScheduleCache._(_prepare(sqlite3.open(path)), clientLimit, clock ?? DateTime.now);
+    final db = sqlite3.open(path);
+    // WAL, because the apply runs on another connection: a reader here must not
+    // wait for the writer, and the writer must not stop the frames.
+    db.execute('PRAGMA journal_mode = WAL');
+    db.execute('PRAGMA busy_timeout = 10000');
+    return ScheduleCache._(_prepare(db), clientLimit, clock ?? DateTime.now, path: path);
   }
 
   factory ScheduleCache.inMemory({Duration clientLimit = defaultClientWindowLimit, DateTime Function()? clock}) =>
@@ -178,7 +187,7 @@ class ScheduleCache {
     }
   }
 
-  static const _requirementsKey = 'channel_requirements';
+  static const _requirementsKey = requirementsMetaKey;
 
   /// Records the window the backend reported (it is the cap [applySnapshot]
   /// applies, so it is set before the guide is stored). Null (a backend that
@@ -312,49 +321,51 @@ class ScheduleCache {
   /// snapshot has no entry for is emptied from [from] on: the backend has
   /// nothing there any more.
   Set<String> applySnapshot(Map<String, List<EpgEntry>> byChannel, {required DateTime from}) {
-    final run = _SnapshotApply(this, byChannel, from: from);
-    _db.execute('BEGIN');
-    try {
-      for (final id in run.channelIds) {
-        run.applyChannel(id);
-      }
-      run.finishShared();
-      _db.execute('COMMIT');
-    } catch (_) {
-      _db.execute('ROLLBACK');
-      rethrow;
-    }
-    run.publish();
-    return run.changed;
+    final apply = _snapshotApply(byChannel, from);
+    apply.run();
+    _setMeta(_requirementsKey, apply.requirementsJsonString());
+    _publishApply(apply.changed);
+    return apply.changed;
   }
 
-  /// The same work as [applySnapshot], one channel per turn of the event loop.
-  ///
-  /// The apply is synchronous SQLite plus a `jsonEncode` per entry, and on a TV
-  /// box it ran for 16 to 22 seconds without ever returning to the event loop:
-  /// the picture stopped for exactly that long, with the sound still coming from
-  /// the native player. Nothing here gets cheaper — it stops being one long
-  /// stretch, so frames keep being drawn between channels. Each channel is its
-  /// own transaction: a reader never sees a half-written channel, and a failure
-  /// mid-way leaves the ones already written correct.
-  Future<Set<String>> applySnapshotYielding(Map<String, List<EpgEntry>> byChannel, {required DateTime from}) async {
-    final run = _SnapshotApply(this, byChannel, from: from);
-    // One transaction, not one per channel: on a box whose storage is FUSE each
-    // COMMIT is an fsync, and a refresh touches every channel.
-    _db.execute('BEGIN');
-    try {
-      for (final id in run.channelIds) {
-        run.applyChannel(id);
-        await Future<void>.delayed(Duration.zero);
-      }
-      run.finishShared();
-      _db.execute('COMMIT');
-    } catch (_) {
-      _db.execute('ROLLBACK');
-      rethrow;
-    }
-    run.publish();
-    return run.changed;
+  /// The same apply on another isolate, which is what a refresh uses: SQLite on
+  /// this isolate is time the picture does not move. An in-memory cache (tests)
+  /// has no file to open there and falls back to [applySnapshot].
+  Future<Set<String>> applySnapshotInBackground(Map<String, List<EpgEntry>> byChannel, {required DateTime from}) async {
+    final path = _path;
+    if (path == null) return applySnapshot(byChannel, from: from);
+    final now = _clock().toUtc();
+    final outcome = await applySnapshotOffIsolate(
+      path: path,
+      byChannel: byChannel,
+      from: from,
+      limitMs: horizonEnd.millisecondsSinceEpoch,
+      pruneMs: now.subtract(cachePastRetention).millisecondsSinceEpoch,
+      requirementFrom: now,
+      requirementUntil: now.add(requirementLookahead),
+    );
+    _publishApply(outcome.changed);
+    return outcome.changed;
+  }
+
+  SnapshotApply _snapshotApply(Map<String, List<EpgEntry>> byChannel, DateTime from) {
+    final now = _clock().toUtc();
+    return SnapshotApply(
+      db: _db,
+      byChannel: byChannel,
+      fromMs: from.toUtc().millisecondsSinceEpoch,
+      limitMs: horizonEnd.millisecondsSinceEpoch,
+      pruneMs: now.subtract(cachePastRetention).millisecondsSinceEpoch,
+      requirementFrom: now,
+      requirementUntil: now.add(requirementLookahead),
+    );
+  }
+
+  /// Rows changed (and the prune may have dropped some for every channel), so
+  /// nothing decoded before this run is trusted.
+  void _publishApply(Set<String> changed) {
+    _decoded.clear();
+    if (changed.isNotEmpty) _emit(CacheChange(changed));
   }
 
   /// Empties the cache (an explicit user action, never done on an error).
@@ -383,116 +394,4 @@ bool _sameList(List<String> a, List<String> b) {
     if (a[i] != b[i]) return false;
   }
   return true;
-}
-
-/// One snapshot applied to [cache], channel by channel, so the synchronous and
-/// the yielding entry points run the same code. Trasactions are the caller's:
-/// the sync path wraps every channel in one, the yielding path wraps each.
-class _SnapshotApply {
-  _SnapshotApply(this.cache, this.byChannel, {required DateTime from})
-      : fromMs = from.toUtc().millisecondsSinceEpoch;
-
-  final ScheduleCache cache;
-  final Map<String, List<EpgEntry>> byChannel;
-  final int fromMs;
-
-  late final int limitMs = cache.horizonEnd.millisecondsSinceEpoch;
-  late final int pruneMs = cache._clock().toUtc().subtract(cachePastRetention).millisecondsSinceEpoch;
-  late final DateTime requirementFrom = cache._clock().toUtc();
-  late final DateTime requirementUntil = requirementFrom.add(requirementLookahead);
-
-  late final List<String> channelIds = [
-    for (final row in cache._db.select('SELECT id FROM channel')) row['id'] as String,
-  ];
-
-  final changed = <String>{};
-  final requirements = <String, List<EpgRequirement>>{};
-
-  /// Rows per INSERT statement. Row by row, a channel of a few thousand entries
-  /// spent seconds inside SQLite on the box, and every millisecond of it was the
-  /// UI isolate not drawing; one statement per [_writeBatch] rows parses the
-  /// statement once for all of them.
-  static const _writeBatch = 100;
-
-  void applyChannel(String id) {
-    final fresh = [
-      for (final e in byChannel[id] ?? const <EpgEntry>[])
-        if (e.startAt.millisecondsSinceEpoch < limitMs) e,
-    ];
-    // Split, because these three are not the same kind of cost and only the
-    // stall line can say which one held the isolate (see docs/ARCHITECTURE.md).
-    final encoded = Diag.track('cache.encode', () => [for (final e in fresh) jsonEncode(e.toJson())]);
-    final held = Diag.track(
-      'cache.read',
-      () => [
-        for (final row in cache._db.select(
-          'SELECT json FROM epg_entry WHERE channel_id = ? AND end_at >= ? AND start_at < ? ORDER BY start_at, end_at, id',
-          [id, fromMs, limitMs],
-        ))
-          row['json'] as String,
-      ],
-    );
-    // The entries are decoded here anyway, so the answer startup needs is a
-    // free by-product of writing them (see [ScheduleCache.storedRequirements]).
-    final needed = Diag.track(
-      'cache.requirements',
-      () => requirementsOfEntries(fresh, from: requirementFrom, until: requirementUntil),
-    );
-    if (needed.isNotEmpty) requirements[id] = needed.values.toList();
-    final same = Diag.track('cache.compare', () {
-      final heldSorted = [...held]..sort();
-      final freshSorted = [...encoded]..sort();
-      return _sameList(heldSorted, freshSorted);
-    });
-    if (same) return;
-    changed.add(id);
-    Diag.track('cache.write', () {
-      cache._db.execute('DELETE FROM epg_entry WHERE channel_id = ? AND end_at >= ?', [id, fromMs]);
-      writeEntries(cache._db, id, fresh, encoded);
-    });
-  }
-
-  /// Writes [fresh] (already encoded in [encoded]) for [id], a batch of rows per
-  /// statement. Public for the tests that prove the batches store what the
-  /// row-by-row loop stored.
-  static void writeEntries(Database db, String id, List<EpgEntry> fresh, List<String> encoded) {
-    for (var at = 0; at < fresh.length; at += _writeBatch) {
-      final end = at + _writeBatch > fresh.length ? fresh.length : at + _writeBatch;
-      final placeholders = List.filled(end - at, '(?, ?, ?, ?, ?)').join(', ');
-      final statement = db.prepare('INSERT INTO epg_entry (channel_id, id, start_at, end_at, json) VALUES $placeholders');
-      try {
-        final args = <Object?>[];
-        for (var i = at; i < end; i++) {
-          args.add(id);
-          args.add(fresh[i].id);
-          args.add(fresh[i].startAt.millisecondsSinceEpoch);
-          args.add(fresh[i].endAt.millisecondsSinceEpoch);
-          args.add(encoded[i]);
-        }
-        statement.execute(args);
-      } finally {
-        statement.close();
-      }
-    }
-  }
-
-  /// What follows every channel: prune and the requirements record. Recorded
-  /// whether or not the rows changed — the window moves with the clock, so a
-  /// channel whose programs rolled over needs a fresh answer.
-  void finishShared() {
-    Diag.track('cache.prune', () => cache._db.execute('DELETE FROM epg_entry WHERE end_at < ?', [pruneMs]));
-    cache._setMeta(
-      ScheduleCache._requirementsKey,
-      jsonEncode({
-        for (final MapEntry(:key, :value) in requirements.entries) key: [for (final r in value) r.toJson()],
-      }),
-    );
-  }
-
-  /// Rows changed (and the prune may have dropped some for every channel), so
-  /// nothing decoded before this run is trusted.
-  void publish() {
-    cache._decoded.clear();
-    if (changed.isNotEmpty) cache._emit(CacheChange(changed));
-  }
 }

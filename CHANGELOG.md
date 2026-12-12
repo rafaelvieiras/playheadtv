@@ -13,11 +13,13 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ### Changed (client)
 
-- A refresh no longer holds the UI isolate for the whole guide. Applying a
-  snapshot is synchronous SQLite plus a `jsonEncode` per entry, and on a TV box
-  that ran for 16 to 22 seconds in one stretch — the picture stopped for exactly
-  that long while the sound kept playing. The channels are now written one per
-  turn of the event loop, each in its own transaction.
+- A refresh no longer holds the UI isolate at all. Applying a snapshot is
+  synchronous SQLite plus a `jsonEncode` per entry, and on a TV box it ran for 16
+  to 22 seconds per sync — the picture stopped for exactly that long while the
+  sound kept playing. Slicing it per channel, batching the rows and committing
+  once only moved the time around (4.7 s, 5.2 s, 6.7 s, measured);
+  the apply now runs on a second connection inside a background isolate, with the
+  database in WAL so reading and writing never wait for each other.
 - A freeze line now names the work that blocked it (`during=cache.apply`,
   `last=guide.paint+900ms`) instead of only reporting the duration.
 

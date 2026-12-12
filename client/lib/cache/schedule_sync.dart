@@ -194,7 +194,7 @@ class ScheduleSyncer {
     // Synchronous SQLite on the UI isolate, per channel and per entry: the one
     // step of the refresh that can freeze the app while it runs.
     final applyWatch = Stopwatch()..start();
-    final changedChannels = await Diag.trackAsync('cache.apply', () => cache.applySnapshotYielding(resolved, from: from));
+    final changedChannels = await Diag.trackAsync('cache.apply', () => cache.applySnapshotInBackground(resolved, from: from));
     _lastApplyMs = applyWatch.elapsedMilliseconds;
     PerfTrace.span('sync_apply', applyWatch, count: resolved.length);
     BootTrace.mark('sync:stored');

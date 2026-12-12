@@ -2687,23 +2687,19 @@ constraint free rather than a limitation.
 
 ## Client offline cache
 
-**A refresh never holds the isolate in one stretch.** Applying a snapshot
-(`ScheduleCache.applySnapshot`) is synchronous SQLite plus a `jsonEncode` per
-entry, and on a TV box it ran for 16 to 22 seconds without returning to the
-event loop: the picture stopped for exactly that long while the sound kept
-playing (the player is native). The refresh uses
-`applySnapshotYielding` — the same work, one channel per turn of the event loop,
-each channel in its own transaction, so a reader never sees a half-written
-channel and frames keep being drawn between them. `applySnapshot` stays for
-callers that already hold the isolate (tests, tooling) and for the case where
-atomicity across channels matters more than smooth frames.
-
-Principle: offline first, excluding the video flow itself. Playback already
-talks to the media server directly (on the user's own network, whether the
-backend is self-hosted or hosted), so with a complete local copy of the
-schedule a client needs no backend to keep playing, for about as long as the
-copy lasts. Everything below is the client (`client/lib/cache/`); the backend
-only gained `window_ms` and the configurable window.
+**The apply runs off the UI isolate.** Applying a snapshot
+(`SnapshotApply`, `lib/cache/snapshot_apply.dart`) is SQLite plus a `jsonEncode`
+per entry, and on a TV box that held the UI isolate for 16 to 22 seconds per
+sync: the picture stopped for exactly that long while the sound kept playing (the
+player is native). Slicing it per channel, batching the rows and committing once
+only moved the time around — 4.7 s, 5.2 s, 6.7 s — because the blocking calls
+stayed on the same isolate. The refresh now calls
+`ScheduleCache.applySnapshotInBackground`, which opens a **second connection
+inside a background isolate** (`Isolate.run`) and writes there. The database runs
+in WAL, so a reader on the UI isolate never waits for the writer and the writer
+never stops a frame; the caller sees the new rows as soon as the future
+completes. An in-memory cache (tests) has no file to open there and falls back to
+the synchronous path.
 
 - **Storage.** One SQLite file (`schedule_<hash of the backend address>.db`
   under the app support directory; one file per backend address, so pointing
