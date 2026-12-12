@@ -11,6 +11,16 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+### Added (backend)
+
+- `GET /epg/changes` returns one token per channel over a fixed range, a hash of
+  what each row is (id, times, item, kind) so a swapped program with identical
+  times still moves it, plus `horizon_ms` — how far the materialized guide
+  reaches. It is what lets a client refresh the guide incrementally instead of
+  downloading all of it.
+- `GET /epg` accepts `channels=a,b,c` and `end`, so a client fetches the channels
+  that moved over a range whose far end does not slide with the clock.
+
 ### Changed (client)
 
 - A refresh is incremental. It asks for the part of the guide an author can still
