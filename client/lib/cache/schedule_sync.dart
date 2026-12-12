@@ -191,7 +191,7 @@ class ScheduleSyncer {
     // a write.
     final changes = await Diag.trackAsync('api.changes', () => api.getEpgChanges(start: start, end: headEnd));
     BootTrace.mark('sync:changes');
-    final stored = cache.channelSync();
+    final stored = _knownSync(cache);
     final byChannel = <String, List<EpgEntry>>{};
     final updates = <SnapshotApplyUpdate>[];
     // With nothing stored there is nothing to compare against: one request from
@@ -232,7 +232,12 @@ class ScheduleSyncer {
 
     // Everything after what this client already holds, in one request: new
     // programming is not a correction, so nothing stored is dropped for it.
-    final frontier = _frontier(stored, sortedChannels.map((c) => c.id), start);
+    // Never from before the head: that range was just fetched (or is unchanged
+    // by its own token), and asking for it twice would download the same hours
+    // again. It matters on the first refresh after an upgrade, when the stored
+    // ends are read from the rows and can sit well inside the head.
+    final reached = _frontier(stored, sortedChannels.map((c) => c.id), start);
+    final frontier = stored.isNotEmpty && reached.isBefore(headEnd) ? headEnd : reached;
     if (changes.horizon.isAfter(frontier)) {
       final tail = await Diag.trackAsync(
         'api.tail',
@@ -266,6 +271,26 @@ class ScheduleSyncer {
     _saveChannelSync(stored, sortedChannels.map((c) => c.id), changes);
     cache.markSynced(revision: changes.revision ?? meta.revision);
     return changed || changedChannels.isNotEmpty ? SyncOutcome.updated : SyncOutcome.unchanged;
+  }
+
+  /// Where each channel's copy ends, whether or not this client has ever recorded
+  /// a token for it.
+  ///
+  /// The tokens live in `channel_sync`, a table this client introduced in 0.10.14,
+  /// so a client that upgrades arrives with the whole guide stored and not one
+  /// token recorded. Reading the ends from the rows themselves turns that first
+  /// refresh into a head refresh instead of downloading the 23 MB it already
+  /// holds: with the ends known, the tail starts at the horizon it reached and the
+  /// only open question is the part an author can still rewrite. A cache with no
+  /// rows yields nothing here, which falls back to the whole window — the right
+  /// answer for a client that really has nothing.
+  static Map<String, ChannelSyncState> _knownSync(ScheduleCache cache) {
+    final recorded = cache.channelSync();
+    if (recorded.isNotEmpty) return recorded;
+    return {
+      for (final MapEntry(key: id, value: endAt) in cache.storedEnds().entries)
+        id: ChannelSyncState(endAt: endAt, token: ''),
+    };
   }
 
   /// How much of the guide ahead of [downloadStart] can still be rewritten: the

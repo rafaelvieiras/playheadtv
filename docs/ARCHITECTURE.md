@@ -2753,8 +2753,15 @@ the synchronous path.
      new programming is not a correction, so nothing stored is removed for it.
      `GET /epg/changes` reports `horizon_ms`, so the tail is a real range and not
      a guess from the window.
-  A cold start (no `channel_sync` row) skips steps 1 and 2 and brings the window
-  in one request. The write still happens on a background isolate (see above),
+  A cold start with nothing stored skips steps 1 and 2 and brings the window in
+  one request. A cold start *with* the guide already stored — what an upgrade
+  from a client that predates `channel_sync` looks like — does not pay that: it
+  reads where each channel's copy ends straight from the rows (`storedEnds`),
+  treats every channel as moved because it holds no token, and so refreshes the
+  head of all of them plus the tail after the horizon it had reached. The
+  difference is 23 MB and an 11-second write versus about 2 MB and one second,
+  paid once per device. The write still happens on a background isolate (see
+  above),
   and the SQLite file stays in WAL. Offline tolerance is unchanged: the client
   still holds every channel for the whole window, which is what lets it play with
   the backend gone. Against a backend that predates the enriched `GET /epg`, the

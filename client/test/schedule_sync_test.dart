@@ -229,6 +229,43 @@ void main() {
     );
   });
 
+  test('a client that upgrades keeps its guide: the first refresh asks for the head only', () async {
+    // What an upgrade from a client without the channel_sync table looks like:
+    // every row is already stored, no token is. The guide must not be downloaded
+    // again just because the bookkeeping arrived later than the rows.
+    cache.replaceChannels([
+      PlayheadChannel.fromJson(const {'id': 'c1', 'number': 1, 'name': 'One'}),
+      PlayheadChannel.fromJson(const {'id': 'c2', 'number': 2, 'name': 'Two'}),
+    ]);
+    cache.applySnapshot({
+      'c1': [
+        EpgEntry.fromJson(_json('c1', 'a', _now.subtract(const Duration(minutes: 10)), const Duration(hours: 1))),
+        EpgEntry.fromJson(_json('c1', 'b', _now.add(const Duration(minutes: 50)), const Duration(hours: 1))),
+      ],
+      'c2': [EpgEntry.fromJson(_json('c2', 'x', _now, const Duration(hours: 2)))],
+    }, from: ScheduleSyncer.downloadStart(_now));
+    final windowEnd =
+        ScheduleSyncer.downloadStart(_now).add(const Duration(hours: 48)).millisecondsSinceEpoch;
+    expect(cache.channelSync(), isEmpty, reason: 'the state an upgrade leaves behind');
+    backend.requests.clear();
+
+    await syncer.syncNow();
+
+    final bodies = epgRequests();
+    expect(bodies, isNotEmpty);
+    expect(bodies.first.url.queryParameters['channels'], isNotNull,
+        reason: 'without a token every channel\'s head is an open question');
+    expect(int.parse(bodies.first.url.queryParameters['end']!), lessThan(windowEnd),
+        reason: 'the first body stops at the mutable head, not at the horizon');
+    for (final request in bodies) {
+      final from = int.parse(request.url.queryParameters['start']!);
+      final to = int.parse(request.url.queryParameters['end']!);
+      expect(to - from, lessThan(const Duration(hours: 6).inMilliseconds),
+          reason: 'no request covers the window that is already stored: ${request.url}');
+    }
+    expect(ids('c1'), ['a', 'b'], reason: 'the stored guide survives the refresh');
+  });
+
   test('the mutable window is pinned to the hour, so two refreshes ask the same range', () async {
     await syncer.syncNow();
     await syncer.syncNow();

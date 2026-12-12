@@ -411,6 +411,16 @@ class ScheduleCache {
           ),
       };
 
+  /// Where each channel's stored copy ends, read from the rows instead of from
+  /// [channelSync]. The tokens arrived in 0.10.14, so a client that upgrades has
+  /// every row and no recorded end; this is how such a client tells how much of
+  /// the guide it already holds without asking the backend for the whole window.
+  Map<String, DateTime> storedEnds() => {
+        for (final row in _db.select('SELECT channel_id, MAX(end_at) AS end_at FROM epg_entry GROUP BY channel_id'))
+          row['channel_id'] as String:
+              DateTime.fromMillisecondsSinceEpoch(row['end_at'] as int, isUtc: true),
+      };
+
   /// Records what [channelSync] will report next time. One transaction: a partial
   /// record would make the next refresh re-fetch a channel it already holds.
   void saveChannelSync(Map<String, ChannelSyncState> states) {

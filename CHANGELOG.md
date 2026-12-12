@@ -11,6 +11,18 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+## [0.10.15] - 2026-12-12 (client)
+
+### Fixed
+
+- The first refresh after the upgrade downloaded the whole guide again. The
+  per-channel tokens live in `channel_sync`, a table 0.10.14 introduced, so a
+  client that upgraded had every row stored and no token recorded — which read as
+  "nothing is here" and bought 23 MB and an 11.5 s write on a box. The ends of
+  each channel's copy are now read from the rows themselves, so that first
+  refresh asks only for the mutable head and a short tail. The tail also never
+  starts before the head ends, which removes an overlap the two requests had.
+
 ## [0.8.2] - 2026-12-12
 
 ### Fixed
