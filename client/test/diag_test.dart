@@ -252,19 +252,32 @@ void main() {
     // inside the block is the one that blocked: 21 seconds on a box with nothing
     // to name is what made this necessary.
     test('a span that ended inside the block is the one that blocked', () {
-      final spans = [('guide.paint', 1000, 1040), ('cache.apply', 1050, 8000)];
+      final spans = [('guide.paint', 1000, 1040, true), ('cache.apply', 1050, 8000, true)];
       // A 7000 ms block ending at 8000 ms: it began at 1000 ms.
       expect(Diag.describeRunning(7000, spans, 8000), ' during=cache.apply');
     });
 
     test('the longest span inside the block wins', () {
-      final spans = [('cache.open', 1000, 1200), ('cache.apply', 1000, 8000)];
+      final spans = [('cache.open', 1000, 1200, true), ('cache.apply', 1000, 8000, true)];
       expect(Diag.describeRunning(7000, spans, 8000), ' during=cache.apply');
     });
 
     test('nothing ended inside the block: it names the last one and how long ago', () {
-      final spans = [('cache.apply', 1000, 1100)];
+      final spans = [('cache.apply', 1000, 1100, true)];
       expect(Diag.describeRunning(500, spans, 3000), ' last=cache.apply+1900ms');
+    });
+
+    test('an async span in flight is named as open, never as the blocker', () {
+      // A network call spends seconds inside an await without ever stopping the
+      // isolate: blaming it for a block would send the next reader to the wrong
+      // place, which is exactly what the first version did with api.snapshot.
+      final spans = [('api.snapshot', 500, 8000, false)];
+      expect(Diag.describeRunning(3000, spans, 8000), ' open=api.snapshot');
+    });
+
+    test('a synchronous span wins over an async one in flight', () {
+      final spans = [('api.snapshot', 500, 8000, false), ('cache.write', 7000, 7900, true)];
+      expect(Diag.describeRunning(3000, spans, 8000), ' during=cache.write');
     });
 
     test('nothing was traced, so it says nothing', () {

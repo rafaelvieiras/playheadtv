@@ -464,32 +464,38 @@ class Diag {
   /// which leaves the reader guessing between the player, the cache and the
   /// guide. A span that *ends inside* the block is the one that blocked: that is
   /// what the line reports, and it turns a symptom into a cause.
-  static final List<(String, int, int)> _spans = [];
+  static final List<(String, int, int, bool)> _spans = [];
   static const _spanCapacity = 24;
 
   /// Runs [body], recording it under [name] whatever happens. Cheap: one tuple.
+  ///
+  /// Synchronous, so it can only be recorded this way when it *held* the
+  /// isolate: a span that ends inside a block is the one that blocked.
   static T track<T>(String name, T Function() body) {
     final started = _wall.elapsedMilliseconds;
     try {
       return body();
     } finally {
-      _recordSpan(name, started);
+      _recordSpan(name, started, sync: true);
     }
   }
 
-  /// The same for work that crosses an await.
+  /// The same for work that crosses an await — which means it was *in flight*
+  /// during a block, not necessarily the cause: a network call spends seconds
+  /// inside an await without the isolate ever stopping. Reported as `open=`,
+  /// never as `during=`, so the line does not blame the wrong thing.
   static Future<T> trackAsync<T>(String name, Future<T> Function() body) async {
     final started = _wall.elapsedMilliseconds;
     try {
       return await body();
     } finally {
-      _recordSpan(name, started);
+      _recordSpan(name, started, sync: false);
     }
   }
 
-  static void _recordSpan(String name, int started) {
+  static void _recordSpan(String name, int started, {required bool sync}) {
     try {
-      _spans.add((name, started, _wall.elapsedMilliseconds));
+      _spans.add((name, started, _wall.elapsedMilliseconds, sync));
       if (_spans.length > _spanCapacity) _spans.removeAt(0);
     } catch (_) {}
   }
@@ -499,15 +505,22 @@ class Diag {
   /// ate the window), `last` plus how long ago otherwise, and empty when nothing
   /// was ever traced. Pure so it can be tested without a timer.
   @visibleForTesting
-  static String describeRunning(int gapMs, List<(String, int, int)> spans, int nowMs) {
+  static String describeRunning(int gapMs, List<(String, int, int, bool)> spans, int nowMs) {
     if (spans.isEmpty) return '';
     final blockStart = nowMs - gapMs;
-    (String, int, int)? inside;
+    (String, int, int, bool)? blocking;
+    (String, int, int, bool)? inFlight;
     for (final span in spans) {
       if (span.$3 < blockStart) continue;
-      if (inside == null || (span.$3 - span.$2) > (inside.$3 - inside.$2)) inside = span;
+      if (span.$4) {
+        // Synchronous and it ended inside the block: it is the one that blocked.
+        if (blocking == null || (span.$3 - span.$2) > (blocking.$3 - blocking.$2)) blocking = span;
+      } else if (inFlight == null || (span.$3 - span.$2) > (inFlight.$3 - inFlight.$2)) {
+        inFlight = span;
+      }
     }
-    if (inside != null) return ' during=${inside.$1}';
+    if (blocking != null) return ' during=${blocking.$1}';
+    if (inFlight != null) return ' open=${inFlight.$1}';
     final last = spans.last;
     final ago = nowMs - last.$3;
     return ' last=${last.$1}+${ago < 0 ? 0 : ago}ms';
