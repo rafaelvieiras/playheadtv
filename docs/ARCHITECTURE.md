@@ -2662,9 +2662,10 @@ the proposal" produces a collection.
 - `GET /epg/meta`: `{revision, valid_until, freeze_margin_ms, window_ms}` only —
   cheap enough to poll often. `window_ms` is the materialization window
   (`PLAYHEADTV_EPG_WINDOW`): the most programming a client can hold, which it
-  caps with its own limit (see "Client offline cache"). Clients keep the full
-  `/epg` response locally and refresh it conditionally (`If-None-Match`), see
-  below.
+  caps with its own limit (see "Client offline cache"). Clients keep a copy of
+  every channel's guide locally and refresh it incrementally: one small body of
+  per-channel tokens (`GET /epg/changes`) and a tail of what came after the copy
+  they hold, see below.
 
 ### Edge caching
 
@@ -2712,7 +2713,9 @@ the synchronous path.
   revision, last sync time, backend window), `channel` (the channel list, in
   `number` order) and `epg_entry` (one row per entry, its JSON being the
   backend's own `GET /epg?group_tail=1` shape: titles, source ids, art tags,
-  and for a grouped tail EVERY individual clip). `PRAGMA user_version` is the
+  and for a grouped tail EVERY individual clip) and `channel_sync` (how far each
+  channel's copy reaches and the token of its mutable head, which is what makes
+  the next refresh incremental). `PRAGMA user_version` is the
   cache schema version (`scheduleCacheSchemaVersion`): opening a file of
   another version recreates it empty and the next sync refills it. That bump
   and the "Clear cache" action in Settings are the only things that ever empty
@@ -2728,16 +2731,34 @@ the synchronous path.
   background `ScheduleSyncer`. It runs at startup, every 15 minutes
   (`--dart-define=EPG_SYNC_INTERVAL_MINUTES`) and, after a failure, again every
   30 seconds until one succeeds (this is how a returning connection is noticed
-  on every platform, with no connectivity plugin). One refresh is `GET
-  /epg/meta` (the window), `GET /channels` and one `GET /epg?group_tail=1`
-  for every channel from the top of the previous hour, sent with the
-  `If-None-Match` of the copy held: an unchanged guide is a `304` of a few
-  hundred bytes, a changed one downloads the new body, which is decoded off
-  the UI isolate and replaces the rows it differs on. Offline tolerance is the
-  window minus the time since the last successful refresh, so the buffer is
-  topped up often rather than only when the revision changes. Against a
-  backend that predates the enriched `GET /epg`, the syncer resolves the
-  missing source ids and titles once, before storing.
+  on every platform, with no connectivity plugin).
+- **Refresh is incremental, and has to be.** The guide is ~30k entries for a
+  48h window and a box took 26 seconds to compare and write all of them — for a
+  sync where one channel had moved. Refreshing the whole window was also *always*
+  a full download: the payload was anchored to "now", so its far end slid with
+  the clock and no validator could ever match. A refresh is now three small
+  steps, and the parts of the guide that cannot change are never sent again:
+  1. `GET /epg/changes?start=&end=` for the **mutable head** — from the top of
+     the previous hour to a margin past the backend's `freeze_margin_ms` (the
+     part of the guide an author can still rewrite, rounded up to the hour so
+     the range does not slide). The answer is one token per channel, a hash of
+     what each row *is* (id, times, item, kind), so a swapped program with
+     identical times still moves it. A channel whose token matches the stored
+     one is neither fetched nor written.
+  2. `GET /epg?channels=a,b&start=&end=` for the head of the channels whose token
+     moved (often none), applied with `SnapshotApplyMode.replaceRange`: only the
+     rows overlapping that range are dropped and rewritten.
+  3. `GET /epg?start=<tail>&end=<horizon>` for everything after the earliest
+     point this client's copy reaches, applied with `SnapshotApplyMode.append`:
+     new programming is not a correction, so nothing stored is removed for it.
+     `GET /epg/changes` reports `horizon_ms`, so the tail is a real range and not
+     a guess from the window.
+  A cold start (no `channel_sync` row) skips steps 1 and 2 and brings the window
+  in one request. The write still happens on a background isolate (see above),
+  and the SQLite file stays in WAL. Offline tolerance is unchanged: the client
+  still holds every channel for the whole window, which is what lets it play with
+  the backend gone. Against a backend that predates the enriched `GET /epg`, the
+  syncer resolves the missing source ids and titles once, before storing.
 - **Reads.** The player's working set (the program on air plus the next N),
   the EPG grid, the mosaic and channel switching read only the cache; the
   rolling per-slice fetching is now a view over it. The channel list and the
@@ -2748,8 +2769,8 @@ the synchronous path.
 - **Window.** The effective window is the smaller of the backend's
   (`window_ms`, 48h assumed when absent) and the client's own limit (a
   setting, 48h by default, Settings -> Offline cache). Reads never go past it
-  and a sync stores nothing past it; the validator is not offered for a
-  different limit, so raising it downloads again.
+  and a sync stores nothing past it. A raised limit simply makes the tail fetch
+  reach further the next time it runs.
 - **Cache exhausted** (offline for longer than the window; the backend is
   asked once more to tell this from "the backend really has nothing"): the
   client's own setting, in `shared_preferences`, decides. *Loop the last known

@@ -13,6 +13,15 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ### Changed (client)
 
+- A refresh is incremental. It asks for the part of the guide an author can still
+  rewrite (a small per-channel token, so an untouched channel costs no body), and
+  appends whatever came after the client's own tail. It used to download and
+  re-apply the whole 48h window — ~30k entries, 26 seconds of work on a TV box —
+  even when one channel had moved, and the payload was anchored to "now", so its
+  far end slid with the clock and no validator could ever match it.
+  `GET /epg/changes` is the new per-channel summary, `GET /epg` gained `channels`
+  and `end`, and the local apply has three modes (`replaceWindow`,
+  `replaceRange`, `append`) so an incremental fetch never drops what is stored.
 - The line that reports a stall now carries the playback as it stands at the end
   of it (`playing`, `buffering`, `ahead_ms`, `pos_ms`) and the apply reports how
   much of its wait was the island's own work. A buffer that is still full means
