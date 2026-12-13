@@ -219,10 +219,14 @@ void main() {
   });
 
   group('resolveVideoEngineKind', () {
-    test('the default is the own player on desktop and the plugin on Android', () {
+    test('the default is the own engine on both platforms', () {
       for (final v in [null, '', '  ']) {
         expect(resolveVideoEngineKind(v, isAndroid: false), VideoEngineKind.mdk, reason: '"$v"');
-        expect(resolveVideoEngineKind(v, isAndroid: true), VideoEngineKind.fvp, reason: '"$v"');
+        // The host's own Media3 player, not the plugin and not libmdk: on a
+        // television box libmdk decoded in software (2 fps) while Media3 used the
+        // hardware decoder (24 fps), and only the host player reports the dropped
+        // frames that make a stutter visible in the log.
+        expect(resolveVideoEngineKind(v, isAndroid: true), VideoEngineKind.media3, reason: '"$v"');
       }
       // Naming one is never overridden by the default.
       for (final v in ['fvp', 'FVP']) {
@@ -241,7 +245,7 @@ void main() {
 
     test('an unknown name falls back and says why', () {
       final reasons = <String>[];
-      expect(resolveVideoEngineKind('mpv', isAndroid: true, onFallback: reasons.add), VideoEngineKind.fvp);
+      expect(resolveVideoEngineKind('mpv', isAndroid: true, onFallback: reasons.add), VideoEngineKind.media3);
       expect(reasons.single, contains('mpv'));
     });
 

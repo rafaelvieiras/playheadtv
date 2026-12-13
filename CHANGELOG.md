@@ -11,6 +11,18 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+## [0.10.24] - 2026-12-13 (client)
+
+### Changed
+
+- Android now defaults to the host's own Media3 player instead of libmdk. On a
+  television box libmdk never reached AMediaCodec: it decoded 1080p in software,
+  **two frames per second** with three of the four cores at 100%, while Media3
+  played the same stream at 24 frames per second on the hardware decoder with the
+  app at 56% of one core. The host player is also the only engine that reports
+  dropped frames and audio underruns, so the next stutter arrives as a number.
+  `fvp` and `exo` stay selectable through `video_engine`.
+
 ## [0.10.23] - 2026-12-13 (client)
 
 ### Fixed

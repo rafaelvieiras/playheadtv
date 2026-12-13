@@ -323,7 +323,19 @@ VideoEngineKind resolveVideoEngineKind(
   required bool isAndroid,
   void Function(String reason)? onFallback,
 }) {
-  final fallback = isAndroid ? VideoEngineKind.fvp : VideoEngineKind.mdk;
+  // The platform's own decoder on Android, the app's own engine on the desktop.
+  //
+  // It was `fvp` on Android until a television box was measured: there libmdk
+  // never reached AMediaCodec, so it decoded 1080p in software — two frames per
+  // second with three of the four cores at 100%, against Media3's 24 frames per
+  // second on the hardware decoder (`OMX_WorkerPeer` in logcat) with the app at
+  // 56% of one core. The host player also reports the dropped frames and audio
+  // underruns that nothing else can see, which is the difference between "the
+  // picture stutters" and a number in the diagnostics line.
+  //
+  // `fvp` and `exo` stay selectable: a device where the host player is the one
+  // that misbehaves can go back with `video_engine` in the config file.
+  final fallback = isAndroid ? VideoEngineKind.media3 : VideoEngineKind.mdk;
   final value = requested?.trim().toLowerCase() ?? '';
   switch (value) {
     case '':

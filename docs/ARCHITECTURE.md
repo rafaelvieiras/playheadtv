@@ -3365,10 +3365,15 @@ The client talks to the video engine only through `lib/video/video_engine.dart`:
   reports true as well, through a player of its own — see "Paired playback on
   Android" below.
 - Three implementations exist, all in `lib/video/`: `FvpVideoEngine` (libmdk,
-  every platform, the default), `ExoVideoEngine` (ExoPlayer/Media3 through
+  every platform), `ExoVideoEngine` (ExoPlayer/Media3 through
   `video_player_android`, Android only; see "ExoPlayer engine" below) and
   `Media3Engine` (the host's own Media3 player, Android only; see "The host's own
-  Media3 player" below). They share
+  Media3 player" below). The default is per platform: libmdk on the desktop,
+  `Media3Engine` on Android. It was libmdk on Android too, until a television box
+  was measured: there it never reached AMediaCodec and decoded 1080p in software,
+  **two frames per second** with three of four cores busy, against Media3's 24
+  frames per second on the hardware decoder with the app at 56% of one core. Both
+  remaining engines stay selectable through `video_engine`. They share
   `ControllerPlayback`, the playback control, state and view on top of the
   `video_player` plugin's controller. Only `lib/video/` imports `fvp` or
   `video_player`; `test/video_engine_boundary_test.dart` fails when anything else
