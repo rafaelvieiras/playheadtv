@@ -122,7 +122,12 @@ void main() {
     expect(play.path, '/catalog-items/$_itemId/play');
     expect(play.queryParameters['modes'], contains('pair'), reason: 'never opens a remux for nothing');
     final askedMs = int.parse(play.queryParameters['start_ms']!);
-    expect(askedMs, closeTo(600000, 3000), reason: 'the position the program is at now, not zero');
+    // The server's clock is the one the guide was built from, so the expected
+    // position moves with however long this test took to get here: pinning it to
+    // the literal 600000 made it fail by 18 s whenever the suite was busy, which
+    // says nothing about the code.
+    final elapsedMs = DateTime.now().toUtc().millisecondsSinceEpoch - nowMs;
+    expect(askedMs, closeTo(600000 + elapsedMs, 3000), reason: 'the position the program is at now, not zero');
 
     final cached = StreamCache.instance.lookup(_itemId, Duration(milliseconds: askedMs));
     expect(cached, isNotNull, reason: 'the player reads this cache, so the work is reused');

@@ -11,6 +11,37 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+## [0.10.18] - 2026-12-13 (client)
+
+### Fixed
+
+- The poster prefetch read the whole guide back from the cache after every
+  apply. An apply empties the cache's decoded rows, so walking every channel to
+  rebuild them froze a box for **6 to 7 seconds per sync** — with the apply
+  itself taking 0.9 s and the body 236 KB, which is why the freeze did not follow
+  the size of the work. The prefetch now uses the entries the sync already has in
+  hand. The write-ahead-log checkpoint inside the isolate measured 0 ms, so it was
+  never the suspect.
+
+### Added
+
+- The three writes that happen on the UI isolate right after an apply have spans
+  of their own (`cache.publish`, `cache.channel_sync`, `cache.mark_synced`), and
+  the prefetch is traced as `art.prefetch`. The freeze line names the piece that
+  ate the window instead of pointing at the apply that had already finished.
+
+## [0.10.16] - 2026-12-13 (client)
+
+### Added
+
+- The sync's own report now names the two pieces of the write that were invisible:
+  `checkpoint=` (copying the write-ahead log back into the database, measured
+  inside the background isolate) and `after the apply: checkpoint=, first read=`
+  (what this isolate waits on its first read once the write is done). The box
+  freezes for 6.6 s right after a 922 ms apply, twice in a row, on a 236 KB
+  body — a cost that does not follow the size of the work, so it has to be
+  measured instead of reasoned about.
+
 ## [0.10.15] - 2026-12-12 (client)
 
 ### Fixed

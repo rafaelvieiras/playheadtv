@@ -28,11 +28,19 @@ class SnapshotApplyOutcome {
     required this.requirements,
     this.islandMs = 0,
     this.entryCount = 0,
+    this.checkpointMs = 0,
   });
 
   /// How many rows this run wrote, so a slow crossing can be read against the
   /// size of the graph that had to travel.
   final int entryCount;
+
+  /// What copying the write-ahead log back into the database took, measured in
+  /// the background isolate right after the transaction. It is the one piece of
+  /// the write that is neither the apply nor the crossing, and on a box with slow
+  /// flash it is the piece a reader on the other connection can end up waiting
+  /// for.
+  final int checkpointMs;
 
   /// What the work itself took *inside* the background isolate, measured there.
   /// The caller compares it with the total it waited: the difference is what the
@@ -103,6 +111,7 @@ Future<SnapshotApplyOutcome> applySnapshotOffIsolate({
       Log.warn(
         'cache',
         'snapshot crossing: total=${total}ms island=${outcome.islandMs}ms'
+        ' checkpoint=${outcome.checkpointMs}ms'
         ' channels=${byChannel.length} entries=${outcome.entryCount}',
       );
     }
@@ -149,11 +158,18 @@ SnapshotApplyOutcome _applyInIsolate({
       db.execute('ROLLBACK');
       rethrow;
     }
+    // Copying the log back is what a reader on the caller's connection has to
+    // wait for before it can see the new rows, so its cost belongs in the report
+    // instead of being attributed to the apply or, worse, to nothing.
+    final checkpointWatch = Stopwatch()..start();
+    db.select('PRAGMA wal_checkpoint(PASSIVE)');
+    final checkpointMs = checkpointWatch.elapsedMilliseconds;
     return SnapshotApplyOutcome(
       changed: apply.changed,
       requirements: apply.mergeRequirements(_storedRequirements(db)),
       islandMs: islandWatch.elapsedMilliseconds,
       entryCount: apply.entryCount,
+      checkpointMs: checkpointMs,
     );
   } finally {
     db.close();

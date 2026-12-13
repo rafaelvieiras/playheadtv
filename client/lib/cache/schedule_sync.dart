@@ -121,6 +121,12 @@ class ScheduleSyncer {
   /// that runs on this isolate, so it is what a viewer feels as a freeze.
   int _lastApplyMs = 0;
 
+  /// The entries the last apply brought, already decoded. The poster prefetch
+  /// needs them, and after an apply the cache's decode is empty: walking the
+  /// guide to read them back is a multi-second job on a box, while the entries
+  /// are right here in hand.
+  List<EpgEntry>? _lastArrivedEntries;
+
   Future<SyncOutcome> _sync() async {
     status.value = SyncStatus(syncing: true, lastOutcome: status.value.lastOutcome, lastAttempt: status.value.lastAttempt, lastError: status.value.lastError);
     var outcome = SyncOutcome.failed;
@@ -152,7 +158,8 @@ class ScheduleSyncer {
     }
     status.value = SyncStatus(lastOutcome: outcome, lastAttempt: cache.now(), lastError: error);
     _scheduleNext(outcome);
-    if (outcome == SyncOutcome.updated || outcome == SyncOutcome.unchanged) _startArtRun();
+    if (outcome == SyncOutcome.updated) _startArtRun(_lastArrivedEntries);
+    if (outcome == SyncOutcome.unchanged) _startArtRun();
     return outcome;
   }
 
@@ -165,6 +172,7 @@ class ScheduleSyncer {
   }
 
   Future<SyncOutcome> _refresh() async {
+    _lastArrivedEntries = null;
     // Boot phases: the first sync runs while the app is still drawing its first
     // frames, so a step that blocks here is a freeze a viewer feels. The decode and
     // the write are off the isolate (see getEpgSnapshot and applySnapshotInBackground);
@@ -265,11 +273,20 @@ class ScheduleSyncer {
         () => cache.applySnapshotInBackground(resolved, from: start, updates: updates),
       );
       _lastApplyMs = applyWatch.elapsedMilliseconds;
+      _lastArrivedEntries = [for (final rows in resolved.values) ...rows];
       PerfTrace.span('sync_apply', applyWatch, count: resolved.length);
     }
     BootTrace.mark('sync:stored');
-    _saveChannelSync(stored, sortedChannels.map((c) => c.id), changes);
-    cache.markSynced(revision: changes.revision ?? meta.revision);
+    // Both of these are writes on this isolate, after the apply already left. A
+    // commit is an fsync, and on a box whose flash is slow to flush that can be
+    // seconds of a still picture: they get their own span so the freeze line
+    // names them instead of pointing at the apply that already finished.
+    Diag.track('cache.channel_sync', () {
+      _saveChannelSync(stored, sortedChannels.map((c) => c.id), changes);
+    });
+    Diag.track('cache.mark_synced', () {
+      cache.markSynced(revision: changes.revision ?? meta.revision);
+    });
     return changed || changedChannels.isNotEmpty ? SyncOutcome.updated : SyncOutcome.unchanged;
   }
 
@@ -358,10 +375,10 @@ class ScheduleSyncer {
 
   // Poster prefetch runs after the schedule is safely stored and never blocks
   // or fails a refresh.
-  void _startArtRun() {
+  void _startArtRun([List<EpgEntry>? arrived]) {
     final art = this.art;
     if (art == null || _artRun != null) return;
-    final run = _prefetchArt(art).catchError((Object _) {});
+    final run = Diag.trackAsync('art.prefetch', () => _prefetchArt(art, arrived: arrived)).catchError((Object _) {});
     _artRun = run;
     run.whenComplete(() => _artRun = null);
   }
@@ -369,20 +386,28 @@ class ScheduleSyncer {
   /// Completes when the poster prefetch running now (if any) is done.
   Future<void> get artIdle => _artRun ?? Future.value();
 
-  Future<void> _prefetchArt(ArtCache art) async {
+  Future<void> _prefetchArt(ArtCache art, {List<EpgEntry>? arrived}) async {
     final urls = <String>{};
     final now = cache.now().toUtc();
     for (final channel in cache.channels()) {
       final logo = channel.guideArtUrl;
       if (logo != null && logo.isNotEmpty) urls.add(logo);
     }
+    // After an apply the rows it wrote are already decoded (they are the ones the
+    // sync just fetched); otherwise the decode cache is still warm and reading the
+    // guide back costs nothing worth avoiding. The distinction matters: an apply
+    // empties that decode, and walking every channel to rebuild it froze a box
+    // for six seconds, once per sync, for a few hundred new rows.
+    final considered = arrived ??
+        [
+          for (final channel in cache.channels()) //
+            ...cache.entries(channel.id, now, cache.horizonEnd),
+        ];
     final builder = artUrlOf;
     if (builder != null) {
-      for (final channel in cache.channels()) {
-        for (final e in cache.entries(channel.id, now, cache.horizonEnd)) {
-          final a = e.primaryArt;
-          if (a != null) urls.add(builder(a.itemId, a.tag));
-        }
+      for (final e in considered) {
+        final a = e.primaryArt;
+        if (a != null) urls.add(builder(a.itemId, a.tag));
       }
     }
     // The watermark images of what is on the guide (a few small files, one
@@ -396,11 +421,9 @@ class ScheduleSyncer {
       final logoImageId = channel.logoImageId;
       if (logoImageId != null && logoImageId.isNotEmpty) backendUrls.add(api.channelLogoUrl(logoImageId));
     }
-    for (final channel in cache.channels()) {
-      for (final e in cache.entries(channel.id, now, cache.horizonEnd)) {
-        final w = e.watermark;
-        if (w != null) backendUrls.add(api.watermarkImageUrl(w.imageId));
-      }
+    for (final e in considered) {
+      final w = e.watermark;
+      if (w != null) backendUrls.add(api.watermarkImageUrl(w.imageId));
     }
     urls.removeAll(backendUrls);
     var fetched = 0;

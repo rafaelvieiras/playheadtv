@@ -21,6 +21,8 @@ import 'package:sqlite3/sqlite3.dart';
 import '../playhead_api.dart';
 import 'snapshot_apply.dart';
 import '../plugin/requirements.dart';
+import '../log/log.dart';
+import '../log/diag.dart';
 
 /// Bumped whenever the tables or the stored JSON change shape in a way an old
 /// file cannot serve: opening a file of another version recreates it empty
@@ -371,7 +373,23 @@ class ScheduleCache {
       requirementUntil: now.add(requirementLookahead),
       updates: updates,
     );
-    _publishApply(outcome.changed);
+    // The write happened on another connection while this one kept reading, so
+    // the WAL is the only place the new rows are until a reader walks past it.
+    // Timing that first read is how a stall that belongs to THIS isolate stops
+    // being blamed on the apply.
+    final readWatch = Stopwatch()..start();
+    _db.select('SELECT 1');
+    final firstReadMs = readWatch.elapsedMilliseconds;
+    if (outcome.checkpointMs >= 100 || firstReadMs >= 100) {
+      Log.info(
+        'cache',
+        'after the apply: checkpoint=${outcome.checkpointMs}ms, first read=${firstReadMs}ms',
+      );
+    }
+    // Telling the listeners runs their queries on this isolate, right after a
+    // write landed: a span here separates "the cache published a change" from
+    // "the sync recorded it" when a freeze line needs a name.
+    Diag.track('cache.publish', () => _publishApply(outcome.changed));
     return outcome.changed;
   }
 

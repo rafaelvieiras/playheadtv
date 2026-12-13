@@ -9,7 +9,9 @@
 // the guide that can still change, and a tail of everything after what the client
 // already holds.
 import 'dart:convert';
+import 'dart:io';
 
+import 'package:client/cache/art_cache.dart';
 import 'package:client/cache/schedule_cache.dart';
 import 'package:client/cache/schedule_sync.dart';
 import 'package:client/playhead_api.dart';
@@ -21,6 +23,7 @@ final _now = DateTime.utc(2026, 10, 3, 12, 20);
 
 Map<String, dynamic> _json(String channel, String id, DateTime start, Duration length, {String title = 'T'}) => {
       'id': id,
+      'image_primary_tag': 'tag-$id',
       'tenant_id': 'default',
       'channel_id': channel,
       'kind': 'program',
@@ -264,6 +267,44 @@ void main() {
           reason: 'no request covers the window that is already stored: ${request.url}');
     }
     expect(ids('c1'), ['a', 'b'], reason: 'the stored guide survives the refresh');
+  });
+
+  test('after an apply the poster prefetch reads the rows that arrived, not the whole guide', () async {
+    // The apply empties the cache's decode, so asking it for every channel's
+    // entries rebuilds the whole guide on this isolate: on a box that froze the
+    // picture for six seconds every sync, to build URLs for the handful of rows
+    // that actually arrived. The rows are in hand here — they must be used.
+    final dir = await Directory.systemTemp.createTemp('ptv-art');
+    addTearDown(() => dir.delete(recursive: true));
+    final art = ArtCache(dir: dir, client: MockClient((_) async => http.Response('no', 404)), clock: () => _now);
+    final asked = <String>[];
+    final withArt = ScheduleSyncer(
+      api: PlayheadApi(baseUrl: 'http://backend.test', deviceToken: 'tok', client: backend.client),
+      cache: cache,
+      interval: const Duration(minutes: 15),
+      art: art,
+      artUrlOf: (itemId, tag) {
+        asked.add(itemId);
+        return 'http://art.test/\$itemId';
+      },
+    );
+    addTearDown(withArt.stop);
+    await withArt.syncNow();
+    await withArt.artIdle;
+    asked.clear();
+
+    backend.schedule = [
+      ...backend.schedule,
+      _json('c1', 'later', _now.add(const Duration(hours: 20)), const Duration(hours: 1)),
+    ];
+    await withArt.syncNow();
+    await withArt.artIdle;
+
+    expect(asked, contains('jf-later'), reason: 'the row the tail brought needs a poster');
+    expect(asked, isNot(contains('jf-a')),
+        reason: 'a row stored since the first sync is not asked for again: its URL is already cached');
+    expect(asked.length, lessThanOrEqualTo(2),
+        reason: 'the rows that arrived, not the guide: ${asked.length} of the stored entries were read');
   });
 
   test('the mutable window is pinned to the hour, so two refreshes ask the same range', () async {
