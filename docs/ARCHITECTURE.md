@@ -3454,11 +3454,12 @@ players itself; `create` answers only when the media is ready, with the track
 lists in the answer; state arrives as samples every 200 ms and at every change;
 and the position still passes through `PlayheadClock`.
 
-Choosing it: `video_engine: media3` (or `host`) in the config, or Settings ->
-"Video player" on Android, which steps through `fvp` -> `exo` -> `media3`. It is
-**opt-in**: the plugin's engine is the one every shipped build has played with,
-and a player is the last thing to swap without a device in hand. A device run is
-what promotes it.
+Choosing it: it is the **default on Android** since 0.10.24, after a television
+box was measured playing libmdk in software at two frames per second against this
+player's twenty-four on the hardware decoder. `video_engine` in the config file
+(or Settings -> "Video player", which steps through `fvp` -> `exo` -> `media3`)
+still picks another one; the plugin engines stay for a device where this player is
+the one that misbehaves.
 
 ### Paired playback on Android
 
@@ -3498,6 +3499,52 @@ The playback surface stays a single, never-rebuilt widget per playback (see the
 GL-texture gotcha in AGENTS.md): `buildView()` is called once per
 `VideoSurface` build and the player places it through the same
 `ValueListenableBuilder` structure as before.
+
+### The two players the app keeps
+
+Every engine above is used through one more thing: `PlaybackPool`
+(`lib/video/playback_pool.dart`), which holds **two** playbacks for the whole
+session and hands them out instead of building one per item.
+
+- **Why.** Until 0.11.0 a channel change built a native player and released the
+  previous one. On libmdk that churn is the path that corrupted its packet cache:
+  the read thread died with SIGSEGV inside `PacketCache::seek` while a player was
+  being opened, in `FrameReaderImpl::seekTo` while one was being seeked
+  (2026-12-10 and 2026-12-11, "Client video engine" above). It also costs two GL
+  cycles and two textures per zap on a device whose whole budget is one picture.
+- **Who can do it.** A playback that owns its native player — libmdk through
+  `MdkPlayback`, and the host Media3 player — implements `RepointablePlayback`:
+  `repoint` points it at another source and `park` stops and silences it without
+  giving it up. The plugin engines cannot (`video_player`'s controller takes its
+  url in the constructor), so for them the pool creates on acquire and disposes on
+  release, which is exactly the old behaviour. The pool notices which is which by
+  asking the playback, not the engine, so no engine has to declare a capability it
+  does not use.
+- **Two is the whole state machine's budget.** The unit on air plus the unit the
+  preload is preparing is everything the player ever holds at once: the gap slate
+  and the mosaic preview are assets with their own owners. So an acquire that
+  finds both slots busy is a bug in that machine, and it is answered with a
+  playback the pool does not own, plus a `pool:` warning and an `overflow`
+  counter — never with a silent third native player.
+- **A picture surface has a shape, and it cannot change.** mdk makes one texture
+  per player at the first source's frame size and cannot resize it (fvp: "we don't
+  support dynamic texture size change"), and asking for a second texture on the
+  same player hangs. So a source whose frame size has another shape is not reused:
+  `repoint` compares the dimensions the schedule already carries with the size the
+  texture has, and drops the native player *before* the open when they differ. The
+  pool then opens it exactly as a tune-in always did. A schedule without
+  dimensions leaves the picture in a foreign-shaped texture, which is worth the
+  `mdk:` warning it logs.
+- **A parked player is not a broken one.** Releases that follow a failure (an open
+  that threw, a decoder that refused the file, a promotion that never started
+  playing) go through `discard`, which frees the slot so the next item gets a
+  fresh native player; a playback that cannot play is worse than one that must be
+  built.
+- **What the logs say.** `pool: created player N for host/path (players=… busy=…
+  created=… reused=… overflow=…)` on every build, `pool: parked a player` on every
+  release, and `pool.repoint` as a diagnostic span. The number of `created` lines
+  in a session is the number of native players it built: two, unless something
+  went wrong, and the log names which.
 
 ## Client controller lifecycle (leaving the player)
 

@@ -23,6 +23,47 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
   dropped frames and audio underruns, so the next stutter arrives as a number.
   `fvp` and `exo` stay selectable through `video_engine`.
 
+## [0.11.0] - 2026-12-13 (client)
+
+### Changed
+
+- **The player keeps two players alive for the whole session** (`PlaybackPool`,
+  `lib/video/playback_pool.dart`). A channel change is now a role swap: the idle
+  player is pointed at the new source — the same `mdk.Player` on the desktop, a new
+  media item on the same host Media3 player (and its surface and texture) on
+  Android — instead of a native player being built and the previous one destroyed.
+  Measured on the desktop, **20 channel changes built zero players and released
+  zero**, with every open between 60 and 135 ms in `prepare` and no kernel trap.
+  That create/destroy churn is the path that killed libmdk's read thread with
+  SIGSEGV on 2026-12-10 and 2026-12-11 (`PacketCache::seek` while opening,
+  `FrameReaderImpl::seekTo` while seeking).
+- The capability lives on the playback, not on the engine:
+  `RepointablePlayback` (`repoint` + `park`) is implemented by the two engines
+  that own their native player. The `video_player`-based engines cannot be
+  pointed elsewhere, so the pool creates and disposes around them exactly as
+  before — nothing above it has to know which engine is in force.
+- A reused libmdk player keeps the texture it made for its first source, and
+  **mdk cannot change the size of a texture it made** (fvp's own comment). So a
+  source whose frame size has another *shape* — a 4:3 series after a 16:9 film, a
+  1.85 film after a 4:3 cartoon, which is most of a real library — gets a player of
+  its own, decided in `repoint` from the dimensions the schedule already carries,
+  before the open instead of after it. Without this the picture came out squashed,
+  and the near-square cases (a 16x16 placeholder texture, or a stale size) came out
+  almost 1:1. Measured on a live library: `reusing the 1920x1080 texture for the
+  same frame size` for the matching zaps, `a 720x530 source does not fit the
+  1920x1080 texture` for the others, every tune-in in 108–193 ms.
+- Two calls measured to hang and never used again: `updateTexture` on a player
+  that already has a texture (the open never returned and the caller abandoned the
+  unit after 20 s) and `player.state = stopped` before `setMedia` (it waits for
+  the read thread to let go, which on a stream still being read is the whole
+  timeout). `setMedia` + `prepare(position)` is the whole hand-over.
+- Releases after a failure (an open that threw, a decoder that refused the file)
+  discard the slot instead of parking it, so the next item gets a fresh player.
+- Instrumentation: `pool: created player N …`, `pool: parked a player`,
+  `pool: reused a player`, and a `pool:` warning plus an `overflow` counter if
+  both slots are ever busy at once (the state machine's own bug, not a reason to
+  build a third player).
+
 ## [0.10.23] - 2026-12-13 (client)
 
 ### Fixed
