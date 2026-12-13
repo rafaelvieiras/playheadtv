@@ -100,12 +100,23 @@ class Media3Players(
 
     private inner class Session(
         private val handle: Int,
-        private val videoUrl: String?,
-        private val audioUrl: String?,
-        private val assetName: String?,
-        private val bufferMinMs: Long,
-        private val bufferMaxMs: Long,
+        videoUrl: String?,
+        audioUrl: String?,
+        assetName: String?,
+        bufferMinMs: Long,
+        bufferMaxMs: Long,
     ) {
+        // Mutable so one session can be pointed at another source instead of
+        // being torn down: that is the two-player pool (the app keeps exactly
+        // two of these alive for the whole session).
+        private var videoUrl: String? = videoUrl
+        private var audioUrl: String? = audioUrl
+        private var assetName: String? = assetName
+
+        // Media3 reads its load control when the player is built, so a window the
+        // app asks for at reopen lands in the *next* player, not this one.
+        private val bufferMinMs = bufferMinMs
+        private val bufferMaxMs = bufferMaxMs
         // A SurfaceProducer, not a SurfaceTexture: this Flutter's texture registry
         // hands out a producer whose surface the engine may replace, and the
         // engine presents its frames (the same path the `video_player` plugin
@@ -126,6 +137,9 @@ class Media3Players(
         // a sound card that runs dry are a playback that is about to look wrong,
         // and neither shows up as an error.
         private var droppedFrames = 0
+        private var droppedTotal = 0
+        private var droppedBase = 0
+        private var tickerStarted = false
         private var audioUnderruns = 0
 
         /** The read-ahead window the app asked for, as Media3's load control. */
@@ -155,6 +169,17 @@ class Media3Players(
         private val ticker = object : Runnable {
             override fun run() {
                 if (releaseDone) return
+                // A session given another source may go straight from READY to
+                // READY, so the state listener does not always fire: the answer
+                // the app is awaiting is completed here instead of waiting for the
+                // ready timeout. Cheap, and it only runs while an open is pending.
+                if (pending != null && !ready && failure == null &&
+                    player.playbackState == Player.STATE_READY
+                ) {
+                    ready = true
+                    answer()
+                    sendTracks()
+                }
                 emit()
                 main.postDelayed(this, TICK_MS)
             }
@@ -211,8 +236,10 @@ class Media3Players(
                     elapsedMs: Long,
                 ) {
                     // Media3 reports the running total of this playback, not a
-                    // delta, so the newest number is the answer.
-                    this@Session.droppedFrames = droppedFrames
+                    // delta, so the newest number is the answer. A session reused
+                    // for another source subtracts what the earlier ones cost.
+                    droppedTotal = droppedFrames
+                    this@Session.droppedFrames = (droppedFrames - droppedBase).coerceAtLeast(0)
                 }
 
                 override fun onAudioUnderrun(
@@ -231,6 +258,39 @@ class Media3Players(
         /** Points the player at the producer's current surface, when it has one. */
         private fun bindSurface() {
             producer.getSurface()?.let { player.setVideoSurface(it) }
+        }
+
+        /**
+         * Points this session at another source, keeping the ExoPlayer instance,
+         * its surface and its texture: the pool's whole reason to exist. Answers
+         * like [start] — only once the media is ready, so Dart can await it.
+         */
+        private fun reopen(call: MethodCall, result: MethodChannel.Result) {
+            if (pending != null) {
+                result.error("busy", "the player is still opening the previous source", null)
+                return
+            }
+            val video = call.argument<String>("video")
+            val audio = call.argument<String>("audio")
+            val asset = call.argument<String>("asset")
+            if (video.isNullOrEmpty() && asset.isNullOrEmpty()) {
+                result.error("config", "reopen needs a video url or an asset", null)
+                return
+            }
+            videoUrl = video
+            audioUrl = audio
+            assetName = asset
+            // A new media item is a new playback for the counters: keep what the
+            // player reported until now out of the answer.
+            droppedBase = droppedTotal
+            droppedFrames = 0
+            audioUnderruns = 0
+            ready = false
+            ended = false
+            failure = null
+            width = 0
+            height = 0
+            start(result)
         }
 
         fun start(result: MethodChannel.Result) {
@@ -255,7 +315,12 @@ class Media3Players(
                 },
             )
             player.prepare()
-            main.postDelayed(ticker, TICK_MS)
+            // One ticker per session, however many sources it plays: posting it
+            // again on a reopen would double every sample.
+            if (!tickerStarted) {
+                tickerStarted = true
+                main.postDelayed(ticker, TICK_MS)
+            }
             main.postDelayed({
                 if (!ready && failure == null) {
                     failure = "timed out waiting for the media"
@@ -349,6 +414,7 @@ class Media3Players(
                         ),
                     )
                 }
+                "reopen" -> reopen(call, result)
                 "dispose" -> {
                     release()
                     release(handle)

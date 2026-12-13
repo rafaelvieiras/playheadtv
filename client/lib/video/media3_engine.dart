@@ -17,6 +17,7 @@ class Media3Engine implements VideoEngine {
   @override
   bool get opensAtPosition => false;
 
+
   @override
   String get decoderSummary => 'platform MediaCodec (hardware when available)';
 

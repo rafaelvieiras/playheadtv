@@ -56,14 +56,16 @@ int? _handleOf(Object? arguments) {
   return handle is int ? handle : null;
 }
 
-class Media3Playback implements VideoPlayback {
+class Media3Playback implements RepointablePlayback {
   /// One of the three shapes: [video] alone, [video] with [audio], or [asset].
   Media3Playback({this.video, this.audio, this.asset})
       : assert(video != null || asset != null, 'a playback needs a video or an asset');
 
-  final Uri? video;
-  final Uri? audio;
-  final String? asset;
+  // Mutable on purpose: a playback in the pool is pointed at another source and
+  // handed back to the host player it already owns (see [repoint]).
+  Uri? video;
+  Uri? audio;
+  String? asset;
 
   final PlayheadClock _clock = PlayheadClock();
 
@@ -121,17 +123,62 @@ class Media3Playback implements VideoPlayback {
   @override
   MediaTracks get tracks => _tracks;
 
+  /// Points this playback at another source: the host player keeps its surface,
+  /// its texture and its decoders, and only the media item changes.
+  ///
+  /// The counters are rebased by the host (a dropped-frame total belongs to one
+  /// playback, not to the session), and `startAt` is not honoured here for the
+  /// same reason every engine's is not: the caller opens and seeks.
+  @override
+  Future<void> repoint({
+    Uri? uri,
+    Uri? audioUri,
+    String? assetPath,
+    Size? frameSize,
+  }) async {
+    // The host surface is resized by the player itself (`SurfaceProducer`), so a
+    // frame size is nothing this engine has to act on.
+    if (uri != null) {
+      video = uri;
+      audio = audioUri;
+      asset = null;
+    } else if (assetPath != null) {
+      asset = assetPath;
+      video = null;
+      audio = null;
+    }
+  }
+
+  /// Pauses and silences the host player, keeping it (and its surface) alive.
+  /// [_volume] is untouched: the next [open] hands it back to the player.
+  @override
+  Future<void> park() async {
+    if (_handle == null) return;
+    try {
+      await media3Channel.invokeMethod<void>('pause', _arguments());
+      await media3Channel.invokeMethod<void>('setVolume', _arguments({'volume': 0.0}));
+    } catch (e) {
+      Log.debug('media3', 'could not park the host player: $e');
+    }
+    _playing = false;
+  }
+
   @override
   Future<void> open({String label = 'initialize', Duration? startAt}) async {
     _installHandler();
+    final reusing = _handle != null;
     try {
-      final created = await media3Channel.invokeMapMethod<String, Object?>('create', {
-        if (video != null) 'video': video.toString(),
-        if (audio != null) 'audio': audio.toString(),
-        if (asset != null) 'asset': asset,
-        if (_tuning.bufferMin != null) 'bufferMinMs': _tuning.bufferMin!.inMilliseconds,
-        if (_tuning.bufferMax != null) 'bufferMaxMs': _tuning.bufferMax!.inMilliseconds,
-      });
+      final created = await media3Channel.invokeMapMethod<String, Object?>(
+        reusing ? 'reopen' : 'create',
+        {
+          if (reusing) 'handle': _handle,
+          if (video != null) 'video': video.toString(),
+          if (audio != null) 'audio': audio.toString(),
+          if (asset != null) 'asset': asset,
+          if (_tuning.bufferMin != null) 'bufferMinMs': _tuning.bufferMin!.inMilliseconds,
+          if (_tuning.bufferMax != null) 'bufferMaxMs': _tuning.bufferMax!.inMilliseconds,
+        },
+      );
       final handle = created?['handle'];
       final textureId = created?['textureId'];
       if (handle is! int || textureId is! int) {
@@ -139,6 +186,10 @@ class Media3Playback implements VideoPlayback {
       }
       _handle = handle;
       _textureId = textureId;
+      // The level the app last asked for; a parked player was muted on the way in.
+      if (_volume != 1) {
+        await media3Channel.invokeMethod<void>('setVolume', _arguments({'volume': _volume}));
+      }
       // The host sends the track list with the answer, so an open that returned
       // is one whose tracks are already readable.
       _applyTracks(created!);
@@ -146,6 +197,14 @@ class Media3Playback implements VideoPlayback {
       // returned is an open that happened; later samples refine this.
       _ready = true;
       _open[handle] = this;
+      _error = null;
+      _reportedError = null;
+      _ended = false;
+      _buffering = false;
+      _droppedFrames = 0;
+      _audioUnderruns = 0;
+      _reportedDrops = false;
+      _clock.restart(Duration.zero);
     } on PlatformException catch (e) {
       // The caller treats an open that throws as this item being unplayable.
       throw StateError('the host player could not open ${video ?? asset}: ${e.message}');
