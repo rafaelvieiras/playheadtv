@@ -199,6 +199,41 @@ abstract class VideoPlayback {
   Future<void> dispose();
 }
 
+/// A playback whose engine owns the native player, so it can be given another
+/// source instead of being released and built again: what the two-player pool
+/// (`lib/video/playback_pool.dart`) reuses.
+///
+/// Only the engines that keep their own player implement this — libmdk through
+/// `MdkPlayback`, and the host Media3 player. The ones built on the
+/// `video_player` plugin cannot: its controller takes its url in the constructor
+/// and has no way to be pointed elsewhere, so the pool creates and disposes
+/// around them exactly as the code did before there was a pool.
+abstract interface class RepointablePlayback implements VideoPlayback {
+  /// Points this playback at another source. The native player is kept; [open]
+  /// does the hand-over.
+  ///
+  /// [frameSize] is the picture size the schedule knows for the source, when it
+  /// knows it: an engine whose picture surface has a fixed size uses it to decide
+  /// whether the player behind this playback can carry the new source at all
+  /// (libmdk cannot resize a texture it has made), and drops the player *before*
+  /// the open instead of after it — which costs one native teardown and leaves a
+  /// clean, well-trodden open behind.
+  Future<void> repoint({
+    Uri? uri,
+    Uri? audioUri,
+    String? assetPath,
+    Size? frameSize,
+  });
+
+  /// Stops the playback and silences it, keeping the native player alive for a
+  /// later [repoint] and [open]. The playback's own volume is remembered, so the
+  /// next [open] brings it back at the level the app last asked for.
+  ///
+  /// A playback parked here is not broken; a caller that knows it is (an engine
+  /// error, a decoder that refused the file) disposes it instead.
+  Future<void> park();
+}
+
 /// A video engine: where playbacks come from.
 abstract class VideoEngine {
   /// Shown by the debug overlay.

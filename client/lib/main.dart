@@ -72,6 +72,7 @@ import 'services/device_identity.dart';
 import 'services/pairing_boot.dart'
     show BootRoute, ServerUrlResolver, decideBootRoute;
 import 'util/controller_lifecycle.dart';
+import 'video/playback_pool.dart';
 import 'util/open_retry.dart';
 import 'epg_guide.dart'
     as guide
@@ -1305,6 +1306,22 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
   // with `_currentIndex` whenever an item takes over). `_picturePlayhead` reads
   // where the viewer really is in the schedule from it.
   VideoPlayback? _headController;
+
+  /// The two playbacks kept alive for the whole session (see
+  /// `lib/video/playback_pool.dart`): a channel change re-points one of them
+  /// instead of building a native player and destroying the previous one.
+  PlaybackPool? _playbackPool;
+
+  PlaybackPool get _pool => _playbackPool ??= PlaybackPool(videoEngine);
+
+  /// Gives a playback back: a pooled slot is parked and reused, anything else is
+  /// disposed exactly as before.
+  Future<void> _letGo(VideoPlayback playback) => _pool.release(playback);
+
+  /// Gives back a playback the engine failed on: the slot is freed so the next
+  /// item gets a fresh native player instead of a prepared one that will fail
+  /// again.
+  Future<void> _letGoBroken(VideoPlayback playback) => _pool.discard(playback);
   int _headIndex = -1;
   String _status = 'starting…';
   // A picture that stops without an error (the source behind it ended) is
@@ -1925,7 +1942,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     // real next item's controller outside _controllerA/_controllerB, so
     // cancelling the timer above would otherwise leak it.
     if (_gapHoldPending != null) {
-      unawaited(disposeController(_gapHoldPending!));
+      unawaited(_letGo(_gapHoldPending!));
       _gapHoldPending = null;
     }
     _pendingExpand = null;
@@ -1951,8 +1968,8 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     // dispose() is still freeing GL resources on its dispose thread.
     final activeSlot = _activePlayback;
     final otherSlot = _aIsActive ? _controllerB : _controllerA;
-    if (activeSlot != null) unawaited(disposeController(activeSlot));
-    if (otherSlot != null) unawaited(disposeController(otherSlot));
+    if (activeSlot != null) unawaited(_letGo(activeSlot));
+    if (otherSlot != null) unawaited(_letGo(otherSlot));
     _osdVisibleNotifier.value = false;
     _watermarkNotifier.value = null;
     setState(() {
@@ -2515,8 +2532,17 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     // that begins there, so seeking again would skip twice).
     final source = await _entrySource(entry, seekTo: seekTo);
     BootTrace.mark('open:source');
-    final controller = trackController(
-      videoEngine.createNetwork(source.uri, audioUri: source.audioUri),
+    // From the pool: an idle player pointed at this source, or a new slot. The
+    // native hand-over happens in `open` below, never here. The frame size goes
+    // with it because a picture surface cannot change shape once made: an engine
+    // that owns one uses the number to decide whether this player can carry the
+    // source at all.
+    final controller = await _pool.acquire(
+      source.uri,
+      audioUri: source.audioUri,
+      frameSize: (entry.width ?? 0) > 0 && (entry.height ?? 0) > 0
+          ? Size(entry.width!.toDouble(), entry.height!.toDouble())
+          : null,
     );
     final clock = Stopwatch()..start();
     Log.debug(
@@ -2553,7 +2579,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
         );
         _unplayable.add(entry.id);
         _unplayableReason[entry.id] = 'the decoder refused this file';
-        unawaited(disposeController(controller));
+        unawaited(_letGoBroken(controller));
         throw UnsupportedMediaException(
           'the decoder refused this file',
           codec: entry.videoCodec,
@@ -2572,7 +2598,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
           entry.itemOffset + (seekTo ?? Duration.zero),
         );
       }
-      unawaited(disposeController(controller));
+      unawaited(_letGoBroken(controller));
       rethrow;
     }
   }
@@ -2803,7 +2829,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
       // Switched channel again, or left the player, while the controller was
       // initializing/seeking. See serializeGlOp's doc comment for why this
       // fire-and-forget dispose still has to go through the shared queue.
-      unawaited(disposeController(controller));
+      unawaited(_letGoBroken(controller));
       return;
     }
     // A channel change has no lead time to measure anything, so it enters at the
@@ -2830,13 +2856,13 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
       PerfTrace.span('tune_play', playWatch);
       BootTrace.mark('load:playing');
     } catch (_) {
-      unawaited(disposeController(controller));
+      unawaited(_letGo(controller));
       rethrow;
     }
     if (generation != _loadGeneration || !mounted) {
       // The channel was left while play() was in flight: it may already be
       // audible, so it is silenced before its dispose waits its turn.
-      unawaited(discardController(controller));
+      unawaited(_letGo(controller));
       return;
     }
     _clearUnplayableNotice();
@@ -3070,11 +3096,11 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     _gainRampTimer?.cancel();
     final pending = _gapHoldPending;
     _gapHoldPending = null;
-    if (pending != null) unawaited(disposeController(pending));
+    if (pending != null) unawaited(_letGoBroken(pending));
     final staleA = _controllerA;
     final staleB = _controllerB;
-    if (staleA != null) unawaited(disposeController(staleA));
-    if (staleB != null) unawaited(disposeController(staleB));
+    if (staleA != null) unawaited(_letGoBroken(staleA));
+    if (staleB != null) unawaited(_letGoBroken(staleB));
     final index = channel.indexOf(entry);
     final resumeAt = entry.startAt.add(entry.clipDuration);
     if (!mounted || generation != _loadGeneration) return;
@@ -3232,7 +3258,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
         clock.stop();
         _preloadTracker.record(clock.elapsed);
         final broken = controller;
-        if (broken != null) unawaited(disposeController(broken));
+        if (broken != null) unawaited(_letGoBroken(broken));
         if (e is UnsupportedMediaException) {
           // Retrying cannot change the answer, and each attempt builds another
           // player on a box that just told us it has no decoder to spare. Stop
@@ -3297,7 +3323,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
           generation != _loadGeneration ||
           _preloadGeneration != generation ||
           _preloadTargetIndex != nextIndex) {
-        unawaited(disposeController(controller));
+        unawaited(_letGo(controller));
         return;
       }
       // Captured before setState so the old controller's dispose (fire-and
@@ -3311,7 +3337,11 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
           _controllerA = controller;
         }
       });
-      if (replaced != null) unawaited(disposeController(replaced));
+      // `replaced` can be the idle slot the pool just handed back for this
+      // very item: releasing it would park what was just prepared.
+      if (replaced != null && !identical(replaced, controller)) {
+        unawaited(_letGo(replaced));
+      }
       _preloadReadyIndex = nextIndex;
       // Leveled before it airs: the fade into it can then carry the right gain
       // instead of a correction heard seconds into the programme.
@@ -3638,7 +3668,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
       if (await _awaitPlaying(controller, generation)) return controller;
       if (!mounted || generation != _loadGeneration) return null;
       _dropIncoming(controller);
-      unawaited(disposeController(controller));
+      unawaited(_letGoBroken(controller));
       if (attempt >= playbackPromotionAttempts) {
         Log.error(
           'crossfade',
@@ -3706,12 +3736,12 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
       await created.setVolume(0);
       if (seek > Duration.zero) await created.seekTo(entry.itemOffset + seek);
     } catch (e) {
-      if (created != null) unawaited(disposeController(created));
+      if (created != null) unawaited(_letGoBroken(created));
       Log.warn('crossfade', 'reopening ${entry.label} failed', error: e);
       return null;
     }
     if (!mounted || generation != _loadGeneration) {
-      unawaited(disposeController(created));
+      unawaited(_letGoBroken(created));
       return null;
     }
     return created;
@@ -4196,7 +4226,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     await _bestEffort(() => incoming.setVolume(_itemGain));
     // A channel switch meanwhile already took both slots and disposes them.
     if (generation != _loadGeneration) return;
-    if (outgoing != null) unawaited(disposeController(outgoing));
+    if (outgoing != null) unawaited(_letGo(outgoing));
     if (_aIsActive) {
       _controllerA = null;
     } else {
@@ -4212,7 +4242,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
       await controller.setLooping(true);
     } catch (e) {
       Log.error('slate', 'the gap slate failed to open', error: e);
-      unawaited(disposeController(controller));
+      unawaited(_letGoBroken(controller));
       rethrow;
     }
     return controller;
@@ -4244,7 +4274,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
   }) async {
     final slate = await _createSlateController();
     if (generation != _loadGeneration) {
-      unawaited(disposeController(slate));
+      unawaited(_letGo(slate));
       return;
     }
     setState(() {
@@ -4272,7 +4302,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
       incomingGain: leftGain,
     );
     if (generation != _loadGeneration) {
-      unawaited(disposeController(pending));
+      unawaited(_letGo(pending));
       return;
     }
 
@@ -4289,7 +4319,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
         'gap hold over; crossfading from the slate into item $nextIndex',
       );
       if (generation != _loadGeneration) {
-        unawaited(disposeController(pending));
+        unawaited(_letGo(pending));
         return;
       }
       final nextEntry = channel[nextIndex];
@@ -4381,24 +4411,24 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
       return;
     }
     if (generation != _loadGeneration || !mounted) {
-      unawaited(disposeController(controller));
+      unawaited(_letGo(controller));
       return;
     }
     try {
       await controller.setVolume(1);
       await controller.play();
     } catch (_) {
-      unawaited(disposeController(controller));
+      unawaited(_letGoBroken(controller));
       rethrow;
     }
     if (generation != _loadGeneration || !mounted) {
-      unawaited(discardController(controller));
+      unawaited(_letGo(controller));
       return;
     }
     final staleA = _controllerA;
     final staleB = _controllerB;
-    if (staleA != null) unawaited(disposeController(staleA));
-    if (staleB != null) unawaited(disposeController(staleB));
+    if (staleA != null) unawaited(_letGo(staleA));
+    if (staleB != null) unawaited(_letGo(staleB));
     setState(() {
       _controllerA = controller;
       _controllerB = null;
@@ -4721,7 +4751,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     Log.warn('crossfade', 'cache exhausted; holding the slate');
     final slate = await _createSlateController();
     if (generation != _loadGeneration || !mounted) {
-      unawaited(disposeController(slate));
+      unawaited(_letGo(slate));
       return;
     }
     setState(() {
@@ -4747,12 +4777,12 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
   Future<void> _holdSlateAtLoad(int generation) async {
     final slate = await _createSlateController();
     if (generation != _loadGeneration || !mounted) {
-      unawaited(disposeController(slate));
+      unawaited(_letGo(slate));
       return;
     }
     await slate.play();
     if (generation != _loadGeneration || !mounted) {
-      unawaited(disposeController(slate));
+      unawaited(_letGo(slate));
       return;
     }
     setState(() {
@@ -5431,9 +5461,12 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     final finalA = _controllerA;
     final finalB = _controllerB;
     final finalPending = _gapHoldPending;
-    if (finalA != null) unawaited(disposeController(finalA));
-    if (finalB != null) unawaited(disposeController(finalB));
-    if (finalPending != null) unawaited(disposeController(finalPending));
+    if (finalA != null) unawaited(_letGo(finalA));
+    if (finalB != null) unawaited(_letGo(finalB));
+    if (finalPending != null) unawaited(_letGo(finalPending));
+    // The pooled players are the page's, so the page is what finally releases
+    // them: from here on there is nothing to keep them for.
+    unawaited(_playbackPool?.disposeAll() ?? Future<void>.value());
     _focusNode.dispose();
     super.dispose();
   }
