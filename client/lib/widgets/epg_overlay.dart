@@ -434,8 +434,13 @@ class EpgOverlayState extends State<EpgOverlay>
   // guide never asks the backend): already enriched (titles, art references)
   // with consecutive tail clips grouped into one entry, so a tail shows as one
   // cell.
+  //
+  // The span, not the channel: [ScheduleCache.entries] parses the channel's whole
+  // guide to answer, which is a fair trade for one channel and a bad one for the
+  // fifty a guide draws — after a sync drops the parsed rows, opening the guide
+  // paid seconds of parsing for rows that were hours outside the window.
   List<EpgEntry> _readEpg(PlayheadChannel c, DateTime start, DateTime end) =>
-      widget.cache.entries(c.id, start, end);
+      widget.cache.entriesInRange(c.id, start, end);
 
   // A background sync changed the cache while the guide is open: the rows are
   // read again over the window already shown, keeping the focus where it is

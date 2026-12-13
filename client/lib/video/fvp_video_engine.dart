@@ -27,6 +27,11 @@ class FvpVideoEngine implements VideoEngine {
   /// own order (below). Set before [register].
   static List<String>? decoderOverride;
 
+  /// Whether libmdk syncs the picture to the audio clock. Null keeps the
+  /// workaround in [tune] (off); a source of truth for comparing the two on a
+  /// machine where the workaround costs something. Set before [register].
+  static bool? avsyncAudioOverride;
+
   @override
   String get decoderSummary =>
       decoderOverride?.join(' > ') ??
@@ -176,7 +181,9 @@ class _FvpPlayback extends ControllerPlayback {
     // audio; the value must be "0"/"1" (not "false"/"true" — mdk calls stoi()
     // on the value and "false" kills the process with
     // std::invalid_argument).
-    controller.setProperty('avsync.audio', '0');
+    // Off by default. On, the picture follows the audio clock and the cadence of
+    // 25 fps content becomes even, but the stall above comes back with it.
+    controller.setProperty('avsync.audio', (FvpVideoEngine.avsyncAudioOverride ?? false) ? '1' : '0');
     // Read-ahead window ("minMs+maxMs", mdk's setBufferRange): playback only
     // starts/resumes once `min` is buffered and the demuxer keeps reading up
     // to `max` — mdk's default is 1s..4s, too little for a source with bursty

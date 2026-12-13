@@ -248,6 +248,12 @@ class AppConfig {
   static String? get videoEngineSetting {
     final fromEnv = Platform.environment['PLAYHEADTV_VIDEO_ENGINE'];
     if (fromEnv != null && fromEnv.isNotEmpty) return fromEnv;
+    // A build define, so a phone or a box that has no writable config file can
+    // still be pointed at another engine for a comparison.
+    if (const bool.hasEnvironment('PLAYHEADTV_VIDEO_ENGINE')) {
+      const fromDefine = String.fromEnvironment('PLAYHEADTV_VIDEO_ENGINE');
+      if (fromDefine.isNotEmpty) return fromDefine;
+    }
     final fromFile = _file['video_engine'];
     return fromFile is String && fromFile.isNotEmpty ? fromFile : null;
   }
@@ -268,6 +274,41 @@ class AppConfig {
       return _decoderList(fromFile.whereType<String>().join(','));
     }
     if (fromFile is String) return _decoderList(fromFile);
+    return null;
+  }
+
+  /// Whether the picture follows the audio clock (fvp): `video_avsync_audio` in
+  /// the config file, PLAYHEADTV_AVSYNC_AUDIO in the environment, or the same
+  /// name as a build define. Null keeps the engine's default (sync off, the
+  /// workaround for mdk-sdk#179). It exists to compare the two on a machine
+  /// where the workaround costs an even cadence.
+  static bool? videoAvsyncSetting([Map<String, String>? env]) {
+    final fromEnv = (env ?? Platform.environment)['PLAYHEADTV_AVSYNC_AUDIO'];
+    if (fromEnv != null) {
+      final parsed = _boolValue(fromEnv);
+      if (parsed != null) return parsed;
+    }
+    if (const bool.hasEnvironment('PLAYHEADTV_AVSYNC_AUDIO')) {
+      return const bool.fromEnvironment('PLAYHEADTV_AVSYNC_AUDIO');
+    }
+    return _boolValue(_file['video_avsync_audio']);
+  }
+
+  static bool? _boolValue(Object? raw) {
+    if (raw is bool) return raw;
+    if (raw is! String) return null;
+    switch (raw.trim().toLowerCase()) {
+      case '1':
+      case 'true':
+      case 'yes':
+      case 'on':
+        return true;
+      case '0':
+      case 'false':
+      case 'no':
+      case 'off':
+        return false;
+    }
     return null;
   }
 
@@ -895,6 +936,10 @@ Future<void> main() async {
   // PLAYHEADTV_VIDEO_DECODERS, replaces the engine's priority list.
   final decoders = AppConfig.videoDecodersSetting();
   if (decoders != null) setVideoDecoderPreference(decoders);
+  // Same idea for the sync workaround: the picture follows the audio clock when
+  // this says so, and the cadence of 25 fps content becomes even again.
+  final avsync = AppConfig.videoAvsyncSetting();
+  if (avsync != null) setVideoAvsyncAudio(avsync);
   // A cut channel change never needs opacity, and a picture the platform draws
   // into its own surface is not copied and rasterized by Flutter: the setting
   // that removes the fade is also what makes the cheaper path reachable.
@@ -2123,7 +2168,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
   /// What the guide says is on air on [channelId] at [now], read from the
   /// offline cache: enough to announce a channel before its stream is open.
   OsdSubject? _programOnAir(String channelId, DateTime now) {
-    final raw = _cache.entries(
+    final raw = _cache.entriesInRange(
       channelId,
       now.subtract(guideContextLookback),
       now.add(const Duration(hours: 6)),

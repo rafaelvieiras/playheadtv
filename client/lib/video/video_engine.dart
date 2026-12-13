@@ -284,6 +284,13 @@ void setVideoDecoderPreference(List<String>? decoders) {
   FvpVideoEngine.decoderOverride = decoders;
 }
 
+/// Whether the picture follows the audio clock (fvp only). Null keeps the
+/// engine's default, which is the workaround for mdk-sdk#179. Set it before
+/// `register()`.
+void setVideoAvsyncAudio(bool? audioSync) {
+  FvpVideoEngine.avsyncAudioOverride = audioSync;
+}
+
 /// The engines the app can play with, as named in the config.
 enum VideoEngineKind {
   /// libmdk through `fvp`: every platform.

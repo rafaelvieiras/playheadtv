@@ -11,6 +11,37 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+## [0.10.21] - 2026-12-13 (client)
+
+### Added
+
+- `PLAYHEADTV_VIDEO_ENGINE` as a build define, next to the environment variable
+  and the config key it already had: a phone or a box has no writable config
+  file, so forcing another engine on it for a comparison meant a debug session.
+
+## [0.10.20] - 2026-12-13 (client)
+
+### Added
+
+- A support knob for the libmdk sync workaround: `video_avsync_audio` in the
+  config file, `PLAYHEADTV_AVSYNC_AUDIO` in the environment, or the same name as
+  a build define. Off is still the default and still what ships; the knob exists
+  because the workaround for mdk-sdk#179 (presentation stuck on the audio clock)
+  costs an uneven cadence — 25 fps content on a 60 Hz panel arrives as twelve
+  frames three vsyncs apart and then a 117 ms catch-up — and the two settings can
+  only be compared on the device that shows it.
+
+## [0.10.19] - 2026-12-13 (client)
+
+### Fixed
+
+- The guide parsed every channel whole to draw a window of four hours. A sync
+  drops the cache's parsed rows, so the first guide open after one paid the
+  parsing of all 52 channels' 48 hour guides: **7.6 seconds** with the picture
+  stopped, for the few cells on screen. The overlay now reads the span it draws
+  (the window plus the context on both sides); the OSD and the mosaic, which ask
+  for a slice too, stopped forcing a whole channel as well.
+
 ## [0.10.18] - 2026-12-13 (client)
 
 ### Fixed

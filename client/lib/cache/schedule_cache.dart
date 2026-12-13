@@ -16,6 +16,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:sqlite3/sqlite3.dart';
 
 import '../playhead_api.dart';
@@ -306,6 +307,11 @@ class ScheduleCache {
   /// "loop the last known programming" fallback replays).
   List<EpgEntry> allEntries(String channelId) => _decodedOf(channelId);
 
+  /// How many channels have their whole guide parsed in memory. A guide that
+  /// opens should leave this alone: it draws a window, not a week.
+  @visibleForTesting
+  int get decodedChannelCount => _decoded.length;
+
   /// The channel's entries overlapping [start, end), decoding only the rows that
   /// match.
   ///
@@ -322,7 +328,7 @@ class ScheduleCache {
     final cappedEnd = end.isAfter(limit) ? limit : end;
     if (!cappedEnd.isAfter(start)) return const [];
     final rows = _db.select(
-      'SELECT json FROM epg_entry WHERE channel_id = ? AND start_at < ? AND end_at > ? ORDER BY start_at',
+      'SELECT json FROM epg_entry WHERE channel_id = ? AND start_at < ? AND end_at > ? ORDER BY start_at, end_at',
       [channelId, cappedEnd.toUtc().millisecondsSinceEpoch, start.toUtc().millisecondsSinceEpoch],
     );
     return [for (final row in rows) _entryOf(row)];

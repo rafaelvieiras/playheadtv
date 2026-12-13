@@ -619,7 +619,7 @@ class _MosaicPageState extends State<MosaicPage> with WidgetsBindingObserver {
   /// subtitle on a phone. Null when the guide has nothing for it.
   String? _nowTitle(String channelId) {
     final now = DateTime.now().toUtc();
-    final entries = _runtime.cache.entries(channelId, now, now.add(const Duration(minutes: 1)));
+    final entries = _runtime.cache.entriesInRange(channelId, now, now.add(const Duration(minutes: 1)));
     if (entries.isEmpty) return null;
     return entries.first.displayTitle;
   }
