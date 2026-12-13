@@ -189,6 +189,13 @@ class Diag {
   /// box and notices a freeze long before an ANR does.
   static const heartbeatPeriod = Duration(milliseconds: 250);
 
+  /// A frame this slow is jank worth a line of its own: the picture is dropping
+  /// frames without ever stopping for the freeze floor.
+  static const jankReportMs = 50.0;
+
+  /// The sampler holds this isolate: above this it is a suspect of its own.
+  static const sampleWarnMs = 20;
+
   /// A gap below this is the timer being late on a busy frame, not a freeze.
   static const freezeFloorMs = 700;
 
@@ -362,8 +369,9 @@ class Diag {
 
   static void _sample() {
     try {
+      final sampleStart = _wall.elapsedMilliseconds;
       _sampleNo++;
-      final wallMs = _wall.elapsedMilliseconds;
+      final wallMs = sampleStart;
       final play = playback?.call();
       final drift = _drift.add(
         wallMs: wallMs,
@@ -409,6 +417,20 @@ class Diag {
         ];
         return parts.join(' ');
       });
+      // The freeze floor above only reports a picture that stopped. A picture
+      // that drops frames all along — one slow frame every second, the kind a
+      // viewer calls low fps — never reaches it, so the slowest frame of the
+      // sample gets its own line, with what was running at the time.
+      if (worst >= jankReportMs) {
+        Log.debug(
+          'diag',
+          () => 'a frame took ${worst.toStringAsFixed(1)}ms'
+              ' (build=$worstBuild raster=$worstRaster, jank=$jank of $frames frames)'
+              '${describeRunning(worst.round(), _spans, wallMs)}',
+        );
+      }
+      final sampleMs = _wall.elapsedMilliseconds - sampleStart;
+      if (sampleMs >= sampleWarnMs) trail.add('diag.sample', '${sampleMs}ms');
     } catch (_) {}
   }
 

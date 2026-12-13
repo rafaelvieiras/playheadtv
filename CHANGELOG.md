@@ -11,6 +11,28 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+## [0.10.23] - 2026-12-13 (client)
+
+### Fixed
+
+- The OSD rebuilt itself twice a second for the whole session, at zero opacity
+  (its timer keeps the progress bar live and the OSD is always mounted, hidden by
+  an `AnimatedOpacity`). On a TV box that landed on the picture about once a
+  second as a frame of 115 ms: the viewer sees the image stutter, the freeze
+  report sees nothing, because the isolate never stopped. It now ticks only while
+  it is on screen, and its build is traced (`osd.build`) so the frame it costs
+  can be named.
+
+## [0.10.22] - 2026-12-13 (client)
+
+### Added
+
+- A line for the slowest frame of every sample when it passes 50 ms, with the
+  spans that were running: the freeze report only sees a picture that stopped for
+  more than 700 ms, so a picture that drops a frame every second — what a viewer
+  calls low fps — left no trace at all. The sampler also records its own cost,
+  because it is one of the suspects named in that line.
+
 ## [0.10.21] - 2026-12-13 (client)
 
 ### Added

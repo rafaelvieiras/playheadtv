@@ -5900,6 +5900,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
                       valueListenable: _announceNotifier,
                       builder: (context, _, _) => ChannelOsd(
                         key: _osdKey,
+                        visible: _osdVisibleNotifier,
                         channelNumber: announced?.number ?? 0,
                         channelName: announced?.name ?? '',
                         channelArtUrl: announced?.guideArtUrl,

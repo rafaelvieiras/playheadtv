@@ -26,6 +26,7 @@ import '../video/video_engine.dart';
 
 import '../cache/offline_runtime.dart';
 import '../dimmer.dart';
+import '../log/diag.dart';
 import '../osd_subject.dart';
 import '../ui/form_factor.dart';
 import '../ui/osd_metrics.dart';
@@ -99,6 +100,12 @@ class ChannelOsd extends StatefulWidget {
   /// The wall clock; tests pass a fixed one.
   final DateTime Function() now;
 
+  /// Whether the OSD is on screen. The timer below keeps the progress bar live,
+  /// and it has no business rebuilding an OSD at zero opacity twice a second for
+  /// a whole evening: measured on a TV box, that was the frame the picture lost
+  /// once a second. Null means always (the tests and the embedded uses).
+  final ValueListenable<bool>? visible;
+
   const ChannelOsd({
     required Key key,
     required this.channelNumber,
@@ -119,6 +126,7 @@ class ChannelOsd extends StatefulWidget {
     required this.onOpenAudio,
     required this.onToggleDimmer,
     required this.onOpenDimmerLevel,
+    this.visible,
     this.showDebugLogButton = false,
     this.debugLogVisible,
     this.onToggleDebugLog,
@@ -167,7 +175,10 @@ class ChannelOsdState extends State<ChannelOsd> {
   void initState() {
     super.initState();
     _tickTimer = Timer.periodic(const Duration(milliseconds: 500), (_) {
-      if (mounted) setState(() {});
+      if (!mounted) return;
+      final shown = widget.visible?.value ?? true;
+      if (!shown) return;
+      setState(() {});
     });
     widget.focusMode.addListener(_onFocusModeChanged);
     Dimmer.active.addListener(_onDimmerChanged);
@@ -447,7 +458,16 @@ class ChannelOsdState extends State<ChannelOsd> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Diag.track('osd.build', () => _build(context));
+
+  /// How many times the OSD built: the point of the visibility check above is
+  /// that a hidden OSD does not build at all.
+  @visibleForTesting
+  int get debugBuildCount => _buildCount;
+  int _buildCount = 0;
+
+  Widget _build(BuildContext context) {
+    _buildCount++;
     final logoUrl = _logoUrl;
     final subject = widget.resolveSubject?.call();
     final channelOnly = subject?.channelOnly ?? false;
