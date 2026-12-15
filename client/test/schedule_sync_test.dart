@@ -141,6 +141,13 @@ class _FakeBackend {
   }
 }
 
+void fakeChannels(ScheduleCache cache) {
+  cache.replaceChannels([
+    PlayheadChannel.fromJson(const {'id': 'c1', 'number': 1, 'name': 'One'}),
+    PlayheadChannel.fromJson(const {'id': 'c2', 'number': 2, 'name': 'Two'}),
+  ]);
+}
+
 void main() {
   late _FakeBackend backend;
   late ScheduleCache cache;
@@ -229,6 +236,105 @@ void main() {
       cache.allEntries('c1').map((e) => e.id),
       contains('later'),
       reason: 'the new entry arrives from the tail request',
+    );
+  });
+
+  test('the tail stops at the client window, so the copy keeps rolling forward', () async {
+    // The backend materialises a little past the window the client keeps: its
+    // horizon is the last materialised end, now + window + the frozen head it
+    // keeps on top. Recording that as the client's own end put the frontier past
+    // the cap, where the apply drops every row: the guide then ended where the
+    // first download ended and never rolled forward (every channel blank past
+    // that hour, on a box two days old).
+    var clock = _now;
+    final small = ScheduleCache.inMemory(clock: () => clock, clientLimit: const Duration(hours: 2));
+    final smallSyncer = ScheduleSyncer(
+      api: PlayheadApi(baseUrl: 'http://backend.test', deviceToken: 'tok', client: backend.client),
+      cache: small,
+      interval: const Duration(minutes: 15),
+    );
+    addTearDown(() {
+      smallSyncer.stop();
+      small.close();
+    });
+    backend.schedule = [
+      for (var i = -1; i <= 8; i++)
+        _json('c1', 'r$i', _now.add(Duration(minutes: 30 * i)), const Duration(minutes: 30)),
+    ];
+
+    expect(await smallSyncer.syncNow(), SyncOutcome.updated);
+    expect(
+      small.allEntries('c1').map((e) => e.id),
+      isNot(contains('r4')),
+      reason: 'a row starting at the cap is outside the window the cache keeps',
+    );
+    expect(
+      small.channelSync()['c1']!.endAt,
+      isNot(greaterThan(small.horizonEnd)),
+      reason: 'the frontier must never be recorded past the window the cache holds',
+    );
+
+    // Half an hour later the window has moved: the row that was at the cap is
+    // inside it now and has to arrive from the tail.
+    clock = _now.add(const Duration(minutes: 30));
+    await smallSyncer.syncNow();
+    expect(
+      small.allEntries('c1').map((e) => e.id),
+      contains('r4'),
+      reason: 'the window rolled forward: the tail brings the row that was past it',
+    );
+  });
+
+  test('a copy whose frontier was recorded past the window recovers the rows it lost', () async {
+    // The state a box that ran the broken build carries: the rows past the
+    // window were dropped at apply, while the recorded end sits past it. The
+    // first refresh after the fix has to lower that end to the last row the
+    // channel really holds and ask for the band again; otherwise the guide
+    // stays blank from that hour on forever.
+    var clock = _now;
+    final small = ScheduleCache.inMemory(clock: () => clock, clientLimit: const Duration(hours: 2));
+    final smallSyncer = ScheduleSyncer(
+      api: PlayheadApi(baseUrl: 'http://backend.test', deviceToken: 'tok', client: backend.client),
+      cache: small,
+      interval: const Duration(minutes: 15),
+    );
+    addTearDown(() {
+      smallSyncer.stop();
+      small.close();
+    });
+    backend.schedule = [
+      for (var i = -1; i <= 8; i++)
+        _json('c1', 'r$i', _now.add(Duration(minutes: 30 * i)), const Duration(minutes: 30)),
+    ];
+    fakeChannels(small);
+    small.applySnapshot({
+      'c1': [
+        EpgEntry.fromJson(_json('c1', 'r-1', _now.subtract(const Duration(minutes: 30)), const Duration(minutes: 30))),
+        EpgEntry.fromJson(_json('c1', 'r0', _now, const Duration(minutes: 30))),
+        EpgEntry.fromJson(_json('c1', 'r1', _now.add(const Duration(minutes: 30)), const Duration(minutes: 30))),
+      ],
+      'c2': const [],
+    }, from: ScheduleSyncer.downloadStart(_now));
+    final headStart = ScheduleSyncer.downloadStart(_now).millisecondsSinceEpoch;
+    final tokens = backend._changes({
+      'start': '$headStart',
+      'end': '${headStart + const Duration(hours: 3).inMilliseconds}',
+    })['channels'] as Map<String, dynamic>;
+    final far = _now.add(const Duration(hours: 4, minutes: 30));
+    small.saveChannelSync({
+      'c1': ChannelSyncState(endAt: far, token: tokens['c1'] as String),
+      'c2': ChannelSyncState(endAt: far, token: tokens['c2'] as String? ?? ''),
+    });
+    backend.requests.clear();
+
+    await smallSyncer.syncNow();
+
+    expect(epgRequests().where((r) => r.url.queryParameters['channels'] != null), isEmpty,
+        reason: 'the tokens matched: nothing here is a head refresh');
+    expect(
+      small.allEntries('c1').map((e) => e.id),
+      containsAll(['r2', 'r3']),
+      reason: 'the rows the broken build dropped come back from the tail',
     );
   });
 

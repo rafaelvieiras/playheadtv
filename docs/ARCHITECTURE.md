@@ -2752,7 +2752,13 @@ the synchronous path.
      point this client's copy reaches, applied with `SnapshotApplyMode.append`:
      new programming is not a correction, so nothing stored is removed for it.
      `GET /epg/changes` reports `horizon_ms`, so the tail is a real range and not
-     a guess from the window.
+     a guess from the window — capped at the window the cache keeps
+     (`horizonEnd`). The backend's horizon is its window **plus** the frozen head
+     it materialises on top, so recording it uncapped put the frontier past the
+     rows the apply stores: the tail was downloaded, dropped on the way in, and
+     never asked for again (client 0.11.1). A copy that recorded one is repaired
+     on the first refresh after the fix by lowering that end to the last row the
+     channel really holds.
   A cold start with nothing stored skips steps 1 and 2 and brings the window in
   one request. A cold start *with* the guide already stored — what an upgrade
   from a client that predates `channel_sync` looks like — does not pay that: it

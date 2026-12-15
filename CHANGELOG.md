@@ -11,6 +11,27 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+## [0.11.1] - 2026-12-15 (client)
+
+### Fixed
+
+- **The guide stopped where the first download ended, and every channel went
+  blank past that hour.** The backend reports its materialisation horizon
+  (`horizon_ms`), which sits past the window the client keeps by the frozen head
+  the backend materialises on top of it (now + window + the kept head). The
+  syncer recorded that horizon as the client's own end and asked the next tail
+  up to it — while the apply stores nothing starting past the window: the rows
+  came back and were dropped on the way in, and the frontier had already moved
+  past the cap, so the gap was never asked for again. A box installed on the 13th
+  showed a full guide until `install + 48 h` and empty cells ever after, on every
+  channel (measured: `GET /epg/changes` horizon 4h20m beyond the stored window;
+  the newest stored row 4h16m behind the recorded frontier).
+  The tail and the bookkeeping are now capped at `cache.horizonEnd`. A copy
+  written by the broken build is repaired on its first refresh: an end recorded
+  past the window is lowered to the last row the channel really holds and the
+  missing band is fetched in one tail (the head is not trusted for that refresh,
+  since its token was recorded by the same build).
+
 ## [0.11.0] - 2026-12-13 (client)
 
 ### Changed

@@ -199,7 +199,26 @@ class ScheduleSyncer {
     // a write.
     final changes = await Diag.trackAsync('api.changes', () => api.getEpgChanges(start: start, end: headEnd));
     BootTrace.mark('sync:changes');
+    // The window this client keeps, which is also the cap the apply stores to.
+    final cap = cache.horizonEnd;
     final stored = _knownSync(cache);
+    // A copy that recorded an end past the window was written by a build that
+    // recorded the backend horizon without capping it: its rows beyond the
+    // window were dropped on the way in while the recorded frontier moved past
+    // them, so the guide stopped where the first download ended and never
+    // rolled forward. Lower those ends to the last row the channel really holds
+    // (the epoch when it holds none): the tail below then brings the missing
+    // band back in one request.
+    final actualEnds = cache.storedEnds();
+    var repaired = false;
+    for (final entry in stored.entries.toList()) {
+      if (!entry.value.endAt.isAfter(cap)) continue;
+      repaired = true;
+      stored[entry.key] = ChannelSyncState(
+        endAt: actualEnds[entry.key] ?? DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
+        token: entry.value.token,
+      );
+    }
     final byChannel = <String, List<EpgEntry>>{};
     final updates = <SnapshotApplyUpdate>[];
     // With nothing stored there is nothing to compare against: one request from
@@ -245,11 +264,22 @@ class ScheduleSyncer {
     // again. It matters on the first refresh after an upgrade, when the stored
     // ends are read from the rows and can sit well inside the head.
     final reached = _frontier(stored, sortedChannels.map((c) => c.id), start);
-    final frontier = stored.isNotEmpty && reached.isBefore(headEnd) ? headEnd : reached;
-    if (changes.horizon.isAfter(frontier)) {
+    // A repaired copy lost rows inside the head range too, and the token that
+    // says "this part is unchanged" was recorded by the same broken build: the
+    // tail starts at the real end and not at the head.
+    final frontier = stored.isNotEmpty && !repaired && reached.isBefore(headEnd) ? headEnd : reached;
+    // The backend's horizon is the last materialised end, and it sits past the
+    // window this client keeps by the frozen head the backend materials on top
+    // of it (now + window + its kept head). A tail asked for up to that horizon
+    // was dropped by the apply, which stores nothing starting past the window,
+    // while the frontier recorded the horizon and moved past the cap with it:
+    // the copy stopped where the first download ended and never rolled forward.
+    // The tail and the bookkeeping are capped at the window the cache holds.
+    final horizon = changes.horizon.isAfter(cap) ? cap : changes.horizon;
+    if (horizon.isAfter(frontier)) {
       final tail = await Diag.trackAsync(
         'api.tail',
-        () => api.getEpgSnapshot(start: frontier, end: changes.horizon),
+        () => api.getEpgSnapshot(start: frontier, end: horizon),
       );
       for (final MapEntry(key: id, value: entries) in (tail?.byChannel ?? const <String, List<EpgEntry>>{}).entries) {
         byChannel[id] = [...?byChannel[id], ...entries];
@@ -282,7 +312,7 @@ class ScheduleSyncer {
     // seconds of a still picture: they get their own span so the freeze line
     // names them instead of pointing at the apply that already finished.
     Diag.track('cache.channel_sync', () {
-      _saveChannelSync(stored, sortedChannels.map((c) => c.id), changes);
+      _saveChannelSync(stored, sortedChannels.map((c) => c.id), changes, horizon, cap);
     });
     Diag.track('cache.mark_synced', () {
       cache.markSynced(revision: changes.revision ?? meta.revision);
@@ -339,16 +369,23 @@ class ScheduleSyncer {
     Map<String, ChannelSyncState> stored,
     Iterable<String> ids,
     EpgChanges changes,
+    DateTime horizon,
+    DateTime cap,
   ) {
     final next = <String, ChannelSyncState>{};
     for (final id in ids) {
-      // The range the backend answered covered everything up to the horizon, so
+      // The range the backend answered covered everything up to [horizon], so
       // a channel whose own programming stops earlier is known to have nothing
       // between its last entry and the horizon. Recording that is what stops the
-      // next refresh from asking again for the same gap.
-      final endAt = stored[id]?.endAt;
+      // next refresh from asking again for the same gap. Never past [cap]: the
+      // apply keeps nothing beyond the window, so an end recorded past it would
+      // skip rows the cache does not hold (and a copy that recorded one recovers
+      // here, on the first refresh after the fix).
+      final previous = stored[id]?.endAt;
+      var endAt = previous != null && previous.isAfter(horizon) ? previous : horizon;
+      if (endAt.isAfter(cap)) endAt = cap;
       next[id] = ChannelSyncState(
-        endAt: endAt == null || changes.horizon.isAfter(endAt) ? changes.horizon : endAt,
+        endAt: endAt,
         token: changes.channels[id] ?? '',
       );
     }
