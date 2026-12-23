@@ -1,9 +1,8 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
 import '../log/log.dart';
+import '../platform/platform.dart';
 
 /// Platform side of "close the app for real". Kept tiny so the teardown order
 /// in [AppExitController] can be unit-tested with a fake, and so integration
@@ -14,25 +13,10 @@ abstract class AppExit {
   Future<void> terminate();
 }
 
-/// `exit(0)` on the desktop targets (the Dart process ends, which is what a
-/// launcher that started it waits for); Android asks the system to finish the
-/// activity instead, as the platform expects.
-class ProcessAppExit implements AppExit {
-  const ProcessAppExit();
-
-  @override
-  Future<void> terminate() async {
-    if (Platform.isAndroid) {
-      await SystemNavigator.pop();
-      return;
-    }
-    exit(0);
-  }
-}
-
-/// Replaced by tests to keep the real process alive.
+/// Replaced by tests to keep the real process alive. Null uses the platform's
+/// own [AppExit].
 @visibleForTesting
-AppExit appExitOverride = const ProcessAppExit();
+AppExit? appExitOverride;
 
 /// Policy: run the teardown steps in order (stop playback and dispose every
 /// controller, release the display wake lock, stop background work), then
@@ -58,6 +42,6 @@ class AppExitController {
         Log.error('exit', 'teardown step failed', error: e);
       }
     }
-    await (platform ?? appExitOverride).terminate();
+    await (platform ?? appExitOverride ?? Platforms.current.appExit)?.terminate();
   }
 }

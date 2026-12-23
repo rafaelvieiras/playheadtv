@@ -3,6 +3,8 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'log_sink.dart';
+
 /// The current file plus [rotated] older ones: `playheadtv.log`,
 /// `playheadtv.log.1` (newest rotated), `playheadtv.log.2`, ...
 const logFileName = 'playheadtv.log';
@@ -13,7 +15,7 @@ const logBundleName = 'playheadtv-log-bundle.txt';
 const defaultLogMaxBytes = 2 * 1024 * 1024;
 const defaultLogRotatedFiles = 2;
 
-class LogFile {
+class LogFile implements LogSink {
   final Directory dir;
   final int maxBytes;
   final int rotated;
@@ -40,7 +42,14 @@ class LogFile {
   bool _failed = false;
   bool _closed = false;
 
+  @override
+  String? get directoryPath => dir.path;
+
+  @override
+  String? get filePath => file.path;
+
   /// Queues [line] (no trailing newline) for writing. Returns at once.
+  @override
   void add(String line) {
     if (_closed || _failed) return;
     try {
@@ -55,6 +64,7 @@ class LogFile {
   }
 
   /// Writes everything queued so far; completes when it is on its way to disk.
+  @override
   Future<void> flush() {
     final running = _draining;
     if (running != null) return running.then((_) => flush());
@@ -117,6 +127,7 @@ class LogFile {
   }
 
   /// Flushes and releases the file. Further lines are dropped.
+  @override
   Future<void> close() async {
     _timer?.cancel();
     _timer = null;
@@ -138,7 +149,8 @@ class LogFile {
   /// Concatenates the rotated logs and the current one, oldest first, into
   /// [logBundleName] in the same directory (replaced each time) and returns it,
   /// or null when there is nothing to bundle or the write failed.
-  Future<File?> writeBundle({String header = ''}) async {
+  @override
+  Future<String?> writeBundle({String header = ''}) async {
     try {
       await flush();
       final out = File('${dir.path}/$logBundleName');
@@ -148,7 +160,7 @@ class LogFile {
         await sink.addStream(f.openRead());
       }
       await sink.close();
-      return out;
+      return out.path;
     } catch (_) {
       return null;
     }

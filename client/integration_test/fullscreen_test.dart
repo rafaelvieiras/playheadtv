@@ -7,6 +7,7 @@
 // Two real app boots.
 import 'package:client/main.dart';
 import 'package:client/services/app_window.dart';
+import 'package:client/platform/io/io_services.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';

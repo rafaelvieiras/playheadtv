@@ -561,7 +561,7 @@ steady state to 132-350%. `/proc/stat` calibrates them: 4 cores over 13.6 s is 5
 
 The full core on the UI thread survives with no video, no guide and a static list on screen, so it is
 not composition and not the decoder. The Dart CPU profile of a profile build (VM service
-`getCpuSamples`) names it: `ArtCache.evict` is 36% of the isolate, from `stat()` on every file of the
+`getCpuSamples`) names it: `FileArtCache.evict` is 36% of the isolate, from `stat()` on every file of the
 cache directory, plus `DateTime` formatting.
 
 The mechanism is a boundary condition. `cache/art` holds ~1650 files whose sizes sum to just under the

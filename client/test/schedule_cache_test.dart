@@ -6,8 +6,10 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:client/cache/schedule_cache.dart';
-import 'package:client/cache/snapshot_apply.dart';
+import 'package:client/platform/io/isolate_runner.dart';
+import 'package:client/platform/io/sqlite_snapshot_apply.dart';
 import 'package:client/playhead_api.dart';
+import 'package:client/platform/io/sqlite_schedule_cache.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
 
@@ -57,7 +59,7 @@ EpgEntry _tail(String id, DateTime start, int clips) => EpgEntry(
 
 ScheduleCache _cache({Duration clientLimit = const Duration(hours: 48), Duration? backendWindow, DateTime? now}) {
   final clock = now ?? _t0;
-  final cache = ScheduleCache.inMemory(clientLimit: clientLimit, clock: () => clock);
+  final cache = SqliteScheduleCache.inMemory(clientLimit: clientLimit, clock: () => clock);
   cache.setBackendWindow(backendWindow);
   cache.replaceChannels([PlayheadChannel(id: 'c1', number: 1, name: 'One'), PlayheadChannel(id: 'c2', number: 2, name: 'Two')]);
   return cache;
@@ -242,7 +244,7 @@ void main() {
 
     // One file per cache: two caches on one path would be the same database.
     ScheduleCache fileCache(DateTime now, [String name = 'schedule']) {
-      final cache = ScheduleCache.open('${tmp.path}/$name.db', clock: () => now);
+      final cache = SqliteScheduleCache.open('${tmp.path}/$name.db', clock: () => now);
       cache.replaceChannels([
         PlayheadChannel(id: 'c1', number: 1, name: 'One'),
         PlayheadChannel(id: 'c2', number: 2, name: 'Two'),
@@ -280,6 +282,7 @@ void main() {
       // Channels come from the file, so the writer needs them stored first.
       cache.applySnapshot({'c1': entries.sublist(0, 1)}, from: _t0);
       final outcome = await applySnapshotOffIsolate(
+        background: const IsolateRunner(),
         path: '${tmp.path}/schedule.db',
         byChannel: {'c1': entries, 'c2': entries},
         from: _t0,
@@ -331,13 +334,13 @@ void main() {
 
     test('survives closing and reopening the file', () {
       final path = '${dir.path}/sub/cache.db';
-      var cache = ScheduleCache.open(path, clock: () => _t0);
+      var cache = SqliteScheduleCache.open(path, clock: () => _t0);
       cache.replaceChannels([PlayheadChannel(id: 'c1', number: 1, name: 'One', guideArtUrl: 'http://x/logo.png')]);
       cache.applySnapshot({'c1': [_entry('a', _t0, const Duration(hours: 1)), _tail('t', _t0.add(const Duration(hours: 1)), 5)]}, from: _t0);
       cache.markSynced(etag: '"e"', revision: 3);
       cache.close();
 
-      cache = ScheduleCache.open(path, clock: () => _t0);
+      cache = SqliteScheduleCache.open(path, clock: () => _t0);
       expect(cache.channels().single.guideArtUrl, 'http://x/logo.png');
       expect(cache.entries('c1', _t0, _t0.add(const Duration(hours: 3))).map((e) => e.id), ['a', 't']);
       expect(cache.entries('c1', _t0, _t0.add(const Duration(hours: 3))).last.clips.length, 5);
@@ -347,7 +350,7 @@ void main() {
 
     test('a file of another schema version is recreated empty', () {
       final path = '${dir.path}/cache.db';
-      final cache = ScheduleCache.open(path, clock: () => _t0);
+      final cache = SqliteScheduleCache.open(path, clock: () => _t0);
       cache.replaceChannels([PlayheadChannel(id: 'c1', number: 1, name: 'One')]);
       cache.close();
 
@@ -355,23 +358,23 @@ void main() {
       raw.execute('PRAGMA user_version = ${scheduleCacheSchemaVersion + 1}');
       raw.close();
 
-      final reopened = ScheduleCache.open(path, clock: () => _t0);
+      final reopened = SqliteScheduleCache.open(path, clock: () => _t0);
       expect(reopened.channels(), isEmpty);
       expect(reopened.lastSyncAt, isNull);
       // ...and it is usable at the current version again.
       reopened.replaceChannels([PlayheadChannel(id: 'c9', number: 9, name: 'Nine')]);
       reopened.close();
-      final again = ScheduleCache.open(path, clock: () => _t0);
+      final again = SqliteScheduleCache.open(path, clock: () => _t0);
       expect(again.channels().single.id, 'c9');
       again.close();
     });
 
     test('the same schema version keeps everything (no wipe on open)', () {
       final path = '${dir.path}/cache.db';
-      var cache = ScheduleCache.open(path, clock: () => _t0);
+      var cache = SqliteScheduleCache.open(path, clock: () => _t0);
       cache.replaceChannels([PlayheadChannel(id: 'c1', number: 1, name: 'One')]);
       cache.close();
-      cache = ScheduleCache.open(path, clock: () => _t0);
+      cache = SqliteScheduleCache.open(path, clock: () => _t0);
       expect(cache.channels(), hasLength(1));
       cache.close();
     });
@@ -390,7 +393,7 @@ void main() {
 
   test('entries are decoded once, and the memo is dropped when the rows change', () {
     final now = DateTime.utc(2030, 1, 1, 12);
-    final cache = ScheduleCache.inMemory(clock: () => now);
+    final cache = SqliteScheduleCache.inMemory(clock: () => now);
     cache.replaceChannels([PlayheadChannel(id: 'c', number: 1, name: 'C')]);
     EpgEntry entry(String id, int startMin, int len) => EpgEntry(
       id: id,
@@ -422,7 +425,7 @@ void main() {
     // just its own window would make `allEntries` quietly return a subset, and the
     // caller that loops the last known programming would loop three entries.
     final now = DateTime.utc(2030, 1, 1, 12);
-    final cache = ScheduleCache.inMemory(clock: () => now);
+    final cache = SqliteScheduleCache.inMemory(clock: () => now);
     cache.replaceChannels([PlayheadChannel(id: 'c', number: 1, name: 'C')]);
     EpgEntry entry(String id, int startMin) => EpgEntry(
       id: id,

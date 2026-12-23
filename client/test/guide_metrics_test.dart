@@ -12,6 +12,7 @@ import 'package:client/ui/form_factor.dart';
 import 'package:client/ui/guide_metrics.dart';
 import 'package:client/ui/ui_scale.dart';
 import 'package:client/widgets/epg_overlay.dart';
+import 'package:client/platform/io/sqlite_schedule_cache.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -79,7 +80,7 @@ void main() {
     final channels = [for (var i = 0; i < 4; i++) PlayheadChannel(id: 'c$i', number: i + 1, name: 'Channel ${i + 1}')];
 
     ScheduleCache seed() {
-      final cache = ScheduleCache.inMemory(clock: () => now);
+      final cache = SqliteScheduleCache.inMemory(clock: () => now);
       cache.replaceChannels(channels);
       EpgEntry program(String channel, int n, Duration from, Duration length) => EpgEntry(
         id: '$channel-$n',

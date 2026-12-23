@@ -1,5 +1,5 @@
 // The one logging entry point of the client and the updater. Pure Dart (no
-// Flutter imports).
+// Flutter imports, no file system: the sink is installed by the platform).
 //
 //   Log.info('player', 'channel loaded in ${ms}ms');
 //   Log.error('player', 'media open failed', error: e, stack: st);
@@ -18,13 +18,11 @@
 // a timer) and never touches the widget tree. See docs/ARCHITECTURE.md "Client
 // logging".
 import 'dart:collection';
-import 'dart:io';
 
-import 'log_file.dart';
 import 'log_level.dart';
+import 'log_sink.dart';
 import 'redact.dart';
 
-export 'log_file.dart' show logBundleName, logFileName;
 export 'log_level.dart';
 
 class Log {
@@ -32,7 +30,8 @@ class Log {
 
   static LogLevel _level = LogLevel.error;
   static LogLevel _configured = LogLevel.error;
-  static LogFile? _file;
+  static LogSink? _sink;
+  static String _operatingSystem = '';
   static final Redactor _redactor = Redactor();
   static final Queue<String> _tail = Queue<String>();
   static const tailCapacity = 50;
@@ -96,37 +95,35 @@ class Log {
   static LogLevel get configuredLevel => _configured;
 
   /// The directory of the log file, or null when logging to a file is off.
-  static Directory? get directory => _file?.dir;
+  static String? get directoryPath => _sink?.directoryPath;
 
-  /// The current log file, or null when logging to a file is off.
-  static File? get file => _file?.file;
+  /// The current log file path, or null when logging to a file is off.
+  static String? get filePath => _sink?.filePath;
 
   /// True when a message at [at] would be written.
   static bool enabled(LogLevel at) => at.index <= _level.index;
 
   /// Sets up the logger. [level] is both the active and the configured level;
-  /// [directory] null keeps the log in memory only (the tail). [secrets] are
+  /// [sink] null keeps the log in memory only (the tail). [secrets] are
   /// redacted wherever they appear. [extraSink] (tests) also receives every
-  /// written line.
+  /// written line. [operatingSystem] names the platform in the exported bundle
+  /// header.
   static void configure({
     required LogLevel level,
-    Directory? directory,
+    LogSink? sink,
     Iterable<String?> secrets = const [],
-    int maxBytes = defaultLogMaxBytes,
-    int rotatedFiles = defaultLogRotatedFiles,
-    Duration flushDelay = const Duration(milliseconds: 200),
     void Function(String line)? extraSink,
+    String operatingSystem = '',
   }) {
     try {
       _level = level;
       _configured = level;
+      _operatingSystem = operatingSystem;
       _redactor.setSecrets(secrets);
       _tail.clear();
       _extraSink = extraSink;
-      final old = _file;
-      _file = directory == null
-          ? null
-          : LogFile(directory, maxBytes: maxBytes, rotated: rotatedFiles, flushDelay: flushDelay);
+      final old = _sink;
+      _sink = sink;
       if (old != null) {
         // Fire and forget; a failure to close an old file is irrelevant.
         old.close().catchError((Object _) {});
@@ -217,7 +214,7 @@ class Log {
     while (_tail.length > tailCapacity) {
       _tail.removeFirst();
     }
-    _file?.add(line);
+    _sink?.add(line);
     _extraSink?.call(line);
     if (at != null && at.index <= _consoleMinLevel.index) _consoleSink?.call(line);
   }
@@ -225,28 +222,28 @@ class Log {
   /// Writes what is queued. Completes when it is on its way to disk.
   static Future<void> flush() async {
     try {
-      await _file?.flush();
+      await _sink?.flush();
     } catch (_) {}
   }
 
   /// Flushes and closes the file (tests, and the app on exit).
   static Future<void> close() async {
     try {
-      final f = _file;
-      _file = null;
+      final f = _sink;
+      _sink = null;
       await f?.close();
     } catch (_) {}
   }
 
   /// Concatenates the rotated logs and the current one into one `.txt` in the
-  /// log directory. Returns it, or null when there is no log file or it could
-  /// not be written.
-  static Future<File?> exportBundle({String? appVersion}) async {
+  /// log directory. Returns its path, or null when there is no log file or it
+  /// could not be written.
+  static Future<String?> exportBundle({String? appVersion}) async {
     try {
-      final f = _file;
+      final f = _sink;
       if (f == null) return null;
       final header = '# Playhead TV log bundle. Secrets are redacted; review it before sharing.\n'
-          '# version: ${appVersion ?? 'unknown'}, level: ${_level.label}, os: ${Platform.operatingSystem}';
+          '# version: ${appVersion ?? 'unknown'}, level: ${_level.label}, os: $_operatingSystem';
       return await f.writeBundle(header: header);
     } catch (_) {
       return null;

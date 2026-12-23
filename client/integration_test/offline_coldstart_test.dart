@@ -78,7 +78,7 @@ void main() {
       expect(entriesBefore, greaterThanOrEqualTo(12));
       // The poster of a program on air is on disk (fetched from the media server).
       final posterUrl = jellyfinImageUrl('COLD-0', 'cold-tag');
-      expect(runtime.art.cached(posterUrl), isNotNull, reason: 'posters are prefetched; media server requests: ${video.imageRequests}');
+      expect(runtime.art.isCached(posterUrl), isNotNull, reason: 'posters are prefetched; media server requests: ${video.imageRequests}');
       expect(video.imageRequests.where((u) => u.contains('/Items/COLD-0/Images/Primary')), isNotEmpty);
 
       // --- the app goes away and so does the backend ---
@@ -104,7 +104,7 @@ void main() {
         failMessage: 'the syncer should report the backend as unreachable',
       );
       expect(runtime.cache.lastSyncAt, firstSync, reason: 'a failed sync leaves the cache alone');
-      expect(runtime.art.cached(posterUrl), isNotNull, reason: 'the poster survives on disk');
+      expect(runtime.art.isCached(posterUrl), isNotNull, reason: 'the poster survives on disk');
 
       // The guide is served from the persisted cache too.
       await openEpg(tester);

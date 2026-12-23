@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:client/cache/schedule_cache.dart';
 import 'package:client/playhead_api.dart';
 import 'package:client/plugin/channel_filter.dart';
+import 'package:client/platform/io/sqlite_schedule_cache.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -32,7 +33,7 @@ void main() {
 
   setUp(() {
     dir = Directory.systemTemp.createTempSync('channel_filter_test_');
-    cache = ScheduleCache.open('${dir.path}/cache.db', clock: () => _t0);
+    cache = SqliteScheduleCache.open('${dir.path}/cache.db', clock: () => _t0);
     cache.replaceChannels([
       PlayheadChannel(id: 'plain', number: 1, name: 'Plain'),
       PlayheadChannel(id: 'plugin', number: 2, name: 'From a plugin'),
@@ -61,7 +62,7 @@ void main() {
     // and the channel must stay hidden anyway — the same rule as an unreachable
     // backend: unknown hides, it never offers a channel that may not play.
     final path = '${dir.path}/recorded.db';
-    final writer = ScheduleCache.open(path, clock: () => _t0);
+    final writer = SqliteScheduleCache.open(path, clock: () => _t0);
     writer.replaceChannels([PlayheadChannel(id: 'solo', number: 1, name: 'Solo')]);
     writer.applySnapshot({
       'solo': [
@@ -74,7 +75,7 @@ void main() {
     }, from: _t0);
     writer.close();
 
-    final later = ScheduleCache.open(path, clock: () => _t0.add(const Duration(hours: 7)));
+    final later = SqliteScheduleCache.open(path, clock: () => _t0.add(const Duration(hours: 7)));
     addTearDown(later.close);
     // Proof that the guide read alone would answer nothing: the entry is gone from
     // the window the question is asked about.

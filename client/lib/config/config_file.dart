@@ -26,25 +26,8 @@
 // replaces libmdk's decoder priority on the fvp engine, for a machine that
 // crashes or stalls inside one decoder.
 //
-// Pure Dart (no Flutter): the updater CLI reads the same file.
+// Pure Dart (no Flutter, no file system: the file is read by the platform).
 import 'dart:convert';
-import 'dart:io';
-
-/// Where the config file is looked up, first match wins:
-///  1. the PLAYHEADTV_CONFIG environment variable (the launcher sets it to
-///     `<install root>/config.json`),
-///  2. `$XDG_CONFIG_HOME/playheadtv/config.json`,
-///  3. `$HOME/.config/playheadtv/config.json`.
-/// Returns null when none can be derived. The file need not exist.
-File? configFileLocation(Map<String, String> env) {
-  final explicit = env['PLAYHEADTV_CONFIG'];
-  if (explicit != null && explicit.isNotEmpty) return File(explicit);
-  final xdg = env['XDG_CONFIG_HOME'];
-  if (xdg != null && xdg.isNotEmpty) return File('$xdg/playheadtv/config.json');
-  final home = env['HOME'];
-  if (home != null && home.isNotEmpty) return File('$home/.config/playheadtv/config.json');
-  return null;
-}
 
 /// Parses config file text. Anything that is not a JSON object yields an empty
 /// config (an unusable file must not stop the app; the missing-settings screen
@@ -57,16 +40,6 @@ Map<String, Object?> parseConfig(String text) {
     // fall through
   }
   return const {};
-}
-
-/// Reads [file]; an absent or unreadable file is an empty config.
-Map<String, Object?> readConfigFile(File? file) {
-  if (file == null) return const {};
-  try {
-    return parseConfig(file.readAsStringSync());
-  } on FileSystemException {
-    return const {};
-  }
 }
 
 /// One text setting. Precedence: a test override, then a non-empty

@@ -9,9 +9,9 @@
 //   /proc/self/status directly (Linux-only, no external plugin needed).
 import 'dart:async';
 import 'dart:collection';
-import 'dart:io';
 
 import 'package:flutter/scheduler.dart';
+import '../platform/platform.dart';
 import '../video/video_engine.dart';
 
 class PerfSnapshot {
@@ -122,31 +122,25 @@ class ProcessStats {
 
   Future<void> sample() async {
     try {
-      final statRaw = await File('/proc/self/stat').readAsString();
-      // field 2 (comm) comes in parentheses and may contain spaces — cut
-      // everything up to the last ')' so the following fields don't get
-      // misaligned.
-      final afterComm = statRaw.substring(statRaw.lastIndexOf(')') + 2);
-      final fields = afterComm.split(' ');
-      // fields[0] = field 3 (state) of /proc/pid/stat; utime is field 14,
-      // stime is 15 => indexes 11 and 12 here.
-      final utime = int.parse(fields[11]);
-      final stime = int.parse(fields[12]);
-      final now = DateTime.now();
-      if (_lastUtime != null && _lastStime != null && _lastSampleAt != null) {
-        final deltaTicks = (utime + stime) - (_lastUtime! + _lastStime!);
-        final deltaSec = now.difference(_lastSampleAt!).inMicroseconds / 1e6;
-        if (deltaSec > 0) {
-          cpuPercent = (deltaTicks / _clockTicksPerSec) / deltaSec * 100;
+      final sample = await Platforms.current.sampleProcess();
+      if (sample == null) return;
+      final utime = sample.utime;
+      final stime = sample.stime;
+      if (utime != null && stime != null) {
+        final now = sample.at;
+        if (_lastUtime != null && _lastStime != null && _lastSampleAt != null) {
+          final deltaTicks = (utime + stime) - (_lastUtime! + _lastStime!);
+          final deltaSec = now.difference(_lastSampleAt!).inMicroseconds / 1e6;
+          if (deltaSec > 0) {
+            cpuPercent = (deltaTicks / _clockTicksPerSec) / deltaSec * 100;
+          }
         }
+        _lastUtime = utime;
+        _lastStime = stime;
+        _lastSampleAt = now;
       }
-      _lastUtime = utime;
-      _lastStime = stime;
-      _lastSampleAt = now;
-
-      final statusRaw = await File('/proc/self/status').readAsString();
-      final match = RegExp(r'VmRSS:\s+(\d+) kB').firstMatch(statusRaw);
-      if (match != null) rssKb = int.parse(match.group(1)!);
+      final rss = sample.rssKb;
+      if (rss != null) rssKb = rss;
     } catch (_) {
       // best-effort — must never bring down the debug overlay.
     }

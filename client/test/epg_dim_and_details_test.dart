@@ -13,6 +13,7 @@ import 'package:client/ui/form_factor.dart';
 import 'package:client/ui/guide_metrics.dart';
 import 'package:client/ui/ui_scale.dart';
 import 'package:client/widgets/epg_overlay.dart';
+import 'package:client/platform/io/sqlite_schedule_cache.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -30,7 +31,7 @@ void main() {
   tearDown(() => ClientFormFactorState.notifier.value = ClientFormFactor.tv);
 
   ScheduleCache seed({String? channelLogo, bool withBackdrop = false}) {
-    final cache = ScheduleCache.inMemory(clock: () => now);
+    final cache = SqliteScheduleCache.inMemory(clock: () => now);
     cache.replaceChannels([
       for (var i = 0; i < channels.length; i++)
         i == 0 && channelLogo != null
@@ -192,7 +193,7 @@ void main() {
     // The cell stands for airtime, and the clip inside it is five seconds of an
     // ident: its codec, its year and its score describe the filler, not what the
     // channel is doing. Only the length of the block is real.
-    final cache = ScheduleCache.inMemory(clock: () => now);
+    final cache = SqliteScheduleCache.inMemory(clock: () => now);
     cache.replaceChannels(channels);
     EpgEntry filler(String channel, int n) => EpgEntry(
       id: '$channel-f$n',

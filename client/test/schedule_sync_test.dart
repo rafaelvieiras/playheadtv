@@ -11,10 +11,11 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:client/cache/art_cache.dart';
+import 'package:client/platform/io/file_art_cache.dart';
 import 'package:client/cache/schedule_cache.dart';
 import 'package:client/cache/schedule_sync.dart';
 import 'package:client/playhead_api.dart';
+import 'package:client/platform/io/sqlite_schedule_cache.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -161,7 +162,7 @@ void main() {
 
   setUp(() {
     backend = _FakeBackend(initial());
-    cache = ScheduleCache.inMemory(clock: () => _now);
+    cache = SqliteScheduleCache.inMemory(clock: () => _now);
     syncer = ScheduleSyncer(
       api: PlayheadApi(baseUrl: 'http://backend.test', deviceToken: 'tok', client: backend.client),
       cache: cache,
@@ -247,7 +248,7 @@ void main() {
     // first download ended and never rolled forward (every channel blank past
     // that hour, on a box two days old).
     var clock = _now;
-    final small = ScheduleCache.inMemory(clock: () => clock, clientLimit: const Duration(hours: 2));
+    final small = SqliteScheduleCache.inMemory(clock: () => clock, clientLimit: const Duration(hours: 2));
     final smallSyncer = ScheduleSyncer(
       api: PlayheadApi(baseUrl: 'http://backend.test', deviceToken: 'tok', client: backend.client),
       cache: small,
@@ -292,7 +293,7 @@ void main() {
     // channel really holds and ask for the band again; otherwise the guide
     // stays blank from that hour on forever.
     var clock = _now;
-    final small = ScheduleCache.inMemory(clock: () => clock, clientLimit: const Duration(hours: 2));
+    final small = SqliteScheduleCache.inMemory(clock: () => clock, clientLimit: const Duration(hours: 2));
     final smallSyncer = ScheduleSyncer(
       api: PlayheadApi(baseUrl: 'http://backend.test', deviceToken: 'tok', client: backend.client),
       cache: small,
@@ -382,7 +383,7 @@ void main() {
     // that actually arrived. The rows are in hand here — they must be used.
     final dir = await Directory.systemTemp.createTemp('ptv-art');
     addTearDown(() => dir.delete(recursive: true));
-    final art = ArtCache(dir: dir, client: MockClient((_) async => http.Response('no', 404)), clock: () => _now);
+    final art = FileArtCache(dir: dir, client: MockClient((_) async => http.Response('no', 404)), clock: () => _now);
     final asked = <String>[];
     final withArt = ScheduleSyncer(
       api: PlayheadApi(baseUrl: 'http://backend.test', deviceToken: 'tok', client: backend.client),

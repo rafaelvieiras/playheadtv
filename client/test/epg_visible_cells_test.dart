@@ -12,6 +12,7 @@ import 'package:client/services/animation_settings.dart';
 import 'package:client/ui/form_factor.dart';
 import 'package:client/ui/ui_scale.dart';
 import 'package:client/widgets/epg_overlay.dart';
+import 'package:client/platform/io/sqlite_schedule_cache.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -32,7 +33,7 @@ void main() {
   tearDown(() => ClientFormFactorState.notifier.value = ClientFormFactor.tv);
 
   ScheduleCache seed() {
-    final cache = ScheduleCache.inMemory(clock: () => now);
+    final cache = SqliteScheduleCache.inMemory(clock: () => now);
     cache.replaceChannels(channels);
     EpgEntry at(String channel, int n, Duration from, Duration length) => EpgEntry(
       id: '$channel-$n',

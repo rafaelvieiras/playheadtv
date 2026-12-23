@@ -5,6 +5,7 @@ import 'package:client/services/animation_settings.dart';
 import 'package:client/ui/form_factor.dart';
 import 'package:client/ui/ui_scale.dart';
 import 'package:client/widgets/epg_overlay.dart';
+import 'package:client/platform/io/sqlite_schedule_cache.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -32,7 +33,7 @@ void main() {
   });
 
   testWidgets('the guide parses the window it draws, not every channel whole', (tester) async {
-    final cache = ScheduleCache.inMemory(
+    final cache = SqliteScheduleCache.inMemory(
       clock: () => now,
       clientLimit: const Duration(hours: 49),
     )..replaceChannels(channels);

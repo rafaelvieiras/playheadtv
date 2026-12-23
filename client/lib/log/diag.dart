@@ -30,12 +30,13 @@
 import 'dart:async';
 import 'dart:collection';
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/scheduler.dart';
 
+import '../platform/platform.dart';
 import 'log.dart';
+import 'session_marker.dart';
 
 /// Diagnostics are on unless the build turns them off: an install that cannot
 /// be debugged is exactly the one that needs them. The cost is bounded by
@@ -231,7 +232,7 @@ class Diag {
   static Timer? _heartbeat;
   static Timer? _markerTimer;
   static FreezeWatch? _freeze;
-  static Directory? _dir;
+  static SessionMarker? _marker;
   static String _version = 'unknown';
   static bool _running = false;
 
@@ -270,18 +271,18 @@ class Diag {
   /// Starts the diagnostics for this run: session marker, sampler, watchdog.
   /// Safe to call twice (the second call is a no-op).
   ///
-  /// [directory] is where the session marker lives — the same place as the log,
+  /// [marker] is where the session marker lives — the same place as the log,
   /// so one `adb pull` takes both. Null keeps the marker out of disk (a run with
   /// nowhere to write still samples and logs).
   static Future<void> start({
     required String version,
-    Directory? directory,
+    SessionMarker? marker,
     SchedulerBinding? binding,
   }) async {
     if (!diagEnabled || _running) return;
     _running = true;
     _version = version;
-    _dir = directory;
+    _marker = marker;
     // A run starts in the foreground, whatever the previous one left behind.
     _background = false;
     if (!_wall.isRunning) _wall.start();
@@ -322,8 +323,7 @@ class Diag {
       // Nothing that was already writing may land after this point.
       _markerGeneration++;
       try {
-        final marker = _markerFile;
-        if (marker != null && marker.existsSync()) marker.deleteSync();
+        _marker?.remove();
       } catch (_) {}
     }
   }
@@ -388,7 +388,7 @@ class Diag {
       _frames = _jankFrames = _worstBuildMs = _worstRasterMs = 0;
       _worstFrameMs = 0;
       if (_sampleNo % 10 == 0) {
-        _rssMb = ProcessInfo.currentRss ~/ (1024 * 1024);
+        _rssMb = (Platforms.current.currentRssBytes() ?? 0) ~/ (1024 * 1024);
         // A live stream that only carries problems looks dead while the app is
         // healthy, which is exactly when nobody can tell whether the mirror is
         // even connected. One compact line every ten seconds answers that.
@@ -625,12 +625,6 @@ class Diag {
   // ---------------------------------------------------------------------------
   // Session marker
 
-  static File? get _markerFile {
-    final dir = _dir;
-    if (dir == null) return null;
-    return File('${dir.path}/session.json');
-  }
-
   /// What the marker says. Read only on the write path so a slow store costs
   /// nothing until the write itself.
   static Map<String, Object?> _markerData() => <String, Object?>{
@@ -645,22 +639,12 @@ class Diag {
         'context': _context,
       };
 
-  static bool _markerDirReady = false;
-  static String? _markerDirPath;
   static bool _markerBusy = false;
 
   /// Bumped by every stop, so a renewal that was already in flight when the run
   /// closed drops its file instead of recreating the marker the stop just
   /// removed (which the next start would read as a run that was killed).
   static int _markerGeneration = 0;
-
-  static void _ensureMarkerDir(File file) {
-    final path = file.parent.path;
-    if (_markerDirReady && _markerDirPath == path) return;
-    file.parent.createSync(recursive: true);
-    _markerDirReady = true;
-    _markerDirPath = path;
-  }
 
   /// Renews the marker without holding the isolate. A renewal that is still in
   /// flight when the next one comes due is dropped instead of queued: the file
@@ -671,20 +655,13 @@ class Diag {
   }
 
   static Future<void> _writeMarkerAsync() async {
-    final file = _markerFile;
-    if (file == null || _markerBusy) return;
+    final marker = _marker;
+    if (marker == null || _markerBusy) return;
     _markerBusy = true;
     final started = _wall.elapsedMilliseconds;
     final generation = _markerGeneration;
-    final tmp = File('${file.path}.tmp');
     try {
-      _ensureMarkerDir(file);
-      await tmp.writeAsString(jsonEncode(_markerData()));
-      if (generation != _markerGeneration) {
-        await tmp.delete();
-        return;
-      }
-      await tmp.rename(file.path);
+      await marker.write(jsonEncode(_markerData()), current: () => generation == _markerGeneration);
       final took = _wall.elapsedMilliseconds - started;
       if (took >= markerWarnMs) {
         Log.warn('diag', 'the session marker took ${took}ms to write');
@@ -698,11 +675,10 @@ class Diag {
   /// The blocking renewal, for the two moments where the process may not get
   /// another turn: starting up and going to the background.
   static void _writeMarkerNow() {
-    final file = _markerFile;
-    if (file == null) return;
+    final marker = _marker;
+    if (marker == null) return;
     try {
-      _ensureMarkerDir(file);
-      writeAtomicSync(file, jsonEncode(_markerData()));
+      marker.writeNow(jsonEncode(_markerData()));
     } catch (_) {}
   }
 
@@ -714,10 +690,12 @@ class Diag {
   /// from the platform never carries.
   static Future<void> _readPreviousSession() async {
     _openedAt = DateTime.now().toUtc().toIso8601String();
-    final file = _markerFile;
-    if (file == null || !file.existsSync()) return;
+    final marker = _marker;
+    if (marker == null) return;
     try {
-      final decoded = jsonDecode(file.readAsStringSync());
+      final raw = marker.takePrevious();
+      if (raw == null) return;
+      final decoded = jsonDecode(raw);
       if (decoded is! Map) return;
       final version = decoded['version'];
       final renewed = decoded['renewed_at'];
@@ -736,29 +714,9 @@ class Diag {
         Log.warn('diag', 'ended while in the foreground (killed, ANR or power loss): $line');
       }
     } catch (_) {
-    } finally {
-      try {
-        file.deleteSync();
-      } catch (_) {}
     }
   }
 }
 
 /// The trail hook the logger calls to attach recent events to an error line.
 typedef LogTrailProvider = List<String> Function();
-
-/// The blocking atomic write, for the two moments that cannot wait: starting up
-/// and going to the background. Writes through a temporary file and renames, so a
-/// run that dies mid-write leaves the previous marker intact instead of half of
-/// one.
-///
-/// The asynchronous form lives in the diagnostics: on Android the marker sits on
-/// the external store (`/sdcard/Android/data/...`, FUSE), where the synchronous
-/// write measured about 900 ms on a television box — once every ten seconds, on
-/// the UI isolate, which the viewer sees as the picture stopping while the sound
-/// goes on.
-void writeAtomicSync(File target, String contents) {
-  final tmp = File('${target.path}.tmp');
-  tmp.writeAsStringSync(contents);
-  tmp.renameSync(target.path);
-}

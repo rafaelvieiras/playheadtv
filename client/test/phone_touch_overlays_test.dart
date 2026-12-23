@@ -20,6 +20,7 @@ import 'package:client/widgets/dimmer_level_dialog.dart';
 import 'package:client/widgets/plugin_source_settings_dialog.dart';
 import 'package:client/widgets/track_selector_overlay.dart';
 import 'package:client/widgets/update_overlay.dart';
+import 'package:client/update/download_io.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -197,7 +198,7 @@ void main() {
       UpdateNotices.overrideForTest(UpdateNoticeEnvironment(
         runningVersion: '1.0.0',
         kind: InstallKind.tarball,
-        stateFile: null,
+        readState: null,
         releaseSource: _FixedSource(),
         autoUpdate: () => true,
         startDelay: Duration.zero,
@@ -232,7 +233,7 @@ void main() {
   });
 }
 
-class _FixedSource implements ReleaseSource {
+class _FixedSource implements ReleaseDownloader {
   @override
   Future<ReleaseInfo?> latestStable() async {
     final url = Uri.parse('https://releases.example.test/x');

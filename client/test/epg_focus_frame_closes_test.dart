@@ -1,11 +1,11 @@
 import 'dart:ui' as ui;
 import 'guide_paint_probe.dart';
-import 'package:client/cache/schedule_cache.dart';
 import 'package:client/playhead_api.dart';
 import 'package:client/services/animation_settings.dart';
 import 'package:client/ui/form_factor.dart';
 import 'package:client/ui/ui_scale.dart';
 import 'package:client/widgets/epg_overlay.dart';
+import 'package:client/platform/io/sqlite_schedule_cache.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -36,7 +36,7 @@ void main() {
   });
 
   testWidgets('the focus frame closes on the right side', (tester) async {
-    final cache = ScheduleCache.inMemory(clock: () => now)
+    final cache = SqliteScheduleCache.inMemory(clock: () => now)
       ..replaceChannels(channels);
     cache.applySnapshot({
       ch: [
@@ -169,7 +169,7 @@ void main() {
     // behind and lands inside the cell. On the box (2026-12-09) the last program
     // of a row showed the frame closing a quarter of the way into it.
     final films = [PlayheadChannel(id: 'long', number: 2, name: 'Films')];
-    final cache = ScheduleCache.inMemory(clock: () => now)
+    final cache = SqliteScheduleCache.inMemory(clock: () => now)
       ..replaceChannels(films);
     EpgEntry entry(String id, String title, int startMin, int endMin) => EpgEntry(
       id: id,

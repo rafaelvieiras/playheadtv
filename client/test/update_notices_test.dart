@@ -8,6 +8,7 @@ import 'package:client/update/install_layout.dart';
 import 'package:client/update/semver.dart';
 import 'package:client/update/update_banner.dart';
 import 'package:client/update/update_notices.dart';
+import 'package:client/platform/io/update_state_io.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/update_fakes.dart';
@@ -169,7 +170,7 @@ void main() {
           environment: UpdateNoticeEnvironment(
             runningVersion: running,
             kind: kind,
-            stateFile: stateFile,
+            readState: () => readUpdateState(stateFile),
             releaseSource: withSource ? server : null,
             autoUpdate: () => auto,
             bannerDuration: bannerFor,
@@ -341,7 +342,7 @@ void main() {
       );
       expect(timer, isNotNull);
       await Future<void>.delayed(const Duration(milliseconds: 200));
-      expect(UpdateState.read(state).pending!.confirmed, isTrue);
+      expect(readUpdateState(state).pending!.confirmed, isTrue);
     });
   });
 }

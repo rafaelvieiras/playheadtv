@@ -3,6 +3,7 @@
 // One real app boot.
 import 'package:client/main.dart';
 import 'package:client/services/screen_awake.dart';
+import 'package:client/platform/io/io_services.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';

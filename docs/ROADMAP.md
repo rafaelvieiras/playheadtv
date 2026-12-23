@@ -1231,6 +1231,23 @@ actionable checklist.
 - [ ] iOS/tvOS — deferred, no official Flutter tvOS support (community fork
       only, no WebView). Revisit later.
 
+## Web client (issue #188)
+
+One Dart codebase for the native clients and a browser, with the platform edges
+behind ports (rationale: `ARCHITECTURE.md` "Client platform ports").
+
+- [x] Phase 1 — platform ports for the native edges, a composition root, test
+      fakes and the boundary guard in CI (#189).
+- [ ] Phase 2 — schedule store behind `ScheduleCache` with an IndexedDB
+      implementation for the web (#190); platform services on the web (#191);
+      web video engine over `<video>`/MSE with a browser capability probe
+      (#192).
+- [ ] Phase 3 — backend browser access: same origin or CORS, bearer auth (#193).
+- [ ] Phase 4 — Flutter web target: build, PWA shell, keyboard input and CI
+      (#194).
+- [ ] Phase 5 — web playback parity: what plays, what is skipped, how the pool
+      behaves in a browser (#195).
+
 ## Releases and deployment
 
 Design: `ARCHITECTURE.md` "Releases and updates"; procedures: `RELEASING.md` and

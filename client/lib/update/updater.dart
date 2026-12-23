@@ -22,6 +22,8 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 
+import '../platform/io/update_state_io.dart';
+import 'download_io.dart';
 import 'install_layout.dart';
 import 'install_target.dart';
 import 'release_source.dart';
@@ -114,7 +116,7 @@ class UpdateResult {
 
 class Updater {
   final UpdateTarget target;
-  final ReleaseSource source;
+  final ReleaseDownloader source;
   final UpdateVerifier verifier;
   final UpdateSettings settings;
   final DateTime Function() now;
@@ -187,7 +189,7 @@ class Updater {
   // ---- pending update ----
 
   _Resolution _resolvePending() {
-    final state = UpdateState.read(target.stateFile);
+    final state = readUpdateState(target.stateFile);
     final pending = state.pending;
     if (pending == null) return const _Resolution();
 
@@ -246,7 +248,7 @@ class Updater {
     }
     final version = release.version;
     final notes = sanitizeNotes(release.notes);
-    final state = UpdateState.read(target.stateFile);
+    final state = readUpdateState(target.stateFile);
     if (state.failed.contains(version.toString())) {
       return UpdateResult(UpdateOutcome.upToDate, '$version was rolled back earlier, not offered again');
     }
@@ -373,7 +375,7 @@ void confirmPendingHealthy(InstallLayout layout, SemVer runningVersion) =>
 
 /// [confirmPendingHealthy] for any install kind: all it needs is the state file.
 void confirmPendingHealthyAt(File stateFile, SemVer runningVersion) {
-  final state = UpdateState.read(stateFile);
+  final state = readUpdateState(stateFile);
   final pending = state.pending;
   if (pending == null || pending.confirmed || pending.version != runningVersion.toString()) return;
   state.copyWith(pending: pending.confirm()).write(stateFile);

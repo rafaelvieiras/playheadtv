@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:client/log/diag.dart';
 import 'package:client/log/log.dart';
+import 'package:client/platform/io/file_session_marker.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -98,13 +99,13 @@ void main() {
     });
 
     test('a clean stop removes the marker, so the next start says nothing', () async {
-      await Diag.start(version: '9.9.9', directory: dir);
+      await Diag.start(version: '9.9.9', marker: FileSessionMarker(dir));
       final marker = File('${dir.path}/session.json');
       expect(marker.existsSync(), isTrue);
       Diag.stop();
       expect(marker.existsSync(), isFalse);
       lines.clear();
-      await Diag.start(version: '9.9.9', directory: dir);
+      await Diag.start(version: '9.9.9', marker: FileSessionMarker(dir));
       expect(lines.any((l) => l.contains('previous run')), isFalse);
     });
 
@@ -122,7 +123,7 @@ void main() {
           'context': {'channel': '7 Music', 'program': 'Some film'},
         }),
       );
-      await Diag.start(version: '0.9.10', directory: dir);
+      await Diag.start(version: '0.9.10', marker: FileSessionMarker(dir));
       final line = lines.firstWhere((l) => l.contains('previous run'));
       expect(line, contains('WARN'));
       expect(line, contains('foreground'));
@@ -139,14 +140,14 @@ void main() {
           'context': <String, Object?>{},
         }),
       );
-      await Diag.start(version: '0.9.10', directory: dir);
+      await Diag.start(version: '0.9.10', marker: FileSessionMarker(dir));
       final line = lines.firstWhere((l) => l.contains('previous run'));
       expect(line, contains('INFO'));
       expect(line, isNot(contains('killed')));
     });
 
     test('lines written while the diagnostics run feed the trail, and errors carry it', () async {
-      await Diag.start(version: '9.9.9', directory: dir);
+      await Diag.start(version: '9.9.9', marker: FileSessionMarker(dir));
       Log.info('player', 'channel 7 opened');
       Log.error('player', 'media open failed');
       final trail = Log.tail(6).join('\n');
@@ -155,7 +156,7 @@ void main() {
     });
 
     test('the marker carries the context the player set', () async {
-      await Diag.start(version: '9.9.9', directory: dir);
+      await Diag.start(version: '9.9.9', marker: FileSessionMarker(dir));
       Diag.setContext('channel', '7 Music');
       Diag.markBackground();
       final marker =
@@ -165,7 +166,7 @@ void main() {
     });
 
     test('a renewal off the timer lands without the caller waiting', () async {
-      await Diag.start(version: '9.9.9', directory: dir);
+      await Diag.start(version: '9.9.9', marker: FileSessionMarker(dir));
       final marker = File('${dir.path}/session.json');
       Diag.markBackground();
       expect((jsonDecode(marker.readAsStringSync()) as Map)['state'], 'background');
@@ -181,7 +182,7 @@ void main() {
       // The store is slow enough to matter on a television box, so a renewal can
       // still be writing when the app goes away. If it renamed afterwards, the
       // next start would report a clean stop as a run that was killed.
-      await Diag.start(version: '9.9.9', directory: dir);
+      await Diag.start(version: '9.9.9', marker: FileSessionMarker(dir));
       final marker = File('${dir.path}/session.json');
       Diag.markBackground();
       Diag.markForeground();
@@ -215,7 +216,7 @@ void main() {
     testWidgets('is reported once the seconds stand', (tester) async {
       // The sound comes from the native player, so a stopped picture is what the
       // viewer hears as a freeze: no frame drawn, the stream still playing.
-      await Diag.start(version: '9.9.9', directory: dir);
+      await Diag.start(version: '9.9.9', marker: FileSessionMarker(dir));
       Diag.playback = () => const DiagPlayback(
             playing: true,
             buffering: false,

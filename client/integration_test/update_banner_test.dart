@@ -17,6 +17,7 @@ import 'package:client/update/release_source.dart';
 import 'package:client/update/semver.dart';
 import 'package:client/update/update_notices.dart';
 import 'package:client/widgets/update_overlay.dart';
+import 'package:client/update/download_io.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -28,7 +29,7 @@ import 'support/key_focus.dart';
 import 'support/video_fixture.dart';
 
 /// A release listing that always answers the given newest version.
-class _FixedSource implements ReleaseSource {
+class _FixedSource implements ReleaseDownloader {
   final String version;
   int asked = 0;
   _FixedSource(this.version);
@@ -102,7 +103,7 @@ void main() {
       UpdateNotices.overrideForTest(UpdateNoticeEnvironment(
         runningVersion: running,
         kind: InstallKind.unknown,
-        stateFile: null,
+        readState: null,
         releaseSource: source,
         autoUpdate: () => true,
         startDelay: Duration.zero,

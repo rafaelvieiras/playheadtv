@@ -10,10 +10,10 @@
 //
 // Regenerate with
 // `flutter test --update-goldens test/epg_music_cells_golden_test.dart`.
-import 'package:client/cache/schedule_cache.dart';
 import 'package:client/playhead_api.dart';
 import 'package:client/ui/ui_scale.dart';
 import 'package:client/widgets/epg_overlay.dart';
+import 'package:client/platform/io/sqlite_schedule_cache.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -28,7 +28,7 @@ void main() {
       PlayheadChannel(id: 'music', number: 501, name: 'Music Videos'),
       PlayheadChannel(id: 'talk', number: 502, name: 'Talk'),
     ];
-    final cache = ScheduleCache.inMemory(clock: () => now);
+    final cache = SqliteScheduleCache.inMemory(clock: () => now);
     addTearDown(cache.close);
     cache.replaceChannels(channels);
 

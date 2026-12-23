@@ -2686,10 +2686,73 @@ devices watching the same channel land on the same position without any
 session/state server in the loop — this is what makes the "no WebSocket"
 constraint free rather than a limitation.
 
+## Client platform ports
+
+The client has one domain and one codebase for every target (native clients
+today, a browser from roadmap issue #188): sync, EPG reads, the mosaic, channel
+switching, stream selection, the playback pool and the playout state are plain
+Dart. Only the edges that need the operating system sit behind ports
+(`lib/platform/ports.dart`), reached through `Platforms.current`
+(`lib/platform/platform.dart`, the composition root).
+
+**Why.** A second client in another language (TypeScript for a browser) would
+re-implement the rules that matter most — sync and its frontier bookkeeping, the
+window reads, stream selection, pool/crossfade — and the copies would drift.
+Abstraction is limited to the edges: `http`, `shared_preferences`, `crypto`,
+Flutter widgets and timers are used directly; no port is created without a
+second implementation (the web one) or a test fake.
+
+**Ports.** `Platform` (operating system and environment, `openScheduleStore`,
+`openArtStore`, `readConfig`, `initLogging`, `createSessionMarker`,
+`screenAwake`, `appWindow`, `appExit`, `detectDeviceIdentity`, `sampleProcess`,
+`currentRssBytes`, `createTempDir`, `perfTraceSink`, `scheduleHealthConfirmation`,
+`updateNoticeEnvironment`, `background`) plus the domain-owned seams:
+`ScheduleCache` (`lib/cache/schedule_cache.dart`: the store contract; the
+SQLite implementation is `SqliteScheduleCache` in
+`lib/platform/io/sqlite_schedule_cache.dart`, and the apply shapes are in
+`lib/cache/snapshot_apply.dart` with the SQLite apply in
+`lib/platform/io/sqlite_snapshot_apply.dart`), `ArtStore`
+(`lib/cache/art_store.dart`; `FileArtCache` on disk), `LogSink`
+(`lib/log/log_sink.dart`; `LogFile` on disk), `SessionMarker`
+(`lib/log/session_marker.dart`; `FileSessionMarker`), `BackgroundRunner`
+(`Isolate.run` on the VM, inline where there are no isolates),
+`ScreenAwake`, `AppWindow`, `AppExit`, `PlaybackCapability` (the engine probe)
+and `VideoEngine` (the video engine seam, see "Client video engine"). Where a
+platform lacks a feature the getter returns `null` (or a capability says so)
+instead of an implementation with empty methods: on the web that is no wake
+lock, no window to resize, no session marker, no perf trace file, no updater.
+
+**Composition.** `createPlatform()` in `lib/platform/platform.dart` uses a
+conditional import: `platform_io.dart` on the VM, `platform_web.dart` when
+`dart.library.js_interop` is available. `IoPlatform` wires the native
+implementations (`lib/platform/io/`: SQLite store, file art cache, file log
+sink and mobile log directory, config file, `/proc` sample, perf trace file,
+session marker, D-Bus/wakelock screen lock, method channels, update state and
+notice environment, process exit and desktop window), with `IsolateRunner` for
+off-main work. `WebPlatform` (roadmap #188 phase 1 / #189) reports the absent
+capabilities and throws `UnsupportedError` for the schedule store and art store
+until the IndexedDB store (#190) and the web video engine (#192) land; its
+selection compiles in a web build (`tool/web_platform_check.dart`). A harness or
+a domain test replaces the platform with a fake (`Platforms.install(fake)`,
+restored with `null`), the same shape as `playbackCapability` and
+`useVideoEngine`.
+
+**The boundary is enforced.** `client/test/platform_boundary_test.dart` scans
+`lib/` and fails when a file outside the platform implementation allowlist
+imports `dart:io`, `dart:ffi`, `dart:isolate`, `package:sqlite3`, `package:fvp`,
+`package:video_player*`, `package:path_provider`, `package:dbus` or a native
+implementation file (`platform_io.dart`, `platform/io/...`), and checks the
+allowlist against the files that actually import a platform package so it does
+not rot. The native video engine boundary has its own test
+(`video_engine_boundary_test.dart`). `test/platform_ports_test.dart` runs a full
+sync against `MemoryScheduleStore` (a pure in-memory `ScheduleCache`) with no
+`dart:io` import, and `test/support/memory_schedule_store.dart` is the second
+store implementation other domain tests can use.
+
 ## Client offline cache
 
 **The apply runs off the UI isolate.** Applying a snapshot
-(`SnapshotApply`, `lib/cache/snapshot_apply.dart`) is SQLite plus a `jsonEncode`
+(`SnapshotApply`, `lib/platform/io/sqlite_snapshot_apply.dart`) is SQLite plus a `jsonEncode`
 per entry, and on a TV box that held the UI isolate for 16 to 22 seconds per
 sync: the picture stopped for exactly that long while the sound kept playing (the
 player is native). Slicing it per channel, batching the rows and committing once
@@ -3578,8 +3641,13 @@ teardown).
 
 ## Client logging
 
-The client has one logger, `Log` (`lib/log/`, pure Dart: the updater CLI uses
-the same code). Call sites use `Log.error/warn/info/debug/trace(tag, message)`
+The client has one logger, `Log` (`lib/log/`, pure Dart: no file system, the
+updater CLI uses the same code). The file sink is a port: `LogFile` implements
+`LogSink` (`lib/log/log_file.dart`) and `Platforms.current.initLogging`
+(`lib/platform/platform_io.dart`) configures it from the install's log
+directory; the diagnostics' `session.json` goes through the `SessionMarker`
+port (`lib/platform/io/file_session_marker.dart` on disk). Call sites use
+`Log.error/warn/info/debug/trace(tag, message)`
 with a component tag (`player`, `preload`, `crossfade`, `gl`, `controller`,
 `sync`, `cache`, `mosaic`, `update`, ...); nothing in app code calls `print` or
 `debugPrint`.
@@ -3752,10 +3820,13 @@ The client opens in full screen by default on desktop, so a TV or console-style
 setup needs no one to maximize it and a remote has no way to.
 
 - **Seam.** `AppWindow` (`client/lib/services/app_window.dart`) is the platform
-  side, `FullScreenController` the policy over it: edge-triggered (a repeated
+  port, `FullScreenController` the policy over it: edge-triggered (a repeated
   request for the state already applied does nothing) and never throwing, so a
-  window the platform will not resize cannot stop the app. Pages never touch the
-  window; tests replace the interface (`appWindowOverride`) with a fake.
+  window the platform will not resize cannot stop the app. The native
+  implementation (`NativeAppWindow`, one method channel) lives in
+  `client/lib/platform/io/io_services.dart` and is returned by
+  `Platforms.current.appWindow`. Pages never touch the window; tests replace the
+  interface (`appWindowOverride`) with a fake.
 - **Implementation.** One method channel, `playheadtv/window`, with one method,
   `setFullScreen(bool)`. The Linux runner (`linux/runner/my_application.cc`) serves
   it with `gtk_window_fullscreen`/`gtk_window_unfullscreen`; the channel is
@@ -3787,10 +3858,13 @@ client and takes the screen back when it ends), so leaving is part of the app.
   unchanged (close the EPG, hide an armed OSD, then the mosaic): exiting is always
   one more `Back` from the mosaic, never from the player. The mosaic's
   no-channels error screen handles `Back` the same way, so it is never a dead end.
-- **Seam.** `AppExit` (`client/lib/services/app_exit.dart`) is the platform side:
-  `exit(0)` on the desktop targets, `SystemNavigator.pop()` on Android (on Android
-  TV the platform's own `Back` handling must be respected; whether the dialog
-  stays there is open until that build exists). `AppExitController` is the policy:
+- **Seam.** `AppExit` (`client/lib/services/app_exit.dart`) is the platform
+  port; the native implementation (`ProcessAppExit`, in
+  `client/lib/platform/io/io_services.dart`, returned by
+  `Platforms.current.appExit`) does `exit(0)` on the desktop targets and
+  `SystemNavigator.pop()` on Android (on Android TV the platform's own `Back`
+  handling must be respected; whether the dialog stays there is open until that
+  build exists). `AppExitController` is the policy:
   it runs the teardown steps in order, each bounded by a timeout and never allowed
   to stop the exit, then calls `terminate()`, once. Pages never call `exit()`;
   tests replace the interface (`appExitOverride`) so a suite never kills its own
@@ -4461,7 +4535,16 @@ answers 404, a missing or corrupt state file are silent, and a development build
   markers and the running binary's path): `tarball` (the launcher's
   `PLAYHEADTV_ROOT` contains the binary), `appImage` (`APPIMAGE`),
   `sandbox` (`FLATPAK_ID` or `SNAP`), `systemPackage` (a path under `/usr`,
-  `/opt`, `/snap`), else `unknown` (a source build, a manual copy).
+  `/opt`, `/snap`), else `unknown` (a source build, a manual copy). Classifying
+  the running process is native (`lib/platform/io/update_io.dart`).
+- **Reader.** `UpdateNoticeEnvironment` takes a `readState` callback and a
+  `ReleaseSource` (the listing interface in `release_source.dart`); the native
+  environment built by `lib/platform/io/update_io.dart` supplies the state file
+  (`update_state_io.dart`; the data shape is `update_state.dart`), the GitHub
+  listing and the `auto_update` setting. Downloading an asset and unpacking a
+  tarball are native (`download_io.dart`), used by the updater only. A platform
+  without an updater (the web branch) returns an environment with no state and
+  no source, so nothing is shown.
 - **Banner** (`update_banner.dart`, `update_notices.dart`): the release listing
   the updater already uses feeds it, once per start. For a newer release the
   message follows the kind: tar.gz or AppImage with auto-update on, "installs

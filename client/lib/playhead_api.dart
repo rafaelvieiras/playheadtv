@@ -7,12 +7,12 @@
 // decides how that turns into a status message for the user.
 import 'dart:async';
 import 'dart:convert';
-import 'dart:isolate';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import 'log/log.dart';
+import 'platform/platform.dart';
 import 'plugin/plugin_manifest.dart';
 import 'watermark.dart';
 
@@ -1047,7 +1047,7 @@ class PlayheadApi {
     // A whole window of every channel can be megabytes of JSON: decoded off
     // the UI isolate so it never costs a video frame (always UTF-8, whatever
     // the content type's charset says).
-    final byChannel = await Isolate.run(() => _parseEpgByChannel(utf8.decode(bytes)));
+    final byChannel = await Platforms.current.background.run(() => _parseEpgByChannel(utf8.decode(bytes)));
     return EpgSnapshot(
       etag: response.headers['etag'],
       revision: int.tryParse(response.headers['x-epg-revision'] ?? ''),

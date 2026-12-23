@@ -20,7 +20,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../playhead_api.dart';
-import 'art_cache.dart';
+import 'art_store.dart';
 import '../services/perf_trace.dart';
 import 'schedule_cache.dart';
 import 'snapshot_apply.dart';
@@ -62,7 +62,7 @@ const _maxArtFailuresInARow = 3;
 class ScheduleSyncer {
   final PlayheadApi api;
   final ScheduleCache cache;
-  final ArtCache? art;
+  final ArtStore? art;
 
   /// Builds a program poster URL from the media server's item id and tag.
   final String Function(String itemId, String tag)? artUrlOf;
@@ -423,7 +423,7 @@ class ScheduleSyncer {
   /// Completes when the poster prefetch running now (if any) is done.
   Future<void> get artIdle => _artRun ?? Future.value();
 
-  Future<void> _prefetchArt(ArtCache art, {List<EpgEntry>? arrived}) async {
+  Future<void> _prefetchArt(ArtStore art, {List<EpgEntry>? arrived}) async {
     final urls = <String>{};
     final now = cache.now().toUtc();
     for (final channel in cache.channels()) {
@@ -467,9 +467,9 @@ class ScheduleSyncer {
     var failures = 0;
     for (final url in [...backendUrls, ...urls]) {
       if (_stopped || fetched >= _maxArtPerRun || failures >= _maxArtFailuresInARow) break;
-      if (art.cached(url) != null) continue;
+      if (art.isCached(url)) continue;
       final headers = backendUrls.contains(url) ? api.authHeaders : const <String, String>{};
-      if (await art.fetch(url, headers: headers) == null) {
+      if (!await art.fetch(url, headers: headers)) {
         failures++;
       } else {
         failures = 0;

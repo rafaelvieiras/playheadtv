@@ -4,24 +4,21 @@
 // (there is no shared-state package in this app, see AGENTS.md), created on
 // first use and kept for the life of the process.
 import 'dart:async';
-import 'dart:io';
-
-import 'package:path_provider/path_provider.dart';
 
 import '../main.dart' show AppConfig, jellyfinImageUrl;
 import '../playhead_api.dart';
+import '../platform/platform.dart';
 import '../plugin/channel_filter.dart';
 import '../services/settings_service.dart';
-import 'art_cache.dart';
 import '../services/perf_trace.dart';
-import '../log/diag.dart';
+import 'art_store.dart';
 import 'schedule_cache.dart';
 import 'schedule_sync.dart';
 
 class OfflineRuntime {
   final PlayheadApi api;
   final ScheduleCache cache;
-  final ArtCache art;
+  final ArtStore art;
   final ScheduleSyncer syncer;
   final SettingsService settings;
 
@@ -67,29 +64,19 @@ class OfflineRuntime {
     BootTrace.mark('runtime:start');
     final settings = await SettingsService.create();
     BootTrace.mark('runtime:settings');
+    final platform = Platforms.current;
     final override = AppConfig.cacheDirOverride;
-    final Directory dataDir;
-    final Directory artDir;
-    if (override != null) {
-      dataDir = Directory('$override/data');
-      artDir = Directory('$override/art');
-    } else {
-      // The schedule must survive; the OS may reclaim the art folder.
-      // Two platform round trips, independent of each other: asked together.
-      final (support, cache) = await (getApplicationSupportDirectory(), getApplicationCacheDirectory()).wait;
-      dataDir = Directory('${support.path}/schedule_cache');
-      artDir = Directory('${cache.path}/art');
-    }
-    // One file per backend address: pointing the app at another backend never
+    // One store per backend address: pointing the app at another backend never
     // shows (or wipes) the schedule of the first.
+    final fileKey = artKeyFor(AppConfig.playheadBaseUrl).substring(0, 12);
+    // The schedule must survive; the OS may reclaim the art folder. Two
+    // platform round trips, independent of each other: asked together.
     BootTrace.mark('runtime:dirs');
-    final fileKey = ArtCache.keyFor(AppConfig.playheadBaseUrl).substring(0, 12);
-    final cache = Diag.track(
-      'cache.open',
-      () => ScheduleCache.open('${dataDir.path}/schedule_$fileKey.db', clientLimit: settings.cacheWindowLimit),
-    );
+    final (cache, art) = await (
+      platform.openScheduleStore(key: fileKey, clientLimit: settings.cacheWindowLimit, dirOverride: override),
+      platform.openArtStore(dirOverride: override),
+    ).wait;
     BootTrace.mark('runtime:cache_open');
-    final art = ArtCache(dir: artDir);
     final token = AppConfig.playheadDeviceToken;
     final api = PlayheadApi(baseUrl: AppConfig.playheadBaseUrl, deviceToken: token.isEmpty ? null : token);
     final syncer = ScheduleSyncer(

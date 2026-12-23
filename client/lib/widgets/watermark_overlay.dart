@@ -10,7 +10,6 @@
 // the player sets the source to null there and the mosaic does not use this
 // widget at all.
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -19,20 +18,21 @@ import '../cache/offline_runtime.dart';
 import '../ui/ui_scale.dart';
 import '../watermark.dart';
 
-/// Finds the image file of a watermark: the art cache first (the syncer
-/// prefetched it), a download otherwise. Null when it is not available.
-typedef WatermarkImageResolver = FutureOr<File?> Function(
+/// Finds the image of a watermark: the art cache first (the syncer prefetched
+/// it), a download otherwise. Null when it is not available.
+typedef WatermarkImageResolver = FutureOr<ImageProvider?> Function(
   EpgWatermark watermark,
 );
 
 /// The resolver the app uses: the shared offline runtime's art cache.
-FutureOr<File?> resolveWatermarkFromRuntime(EpgWatermark watermark) {
+FutureOr<ImageProvider?> resolveWatermarkFromRuntime(EpgWatermark watermark) {
   final runtime = OfflineRuntime.current;
   if (runtime == null) return null;
   final url = runtime.api.watermarkImageUrl(watermark.imageId);
-  final hit = runtime.art.cached(url);
+  final hit = runtime.art.cachedImage(url);
   if (hit != null) return hit;
-  return runtime.art.fetch(url, headers: runtime.api.authHeaders);
+  final art = runtime.art;
+  return art.fetch(url, headers: runtime.api.authHeaders).then((ok) => ok ? art.cachedImage(url) : null);
 }
 
 class WatermarkOverlay extends StatelessWidget {
@@ -83,23 +83,23 @@ class _WatermarkImage extends StatefulWidget {
 }
 
 class _WatermarkImageState extends State<_WatermarkImage> {
-  File? _file;
+  ImageProvider? _image;
 
   @override
   void initState() {
     super.initState();
     try {
       final result = widget.resolve(widget.watermark);
-      if (result is Future<File?>) {
+      if (result is Future<ImageProvider?>) {
         unawaited(
           result
               .then((f) {
-                if (mounted && f != null) setState(() => _file = f);
+                if (mounted && f != null) setState(() => _image = f);
               })
               .catchError((Object _) {}),
         );
       } else {
-        _file = result;
+        _image = result;
       }
     } catch (_) {
       // No watermark.
@@ -108,8 +108,8 @@ class _WatermarkImageState extends State<_WatermarkImage> {
 
   @override
   Widget build(BuildContext context) {
-    final file = _file;
-    if (file == null) return const SizedBox.shrink();
+    final image = _image;
+    if (image == null) return const SizedBox.shrink();
     final w = widget.watermark;
     return IgnorePointer(
       child: ExcludeSemantics(
@@ -133,8 +133,8 @@ class _WatermarkImageState extends State<_WatermarkImage> {
                   child: Opacity(
                     key: const Key('watermark-opacity'),
                     opacity: w.opacity,
-                    child: Image.file(
-                      file,
+                    child: Image(
+                      image: image,
                       key: const Key('watermark-image'),
                       height: height,
                       fit: BoxFit.contain,

@@ -9,6 +9,7 @@
 //    keeping the previous one beside it.
 import 'dart:io';
 
+import 'download_io.dart';
 import 'install_layout.dart';
 import 'release_source.dart';
 import 'semver.dart';

@@ -26,11 +26,13 @@
 // lib/update/pinned_keys.dart; a build with none pinned refuses to update.
 import 'dart:io';
 
-import 'package:client/config/config_file.dart';
+import 'package:client/platform/io/config_file_io.dart';
 import 'package:client/log/log.dart';
+import 'package:client/log/log_file.dart';
 import 'package:client/update/install_layout.dart';
 import 'package:client/update/install_target.dart';
 import 'package:client/update/pinned_keys.dart';
+import 'package:client/update/download_io.dart';
 import 'package:client/update/release_source.dart';
 import 'package:client/update/semver.dart';
 import 'package:client/update/updater.dart';
@@ -62,7 +64,7 @@ Future<void> main(List<String> args) async {
 
   final UpdateTarget target;
   final File? configFile;
-  Directory? logDir;
+  late Directory logDir;
   final appImagePath = _option(args, '--appimage');
   if (appImagePath != null) {
     final running = SemVer.tryParse(_option(args, '--version') ?? '');
@@ -87,14 +89,14 @@ Future<void> main(List<String> args) async {
   // otherwise).
   Log.configure(
     level: resolveLogLevel(env: env['PLAYHEADTV_LOG_LEVEL'], file: config, fallback: LogLevel.error),
-    directory: logDir,
+    sink: LogFile(logDir),
   );
   final settings = UpdateSettings.fromConfig(config, env: env);
   final repo = env['PLAYHEADTV_UPDATE_REPO'] ?? (config['update_repo'] is String ? config['update_repo'] as String : defaultUpdateRepo);
 
   final updater = Updater(
     target: target,
-    source: GithubReleaseSource(repo),
+    source: GithubReleaseDownloader(repo),
     verifier: defaultUpdateVerifier(),
     settings: settings,
     log: (m) {

@@ -5,6 +5,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:client/update/download_io.dart';
 import 'package:client/update/install_layout.dart';
 import 'package:client/update/release_source.dart';
 import 'package:client/update/semver.dart';
@@ -47,7 +48,7 @@ class FakeReleaseFiles {
   String get checksumsText => utf8.decode(checksums);
 }
 
-class FakeReleaseSource implements ReleaseSource {
+class FakeReleaseSource implements ReleaseDownloader {
   FakeReleaseFiles? latest;
   bool offline = false;
   bool failDownload = false;

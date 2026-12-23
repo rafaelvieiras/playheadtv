@@ -7,12 +7,12 @@
 // not.
 import 'guide_paint_probe.dart';
 
-import 'package:client/cache/schedule_cache.dart';
 import 'package:client/playhead_api.dart';
 import 'package:client/ui/form_factor.dart';
 import 'package:client/ui/ui_scale.dart';
 import 'package:client/widgets/epg_overlay.dart';
 import 'package:client/widgets/guide_row_painter.dart';
+import 'package:client/platform/io/sqlite_schedule_cache.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -31,7 +31,7 @@ void main() {
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
 
-    final cache = ScheduleCache.inMemory(clock: () => now);
+    final cache = SqliteScheduleCache.inMemory(clock: () => now);
     cache.replaceChannels([PlayheadChannel(id: 'c1', number: 1, name: 'One')]);
     cache.applySnapshot({
       'c1': [
@@ -103,7 +103,7 @@ void main() {
 
       final base = DateTime.utc(2030, 1, 1, 12);
       var now = base;
-      final cache = ScheduleCache.inMemory(clock: () => now);
+      final cache = SqliteScheduleCache.inMemory(clock: () => now);
       cache.replaceChannels([
         for (var i = 0; i < 8; i++)
           PlayheadChannel(id: 'c$i', number: i + 1, name: 'C$i'),
@@ -191,7 +191,7 @@ void main() {
     addTearDown(tester.view.reset);
 
     final base = DateTime.utc(2030, 1, 1, 12);
-    final cache = ScheduleCache.inMemory(clock: () => base);
+    final cache = SqliteScheduleCache.inMemory(clock: () => base);
     cache.replaceChannels([
       for (var i = 0; i < 8; i++)
         PlayheadChannel(id: 'c$i', number: i + 1, name: 'C$i'),

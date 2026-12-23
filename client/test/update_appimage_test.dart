@@ -4,11 +4,11 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:client/update/install_layout.dart';
 import 'package:client/update/install_target.dart';
 import 'package:client/update/release_source.dart';
 import 'package:client/update/semver.dart';
 import 'package:client/update/updater.dart';
+import 'package:client/platform/io/update_state_io.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -69,7 +69,7 @@ void main() {
       expect(previous().readAsBytesSync(), fakeAppImageBytes('1.0.0'), reason: 'previous kept for rollback');
       expect((appImage.statSync().mode & 0x49) != 0, isTrue, reason: 'still executable');
       expect(staging().existsSync(), isFalse);
-      final state = UpdateState.read(stateFile);
+      final state = readUpdateState(stateFile);
       expect((state.pending!.version, state.pending!.previous, state.pending!.confirmed), ('1.1.0', '1.0.0', false));
       expect(state.lastUpdate!.version, '1.1.0');
       expect(state.lastUpdate!.previous, '1.0.0');
@@ -95,7 +95,7 @@ void main() {
 
       expect(result.rolledBackFrom, '1.1.0');
       expect(installedBytes(), fakeAppImageBytes('1.0.0'));
-      final state = UpdateState.read(stateFile);
+      final state = readUpdateState(stateFile);
       expect(state.pending, isNull);
       expect(state.failed, {'1.1.0'});
       expect(state.lastUpdate, isNull, reason: 'no "updated to 1.1.0" notice for a version that was rolled back');
@@ -118,7 +118,7 @@ void main() {
       final result = await updater(running: '1.1.0').prepare();
       expect(result.rolledBackFrom, isNull);
       expect(installedBytes(), fakeAppImageBytes('1.1.0'));
-      final state = UpdateState.read(stateFile);
+      final state = readUpdateState(stateFile);
       expect(state.pending, isNull);
       expect(state.lastUpdate!.version, '1.1.0', reason: 'kept so the app can show the changelog once');
       expect(previous().existsSync(), isTrue);

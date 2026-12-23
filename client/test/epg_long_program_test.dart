@@ -19,6 +19,7 @@ import 'package:client/playhead_api.dart';
 import 'package:client/ui/form_factor.dart';
 import 'package:client/ui/ui_scale.dart';
 import 'package:client/widgets/epg_overlay.dart';
+import 'package:client/platform/io/sqlite_schedule_cache.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -42,7 +43,7 @@ void main() {
   );
 
   ScheduleCache seed() {
-    final cache = ScheduleCache.inMemory(clock: () => now);
+    final cache = SqliteScheduleCache.inMemory(clock: () => now);
     cache.replaceChannels(channels);
     EpgEntry film(String id, String title, DateTime start, DateTime end) => EpgEntry(
       id: id,
@@ -141,7 +142,7 @@ void boxCase() {
   tearDown(() => ClientFormFactorState.notifier.value = ClientFormFactor.tv);
 
   ScheduleCache seed() {
-    final cache = ScheduleCache.inMemory(clock: () => clock);
+    final cache = SqliteScheduleCache.inMemory(clock: () => clock);
     cache.replaceChannels(channels);
     EpgEntry film(String id, String title, DateTime start, DateTime end) => EpgEntry(
       id: id,
@@ -238,7 +239,7 @@ void tailCase() {
   tearDown(() => ClientFormFactorState.notifier.value = ClientFormFactor.tv);
 
   ScheduleCache seed() {
-    final cache = ScheduleCache.inMemory(clock: () => clock);
+    final cache = SqliteScheduleCache.inMemory(clock: () => clock);
     cache.replaceChannels(channels);
     EpgEntry entry(String id, String kind, String title, int start, int end) => EpgEntry(
       id: id,

@@ -3,10 +3,10 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:client/cache/schedule_cache.dart';
 import 'package:client/playhead_api.dart';
 import 'package:client/watermark.dart';
 import 'package:client/widgets/watermark_overlay.dart';
+import 'package:client/platform/io/sqlite_schedule_cache.dart';
 
 // A valid 1x1 PNG.
 final _png = base64Decode(
@@ -78,7 +78,7 @@ void main() {
   });
 
   test('the offline cache keeps an entry watermark', () {
-    final cache = ScheduleCache.inMemory(clock: () => DateTime.utc(2030, 1, 1, 12));
+    final cache = SqliteScheduleCache.inMemory(clock: () => DateTime.utc(2030, 1, 1, 12));
     addTearDown(cache.close);
     cache.replaceChannels([PlayheadChannel(id: 'c1', number: 1, name: 'One')]);
     final start = DateTime.utc(2030, 1, 1, 12);
@@ -114,7 +114,7 @@ void main() {
       await tester.pumpWidget(MaterialApp(
         home: Stack(children: [
           const Positioned.fill(child: ColoredBox(color: Colors.black)),
-          WatermarkOverlay(source: source, resolve: resolve ?? (_) => file),
+          WatermarkOverlay(source: source, resolve: resolve ?? (_) => FileImage(file)),
         ]),
       ));
       await tester.pump();
@@ -154,7 +154,7 @@ void main() {
         home: Scaffold(
           body: Stack(children: [
             const Positioned.fill(child: ColoredBox(key: Key('behind'), color: Colors.black)),
-            WatermarkOverlay(source: ValueNotifier<EpgWatermark?>(null), resolve: (_) => file),
+            WatermarkOverlay(source: ValueNotifier<EpgWatermark?>(null), resolve: (_) => FileImage(file)),
             const Positioned.fill(child: ColoredBox(key: Key('front'), color: Colors.transparent)),
           ]),
         ),
@@ -190,7 +190,7 @@ void main() {
       await tester.pumpWidget(MaterialApp(
         home: Stack(children: [
           Positioned.fill(child: GestureDetector(onTap: () => taps++, child: const ColoredBox(color: Colors.black))),
-          WatermarkOverlay(source: source, resolve: (_) => file),
+          WatermarkOverlay(source: source, resolve: (_) => FileImage(file)),
         ]),
       ));
       await tester.pump();
