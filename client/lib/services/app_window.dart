@@ -1,8 +1,6 @@
-import 'dart:io';
-
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
 import '../log/log.dart';
+import '../platform/platform.dart';
 
 /// Platform side of the application window. Kept tiny so the policy in
 /// [FullScreenController] can be unit-tested with a fake, and so a platform
@@ -15,33 +13,10 @@ abstract class AppWindow {
   Future<void> setFullScreen(bool on);
 }
 
-/// The desktop window, through one method channel (`playheadtv/window`) served
-/// by the runner (`linux/runner/my_application.cc`: `gtk_window_fullscreen` /
-/// `gtk_window_unfullscreen`). No plugin and no extra Dart dependency: the
-/// call is a single boolean. A Windows runner implements the same channel when
-/// it exists; every other platform is a silent no-op.
-class NativeAppWindow implements AppWindow {
-  const NativeAppWindow();
-
-  static const _channel = MethodChannel('playheadtv/window');
-
-  @override
-  bool get supportsFullScreen => Platform.isLinux || Platform.isWindows;
-
-  @override
-  Future<void> setFullScreen(bool on) async {
-    if (!supportsFullScreen) return;
-    try {
-      await _channel.invokeMethod<void>('setFullScreen', on);
-    } on MissingPluginException {
-      // A runner without the channel (a build that predates it): stay windowed.
-    }
-  }
-}
-
-/// Replaced by tests to keep the real window out.
+/// Replaced by tests to keep the real window out. Null uses the platform's own
+/// [AppWindow].
 @visibleForTesting
-AppWindow appWindowOverride = const NativeAppWindow();
+AppWindow? appWindowOverride;
 
 /// Policy: put the window in or out of full screen, edge-triggered (a repeated
 /// request for the state already applied does nothing) and never throwing, so a
@@ -58,11 +33,11 @@ class FullScreenController {
   bool? _applied;
   AppWindow? _appliedTo;
 
-  AppWindow get _window => _platform ?? appWindowOverride;
+  AppWindow? get _window => _platform ?? appWindowOverride ?? Platforms.current.appWindow;
 
   /// False where the window is not the app's to resize (Android): the Settings
   /// row is hidden there.
-  bool get supported => _window.supportsFullScreen;
+  bool get supported => _window?.supportsFullScreen ?? false;
 
   /// The last state applied successfully, null before the first request (or
   /// when the platform window was swapped since, as tests do).
@@ -70,7 +45,7 @@ class FullScreenController {
 
   Future<void> apply(bool on) async {
     final window = _window;
-    if (!window.supportsFullScreen || applied == on) return;
+    if (window == null || !window.supportsFullScreen || applied == on) return;
     try {
       await window.setFullScreen(on);
       _applied = on;

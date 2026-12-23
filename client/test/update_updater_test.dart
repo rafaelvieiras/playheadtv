@@ -7,6 +7,7 @@ import 'package:client/update/release_source.dart';
 import 'package:client/update/semver.dart';
 import 'package:client/update/signature.dart';
 import 'package:client/update/updater.dart';
+import 'package:client/platform/io/update_state_io.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/update_fakes.dart';
@@ -48,7 +49,7 @@ void main() {
   void expectUntouched() {
     expect(layout.installedVersion, SemVer.tryParse('1.0.0'));
     expect(layout.stagingDir.existsSync(), isFalse, reason: 'staging is cleaned up');
-    expect(UpdateState.read(layout.stateFile).pending, isNull);
+    expect(readUpdateState(layout.stateFile).pending, isNull);
   }
 
   group('update flow', () {
@@ -63,7 +64,7 @@ void main() {
       expect(layout.executableOf(SemVer.tryParse('1.1.0')!).existsSync(), isTrue);
       expect(layout.executableOf(SemVer.tryParse('1.0.0')!).existsSync(), isTrue, reason: 'previous kept for rollback');
       expect(layout.stagingDir.existsSync(), isFalse);
-      final pending = UpdateState.read(layout.stateFile).pending!;
+      final pending = readUpdateState(layout.stateFile).pending!;
       expect((pending.version, pending.previous, pending.confirmed), ('1.1.0', '1.0.0', false));
     });
 
@@ -304,7 +305,7 @@ void main() {
       expect(result.rolledBackFrom, '1.1.0');
       expect(result.inWindow, isFalse);
       expect(layout.installedVersion, SemVer.tryParse('1.0.0'));
-      expect(UpdateState.read(layout.stateFile).failed, {'1.1.0'});
+      expect(readUpdateState(layout.stateFile).failed, {'1.1.0'});
       expect(server.latestCalls, 0, reason: 'preflight never checks for a new release');
     });
 
@@ -348,7 +349,7 @@ void main() {
 
       expect(result.rolledBackFrom, '1.1.0');
       expect(layout.installedVersion, SemVer.tryParse('1.0.0'));
-      final state = UpdateState.read(layout.stateFile);
+      final state = readUpdateState(layout.stateFile);
       expect(state.pending, isNull);
       expect(state.failed, {'1.1.0'});
       expect(layout.versionDir(SemVer.tryParse('1.1.0')!).existsSync(), isFalse, reason: 'bad version removed');
@@ -387,15 +388,15 @@ void main() {
       final result = await updaterWith().prepare();
       expect(result.rolledBackFrom, isNull);
       expect(layout.installedVersion, SemVer.tryParse('1.1.0'));
-      expect(UpdateState.read(layout.stateFile).pending, isNull);
-      expect(UpdateState.read(layout.stateFile).failed, isEmpty);
+      expect(readUpdateState(layout.stateFile).pending, isNull);
+      expect(readUpdateState(layout.stateFile).failed, isEmpty);
     });
 
     test('confirming another version does not confirm the pending one', () async {
       await publish('1.1.0');
       await updaterWith().prepare();
       confirmPendingHealthy(layout, SemVer.tryParse('1.0.0')!);
-      expect(UpdateState.read(layout.stateFile).pending!.confirmed, isFalse);
+      expect(readUpdateState(layout.stateFile).pending!.confirmed, isFalse);
     });
 
     test('the disable switch still rolls back a crashed update', () async {
@@ -416,7 +417,7 @@ void main() {
       final result = await updaterWith().prepare();
       expect(result.rolledBackFrom, '1.1.0');
       expect(layout.installedVersion, SemVer.tryParse('1.1.0'), reason: 'nothing to go back to');
-      expect(UpdateState.read(layout.stateFile).pending, isNull);
+      expect(readUpdateState(layout.stateFile).pending, isNull);
     });
 
     test('a stale marker (swap never happened) is dropped, not treated as a crash', () async {
@@ -426,7 +427,7 @@ void main() {
       final result = await updaterWith().prepare();
       expect(result.rolledBackFrom, isNull);
       expect(layout.installedVersion, SemVer.tryParse('1.0.0'));
-      expect(UpdateState.read(layout.stateFile).pending, isNull);
+      expect(readUpdateState(layout.stateFile).pending, isNull);
     });
 
     test('a corrupt state file is an empty state', () async {

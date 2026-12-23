@@ -7,11 +7,11 @@
 // with a title spilling out of it, on the film channel and on every other channel
 // whose first program had already started.
 import 'guide_paint_probe.dart';
-import 'package:client/cache/schedule_cache.dart';
 import 'package:client/playhead_api.dart';
 import 'package:client/ui/form_factor.dart';
 import 'package:client/ui/ui_scale.dart';
 import 'package:client/widgets/epg_overlay.dart';
+import 'package:client/platform/io/sqlite_schedule_cache.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -29,7 +29,7 @@ void main() {
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
 
-    final cache = ScheduleCache.inMemory(clock: () => now);
+    final cache = SqliteScheduleCache.inMemory(clock: () => now);
     cache.replaceChannels([
       PlayheadChannel(id: 'film', number: 200, name: '007 24 Horas'),
       PlayheadChannel(id: 'kids', number: 108, name: 'BabyTv'),

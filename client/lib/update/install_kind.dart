@@ -4,8 +4,9 @@
 // manager or a sandbox must be updated the way it was installed.
 //
 // A pure function over environment markers and the path of the running binary,
-// so every kind is unit-tested. Pure Dart (the app and the CLI both use it).
-import 'dart:io';
+// so every kind is unit-tested. Pure Dart (the app and the CLI both use it);
+// detecting the running install's kind is the platform side
+// (`platform/io/update_io.dart`).
 
 enum InstallKind {
   /// The tar.gz user install laid out by `install.sh` and updated by the
@@ -51,19 +52,4 @@ InstallKind detectInstallKind({required Map<String, String> env, required String
     return InstallKind.systemPackage;
   }
   return InstallKind.unknown;
-}
-
-/// [detectInstallKind] for the running process. The install root is resolved
-/// through symlinks first, because the running binary's path already is.
-InstallKind detectInstallKindHere() {
-  final env = Map<String, String>.from(Platform.environment);
-  final root = env['PLAYHEADTV_ROOT'];
-  if (root != null && root.isNotEmpty) {
-    try {
-      env['PLAYHEADTV_ROOT'] = Directory(root).resolveSymbolicLinksSync();
-    } on FileSystemException {
-      // Keep the path as given.
-    }
-  }
-  return detectInstallKind(env: env, executablePath: Platform.resolvedExecutable);
 }

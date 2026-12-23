@@ -11,6 +11,21 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+### Changed
+
+- **Client: the platform edges moved behind ports, so the domain is plain
+  Dart.** Sync, EPG reads, channel switching, the playback pool and the playout
+  state no longer import `dart:io`, SQLite, `fvp`, `video_player`,
+  `path_provider` or `dbus` directly; they read `ScheduleCache`, `ArtStore`,
+  `LogSink`, `SessionMarker` and the OS services through
+  `lib/platform/ports.dart` and the composition root `Platforms.current`
+  (`lib/platform/platform_io.dart` on the native clients,
+  `lib/platform/platform_web.dart` for a browser). Native behaviour is
+  unchanged; the new `platform_boundary_test.dart` fails the suite when a domain
+  file imports a native package again, and `platform_ports_test.dart` runs a
+  full sync against an in-memory store with no disk or FFI. First phase of the
+  web client roadmap (#188, #189).
+
 ## [0.11.1] - 2026-12-15 (client)
 
 ### Fixed

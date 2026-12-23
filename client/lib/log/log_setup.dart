@@ -3,6 +3,7 @@
 import 'dart:io';
 
 import 'log.dart';
+import 'log_file.dart';
 import 'log_location.dart';
 
 /// The build's `--dart-define=PLAYHEADTV_LOG_LEVEL=`; empty when not set. A
@@ -52,12 +53,12 @@ void initLogging({
 }) {
   try {
     final level = startupLogLevel(env: env, file: file, appVersion: appVersion);
+    final dir = directory ?? logDirectory(env);
     Log.configure(
       level: level,
-      directory: directory ?? logDirectory(env),
+      sink: dir == null ? null : LogFile(dir, maxBytes: maxBytes, rotated: rotatedFiles),
       secrets: secrets,
-      maxBytes: maxBytes,
-      rotatedFiles: rotatedFiles,
+      operatingSystem: Platform.operatingSystem,
     );
     Log.info('app', 'log started: version=$appVersion level=${level.label} os=${Platform.operatingSystem}');
   } catch (_) {}

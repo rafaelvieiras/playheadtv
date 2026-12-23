@@ -5,10 +5,11 @@
 // rows, Select opens one (or flips the full screen row) and Back (Esc by
 // default) returns to the mosaic.
 import 'dart:async';
-import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+
+import '../platform/platform.dart';
 
 import '../channel_switch.dart';
 import '../input/input_action.dart';
@@ -164,7 +165,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
   // Which engine is saved, as it will apply at the next start. Settings only
   // offers the choice where there is one (Android).
-  VideoEngineKind get _savedVideoEngine => resolveVideoEngineKind(_settings?.videoEngine, isAndroid: Platform.isAndroid);
+  VideoEngineKind get _savedVideoEngine => resolveVideoEngineKind(_settings?.videoEngine, isAndroid: Platforms.current.isAndroid);
 
   void _toggleVideoEngine() {
     final settings = _settings;
@@ -606,7 +607,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     ),
                     onTap: _cycleLoudnessMaxBoost,
                   ),
-                if (_settings != null && Platform.isAndroid)
+                if (_settings != null && Platforms.current.isAndroid)
                   ListTile(
                     key: const Key('settings-video-engine-tile'),
                     leading: const Icon(AppIcons.videoEngine),

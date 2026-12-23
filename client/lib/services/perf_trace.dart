@@ -11,12 +11,11 @@
 // It only observes: no setState, nothing on the UI path but a list append.
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter/scheduler.dart';
-import 'package:path_provider/path_provider.dart';
 
 import '../log/log.dart';
+import '../platform/platform.dart';
 
 /// Mirrors every finished window to the platform console, which is the only way to
 /// read the trace on a television box: the app's support directory is private and
@@ -106,7 +105,6 @@ class PerfTrace {
 
   static _Window? _open;
   static Timer? _idle;
-  static File? _file;
 
   /// Opens window [name], closing any other one first. No-op when tracing is off.
   static void begin(String name) {
@@ -220,12 +218,7 @@ class PerfTrace {
 
   static Future<void> _appendNow(String line) async {
     try {
-      var file = _file;
-      if (file == null) {
-        final dir = await getApplicationSupportDirectory();
-        file = _file = File('${dir.path}/perf_trace.jsonl');
-      }
-      await file.writeAsString('$line\n', mode: FileMode.append);
+      await Platforms.current.perfTraceSink?.append(line);
     } catch (e) {
       Log.warn('perf', 'could not write the perf trace', error: e);
     }

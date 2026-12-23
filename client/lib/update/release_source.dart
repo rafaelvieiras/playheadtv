@@ -1,11 +1,10 @@
-// What the updater needs from the outside world, behind interfaces so the
-// whole update flow runs against a fake release server in unit tests: the
-// release listing and the file downloads (ReleaseSource), and unpacking an
-// archive (ArchiveExtractor). The real implementations are GithubReleaseSource
-// (GitHub Releases over HTTPS) and TarExtractor (the system `tar`).
+// What the client needs from the release host: the release listing and the
+// bytes of one asset, behind an interface so the flow runs against a fake
+// release server in unit tests. The real implementation is GithubReleaseSource
+// (GitHub Releases over HTTPS). Downloading an asset to a file and unpacking
+// an archive are native-only and live in `download_io.dart`.
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
@@ -65,6 +64,16 @@ class ReleaseInfo {
   });
 }
 
+/// A release host answer the client cannot use (a non-200 status).
+class ReleaseSourceException implements Exception {
+  final String message;
+  final Uri? uri;
+  const ReleaseSourceException(this.message, {this.uri});
+
+  @override
+  String toString() => uri == null ? message : '$message ($uri)';
+}
+
 /// Source of client releases.
 abstract class ReleaseSource {
   /// The newest published, non-draft, non-prerelease client release, or null
@@ -75,79 +84,38 @@ abstract class ReleaseSource {
   /// The bytes of [url] (the checksums file and its signature): the signature
   /// is checked over exactly these bytes.
   Future<List<int>> fetchBytes(Uri url);
-
-  /// Downloads [url] into [dest], replacing it.
-  Future<void> download(Uri url, File dest);
-}
-
-/// Unpacks a release package.
-abstract class ArchiveExtractor {
-  /// Extracts the gzip-compressed tar [archive] into the existing directory
-  /// [destination]; throws on failure.
-  Future<void> extract(File archive, Directory destination);
-}
-
-/// Extracts with the system `tar` (always present on a Linux desktop; GNU tar
-/// already refuses absolute and `..` member paths).
-class TarExtractor implements ArchiveExtractor {
-  const TarExtractor();
-
-  @override
-  Future<void> extract(File archive, Directory destination) async {
-    final result = await Process.run('tar', ['-xzf', archive.path, '-C', destination.path]);
-    if (result.exitCode != 0) {
-      throw FileSystemException('tar failed (${result.exitCode}): ${result.stderr}', archive.path);
-    }
-  }
 }
 
 /// GitHub Releases of one repository ("owner/name"), over HTTPS.
 class GithubReleaseSource implements ReleaseSource {
   final String repo;
-  final http.Client _client;
+  final http.Client client;
   final Duration timeout;
 
   GithubReleaseSource(this.repo, {http.Client? client, this.timeout = const Duration(seconds: 10)})
-      : _client = client ?? http.Client();
+      : client = client ?? http.Client();
 
   @override
   Future<ReleaseInfo?> latestStable() async {
     // Not /releases/latest: that returns the newest release of the whole
     // repository, which may be a backend one.
     final uri = Uri.https('api.github.com', '/repos/$repo/releases', {'per_page': '30'});
-    final response = await _client.get(uri, headers: {'Accept': 'application/vnd.github+json'}).timeout(timeout);
+    final response = await client.get(uri, headers: {'Accept': 'application/vnd.github+json'}).timeout(timeout);
     if (response.statusCode != 200) {
-      throw HttpException('releases listing answered ${response.statusCode}', uri: uri);
+      throw ReleaseSourceException('releases listing answered ${response.statusCode}', uri: uri);
     }
     return pickLatestClientRelease(jsonDecode(response.body));
   }
 
   @override
   Future<List<int>> fetchBytes(Uri url) async {
-    final response = await _client.get(url).timeout(timeout);
+    final response = await client.get(url).timeout(timeout);
     if (response.statusCode != 200) {
-      throw HttpException('$url answered ${response.statusCode}', uri: url);
+      throw ReleaseSourceException('$url answered ${response.statusCode}', uri: url);
     }
     return response.bodyBytes;
   }
 
-  @override
-  Future<void> download(Uri url, File dest) async {
-    final request = http.Request('GET', url);
-    final response = await _client.send(request).timeout(timeout);
-    if (response.statusCode != 200) {
-      throw HttpException('$url answered ${response.statusCode}', uri: url);
-    }
-    if (dest.existsSync()) dest.deleteSync();
-    final sink = dest.openWrite();
-    try {
-      // The per-chunk timeout turns a stalled connection into a failure
-      // instead of an update that never ends.
-      await sink.addStream(response.stream.timeout(timeout));
-    } finally {
-      await sink.close();
-    }
-  }
 }
 
 /// Picks the newest client release out of a decoded GitHub `releases` listing

@@ -15,13 +15,13 @@
 // key in a URL never lands on disk as a name.
 import 'dart:async';
 import 'dart:io';
-import 'dart:isolate';
 
-import 'package:crypto/crypto.dart';
+import 'package:flutter/painting.dart' show FileImage, ImageProvider;
 import 'package:http/http.dart' as http;
 
-/// Default cap of the art folder.
-const defaultArtCacheMaxBytes = 96 * 1024 * 1024;
+import '../../cache/art_store.dart';
+import '../ports.dart';
+import 'isolate_runner.dart';
 
 /// One file of the folder, as the index remembers it.
 class _Entry {
@@ -61,12 +61,14 @@ Future<List<Object?>> _scanFolder(String path) async {
   return rows;
 }
 
-class ArtCache {
+/// [ArtStore] over a folder on disk (the native clients).
+class FileArtCache implements ArtStore {
   final Directory dir;
   final int maxBytes;
   final http.Client _client;
   final Duration timeout;
   final DateTime Function() _clock;
+  final BackgroundRunner background;
 
   /// Name in the folder to what the index knows about it.
   final _entries = <String, _Entry>{};
@@ -88,16 +90,18 @@ class ArtCache {
   /// every use.
   static const persistUsedAfter = Duration(minutes: 5);
 
-  ArtCache({
+  FileArtCache({
     required this.dir,
     this.maxBytes = defaultArtCacheMaxBytes,
     http.Client? client,
     this.timeout = const Duration(seconds: 10),
     DateTime Function()? clock,
+    this.background = const IsolateRunner(),
   })  : _client = client ?? http.Client(),
         _clock = clock ?? DateTime.now;
 
-  static String keyFor(String url) => sha256.convert(url.codeUnits).toString();
+
+  static String keyFor(String url) => artKeyFor(url);
 
   String _nameFor(String url) {
     final known = _names[url];
@@ -106,16 +110,16 @@ class ArtCache {
     return _names[url] = '${keyFor(url)}.img';
   }
 
-  /// Reads the folder once. Runs in its own isolate the first time, so the scan
-  /// never lands on the UI isolate, and is never repeated afterwards.
+  /// Reads the folder once. Runs off the calling isolate the first time, so the
+  /// scan never lands on the UI isolate, and is never repeated afterwards.
   Future<void> _ensureIndex() {
     if (_ready) return Future<void>.value();
     return _indexing ??= () async {
       List<Object?> rows;
       try {
-        rows = await Isolate.run(() => _scanFolder(dir.path));
+        rows = await background.run(() => _scanFolder(dir.path));
       } catch (_) {
-        // An isolate that cannot start is not a reason to stop caching.
+        // A background run that cannot start is not a reason to stop caching.
         rows = await _scanFolder(dir.path);
       }
       for (final row in rows) {
@@ -132,7 +136,7 @@ class ArtCache {
 
   /// The cached file for [url], or null when it is not cached. Marks it as
   /// just used.
-  File? cached(String url) {
+  File? cachedFile(String url) {
     final name = _nameFor(url);
     final file = File('${dir.path}/$name');
     final entry = _entries[name];
@@ -153,12 +157,25 @@ class ArtCache {
     return file;
   }
 
+  @override
+  ImageProvider? cachedImage(String url) {
+    final file = cachedFile(url);
+    return file == null ? null : FileImage(file);
+  }
+
+  @override
+  bool isCached(String url) => cachedFile(url) != null;
+
+  @override
+  Future<bool> fetch(String url, {Map<String, String> headers = const {}}) async =>
+      await fetchFile(url, headers: headers) != null;
+
   /// Downloads [url] into the cache (or returns the cached file). Null when it
   /// cannot be fetched. Concurrent calls for one URL share one download.
   /// [headers] are sent with the request (a backend image needs the device
   /// token; they are not part of the cache key).
-  Future<File?> fetch(String url, {Map<String, String> headers = const {}}) {
-    final hit = cached(url);
+  Future<File?> fetchFile(String url, {Map<String, String> headers = const {}}) {
+    final hit = cachedFile(url);
     if (hit != null) return Future.value(hit);
     // A URL that just failed is not retried on every rebuild of a widget that
     // asks for it.
@@ -204,6 +221,7 @@ class ArtCache {
   /// Deletes the least recently used files until the folder fits [maxBytes];
   /// returns how many were deleted. Also clears leftovers of interrupted
   /// downloads, which the index drops when it is built.
+  @override
   Future<int> evict() async {
     await _ensureIndex();
     if (_entries.isEmpty) return 0;
@@ -223,6 +241,7 @@ class ArtCache {
   }
 
   /// Deletes every cached image (an explicit user action).
+  @override
   Future<void> clear() async {
     await _indexing;
     if (dir.existsSync()) await dir.delete(recursive: true);
@@ -232,5 +251,6 @@ class ArtCache {
     _indexing = null;
   }
 
+  @override
   void close() => _client.close();
 }

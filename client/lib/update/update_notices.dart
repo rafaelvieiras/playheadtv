@@ -12,19 +12,18 @@
 // corrupt state file: all silent, nothing is shown, nothing is retried in a
 // loop. The UI (widgets/update_overlay.dart) only listens to [state]; nothing
 // here touches a page's state (see the GL-texture gotcha in AGENTS.md).
+//
+// Pure Dart: where the state file lives and how it is read is the platform's
+// side (`platform/io/update_io.dart` builds this environment).
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
-import '../config/config_file.dart';
-import 'app_update.dart';
 import 'install_kind.dart';
-import 'install_layout.dart';
 import 'release_source.dart';
 import 'semver.dart';
 import 'update_banner.dart';
-import 'updater.dart';
+import 'update_state.dart';
 
 enum UpdateOverlayKind {
   /// "A newer version exists": Select dismisses the version, Back closes it.
@@ -65,8 +64,10 @@ class UpdateNoticeEnvironment {
   final String runningVersion;
   final InstallKind kind;
 
-  /// The updater's state file, or null when this install has none.
-  final File? stateFile;
+  /// Reads the updater's state (the pending marker and the last update), or
+  /// null when this install has no state file. Read on demand so a change made
+  /// while the app runs is seen.
+  final UpdateState? Function()? readState;
 
   /// The release listing; null disables the banner.
   final ReleaseSource? releaseSource;
@@ -85,29 +86,13 @@ class UpdateNoticeEnvironment {
   const UpdateNoticeEnvironment({
     required this.runningVersion,
     required this.kind,
-    required this.stateFile,
+    required this.readState,
     required this.releaseSource,
     required this.autoUpdate,
     this.bannerDuration = const Duration(seconds: 25),
     this.changelogDuration = const Duration(seconds: 90),
     this.startDelay = const Duration(seconds: 5),
   });
-
-  /// The real environment of this process.
-  factory UpdateNoticeEnvironment.system() {
-    final env = Platform.environment;
-    final config = readConfigFile(configFileLocation(env));
-    final repo = env['PLAYHEADTV_UPDATE_REPO'] ??
-        (config['update_repo'] is String ? config['update_repo'] as String : defaultUpdateRepo);
-    return UpdateNoticeEnvironment(
-      runningVersion: appVersion,
-      kind: detectInstallKindHere(),
-      stateFile: updateStateFile(env),
-      releaseSource: GithubReleaseSource(repo),
-      // Re-read each time: the config file may be edited while the app runs.
-      autoUpdate: () => UpdateSettings.fromConfig(readConfigFile(configFileLocation(env)), env: env).autoUpdate,
-    );
-  }
 }
 
 /// Decides what to show and when, and holds the answer in [state].
@@ -139,9 +124,7 @@ class UpdateNoticeController {
   }
 
   bool _showChangelog(SemVer running) {
-    final file = environment.stateFile;
-    if (file == null) return false;
-    final last = UpdateState.read(file).lastUpdate;
+    final last = environment.readState?.call()?.lastUpdate;
     if (last == null || last.version != running.toString()) return false;
     if (store.changelogShownFor == last.version) return false;
     // One-time: remembered as shown from the moment it is shown.
@@ -168,8 +151,7 @@ class UpdateNoticeController {
       return; // offline, rate limited, 404: silent
     }
     if (latest == null || _disposed) return;
-    final file = environment.stateFile;
-    final pending = file == null ? null : SemVer.tryParse(UpdateState.read(file).pending?.version ?? '');
+    final pending = SemVer.tryParse(environment.readState?.call()?.pending?.version ?? '');
     final banner = bannerFor(
       kind: environment.kind,
       autoUpdate: environment.autoUpdate(),

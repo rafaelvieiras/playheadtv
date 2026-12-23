@@ -2,6 +2,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:client/config/config_file.dart';
+import 'package:client/platform/io/config_file_io.dart';
+import 'package:client/update/download_io.dart';
+import 'package:client/platform/io/update_state_io.dart';
 import 'package:client/update/app_update.dart';
 import 'package:client/update/compat.dart';
 import 'package:client/update/install_layout.dart';
@@ -86,7 +89,7 @@ void main() {
       expect(asked!.path, '/repos/owner/repo/releases');
 
       final limited = GithubReleaseSource('owner/repo', client: MockClient((_) async => http.Response('{}', 403)));
-      expect(limited.latestStable(), throwsA(isA<HttpException>()));
+      expect(limited.latestStable(), throwsA(isA<ReleaseSourceException>()));
     });
 
     test('download writes the body, and a bad status throws', () async {
@@ -98,7 +101,7 @@ void main() {
       final dest = File('${dir.path}/f.bin');
       await src.download(Uri.parse('https://dl.example.test/ok'), dest);
       expect(dest.readAsBytesSync(), [1, 2, 3]);
-      expect(src.download(Uri.parse('https://dl.example.test/missing'), dest), throwsA(isA<HttpException>()));
+      expect(src.download(Uri.parse('https://dl.example.test/missing'), dest), throwsA(isA<ReleaseSourceException>()));
     });
   });
 
@@ -199,9 +202,9 @@ void main() {
         version: '1.1.0',
       );
       expect(timer, isNotNull);
-      expect(UpdateState.read(layout.stateFile).pending!.confirmed, isFalse);
+      expect(readUpdateState(layout.stateFile).pending!.confirmed, isFalse);
       await Future<void>.delayed(const Duration(milliseconds: 200));
-      expect(UpdateState.read(layout.stateFile).pending!.confirmed, isTrue);
+      expect(readUpdateState(layout.stateFile).pending!.confirmed, isTrue);
     });
   });
 }

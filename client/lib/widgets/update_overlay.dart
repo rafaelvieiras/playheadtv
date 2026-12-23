@@ -28,6 +28,7 @@ import 'package:flutter/services.dart';
 import '../input/input_action.dart';
 import '../services/settings_service.dart';
 import '../ui/ui_scale.dart';
+import '../platform/platform.dart';
 import '../update/update_notices.dart';
 
 /// Where the app gets its update-notice environment. Production uses the real
@@ -38,7 +39,7 @@ class UpdateNotices {
   /// Tests only; pass null to restore the real environment.
   static void overrideForTest(UpdateNoticeEnvironment? environment) => _override = environment;
 
-  static UpdateNoticeEnvironment environment() => _override ?? UpdateNoticeEnvironment.system();
+  static UpdateNoticeEnvironment environment() => _override ?? Platforms.current.updateNoticeEnvironment();
 }
 
 class UpdateOverlayHost extends StatefulWidget {

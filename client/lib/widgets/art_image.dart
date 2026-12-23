@@ -49,10 +49,10 @@ class _ArtImageState extends State<ArtImage> {
   @override
   Widget build(BuildContext context) {
     final art = OfflineRuntime.current?.art;
-    final cached = art?.cached(widget.url);
+    final cached = art?.cachedImage(widget.url);
     if (cached != null) {
-      return Image.file(
-        cached,
+      return Image(
+        image: cached,
         key: widget.imageKey,
         fit: widget.fit,
         width: widget.width,

@@ -4,6 +4,7 @@ import 'package:client/log/log.dart';
 import 'package:client/pages/settings_page.dart';
 import 'package:client/ui/ui_scale.dart';
 import 'package:client/widgets/debug_overlay.dart';
+import 'package:client/log/log_file.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -76,7 +77,7 @@ void main() {
   });
 
   testWidgets('Diagnostics shows the path and level and bundles with Select; Back leaves', (tester) async {
-    Log.configure(level: LogLevel.info, directory: dir);
+    Log.configure(level: LogLevel.info, sink: LogFile(dir));
     Log.info('test', 'a line for the bundle');
     await tester.runAsync(Log.flush);
     await pumpSettings(tester);

@@ -622,15 +622,54 @@ are what keeps the claim honest (`docs/ARCHITECTURE.md` "Admin shell").
   "Up next" line skips the same kinds. Keep the two implementations and
   their unit tests in sync.
 
+## Client platform ports (domain in plain Dart, edges behind ports)
+
+Design and rationale: `docs/ARCHITECTURE.md` "Client platform ports"; roadmap
+issue #188. What to keep in mind when touching `client/`:
+
+- The domain (sync, EPG reads, channel switch, pool/crossfade, playout state) is
+  plain Dart. What needs the OS is a port in `lib/platform/ports.dart` (plus
+  `ScheduleCache`, `ArtStore`, `LogSink`, `SessionMarker`, `ScreenAwake`,
+  `AppWindow`, `AppExit`, `PlaybackCapability`) reached through
+  `Platforms.current` (`lib/platform/platform.dart`).
+- Native implementations live in `lib/platform/platform_io.dart` and
+  `lib/platform/io/` (SQLite store, file art cache, file log sink, config file,
+  `/proc` sample, perf trace file, update state, session marker, D-Bus/wakelock,
+  method channels). The native video engines (`lib/video/{fvp,exo,mdk,controller}*`)
+  and the native update machinery (`lib/update/{app_update,download_io,install_layout,install_target,updater}.dart`)
+  plus `lib/log/{log_file,log_location,log_setup}.dart` are the rest of the
+  allowlist. `createPlatform()` selects `platform_io.dart` or `platform_web.dart`
+  (phase 1 of the web roadmap: the browser composition compiles, capabilities
+  absent, the schedule/art stores throw until #190).
+- **No domain file (`lib/` minus the allowlist) imports `dart:io`, `dart:ffi`,
+  `dart:isolate`, `package:sqlite3`, `package:fvp`, `package:video_player*`,
+  `package:path_provider` or `package:dbus`, nor a native implementation
+  (`platform_io.dart`, `platform/io/...`).** `client/test/platform_boundary_test.dart`
+  fails the suite when one does and checks the allowlist matches the files that
+  actually import a platform package; add a new native implementation file there.
+- Adding an edge: define the small port where it is consumed (`ScreenAwake`,
+  `AppWindow`, `AppExit` are the model), implement it under `lib/platform/io/`,
+  return `null` / a capability where a platform lacks it instead of empty
+  methods, add a fake for tests, and wire it in `IoPlatform` (and the web branch
+  when it exists). Do not create a port for `http`, `shared_preferences`,
+  `crypto`, Flutter widgets or timers: they are already portable.
+- Domain tests do not need disk or FFI: `Platforms.install(fake)` (restore
+  `null` in teardown), `MemoryScheduleStore` (`test/support/memory_schedule_store.dart`)
+  and `test/platform_ports_test.dart` (a full sync with the in-memory store and
+  no `dart:io` import in the file).
+- Web branch check (needs a `web/index.html`; `client/web/` arrives in #194):
+  `flutter build web --release -t tool/web_platform_check.dart --output <dir>`.
+
 ## Client offline cache (offline first, excluding the video flow)
 
 Design and rationale: `docs/ARCHITECTURE.md` "Client offline cache". What to
 keep in mind when touching `client/`:
 
 - The player, the EPG grid, the mosaic and channel switching read the local
-  SQLite cache (`lib/cache/schedule_cache.dart`) and NEVER call the backend
-  for schedule data; only `ScheduleSyncer` (`lib/cache/schedule_sync.dart`)
-  does.
+  schedule store (`ScheduleCache` in `lib/cache/schedule_cache.dart`; SQLite on
+  the native clients, `lib/platform/io/sqlite_schedule_cache.dart`) and NEVER
+  call the backend for schedule data; only `ScheduleSyncer`
+  (`lib/cache/schedule_sync.dart`) does.
 - The boot does not put anything of the sort on the way to the picture: the
   offline runtime is opened in `main()` (prewarmed, only for a configured
   install) and the first channel's plugin resolve is started before `runApp`

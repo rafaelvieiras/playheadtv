@@ -1,9 +1,8 @@
 // The device identity sent with POST /pair: a display name the approval page
-// shows and one of the backend's known platforms. Pure-ish (dart:io only for
-// the defaults) so the mapping is unit-tested with injected values.
-import 'dart:io';
-
-import 'package:flutter/services.dart';
+// shows and one of the backend's known platforms. The mapping is unit-tested
+// with injected values; the running platform's own values come from the
+// platform port.
+import '../platform/platform.dart';
 
 /// Platforms the backend's device registration accepts (internal/domain/tenant.go).
 /// A value outside this list is rejected there, so the client must map to one
@@ -21,8 +20,6 @@ const List<String> backendPlatforms = <String>[
 class DeviceIdentity {
   const DeviceIdentity._();
 
-  static const MethodChannel _channel = MethodChannel('playheadtv/device');
-
   /// Whether this is an Android TV and the hardware model name, asked of the
   /// Android side. Anything else (other platforms, a failing channel) yields a
   /// plain device with no model, so pairing never depends on it.
@@ -33,16 +30,10 @@ class DeviceIdentity {
   static bool _isTelevision = false;
 
   static Future<({bool isTv, String? model})> detect() async {
-    if (!Platform.isAndroid) return (isTv: false, model: null);
     try {
-      final info = await _channel.invokeMapMethod<String, Object?>('info');
-      final model = info?['model'];
-      final isTv = info?['tv'] == true;
-      _isTelevision = isTv;
-      return (
-        isTv: isTv,
-        model: model is String && model.isNotEmpty ? model : null,
-      );
+      final identity = await Platforms.current.detectDeviceIdentity();
+      _isTelevision = identity.isTv;
+      return identity;
     } catch (_) {
       return (isTv: false, model: null);
     }
@@ -59,7 +50,7 @@ class DeviceIdentity {
   /// runs on a TV; the client cannot detect that reliably in Dart today, so it
   /// defaults to plain android.
   static String platform({String? operatingSystem, bool isAndroidTv = false}) {
-    final os = (operatingSystem ?? Platform.operatingSystem).toLowerCase();
+    final os = (operatingSystem ?? Platforms.current.operatingSystem).toLowerCase();
     switch (os) {
       case 'linux':
         return 'linux';
@@ -92,7 +83,7 @@ class DeviceIdentity {
 
   static String _safeHostname() {
     try {
-      return Platform.localHostname;
+      return Platforms.current.hostname;
     } catch (_) {
       return '';
     }

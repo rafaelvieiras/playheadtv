@@ -20,14 +20,12 @@
 // wrong channel on top of the new channel's state.
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' show PlatformDispatcher;
 
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:path_provider/path_provider.dart';
 
 import 'video/playback_capability.dart';
 import 'video/video_engine.dart';
@@ -40,9 +38,9 @@ import 'config/config_file.dart';
 import 'config/connection_settings.dart';
 import 'log/diag.dart';
 import 'log/log.dart';
-import 'log/log_setup.dart';
-import 'update/app_update.dart';
+import 'platform/platform.dart';
 import 'update/compat.dart';
+import 'version.dart';
 import 'channel_switch.dart';
 import 'widgets/channel_banner.dart';
 import 'widgets/channel_logo.dart';
@@ -143,7 +141,7 @@ class AppConfig {
   /// directory); called once by main() before runApp. An absent or invalid
   /// file is an empty config.
   static void loadConfigFile([Map<String, String>? env]) {
-    _file = readConfigFile(configFileLocation(env ?? Platform.environment));
+    _file = Platforms.current.readConfig(env);
   }
 
   /// Sets the settings typed into the setup screen; called at boot and after a save.
@@ -237,7 +235,7 @@ class AppConfig {
   // the config file, else on. The Settings toggle, once used, wins over it.
   static bool get startFullScreenDefault => resolveBoolSetting(
     override: _startFullScreen,
-    envValue: Platform.environment['PLAYHEADTV_FULLSCREEN'],
+    envValue: Platforms.current.environment['PLAYHEADTV_FULLSCREEN'],
     file: _file,
     key: 'start_fullscreen',
     fallback: true,
@@ -247,7 +245,7 @@ class AppConfig {
   // config file. Null when neither is set: the choice saved in Settings applies,
   // else the default engine.
   static String? get videoEngineSetting {
-    final fromEnv = Platform.environment['PLAYHEADTV_VIDEO_ENGINE'];
+    final fromEnv = Platforms.current.environment['PLAYHEADTV_VIDEO_ENGINE'];
     if (fromEnv != null && fromEnv.isNotEmpty) return fromEnv;
     // A build define, so a phone or a box that has no writable config file can
     // still be pointed at another engine for a comparison.
@@ -265,7 +263,7 @@ class AppConfig {
   /// order. This exists because a machine can crash inside one decoder while
   /// the others are fine — the fix must not need a new build.
   static List<String>? videoDecodersSetting([Map<String, String>? env]) {
-    final fromEnv = (env ?? Platform.environment)['PLAYHEADTV_VIDEO_DECODERS'];
+    final fromEnv = (env ?? Platforms.current.environment)['PLAYHEADTV_VIDEO_DECODERS'];
     if (fromEnv != null) {
       final parsed = _decoderList(fromEnv);
       if (parsed != null) return parsed;
@@ -284,7 +282,7 @@ class AppConfig {
   /// workaround for mdk-sdk#179). It exists to compare the two on a machine
   /// where the workaround costs an even cadence.
   static bool? videoAvsyncSetting([Map<String, String>? env]) {
-    final fromEnv = (env ?? Platform.environment)['PLAYHEADTV_AVSYNC_AUDIO'];
+    final fromEnv = (env ?? Platforms.current.environment)['PLAYHEADTV_AVSYNC_AUDIO'];
     if (fromEnv != null) {
       final parsed = _boolValue(fromEnv);
       if (parsed != null) return parsed;
@@ -439,7 +437,7 @@ class AppConfig {
     _channelSwitchDelayDefault = channelSwitchDelay;
     _cacheDir =
         cacheDir ??
-        Directory.systemTemp.createTempSync('playheadtv_cache_').path;
+        Platforms.current.createTempDir('playheadtv_cache_');
   }
 }
 
@@ -830,39 +828,6 @@ Future<void> applyStartupFullScreen() async {
   BootTrace.mark('fullscreen:applied');
 }
 
-/// Where the log file lives on a platform with no state directory of its own.
-/// Android and iOS have no `PLAYHEADTV_ROOT` and no XDG state dir, so the log
-/// stayed in memory and died with the process — the one moment it is wanted. The
-/// app's support directory is `files/`, which `adb shell run-as` can read while
-/// the app is still running, and which survives its death on disk.
-Future<Directory?> _mobileLogDirectory() async {
-  if (!Platform.isAndroid && !Platform.isIOS) return null;
-  // On Android the support directory is private and `run-as` needs a debuggable
-  // build, so a shipped app's log could never leave the device — which is why a
-  // freeze on the box left nothing behind. The app's external files directory
-  // needs no permission, survives a restart and the adb shell can read it:
-  //   adb pull /sdcard/Android/data/<package>/files/logs
-  // Its owner is the app, so nothing else on the device writes there.
-  if (Platform.isAndroid) {
-    try {
-      final external = await getExternalStorageDirectory();
-      if (external != null) {
-        final dir = Directory('${external.path}/logs');
-        dir.createSync(recursive: true);
-        return dir;
-      }
-    } catch (e) {
-      Log.warn('app', 'no external log directory: $e');
-    }
-  }
-  try {
-    return await getApplicationSupportDirectory();
-  } catch (e) {
-    Log.warn('app', 'no log directory on this device: $e');
-    return null;
-  }
-}
-
 Future<void> main() async {
   BootTrace.mark('main');
   BootTrace.startHeartbeat();
@@ -877,19 +842,16 @@ Future<void> main() async {
     'boot',
     'settings: the first call on the preference store took ${prefsClock.elapsedMilliseconds}ms',
   );
-  initLogging(
-    env: Platform.environment,
+  await Platforms.current.initLogging(
     file: AppConfig.fileSettings,
     appVersion: appVersion,
     secrets: [AppConfig.jellyfinApiKey, AppConfig.playheadDeviceToken],
-    directory: await _mobileLogDirectory(),
   );
   BootTrace.mark('main:logging');
   _installErrorLogging();
-  _configureConsoleMirror(Log.directory);
   // Sampling, the isolate watchdog and the session marker. Started right after
   // the log exists so an early freeze is still covered.
-  unawaited(Diag.start(version: appVersion, directory: Log.directory));
+  unawaited(Diag.start(version: appVersion, marker: Platforms.current.createSessionMarker(Log.directoryPath)));
   // The offline runtime is opened before the first frame instead of while the
   // channel is being loaded: its SQLite open measured 44-892 ms (warm vs cold
   // page cache) and everything that follows reuses the same instance
@@ -927,7 +889,7 @@ Future<void> main() async {
     resolveVideoEngineKind(
       AppConfig.videoEngineSetting ??
           bootSettings.videoEngine,
-      isAndroid: Platform.isAndroid,
+      isAndroid: Platforms.current.isAndroid,
       onFallback: (reason) => Log.warn('video', 'keeping the default engine: $reason'),
     ),
   );
@@ -978,32 +940,8 @@ Future<void> main() async {
   // When the launcher started this process right after an update, confirm
   // the new version once it has stayed up for the healthy window (no-op
   // otherwise); an unconfirmed update is rolled back by the next start.
-  scheduleHealthConfirmation();
+  Platforms.current.scheduleHealthConfirmation();
   unawaited(_warnIfBackendIncompatible());
-}
-
-/// Turns the `adb logcat` mirror on when the build asks for it or when the log
-/// directory carries a `console-on` file. Off is the normal state: mirroring is
-/// real I/O on the writer's thread, and a session that nobody watches pays for
-/// nothing. Warnings, errors and the ten-second heartbeat are what a live
-/// stream carries — the full detail stays in the file.
-void _configureConsoleMirror(Directory? dir) {
-  var onFile = false;
-  if (dir != null) {
-    try {
-      onFile = File('${dir.path}/console-on').existsSync();
-    } catch (_) {}
-  }
-  if (!logPeekEnabled && !onFile) return;
-  Log.setConsoleMirror(
-    true,
-    sink: debugPrint,
-    minLevel: logPeekEnabled ? LogLevel.debug : LogLevel.warn,
-  );
-  Log.info(
-    'app',
-    'console mirror on (${logPeekEnabled ? 'peek build' : 'console-on file'})',
-  );
 }
 
 // Routes framework and uncaught errors to the log, then lets the default
@@ -1179,7 +1117,7 @@ class _InitialRouteResolverState extends State<_InitialRouteResolver> {
     final formFactor = resolveFormFactor(
       size: size,
       isTelevision: identity.isTv,
-      isMobilePlatform: Platform.isAndroid || Platform.isIOS,
+      isMobilePlatform: Platforms.current.isAndroid || Platforms.current.isIOS,
     );
     ClientFormFactorState.notifier.value = formFactor;
     Log.info(
@@ -1210,8 +1148,6 @@ class ChannelPlayerPage extends StatefulWidget {
 /// `--dart-define=PLAYHEADTV_LOG_PEEK=true` draws its last lines over the
 /// picture; without the define this widget is never built and the app behaves
 /// exactly as a release does.
-const bool logPeekEnabled = bool.fromEnvironment('PLAYHEADTV_LOG_PEEK');
-
 class _LogPeek extends StatefulWidget {
   const _LogPeek({required this.visible});
 

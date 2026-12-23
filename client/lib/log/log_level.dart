@@ -1,6 +1,10 @@
 // Log levels and the rules that pick the active one. Pure Dart (no Flutter):
 // the updater CLI uses the same names and precedence.
 
+/// The peek build records every level and mirrors it to the console, so a
+/// device whose log file is not reachable can still be read live.
+const bool logPeekEnabled = bool.fromEnvironment('PLAYHEADTV_LOG_PEEK');
+
 /// Severity, most severe first. A message is written when its level is at or
 /// above (numerically at or below) the active level.
 enum LogLevel {

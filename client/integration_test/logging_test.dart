@@ -6,6 +6,7 @@ import 'dart:io';
 
 import 'package:client/log/log.dart';
 import 'package:client/main.dart';
+import 'package:client/log/log_file.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -68,7 +69,7 @@ void main() {
     }
 
     testWidgets('at debug the lifecycle is written and carries no secret', (tester) async {
-      Log.configure(level: LogLevel.debug, directory: logDir, secrets: ['fake-test-key', deviceToken], flushDelay: const Duration(milliseconds: 50));
+      Log.configure(level: LogLevel.debug, sink: LogFile(logDir, flushDelay: const Duration(milliseconds: 50)), secrets: ['fake-test-key', deviceToken]);
       await playThroughOneTransition(tester, 95, 'LOGD');
       await tester.runAsync(Log.flush);
       final text = File('${logDir.path}/$logFileName').readAsStringSync();
@@ -89,7 +90,7 @@ void main() {
     });
 
     testWidgets('at error a healthy lifecycle writes no lifecycle lines', (tester) async {
-      Log.configure(level: LogLevel.error, directory: logDir, secrets: ['fake-test-key', deviceToken], flushDelay: const Duration(milliseconds: 50));
+      Log.configure(level: LogLevel.error, sink: LogFile(logDir, flushDelay: const Duration(milliseconds: 50)), secrets: ['fake-test-key', deviceToken]);
       await playThroughOneTransition(tester, 96, 'LOGE');
       await tester.runAsync(Log.flush);
       final file = File('${logDir.path}/$logFileName');

@@ -13,7 +13,7 @@ import '../log/log.dart';
 import '../services/settings_service.dart';
 import '../ui/ui_scale.dart';
 import '../widgets/focus_reveal.dart';
-import '../update/app_update.dart';
+import '../version.dart';
 import '../widgets/app_icons.dart';
 
 class DiagnosticsPage extends StatefulWidget {
@@ -44,7 +44,7 @@ class _DiagnosticsPageState extends State<DiagnosticsPage> {
     setState(() => _busy = false);
     final message = bundle == null
         ? 'No log file to bundle: logging to a file is not available here'
-        : 'Log bundle saved: ${bundle.path}';
+        : 'Log bundle saved: $bundle';
     messenger?.showSnackBar(
       SnackBar(key: const Key('diagnostics-toast'), content: Text(message), duration: const Duration(seconds: 6)),
     );
@@ -61,7 +61,7 @@ class _DiagnosticsPageState extends State<DiagnosticsPage> {
   Widget build(BuildContext context) => UiScaled(child: _buildPage(context));
 
   Widget _buildPage(BuildContext context) {
-    final file = Log.file;
+    final file = Log.filePath;
     return Focus(
       // Only catches Back bubbling up from a row: it must never be a traversal
       // target itself (it would take focus past the last row).
@@ -86,7 +86,7 @@ class _DiagnosticsPageState extends State<DiagnosticsPage> {
                   key: const Key('diagnostics-path-tile'),
                   leading: const Icon(AppIcons.diagnostics),
                   title: const Text('Log file'),
-                  subtitle: Text(file?.path ?? 'Not written to a file in this setup', key: const Key('diagnostics-path-value')),
+                  subtitle: Text(file ?? 'Not written to a file in this setup', key: const Key('diagnostics-path-value')),
                 ),
                 ListTile(
                   key: const Key('diagnostics-level-tile'),

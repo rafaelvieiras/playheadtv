@@ -1,6 +1,7 @@
 import 'package:client/config/config_file.dart';
 import 'package:client/services/app_window.dart';
 import 'package:client/services/settings_service.dart';
+import 'package:client/platform/io/io_services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 

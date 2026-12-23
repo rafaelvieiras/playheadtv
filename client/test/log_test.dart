@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:client/log/log.dart';
+import 'package:client/log/log_file.dart';
 import 'package:client/log/log_location.dart';
 import 'package:client/log/log_setup.dart';
 import 'package:client/log/redact.dart';
@@ -169,7 +170,7 @@ void main() {
 
   group('file', () {
     test('lines are appended and flushed', () async {
-      Log.configure(level: LogLevel.info, directory: dir);
+      Log.configure(level: LogLevel.info, sink: LogFile(dir));
       Log.info('t', 'one');
       Log.info('t', 'two');
       await Log.flush();
@@ -180,7 +181,7 @@ void main() {
     });
 
     test('rotates by size keeping the current file and two rotated ones', () async {
-      Log.configure(level: LogLevel.info, directory: dir, maxBytes: 1000);
+      Log.configure(level: LogLevel.info, sink: LogFile(dir, maxBytes: 1000));
       for (var i = 0; i < 40; i++) {
         Log.info('t', 'entry number $i ${'x' * 60}');
         await Log.flush();
@@ -196,15 +197,15 @@ void main() {
     });
 
     test('the bundle concatenates rotated files oldest first', () async {
-      Log.configure(level: LogLevel.info, directory: dir, maxBytes: 600);
+      Log.configure(level: LogLevel.info, sink: LogFile(dir, maxBytes: 600));
       for (var i = 0; i < 12; i++) {
         Log.info('t', 'entry $i ${'y' * 80}');
         await Log.flush();
       }
       final bundle = await Log.exportBundle(appVersion: '1.2.3');
       expect(bundle, isNotNull);
-      expect(bundle!.path.endsWith(logBundleName), isTrue);
-      final text = bundle.readAsStringSync();
+      expect(bundle!.endsWith(logBundleName), isTrue);
+      final text = File(bundle).readAsStringSync();
       expect(text, startsWith('# Playhead TV log bundle'));
       expect(text, contains('version: 1.2.3'));
       expect(text.indexOf('entry 10 '), lessThan(text.indexOf('entry 11 ')));
@@ -214,7 +215,7 @@ void main() {
     test('never throws on an unusable directory or odd input', () async {
       // A file where the directory should be.
       final blocker = File('${dir.path}/blocker')..writeAsStringSync('x');
-      Log.configure(level: LogLevel.trace, directory: Directory('${blocker.path}/sub'));
+      Log.configure(level: LogLevel.trace, sink: LogFile(Directory('${blocker.path}/sub')));
       Log.error('t', 'still fine');
       Log.error('t', Object(), error: _Throws(), stack: StackTrace.current);
       Log.debug('t', () => throw StateError('boom'));

@@ -22,6 +22,9 @@ import 'package:client/widgets/epg_overlay.dart';
 import 'package:client/widgets/osd_overlay.dart';
 import 'package:client/widgets/track_selector_overlay.dart';
 import 'package:client/widgets/update_overlay.dart';
+import 'package:client/platform/io/sqlite_schedule_cache.dart';
+import 'package:client/platform/io/update_state_io.dart';
+import 'package:client/update/download_io.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -41,7 +44,7 @@ Widget app(Widget home, {bool updateHost = false}) => MaterialApp(
   home: home,
 );
 
-class _FixedSource implements ReleaseSource {
+class _FixedSource implements ReleaseDownloader {
   @override
   Future<ReleaseInfo?> latestStable() async {
     final url = Uri.parse('https://releases.example.test/x');
@@ -65,7 +68,7 @@ void main() {
     final now = DateTime.utc(2030, 1, 1, 12, 10);
     final channels = [for (var i = 0; i < 7; i++) PlayheadChannel(id: 'c$i', number: i + 1, name: 'Channel ${i + 1}')];
     ScheduleCache buildCache() {
-      final cache = ScheduleCache.inMemory(clock: () => now);
+      final cache = SqliteScheduleCache.inMemory(clock: () => now);
       cache.replaceChannels(channels);
       EpgEntry program(String channel, int n, Duration from, Duration length) => EpgEntry(
         id: '$channel-$n',
@@ -221,7 +224,7 @@ void main() {
     UpdateNoticeEnvironment env({File? stateFile, ReleaseSource? source}) => UpdateNoticeEnvironment(
       runningVersion: '1.0.0',
       kind: InstallKind.tarball,
-      stateFile: stateFile,
+      readState: stateFile == null ? null : () => readUpdateState(stateFile),
       releaseSource: source,
       autoUpdate: () => true,
       startDelay: Duration.zero,

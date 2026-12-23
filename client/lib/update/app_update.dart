@@ -6,15 +6,13 @@ import 'dart:async';
 import 'dart:io';
 
 import '../log/log.dart';
+import '../version.dart';
 import 'install_layout.dart';
 import 'install_target.dart';
 import 'semver.dart';
 import 'updater.dart';
 
-/// This build's version, set by the packaging script with
-/// `--dart-define=PLAYHEADTV_CLIENT_VERSION=X.Y.Z`; a development build is
-/// "0.0.0-dev" and is never confirmed or updated.
-const appVersion = String.fromEnvironment('PLAYHEADTV_CLIENT_VERSION', defaultValue: '0.0.0-dev');
+export '../version.dart' show appVersion;
 
 /// Where the update state of the running install lives: `<root>/state.json`
 /// when the launcher started this process (`PLAYHEADTV_ROOT`), the AppImage's

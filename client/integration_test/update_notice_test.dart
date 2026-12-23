@@ -14,6 +14,7 @@ import 'package:client/update/install_kind.dart';
 import 'package:client/update/install_layout.dart';
 import 'package:client/update/update_notices.dart';
 import 'package:client/widgets/update_overlay.dart';
+import 'package:client/platform/io/update_state_io.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -74,7 +75,7 @@ void main() {
       UpdateNotices.overrideForTest(UpdateNoticeEnvironment(
         runningVersion: '1.1.0',
         kind: InstallKind.tarball,
-        stateFile: stateFile,
+        readState: () => readUpdateState(stateFile),
         releaseSource: null,
         autoUpdate: () => true,
         startDelay: Duration.zero,

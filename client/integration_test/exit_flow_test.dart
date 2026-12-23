@@ -9,6 +9,7 @@
 import 'package:client/main.dart';
 import 'package:client/services/app_exit.dart';
 import 'package:client/services/screen_awake.dart';
+import 'package:client/platform/io/io_services.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';

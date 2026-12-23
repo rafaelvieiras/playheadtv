@@ -11,8 +11,9 @@
 //
 // `current` is a symlink and is replaced with rename(2), which is atomic: at
 // every instant it names a complete version.
-import 'dart:convert';
 import 'dart:io';
+
+export 'update_state.dart';
 
 import 'semver.dart';
 
@@ -71,125 +72,5 @@ class InstallLayout {
         // Best effort: a leftover directory is harmless and retried next time.
       }
     }
-  }
-}
-
-/// The marker written when an update has been swapped in and is not yet known
-/// to work.
-class PendingUpdate {
-  final String version;
-  final String previous;
-  final DateTime startedAt;
-  final bool confirmed;
-
-  const PendingUpdate({
-    required this.version,
-    required this.previous,
-    required this.startedAt,
-    this.confirmed = false,
-  });
-
-  PendingUpdate confirm() =>
-      PendingUpdate(version: version, previous: previous, startedAt: startedAt, confirmed: true);
-
-  Map<String, Object?> toJson() => {
-        'version': version,
-        'previous': previous,
-        'started_at': startedAt.toUtc().toIso8601String(),
-        'confirmed': confirmed,
-      };
-
-  static PendingUpdate? fromJson(Object? json) {
-    if (json is! Map) return null;
-    final version = json['version'];
-    final previous = json['previous'];
-    final startedAt = DateTime.tryParse('${json['started_at']}');
-    if (version is! String || previous is! String || startedAt == null) return null;
-    return PendingUpdate(
-      version: version,
-      previous: previous,
-      startedAt: startedAt,
-      confirmed: json['confirmed'] == true,
-    );
-  }
-}
-
-/// The last successful update, kept so the app can tell the user once what
-/// changed: the version it moved from and to, and the changelog (the release
-/// body, already sanitised and truncated, plain text).
-class LastUpdate {
-  final String version;
-  final String previous;
-  final String notes;
-  final DateTime installedAt;
-
-  const LastUpdate({required this.version, required this.previous, required this.notes, required this.installedAt});
-
-  Map<String, Object?> toJson() => {
-        'version': version,
-        'previous': previous,
-        'notes': notes,
-        'installed_at': installedAt.toUtc().toIso8601String(),
-      };
-
-  static LastUpdate? fromJson(Object? json) {
-    if (json is! Map) return null;
-    final version = json['version'];
-    final previous = json['previous'];
-    final at = DateTime.tryParse('${json['installed_at']}');
-    if (version is! String || previous is! String || at == null) return null;
-    final notes = json['notes'];
-    return LastUpdate(version: version, previous: previous, notes: notes is String ? notes : '', installedAt: at);
-  }
-}
-
-/// state.json: the pending marker, the versions that were rolled back (never
-/// offered again; a newer release is tried normally) and the last update.
-class UpdateState {
-  final PendingUpdate? pending;
-  final Set<String> failed;
-  final LastUpdate? lastUpdate;
-  const UpdateState({this.pending, this.failed = const {}, this.lastUpdate});
-
-  UpdateState copyWith({
-    PendingUpdate? pending,
-    bool clearPending = false,
-    Set<String>? failed,
-    LastUpdate? lastUpdate,
-    bool clearLastUpdate = false,
-  }) =>
-      UpdateState(
-        pending: clearPending ? null : (pending ?? this.pending),
-        failed: failed ?? this.failed,
-        lastUpdate: clearLastUpdate ? null : (lastUpdate ?? this.lastUpdate),
-      );
-
-  /// Reads the state; a missing or corrupt file is an empty state (never an
-  /// error: the update machinery must not stop the app from starting).
-  static UpdateState read(File file) {
-    try {
-      final json = jsonDecode(file.readAsStringSync());
-      if (json is! Map) return const UpdateState();
-      final failed = json['failed'];
-      return UpdateState(
-        pending: PendingUpdate.fromJson(json['pending']),
-        failed: failed is List ? failed.whereType<String>().toSet() : const {},
-        lastUpdate: LastUpdate.fromJson(json['last_update']),
-      );
-    } on Object {
-      return const UpdateState();
-    }
-  }
-
-  /// Writes atomically (temp file + rename), creating the directory.
-  void write(File file) {
-    file.parent.createSync(recursive: true);
-    final tmp = File('${file.path}.tmp');
-    tmp.writeAsStringSync(jsonEncode({
-      'pending': pending?.toJson(),
-      'failed': failed.toList()..sort(),
-      'last_update': lastUpdate?.toJson(),
-    }));
-    tmp.renameSync(file.path);
   }
 }
