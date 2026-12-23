@@ -11,6 +11,23 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+### Added
+
+- **Client: the web schedule store on IndexedDB (#190).** The browser build of
+  `ScheduleCache` (`lib/platform/web/indexeddb_schedule_cache.dart`, over
+  `idb_shim`) keeps channels, entries (keyed `[channel_id, id]`, indexed by
+  `[channel_id, start_at, end_at]`), sync state and meta in IndexedDB and serves
+  the synchronous guide reads from a `ScheduleModel` in memory. An apply runs
+  on a fork and writes the net rows and requirements in one transaction before
+  the fork becomes the live copy, so a failed write keeps the previous copy; a
+  database of another schema version is recreated empty. The platform asks the
+  browser for persistent storage and falls back to the in-memory store when
+  IndexedDB cannot be opened. One contract suite runs against SQLite, against
+  IndexedDB over the in-memory factory and against Chrome's real IndexedDB
+  (CI); a 48 h, 52-channel benchmark is recorded in `docs/ARCHITECTURE.md`
+  (59,904 entries, cold fill 7.6 s, incremental 0.39 s, 6 h window read 54 µs,
+  reopen 1.85 s).
+
 ### Changed
 
 - **Client: the platform edges moved behind ports, so the domain is plain

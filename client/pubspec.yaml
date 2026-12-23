@@ -48,6 +48,8 @@ dependencies:
   # Pure-Dart QR rendering (quick-connect pairing). No native code, so it
   # works on armeabi-v7a and every other target.
   qr_flutter: ^4.1.0
+  idb_shim: ^2.11.7
+  web: ^1.1.1
 
 dev_dependencies:
   flutter_test:

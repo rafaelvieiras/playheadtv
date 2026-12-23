@@ -1238,10 +1238,14 @@ behind ports (rationale: `ARCHITECTURE.md` "Client platform ports").
 
 - [x] Phase 1 — platform ports for the native edges, a composition root, test
       fakes and the boundary guard in CI (#189).
-- [ ] Phase 2 — schedule store behind `ScheduleCache` with an IndexedDB
-      implementation for the web (#190); platform services on the web (#191);
-      web video engine over `<video>`/MSE with a browser capability probe
-      (#192).
+- [x] Phase 2a — schedule store behind `ScheduleCache` with an IndexedDB
+      implementation for the web (#190): shared contract suite (SQLite on the
+      VM, IndexedDB in Chrome), persistence request, memory fallback, measured
+      in `ARCHITECTURE.md` "Web schedule store".
+- [ ] Phase 2b — platform services on the web: log, config, identity, window,
+      updater, plugins (#191).
+- [ ] Phase 2c — web video engine over `<video>`/MSE with a browser capability
+      probe (#192).
 - [ ] Phase 3 — backend browser access: same origin or CORS, bearer auth (#193).
 - [ ] Phase 4 — Flutter web target: build, PWA shell, keyboard input and CI
       (#194).

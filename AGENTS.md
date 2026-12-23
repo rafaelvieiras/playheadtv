@@ -639,14 +639,17 @@ issue #188. What to keep in mind when touching `client/`:
   and the native update machinery (`lib/update/{app_update,download_io,install_layout,install_target,updater}.dart`)
   plus `lib/log/{log_file,log_location,log_setup}.dart` are the rest of the
   allowlist. `createPlatform()` selects `platform_io.dart` or `platform_web.dart`
-  (phase 1 of the web roadmap: the browser composition compiles, capabilities
-  absent, the schedule/art stores throw until #190).
+  (web roadmap #188: the browser composition compiles, capabilities a browser
+  lacks are absent, the schedule store is the IndexedDB implementation of #190;
+  the art store and the web video engine are still to come).
 - **No domain file (`lib/` minus the allowlist) imports `dart:io`, `dart:ffi`,
-  `dart:isolate`, `package:sqlite3`, `package:fvp`, `package:video_player*`,
-  `package:path_provider` or `package:dbus`, nor a native implementation
-  (`platform_io.dart`, `platform/io/...`).** `client/test/platform_boundary_test.dart`
-  fails the suite when one does and checks the allowlist matches the files that
-  actually import a platform package; add a new native implementation file there.
+  `dart:isolate`, `dart:js_interop`, `package:sqlite3`, `package:fvp`,
+  `package:video_player*`, `package:path_provider`, `package:dbus`,
+  `package:idb_shim` or `package:web`, nor a platform implementation
+  (`platform_io.dart`, `platform/io/...`, `platform/web/...`).**
+  `client/test/platform_boundary_test.dart` fails the suite when one does and
+  checks the allowlist matches the files that actually import a platform
+  package; add a new platform implementation file there.
 - Adding an edge: define the small port where it is consumed (`ScreenAwake`,
   `AppWindow`, `AppExit` are the model), implement it under `lib/platform/io/`,
   return `null` / a capability where a platform lacks it instead of empty
@@ -654,11 +657,34 @@ issue #188. What to keep in mind when touching `client/`:
   when it exists). Do not create a port for `http`, `shared_preferences`,
   `crypto`, Flutter widgets or timers: they are already portable.
 - Domain tests do not need disk or FFI: `Platforms.install(fake)` (restore
-  `null` in teardown), `MemoryScheduleStore` (`test/support/memory_schedule_store.dart`)
-  and `test/platform_ports_test.dart` (a full sync with the in-memory store and
-  no `dart:io` import in the file).
+  `null` in teardown), `MemoryScheduleStore`/`ScheduleModel`
+  (`lib/cache/memory_schedule_store.dart`; `test/support/memory_schedule_store.dart`
+  only re-exports it) and `test/platform_ports_test.dart` (a full sync with the
+  in-memory store and no `dart:io` import in the file).
 - Web branch check (needs a `web/index.html`; `client/web/` arrives in #194):
   `flutter build web --release -t tool/web_platform_check.dart --output <dir>`.
+- **Web schedule store (#190).** `lib/platform/web/indexeddb_schedule_cache.dart`
+  implements `ScheduleCache` over IndexedDB (`idb_shim`): schema version =
+  `scheduleCacheSchemaVersion` (a database of another version is recreated
+  empty), stores `meta`, `channels`, `entries` (keyPath `[channel_id, id]`,
+  index `by_channel_time` on `[channel_id, start_at, end_at]`), `channel_sync`;
+  all reads are answered from the in-memory `ScheduleModel`
+  (`lib/cache/memory_schedule_store.dart`, shared with `MemoryScheduleStore`,
+  which also lives there). `applySnapshotInBackground` runs the pure rules on a
+  fork, writes the net row changes and the requirements record in one
+  transaction, and only then swaps the live model (a failed write keeps the
+  previous copy). `platform_web.dart` asks for persistent storage
+  (`navigator.storage.persist()`, best effort) and falls back to
+  `MemoryScheduleStore` when IndexedDB cannot be opened.
+  The store contract lives in `test/support/schedule_store_contract.dart` and
+  runs against SQLite (`test/schedule_store_contract_sqlite_test.dart`),
+  IndexedDB on idb_shim's memory factory (`test/web_schedule_store_test.dart`)
+  and the browser's real IndexedDB (`flutter test --platform chrome
+  test/web_schedule_store_chrome_test.dart`, the CI step). The web store must
+  not import `dart:io` or be imported from domain code. Benchmark (48 h, 52
+  channels, 59.9k entries): `flutter test --platform chrome
+  test/bench/web_schedule_store_bench.dart` (numbers in
+  `docs/ARCHITECTURE.md` "Web schedule store").
 
 ## Client offline cache (offline first, excluding the video flow)
 
