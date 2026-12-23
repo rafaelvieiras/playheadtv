@@ -21,3 +21,15 @@ abstract class LogSink {
   /// The current log file, or null when there is none.
   String? get filePath;
 }
+
+/// A sink that keeps recent lines in memory instead of on disk (a browser has
+/// no log file). The diagnostics page can show the ring and copy it as a
+/// bundle, so the log is still readable when no file exists.
+abstract interface class RingLogSink implements LogSink {
+  /// The lines held, oldest first.
+  List<String> get lines;
+
+  /// The ring as one shareable text body (the same header shape as a file
+  /// bundle). Returns an empty string when there is nothing to show.
+  String bundleText({String header = ''});
+}

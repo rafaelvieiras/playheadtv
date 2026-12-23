@@ -43,6 +43,7 @@ import '../widgets/channel_logo.dart';
 import '../widgets/mosaic_frame.dart';
 import '../widgets/phone_mosaic_view.dart';
 import '../input/input_action.dart';
+import '../platform/platform.dart';
 import '../services/app_exit.dart';
 import '../services/screen_awake.dart';
 import '../services/settings_service.dart';
@@ -537,6 +538,10 @@ class _MosaicPageState extends State<MosaicPage> with WidgetsBindingObserver {
   }
 
   Future<void> _confirmExit() async {
+    // A page cannot close its own tab: the platform has no exit action, so
+    // Back on the mosaic does nothing there instead of offering a dialog that
+    // could not do what it says.
+    if (Platforms.current.appExit == null) return;
     if (_exitDialogOpen) return;
     _exitDialogOpen = true;
     final confirmed = await _askExit();

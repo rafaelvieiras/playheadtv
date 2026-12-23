@@ -685,6 +685,23 @@ issue #188. What to keep in mind when touching `client/`:
   channels, 59.9k entries): `flutter test --platform chrome
   test/bench/web_schedule_store_bench.dart` (numbers in
   `docs/ARCHITECTURE.md` "Web schedule store").
+- **Web platform services (#191).** `platform_web.dart` composes the browser
+  ports: the art cache on IndexedDB (`platform/web/indexeddb_art_store.dart`;
+  metadata is loaded on open, bytes are read by the image provider when drawn,
+  LRU cap, `MemoryArtStore` fallback), a bounded in-memory log ring
+  (`lib/log/memory_log_sink.dart`, `Log.ring`, shown by Diagnostics; the
+  browser console mirror is on), config from `lib/config/web_config.dart`
+  (localStorage `playheadtv_config` JSON plus a URL-query whitelist with type
+  coercion), the device name `browser-<8 hex>` kept in localStorage
+  `playheadtv_device_id`, and the Screen Wake Lock when `navigator.wakeLock`
+  exists. No resizable window, no in-app exit, no updater (`releaseSource` and
+  `readState` null), no process counters or log file: those are reported as
+  absent, and the UI hides the full-screen row, the mosaic exit dialog and the
+  diagnostics file bundle. The web video engine is a placeholder
+  (`lib/video/engines_web.dart`, chosen by the conditional import in
+  `video_engine.dart`) until #192, so the real client compiles and boots.
+  Chrome tests: `test/web_platform_chrome_test.dart` (CI browser step); the two
+  new web service files are in the `platform_boundary_test.dart` allowlist.
 
 ## Client offline cache (offline first, excluding the video flow)
 

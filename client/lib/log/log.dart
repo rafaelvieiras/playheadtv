@@ -78,6 +78,10 @@ class Log {
 
   static bool get consoleMirrorOn => _consoleSink != null;
 
+  /// The in-memory ring sink when the platform keeps the log that way (the
+  /// browser), else null. Diagnostics can show the ring when there is no file.
+  static RingLogSink? get ring => _sink is RingLogSink ? _sink as RingLogSink : null;
+
   /// Writes one line to the console mirror only, never to the file: the
   /// heartbeat of a live session, which would otherwise flood the file it is
   /// meant to describe.

@@ -2730,12 +2730,15 @@ sink and mobile log directory, config file, `/proc` sample, perf trace file,
 session marker, D-Bus/wakelock screen lock, method channels, update state and
 notice environment, process exit and desktop window), with `IsolateRunner` for
 off-main work. `WebPlatform` (roadmap #188) reports the absent capabilities
-(no session marker, wake lock, resizable window or updater), serves the
-schedule store from IndexedDB (#190, see "Web schedule store" below), and still
-throws `UnsupportedError` for the art store and the web video engine (#191,
-#192); its selection compiles in a web build (`tool/web_platform_check.dart`).
-A harness or a domain test replaces the platform with a fake
-(`Platforms.install(fake)`, restored with `null`), the same shape as
+(no session marker, window, exit, updater or process counters), serves the
+schedule store and the art cache from IndexedDB (#190, #191), logs to a console
+mirror and an in-memory ring, reads config from browser storage and the URL
+query, keeps a browser device name and takes the Screen Wake Lock when the
+browser offers it (see "Web platform services" below). The web video engine is
+a placeholder behind the engine selector until #192, so the real client
+compiles and boots in a browser; `tool/web_platform_check.dart` still compiles
+the port surface alone. A harness or a domain test replaces the platform with
+a fake (`Platforms.install(fake)`, restored with `null`), the same shape as
 `playbackCapability` and `useVideoEngine`.
 
 **The boundary is enforced.** `client/test/platform_boundary_test.dart` scans
@@ -2935,6 +2938,82 @@ channel's 6 h window (144 entries): **54 µs/call** average over 1,000 calls
 IndexedDB into the model): **1,853 ms**. Command: `flutter test --platform
 chrome test/bench/web_schedule_store_bench.dart` (not part of the default
 suite; the file does not end in `_test.dart`).
+
+### Web platform services (browser, #191)
+
+With the schedule store and art cache on IndexedDB, the browser composition
+serves the remaining domain ports with what a page has and reports what it
+does not:
+
+- **Log.** `MemoryLogSink` (`lib/log/memory_log_sink.dart`) keeps a bounded
+  ring (1000 lines / 128 KiB, oldest dropped) and never claims a file: the
+  browser platform configures it at the startup level (from
+  `lib/log/startup_level.dart`), mirrors every enabled line to the browser
+  console, and exposes the ring through `Log.ring` (`RingLogSink`). The
+  Diagnostics page shows "Kept in memory (browser console; no log file here)"
+  and a **Recent log** dialog with the ring text instead of the file bundle
+  action; a platform with neither file nor ring keeps the existing message and
+  action. Redaction is the logger's, so secrets never reach the ring or the
+  console.
+- **Config.** `lib/config/web_config.dart` parses the browser config:
+  localStorage `playheadtv_config` is the same JSON object a native
+  `config.json` holds, and URL query parameters add or override known keys
+  (`playhead_base_url`, `jellyfin_url`, `jellyfin_api_key`, ...), coerced to the
+  type each setting expects (bool/int/double/comma-separated list). Unknown
+  query parameters and malformed values are ignored; malformed stored JSON is
+  empty; malformed percent-encoding is ignored. Precedence is unchanged from
+  `AppConfig`: test override, build define, this browser config (query over
+  stored), then the typed connection in Settings.
+- **Identity and pairing.** `WebPlatform.hostname` is a browser name
+  `browser-<8 hex>` generated once and kept in localStorage
+  `playheadtv_device_id` (a tab has no OS hostname; the name is what the
+  approval page shows). Pairing is the existing `POST /pair` -> PIN -> poll
+  flow; on approval the connection (Jellyfin URL and key, Playhead TV URL and
+  device token) is stored through `SettingsService` / `shared_preferences`,
+  which on the web is localStorage under `flutter.connection_*`. The token is
+  read from there on the next boot and sent as `Authorization: Bearer` on API
+  calls.
+- **Screen wake / window / exit / updater.** `WebScreenAwake`
+  (`lib/platform/web/web_services.dart`) requests a `screen` wake lock only
+  when `navigator.wakeLock` exists, releases it on disable and swallows a
+  denied or background request (one shared instance, so the exit flow releases
+  the same sentinel); without the API `screenAwake` is null. A page has no
+  resizable window and cannot close its own tab, so `appWindow` and `appExit`
+  are null: the Settings full-screen row is hidden and Back on the mosaic does
+  not open the exit dialog. `updateNoticeEnvironment` has a null release
+  source and state, so no update banner or changelog shows; a new build is
+  served by the web host. There is no process sample, RSS counter, session
+  marker or performance-trace file; frame timings and Stopwatches still work
+  (web `performance.now`), and the diagnostics page shows what exists.
+- **Art cache.** `IndexedDbArtStore` (`lib/platform/web/indexeddb_art_store.dart`,
+  schema version 2, stores `meta` and `data` keyed by `artKeyFor(url)` so the
+  URL and its API key never sit in browser storage) loads only metadata at
+  open; `cachedImage` returns an `ImageProvider` that reads the bytes from
+  IndexedDB when drawn. `fetch` downloads with the caller's headers and writes
+  data and metadata in one transaction, keeps the 96 MiB LRU cap and the
+  one-minute failure cooldown, and falls back to `MemoryArtStore` when
+  IndexedDB cannot be opened.
+- **Web video engine placeholder.** `lib/video/video_engine.dart` imports
+  `engines_native.dart` on the VM and `engines_web.dart` on the web. The web
+  file provides the same engine class names as stubs: an `open` reports that
+  the browser engine lands in #192, the mosaic preview catches it and keeps its
+  placeholder, and the app boots through the server-URL / pairing flow to the
+  channel list. This is the seam #192 replaces with `<video>`/MSE.
+- **Tests and validation.** `test/web_platform_chrome_test.dart` runs in
+  Chrome over the real localStorage/URL/IndexedDB: config, browser identity
+  persistence, log ring and console mirror, capability flags and the art bytes.
+  `test/web_capabilities_test.dart` checks the Settings full-screen row is
+  hidden and Diagnostics shows the ring dialog on a browser-like platform;
+  `test/web_config_test.dart`, `test/memory_log_sink_test.dart` and
+  `test/web_art_store_test.dart` cover the pure pieces and the memory/idb
+  stores on the VM. The real client builds for the web with a temporary
+  `client/web/index.html` (`flutter build web --release`) and was driven in
+  Chromium and Firefox against a local mock backend: fresh boot reaches the
+  Server address screen; with the stored server URL it pairs through
+  `POST /pair` and `/pair/poll`, stores the device token in localStorage,
+  opens `playheadtv_schedule_*` and `playheadtv_art`, calls `/channels`,
+  `/epg/changes` and `/epg` with the bearer token and reaches the mosaic with
+  no missing-platform exception.
 
 ## Client dimmer
 

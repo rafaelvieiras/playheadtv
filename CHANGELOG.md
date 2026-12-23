@@ -27,6 +27,18 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
   (CI); a 48 h, 52-channel benchmark is recorded in `docs/ARCHITECTURE.md`
   (59,904 entries, cold fill 7.6 s, incremental 0.39 s, 6 h window read 54 µs,
   reopen 1.85 s).
+- **Client: web platform services (#191).** The browser composition now serves
+  the log (a bounded in-memory ring exposed to Diagnostics plus a console
+  mirror), config (localStorage `playheadtv_config` plus a typed URL-query
+  whitelist), device identity/pairing (a browser id kept in localStorage; the
+  pairing token lives in `shared_preferences`/localStorage), the Screen Wake
+  Lock when available, and an IndexedDB art cache with an in-memory fallback.
+  Absent capabilities are hidden: no full-screen row, no mosaic exit dialog,
+  no updater, no file bundle (Diagnostics shows the ring instead). The web
+  video engine is a placeholder until #192, so the real client compiles with
+  `flutter build web` and boots through pairing to the channel list; validated
+  in Chromium and Firefox against a local mock backend and covered by the new
+  Chrome and VM capability tests.
 
 ### Changed
 
