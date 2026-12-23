@@ -640,3 +640,13 @@ The instrument that lied is worth recording: closing the `channel_change` window
 `addPostFrameCallback` measures the *next* frame, not the picture, and on a still screen that is
 seconds away — it reported 8388 ms of "tune-in" over 1.1 s of real work. The window `_startChannel`
 already closes 400 ms after the picture is up is the honest one.
+
+### Web schedule store (IndexedDB), 2026-12-23
+
+The web client's schedule store (#190) on Chrome IndexedDB, a 48 h window over
+52 channels with 150 s entries (59,904 entries, 30.98 MB of entry JSON):
+cold fill 7,614 ms (one transaction, one-time per install); incremental refresh
+of one channel's mutable head 390 ms; guide read of a 6 h channel window 54 µs
+per call (synchronous, from the in-memory model; 144 entries returned); reopen
+1,853 ms (all entries loaded from IndexedDB). Reproduce with
+`flutter test --platform chrome test/bench/web_schedule_store_bench.dart`.

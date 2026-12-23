@@ -1,15 +1,19 @@
 // The web platform composition: the capabilities a browser has today.
 //
-// Phase 1 of the web roadmap (#188) only proves the domain compiles and the
-// composition is selectable without a native package: a browser has no
-// schedule store yet (IndexedDB is #190) and no web video engine is wired
-// here yet (#192), so asking for those throws. Everything that is legitimately
-// absent is reported as absent (no session marker, no wake lock, no window to
-// resize, no updater), never as an empty implementation of a port that does
-// not exist on this platform.
+// The schedule store is the IndexedDB implementation (#190); everything that
+// is legitimately absent in a browser is reported as absent (no session
+// marker, no wake lock, no window to resize, no updater), never as an empty
+// implementation of a port that does not exist on this platform. The art store
+// and the web video engine are not wired yet (#191, #192), so asking for them
+// throws.
 import 'dart:async';
+import 'dart:js_interop';
+
+import 'package:idb_shim/idb_browser.dart' show idbFactoryNative;
+import 'package:web/web.dart' as web;
 
 import '../cache/art_store.dart';
+import '../cache/memory_schedule_store.dart';
 import '../cache/schedule_cache.dart';
 import '../log/log.dart';
 import '../log/session_marker.dart';
@@ -20,6 +24,7 @@ import '../update/install_kind.dart';
 import '../update/update_notices.dart';
 import '../version.dart';
 import 'ports.dart';
+import 'web/indexeddb_schedule_cache.dart';
 
 class _InlineRunner implements BackgroundRunner {
   const _InlineRunner();
@@ -63,12 +68,25 @@ class WebPlatform implements Platform {
     required String key,
     required Duration clientLimit,
     String? dirOverride,
-  }) =>
-      throw UnsupportedError('the web schedule store is not implemented yet (#190)');
+  }) async {
+    unawaited(_requestPersistentStorage());
+    try {
+      return await IndexedDbScheduleCache.open(
+        factory: idbFactoryNative,
+        dbName: 'playheadtv_schedule_$key',
+        clientLimit: clientLimit,
+      );
+    } catch (e) {
+      // No IndexedDB (private mode, a browser that refuses it, a broken
+      // database): the client still works while the backend is reachable.
+      Log.warn('cache', 'IndexedDB unavailable, keeping the schedule in memory', error: e);
+      return MemoryScheduleStore(clientLimit: clientLimit);
+    }
+  }
 
   @override
   Future<ArtStore> openArtStore({String? dirOverride}) =>
-      throw UnsupportedError('the web art store is not implemented yet (#190)');
+      throw UnsupportedError('the web art store is not implemented yet (web roadmap #188)');
 
   @override
   Map<String, Object?> readConfig([Map<String, String>? env]) => const {};
@@ -123,5 +141,27 @@ class WebPlatform implements Platform {
 }
 
 bool _noAutoUpdate() => false;
+
+bool _persistenceRequested = false;
+
+/// Asks the browser to keep the site's storage (the schedule store) rather
+/// than evict it under pressure. Best effort: a denied request is logged and
+/// changes nothing — the store still works, it may just be evicted later.
+Future<void> _requestPersistentStorage() async {
+  if (_persistenceRequested) return;
+  _persistenceRequested = true;
+  try {
+    final storage = web.window.navigator.storage;
+    if ((await storage.persisted().toDart).toDart) return;
+    final granted = (await storage.persist().toDart).toDart;
+    if (granted) {
+      Log.info('cache', 'persistent browser storage granted');
+    } else {
+      Log.info('cache', 'persistent browser storage not granted; the browser may evict the guide');
+    }
+  } catch (e) {
+    Log.debug('cache', 'persistent storage request unavailable', error: e);
+  }
+}
 
 Platform createPlatform() => const WebPlatform();

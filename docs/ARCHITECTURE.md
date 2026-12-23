@@ -2729,21 +2729,24 @@ implementations (`lib/platform/io/`: SQLite store, file art cache, file log
 sink and mobile log directory, config file, `/proc` sample, perf trace file,
 session marker, D-Bus/wakelock screen lock, method channels, update state and
 notice environment, process exit and desktop window), with `IsolateRunner` for
-off-main work. `WebPlatform` (roadmap #188 phase 1 / #189) reports the absent
-capabilities and throws `UnsupportedError` for the schedule store and art store
-until the IndexedDB store (#190) and the web video engine (#192) land; its
-selection compiles in a web build (`tool/web_platform_check.dart`). A harness or
-a domain test replaces the platform with a fake (`Platforms.install(fake)`,
-restored with `null`), the same shape as `playbackCapability` and
-`useVideoEngine`.
+off-main work. `WebPlatform` (roadmap #188) reports the absent capabilities
+(no session marker, wake lock, resizable window or updater), serves the
+schedule store from IndexedDB (#190, see "Web schedule store" below), and still
+throws `UnsupportedError` for the art store and the web video engine (#191,
+#192); its selection compiles in a web build (`tool/web_platform_check.dart`).
+A harness or a domain test replaces the platform with a fake
+(`Platforms.install(fake)`, restored with `null`), the same shape as
+`playbackCapability` and `useVideoEngine`.
 
 **The boundary is enforced.** `client/test/platform_boundary_test.dart` scans
 `lib/` and fails when a file outside the platform implementation allowlist
-imports `dart:io`, `dart:ffi`, `dart:isolate`, `package:sqlite3`, `package:fvp`,
-`package:video_player*`, `package:path_provider`, `package:dbus` or a native
-implementation file (`platform_io.dart`, `platform/io/...`), and checks the
-allowlist against the files that actually import a platform package so it does
-not rot. The native video engine boundary has its own test
+imports `dart:io`, `dart:ffi`, `dart:isolate`, `dart:js_interop`,
+`package:sqlite3`, `package:fvp`, `package:video_player*`,
+`package:path_provider`, `package:dbus`, `package:idb_shim`, `package:web` or a
+platform implementation file (`platform_io.dart`, `platform/io/...`,
+`platform/web/...`, with `platform.dart` allowed as the conditional selector),
+and checks the allowlist against the files that actually import a platform
+package so it does not rot. The native video engine boundary has its own test
 (`video_engine_boundary_test.dart`). `test/platform_ports_test.dart` runs a full
 sync against `MemoryScheduleStore` (a pure in-memory `ScheduleCache`) with no
 `dart:io` import, and `test/support/memory_schedule_store.dart` is the second
@@ -2872,6 +2875,66 @@ the synchronous path.
   setting, the window limit, "Sync now" with the age of the copy and how long
   playback could go on without the backend, and "Clear cache" behind a
   confirmation.
+
+### Web schedule store (IndexedDB, #190)
+
+The web client gives the domain the same `ScheduleCache` contract as the native
+store, persisted in IndexedDB (`lib/platform/web/indexeddb_schedule_cache.dart`,
+`idb_shim`). A browser has neither FFI nor isolates and the domain reads the
+guide synchronously, so the store splits in two:
+
+- **Model in memory, persisted in IndexedDB.** `ScheduleModel`
+  (`lib/cache/memory_schedule_store.dart`) holds channels, entries, the
+  per-channel sync state, requirements and meta, and implements the reads and
+  the apply rules (`fork()` makes a copy, `applySnapshot()` returns the net row
+  writes and the resulting requirements). `MemoryScheduleStore` is the model
+  alone (tests, and the degraded mode when IndexedDB is unavailable). Opening
+  the web store reads the whole database once into the model: `meta`
+  (keyPath `key`), `channels` (`id`, `position`, `json`), `entries` (keyPath
+  `['channel_id', 'id']`, values `channel_id, id, start_at, end_at, json`, and
+  the `by_channel_time` index on `['channel_id', 'start_at', 'end_at']`) and
+  `channel_sync` (`channel_id`, `end_at`, `token`). A database of another
+  schema version is deleted and recreated empty, like SQLite's `PRAGMA
+  user_version` mismatch (the next sync refills it).
+- **One transaction per apply, previous copy kept on failure.**
+  `applySnapshotInBackground` applies to a fork of the model and writes the net
+  deletes, the puts and the requirements record in one read/write transaction;
+  only after the transaction completes does the fork become the live model and
+  the change stream fire. A failed transaction leaves the previous copy in
+  memory and in IndexedDB. Bookkeeping writes (`replaceChannels`,
+  `saveChannelSync`, `markSynced`, `setBackendWindow`, `clear`, the synchronous
+  `applySnapshot` used by tests) update the model immediately and are chained
+  on a write queue (`flush()` waits for it).
+- **Storage lifecycle.** On the first open `platform_web.dart` asks for
+  persistent storage (`navigator.storage.persist()`, best effort; a refusal is
+  logged and the store still works, the browser may just evict it). If
+  IndexedDB cannot be opened at all (private mode, refused, corrupt), the
+  platform falls back to `MemoryScheduleStore`: the client keeps working while
+  the backend is reachable. If a write transaction fails while the store is
+  live, the previous copy stays served and the syncer's failure path retries on
+  its own interval.
+- **Contract suite.** `test/support/schedule_store_contract.dart` runs the same
+  flows against every implementation: fresh sync fills the window and records
+  `storedEnds`, `channelSync`, revision and requirements; an incremental refresh
+  replaces only the channel whose mutable head moved; the tail appends and
+  advances the frontier; a window roll drops nothing inside the past retention;
+  a failed refresh leaves the copy intact; the copy and the bookkeeping survive
+  reopening the store; `clear` empties it. It runs against SQLite on the VM
+  (`schedule_store_contract_sqlite_test.dart`), against IndexedDB over
+  idb_shim's in-memory factory (`web_schedule_store_test.dart`), and against the
+  browser's real IndexedDB under `flutter test --platform chrome
+  test/web_schedule_store_chrome_test.dart` (the CI browser step).
+
+**Measured (Chrome IndexedDB, `test/bench/web_schedule_store_bench.dart`).**
+52 channels, 48 h, 150 s entries: **59,904 entries**, JSON **30.98 MB**.
+Cold fill (channels + whole window in one append per channel + sync state and
+marker + flush): **7,614 ms** (one-time per install). Incremental refresh (one
+channel's mutable head replaced, 1,152 entries): **390 ms**. Guide read of one
+channel's 6 h window (144 entries): **54 µs/call** average over 1,000 calls
+(synchronous, from memory). Reopening the store (59,904 entries loaded from
+IndexedDB into the model): **1,853 ms**. Command: `flutter test --platform
+chrome test/bench/web_schedule_store_bench.dart` (not part of the default
+suite; the file does not end in `_test.dart`).
 
 ## Client dimmer
 

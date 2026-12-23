@@ -88,6 +88,12 @@ jobs:
         # tool/test.sh caps the worker count: one isolate per core is what puts a
         # developer's desktop into swap, and the suite does not get faster.
         run: tool/test.sh
+      - name: Web schedule store (Chrome IndexedDB)
+        working-directory: client
+        # The shared store contract against the browser's real IndexedDB (the
+        # same suite runs on the VM against SQLite and idb_shim's memory
+        # factory); Ubuntu runners ship Google Chrome.
+        run: flutter test --platform chrome test/web_schedule_store_chrome_test.dart
       - name: Launcher and install script tests
         working-directory: client
         run: tool/test_launcher.sh

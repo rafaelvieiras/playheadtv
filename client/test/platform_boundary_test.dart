@@ -12,6 +12,8 @@ import 'package:flutter_test/flutter_test.dart';
 const platformImplementationFiles = <String>{
   // Composition root and the native implementations of the ports.
   'lib/platform/platform_io.dart',
+  'lib/platform/platform_web.dart',
+  'lib/platform/web/indexeddb_schedule_cache.dart',
   'lib/platform/io/config_file_io.dart',
   'lib/platform/io/file_art_cache.dart',
   'lib/platform/io/file_session_marker.dart',
@@ -41,7 +43,7 @@ const platformImplementationFiles = <String>{
 
 /// Imports of native packages or of the native platform implementation.
 final _platformImport = RegExp(
-  r'''^\s*(?:import|export)\s+['"](dart:(?:io|ffi|isolate)|package:(?:sqlite3|fvp|video_player|video_player_platform_interface|path_provider|dbus)(?:/[^'"]*)?)['"]''',
+  r'''^\s*(?:import|export)\s+['"](dart:(?:io|ffi|isolate|js_interop)|package:(?:sqlite3|fvp|video_player|video_player_platform_interface|path_provider|dbus|idb_shim|web)(?:/[^'"]*)?)['"]''',
   multiLine: true,
 );
 
@@ -103,6 +105,7 @@ void main() {
       "import 'dart:io';",
       'import "dart:ffi";',
       "import 'dart:isolate';",
+      "import 'dart:js_interop';",
       "export 'dart:io' show File;",
       for (final pkg in [
         'sqlite3/sqlite3.dart',
@@ -110,6 +113,8 @@ void main() {
         'video_player/video_player.dart',
         'path_provider/path_provider.dart',
         'dbus/dbus.dart',
+        'idb_shim/idb.dart',
+        'web/web.dart',
       ])
         "import 'package:$pkg';",
     ];
