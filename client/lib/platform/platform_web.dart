@@ -1,22 +1,30 @@
 // The web platform composition: the capabilities a browser has today.
 //
-// The schedule store is the IndexedDB implementation (#190); everything that
-// is legitimately absent in a browser is reported as absent (no session
-// marker, no wake lock, no window to resize, no updater), never as an empty
-// implementation of a port that does not exist on this platform. The art store
-// and the web video engine are not wired yet (#191, #192), so asking for them
-// throws.
+// The schedule store and art cache are the IndexedDB implementations; the log
+// is a console mirror plus an in-memory ring shown by Diagnostics; config comes
+// from localStorage and the URL query; identity is a browser id kept in
+// localStorage. Everything that is legitimately absent in a browser is reported
+// as absent (no session marker, no resizable window, no in-app exit, no
+// updater, no process sample), never as an empty implementation of a port that
+// does not exist on this platform. The web video engine lands in #192; until
+// then the video composition selects a stub engine so the app still compiles
+// and boots.
 import 'dart:async';
 import 'dart:js_interop';
+import 'dart:math';
 
 import 'package:idb_shim/idb_browser.dart' show idbFactoryNative;
 import 'package:web/web.dart' as web;
 
 import '../cache/art_store.dart';
+import '../cache/memory_art_store.dart';
 import '../cache/memory_schedule_store.dart';
 import '../cache/schedule_cache.dart';
+import '../config/web_config.dart';
 import '../log/log.dart';
+import '../log/memory_log_sink.dart';
 import '../log/session_marker.dart';
+import '../log/startup_level.dart';
 import '../services/app_exit.dart';
 import '../services/app_window.dart';
 import '../services/screen_awake.dart';
@@ -24,7 +32,41 @@ import '../update/install_kind.dart';
 import '../update/update_notices.dart';
 import '../version.dart';
 import 'ports.dart';
+import 'web/indexeddb_art_store.dart';
 import 'web/indexeddb_schedule_cache.dart';
+import 'web/web_services.dart';
+
+const _deviceIdStorageKey = 'playheadtv_device_id';
+final WebScreenAwake _webScreenAwake = WebScreenAwake();
+
+String? _readLocal(String key) {
+  try {
+    return web.window.localStorage.getItem(key);
+  } catch (_) {
+    // localStorage can be blocked (privacy mode, sandboxed iframe): the caller
+    // falls back to non-persistent values.
+    return null;
+  }
+}
+
+void _writeLocal(String key, String value) {
+  try {
+    web.window.localStorage.setItem(key, value);
+  } catch (_) {}
+}
+
+/// The browser's pairing display name: a random id kept in localStorage, so
+/// the approval page shows the same device across reloads and the client does
+/// not rely on a hostname a browser cannot expose.
+String _browserDeviceName() {
+  final stored = _readLocal(_deviceIdStorageKey)?.trim();
+  if (stored != null && stored.isNotEmpty && stored.length <= 64) return stored;
+  final random = Random.secure();
+  final hex = List<String>.generate(8, (_) => random.nextInt(16).toRadixString(16)).join();
+  final name = 'browser-$hex';
+  _writeLocal(_deviceIdStorageKey, name);
+  return name;
+}
 
 class _InlineRunner implements BackgroundRunner {
   const _InlineRunner();
@@ -43,7 +85,7 @@ class WebPlatform implements Platform {
   Map<String, String> get environment => const {};
 
   @override
-  String get hostname => '';
+  String get hostname => _browserDeviceName();
 
   @override
   bool get isAndroid => false;
@@ -85,11 +127,29 @@ class WebPlatform implements Platform {
   }
 
   @override
-  Future<ArtStore> openArtStore({String? dirOverride}) =>
-      throw UnsupportedError('the web art store is not implemented yet (web roadmap #188)');
+  Future<ArtStore> openArtStore({String? dirOverride}) async {
+    try {
+      return await IndexedDbArtStore.open(factory: idbFactoryNative);
+    } catch (e) {
+      // The poster cache is reclaimable by the browser anyway: keep it in
+      // memory for this session instead of failing the offline runtime.
+      Log.warn('cache', 'IndexedDB art store unavailable, keeping art in memory', error: e);
+      return MemoryArtStore();
+    }
+  }
 
   @override
-  Map<String, Object?> readConfig([Map<String, String>? env]) => const {};
+  Map<String, Object?> readConfig([Map<String, String>? env]) {
+    String query;
+    String? stored;
+    try {
+      query = web.window.location.search;
+    } catch (_) {
+      query = '';
+    }
+    stored = _readLocal(webConfigStorageKey);
+    return parseWebConfig(query: query, storedJson: stored);
+  }
 
   @override
   Future<void> initLogging({
@@ -97,33 +157,57 @@ class WebPlatform implements Platform {
     required String appVersion,
     Iterable<String?> secrets = const [],
   }) async {
-    Log.configure(level: LogLevel.debug, secrets: secrets, operatingSystem: operatingSystem);
+    final level = startupLogLevel(env: const {}, file: file, appVersion: appVersion);
+    Log.configure(
+      level: level,
+      sink: MemoryLogSink(),
+      secrets: secrets,
+      operatingSystem: operatingSystem,
+    );
+    // A browser has no log file: the console is the live view and the sink's
+    // ring is what the diagnostics page shows. Every level the app records is
+    // mirrored so the console is not quieter than the ring.
+    // ignore: avoid_print
+    Log.setConsoleMirror(true, sink: (String line) => print(line), minLevel: LogLevel.trace);
+    Log.info('app', 'log started: version=$appVersion level=${level.label} os=$operatingSystem (in-memory ring, browser console)');
   }
 
   @override
   SessionMarker? createSessionMarker(String? logDirectoryPath) => null;
 
   @override
-  ScreenAwake? get screenAwake => null;
+  ScreenAwake? get screenAwake => webWakeLockAvailable ? _webScreenAwake : null;
 
+  /// A browser tab has no window for the app to resize: the Settings row is
+  /// hidden and the startup full-screen request is a no-op.
   @override
   AppWindow? get appWindow => null;
 
+  /// A page cannot close its own tab (except one it opened); exit is not an
+  /// action this platform owns. The exit flow hides it.
   @override
   AppExit? get appExit => null;
 
   @override
   Future<({bool isTv, String? model})> detectDeviceIdentity() async => (isTv: false, model: null);
 
+  /// No /proc in a browser: CPU/RSS are absent capabilities (the debug overlay
+  /// shows what the frame timings and high-resolution clock give it).
   @override
   Future<ProcessSample?> sampleProcess() async => null;
 
   @override
   int? currentRssBytes() => null;
 
-  @override
-  String createTempDir(String prefix) => throw UnsupportedError('no temporary directories in a browser');
+  static int _tempCounter = 0;
 
+  /// A browser has no filesystem to hand out; `AppConfig` test overrides ask
+  /// for a cache directory anyway, so return a token that the web stores ignore.
+  @override
+  String createTempDir(String prefix) => 'web-tmp/$prefix${_tempCounter++}';
+
+  /// There is no performance-trace file to append to; frame timing summaries
+  /// still reach the console when a measurement build asks for them.
   @override
   PerfTraceSink? get perfTraceSink => null;
 

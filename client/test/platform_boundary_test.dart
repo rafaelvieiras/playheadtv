@@ -13,7 +13,9 @@ const platformImplementationFiles = <String>{
   // Composition root and the native implementations of the ports.
   'lib/platform/platform_io.dart',
   'lib/platform/platform_web.dart',
+  'lib/platform/web/indexeddb_art_store.dart',
   'lib/platform/web/indexeddb_schedule_cache.dart',
+  'lib/platform/web/web_services.dart',
   'lib/platform/io/config_file_io.dart',
   'lib/platform/io/file_art_cache.dart',
   'lib/platform/io/file_session_marker.dart',

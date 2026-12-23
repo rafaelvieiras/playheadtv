@@ -1242,8 +1242,10 @@ behind ports (rationale: `ARCHITECTURE.md` "Client platform ports").
       implementation for the web (#190): shared contract suite (SQLite on the
       VM, IndexedDB in Chrome), persistence request, memory fallback, measured
       in `ARCHITECTURE.md` "Web schedule store".
-- [ ] Phase 2b — platform services on the web: log, config, identity, window,
-      updater, plugins (#191).
+- [x] Phase 2b — platform services on the web (#191): log ring + console,
+      config from localStorage + URL query, browser identity and pairing token,
+      wake lock, capability flags in Settings/Diagnostics, IndexedDB art store,
+      and the placeholder engine that makes the real web build boot.
 - [ ] Phase 2c — web video engine over `<video>`/MSE with a browser capability
       probe (#192).
 - [ ] Phase 3 — backend browser access: same origin or CORS, bearer auth (#193).

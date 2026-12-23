@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 
 import '../input/input_action.dart';
 import '../log/log.dart';
+import '../platform/platform.dart';
 import '../services/settings_service.dart';
 import '../ui/ui_scale.dart';
 import '../widgets/focus_reveal.dart';
@@ -57,11 +58,47 @@ class _DiagnosticsPageState extends State<DiagnosticsPage> {
     setState(() {});
   }
 
+  Future<void> _showRecentLog() async {
+    final ring = Log.ring;
+    if (ring == null) return;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        key: const Key('diagnostics-ring-dialog'),
+        title: const Text('Recent log'),
+        content: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(dialogContext).height * 0.6),
+          child: SingleChildScrollView(
+            child: SelectableText(
+              ring.bundleText(
+                header: '# Playhead TV log ring. Secrets are redacted; review it before sharing.\n'
+                    '# version: $appVersion, level: ${Log.level.label}, os: ${Platforms.current.operatingSystem}',
+              ),
+              key: const Key('diagnostics-ring-text'),
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            key: const Key('diagnostics-ring-close'),
+            autofocus: true,
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => UiScaled(child: _buildPage(context));
 
   Widget _buildPage(BuildContext context) {
     final file = Log.filePath;
+    final ring = Log.ring;
+    final pathLabel = ring != null
+        ? 'Kept in memory (browser console; no log file here)'
+        : (file ?? 'Not written to a file in this setup');
     return Focus(
       // Only catches Back bubbling up from a row: it must never be a traversal
       // target itself (it would take focus past the last row).
@@ -86,7 +123,7 @@ class _DiagnosticsPageState extends State<DiagnosticsPage> {
                   key: const Key('diagnostics-path-tile'),
                   leading: const Icon(AppIcons.diagnostics),
                   title: const Text('Log file'),
-                  subtitle: Text(file ?? 'Not written to a file in this setup', key: const Key('diagnostics-path-value')),
+                  subtitle: Text(pathLabel, key: const Key('diagnostics-path-value')),
                 ),
                 ListTile(
                   key: const Key('diagnostics-level-tile'),
@@ -96,16 +133,25 @@ class _DiagnosticsPageState extends State<DiagnosticsPage> {
                   title: const Text('Log level'),
                   subtitle: Text(logLevelLabel(Log.level, Log.configuredLevel), key: const Key('diagnostics-level-value')),
                 ),
-                ListTile(
-                  key: const Key('diagnostics-bundle-tile'),
-                  leading: const Icon(AppIcons.diagnostics),
-                  title: const Text('Create log bundle'),
-                  subtitle: const Text(
-                    'Gathers the log files into one .txt next to the log. Secrets are redacted; '
-                    'review it before sharing it with a bug report.',
+                if (ring != null)
+                  ListTile(
+                    key: const Key('diagnostics-ring-tile'),
+                    leading: const Icon(AppIcons.diagnostics),
+                    title: const Text('Recent log'),
+                    subtitle: const Text('Shows the lines kept in memory (secrets are redacted)'),
+                    onTap: () => unawaited(_showRecentLog()),
+                  )
+                else
+                  ListTile(
+                    key: const Key('diagnostics-bundle-tile'),
+                    leading: const Icon(AppIcons.diagnostics),
+                    title: const Text('Create log bundle'),
+                    subtitle: const Text(
+                      'Gathers the log files into one .txt next to the log. Secrets are redacted; '
+                      'review it before sharing it with a bug report.',
+                    ),
+                    onTap: () => unawaited(_createBundle()),
                   ),
-                  onTap: () => unawaited(_createBundle()),
-                ),
               ],
             ),
           ),

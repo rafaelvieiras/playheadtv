@@ -11,10 +11,7 @@
 // engine package.
 import 'package:flutter/widgets.dart';
 
-import 'exo_video_engine.dart';
-import 'media3_engine.dart';
-import 'mdk_engine.dart';
-import 'fvp_video_engine.dart';
+import 'engines_native.dart' if (dart.library.js_interop) 'engines_web.dart';
 
 /// A point-in-time snapshot of a playback. Cheap to read; never cached by the
 /// callers beyond one build/sample.
