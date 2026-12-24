@@ -701,3 +701,31 @@ Main numbers (same environment only):
 
 The web guide phases are the clearest next target (script time, not frame
 building, dominates `epg_navigate`), followed by the cold-boot sync/store path.
+
+## Web guide and schedule store, 2026-12-24
+
+Follow-up to the full-journey baseline, driven by the web traces on a fresh
+profile. The web schedule store now writes one IndexedDB record per channel
+(the whole channel guide encoded once) instead of one row per entry. With the
+same 48 h, 52-channel, 59,904-entry data set, `test/bench/web_schedule_store_bench.dart`
+moved from 7,614 ms to 1,247 ms on cold fill, 390 ms to 56 ms on an incremental
+apply, 54.1 us to 39.2 us per window read and 1,853 ms to 689 ms on reopen. On
+the real first sync `web_apply_persist` fell from 2,650 ms (30k per-entry puts)
+to 496-601 ms (52 channel records); `web_cache_read` fell from 755 ms to 442 ms
+on the warm boot. The SQLite schema version is not bumped (the web store owns
+its own `webScheduleCacheSchemaVersion`).
+
+The guide's web title pass now lands in one frame instead of two rows per frame
+(26 notification frames on a 52-channel guide); native keeps the incremental
+pass for the TV box. In the same live trace `epg_open` went from 23 jank / 1,565
+ms script to 11 / 767 ms, and `epg_navigate` from 35 / 1,665 ms to 11 / 766 ms
+(Chrome headless, software raster). The details backdrop is requested at
+`maxWidth=640` instead of 1920; the panel paints a 62-93% dark gradient over
+it. `epg_open` raster p95 fell from 153.7 ms (before) to 140.8 ms (fix2) and
+76.8 ms (fix3) in the trace runs.
+
+`client/perf/budgets.json` records regression ceilings for the committed
+baselines and `client/tool/check_perf_budget.py` checks a fresh report against
+them. The full after-snapshot is `client/perf/baseline-2026-12-24-web.json`;
+`client/perf/README.md` keeps the before/after tables and the live-backend
+variance caveat.

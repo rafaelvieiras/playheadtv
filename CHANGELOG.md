@@ -13,6 +13,17 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ### Added
 
+- **Client web: guide title pass and per-channel schedule store.** The web
+  guide shows all title rows in one frame instead of two rows per frame (26
+  notification frames on a 52-channel guide), and the guide's details backdrop
+  requests `maxWidth=640` instead of 1920. The IndexedDB schedule store now
+  stores one record per channel instead of one row per entry: the 48 h / 52
+  channel benchmark moved from 7,614 ms to 1,247 ms on cold fill, 390 ms to 56
+  ms on incremental apply and 1,853 ms to 689 ms on reopen. On the live web
+  trace `epg_open` script time fell from 1,565 ms to 767 ms and
+  `epg_navigate` from 1,665 ms to 766 ms, with jank frames 23 -> 11 and 35 ->
+  11. Also adds `client/perf/budgets.json`, `client/tool/check_perf_budget.py`,
+  and console trace capture plus redacted reports in `bench_web_journey.py`.
 - **Client: full-journey performance baseline and harness.** Added
   `integration_test/perf_journey_test.dart`, `tool/bench_journey.sh` (desktop
   profile and Android emulator/device) and `tool/bench_web_journey.py` (Chrome
