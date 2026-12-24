@@ -1,0 +1,1654 @@
+{
+  "suite": "bench_web_journey",
+  "env": {
+    "os": "web-chrome",
+    "viewport": "1280x720",
+    "headless": true,
+    "backend": "<real backend>",
+    "url_origin": "<same-origin local proxy>",
+    "chrome": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/151.0.0.0 Safari/537.36"
+  },
+  "phases": {
+    "boot_to_mosaic": {
+      "wall_ms": 6057,
+      "frames": 144,
+      "jank_frames": 13,
+      "frame_total_ms": {
+        "avg": 43.06,
+        "p95": 66.6,
+        "max": 1433.4
+      },
+      "browser": {
+        "task_ms": 5315.68,
+        "script_ms": 4973.54,
+        "layout_ms": 12.04,
+        "style_ms": 1.28,
+        "layout_count": 10,
+        "nodes": 106,
+        "documents": 1,
+        "js_heap_mb": 104.33,
+        "js_heap_total_mb": 167.21,
+        "dom_nodes": 106,
+        "listeners": 62639
+      },
+      "memory_mb": {
+        "browser_rss_start": 941.0,
+        "browser_rss_end": 1523.3,
+        "browser_rss_peak": 1534.1,
+        "browser_rss_samples": [
+          941.0,
+          988.1,
+          1141.1,
+          1150.5,
+          1219.1,
+          1239.8,
+          1239.8,
+          1249.0,
+          1245.0,
+          1249.1,
+          1254.4,
+          1252.0,
+          1266.0,
+          1372.8,
+          1404.8,
+          1464.1,
+          1469.7,
+          1450.7,
+          1458.5,
+          1509.1,
+          1499.1,
+          1534.1,
+          1520.5,
+          1504.5,
+          1495.4,
+          1501.3,
+          1523.3
+        ],
+        "js_heap_start": 0.64,
+        "js_heap_end": 104.33,
+        "js_heap_peak": 118.7,
+        "js_heap_samples": [
+          1.7,
+          3.9,
+          17.4,
+          20,
+          16.4,
+          18.5,
+          19.4,
+          18.8,
+          20.3,
+          21.8,
+          23.2,
+          24.6,
+          19.9,
+          21.2,
+          54.1,
+          118.7,
+          111.7
+        ],
+        "sample_interval_ms": 200
+      },
+      "marks_ms": {
+        "mosaic_tiles": 6057
+      }
+    },
+    "cold_sync": {
+      "wall_ms": 533,
+      "frames": 23,
+      "jank_frames": 1,
+      "frame_total_ms": {
+        "avg": 19.7,
+        "p95": 16.7,
+        "max": 83.4
+      },
+      "browser": {
+        "task_ms": 225.19,
+        "script_ms": 195.42,
+        "layout_ms": 0.0,
+        "style_ms": 0.0,
+        "layout_count": 0,
+        "nodes": 106,
+        "documents": 1,
+        "js_heap_mb": 107.88,
+        "js_heap_total_mb": 170.46,
+        "dom_nodes": 106,
+        "listeners": 62865
+      },
+      "memory_mb": {
+        "browser_rss_start": 1525.4,
+        "browser_rss_end": 1526.8,
+        "browser_rss_peak": 1528.8,
+        "browser_rss_samples": [
+          1525.4,
+          1528.8,
+          1526.8
+        ],
+        "js_heap_start": 116.56,
+        "js_heap_end": 107.88,
+        "js_heap_peak": 127.1,
+        "js_heap_samples": [
+          127.1,
+          115.6,
+          116.2
+        ],
+        "sample_interval_ms": 200
+      },
+      "marks_ms": {
+        "guide_refreshed": 132
+      }
+    },
+    "mosaic_navigate": {
+      "wall_ms": 813,
+      "frames": 45,
+      "jank_frames": 2,
+      "frame_total_ms": {
+        "avg": 17.8,
+        "p95": 16.8,
+        "max": 50
+      },
+      "browser": {
+        "task_ms": 326.2,
+        "script_ms": 287.38,
+        "layout_ms": 0.0,
+        "style_ms": 0.52,
+        "layout_count": 0,
+        "nodes": 106,
+        "documents": 1,
+        "js_heap_mb": 116.36,
+        "js_heap_total_mb": 171.21,
+        "dom_nodes": 106,
+        "listeners": 63036
+      },
+      "memory_mb": {
+        "browser_rss_start": 1528.3,
+        "browser_rss_end": 1555.8,
+        "browser_rss_peak": 1555.8,
+        "browser_rss_samples": [
+          1528.3,
+          1549.1,
+          1551.3,
+          1555.8
+        ],
+        "js_heap_start": 107.93,
+        "js_heap_end": 116.36,
+        "js_heap_peak": 132.8,
+        "js_heap_samples": [
+          121.2,
+          124.8,
+          129.3,
+          132.8
+        ],
+        "sample_interval_ms": 200
+      }
+    },
+    "mosaic_open_channel": {
+      "wall_ms": 601,
+      "frames": 25,
+      "jank_frames": 4,
+      "frame_total_ms": {
+        "avg": 25.0,
+        "p95": 66.7,
+        "max": 83.4
+      },
+      "browser": {
+        "task_ms": 401.88,
+        "script_ms": 367.68,
+        "layout_ms": 0.98,
+        "style_ms": 0.43,
+        "layout_count": 6,
+        "nodes": 123,
+        "documents": 1,
+        "js_heap_mb": 123.24,
+        "js_heap_total_mb": 172.46,
+        "dom_nodes": 123,
+        "listeners": 63125
+      },
+      "memory_mb": {
+        "browser_rss_start": 1559.6,
+        "browser_rss_end": 1596.8,
+        "browser_rss_peak": 1596.8,
+        "browser_rss_samples": [
+          1559.6,
+          1566.0,
+          1596.8
+        ],
+        "js_heap_start": 116.39,
+        "js_heap_end": 123.24,
+        "js_heap_peak": 148.2,
+        "js_heap_samples": [
+          134.9,
+          142,
+          148.2
+        ],
+        "sample_interval_ms": 200
+      },
+      "marks_ms": {
+        "unplayable": 350
+      }
+    },
+    "player_to_mosaic": {
+      "wall_ms": 671,
+      "frames": 35,
+      "jank_frames": 4,
+      "frame_total_ms": {
+        "avg": 19.12,
+        "p95": 33.3,
+        "max": 50
+      },
+      "browser": {
+        "task_ms": 480.91,
+        "script_ms": 429.35,
+        "layout_ms": 1.26,
+        "style_ms": 0.43,
+        "layout_count": 5,
+        "nodes": 146,
+        "documents": 1,
+        "js_heap_mb": 109.86,
+        "js_heap_total_mb": 172.46,
+        "dom_nodes": 146,
+        "listeners": 63420
+      },
+      "memory_mb": {
+        "browser_rss_start": 1598.6,
+        "browser_rss_end": 1615.8,
+        "browser_rss_peak": 1615.8,
+        "browser_rss_samples": [
+          1598.6,
+          1608.2,
+          1615.8
+        ],
+        "js_heap_start": 123.27,
+        "js_heap_end": 109.86,
+        "js_heap_peak": 164.9,
+        "js_heap_samples": [
+          155.6,
+          164.9,
+          124.8
+        ],
+        "sample_interval_ms": 200
+      }
+    },
+    "settings_open": {
+      "wall_ms": 286,
+      "frames": 12,
+      "jank_frames": 3,
+      "frame_total_ms": {
+        "avg": 24.24,
+        "p95": 66.6,
+        "max": 66.6
+      },
+      "browser": {
+        "task_ms": 171.19,
+        "script_ms": 152.38,
+        "layout_ms": 6.33,
+        "style_ms": 0.45,
+        "layout_count": 4,
+        "nodes": 202,
+        "documents": 1,
+        "js_heap_mb": 118.47,
+        "js_heap_total_mb": 173.46,
+        "dom_nodes": 202,
+        "listeners": 63528
+      },
+      "memory_mb": {
+        "browser_rss_start": 1632.3,
+        "browser_rss_end": 1651.9,
+        "browser_rss_peak": 1651.9,
+        "browser_rss_samples": [
+          1632.3,
+          1651.9
+        ],
+        "js_heap_start": 109.89,
+        "js_heap_end": 118.47,
+        "js_heap_peak": 140.4,
+        "js_heap_samples": [
+          130.5,
+          140.4
+        ],
+        "sample_interval_ms": 200
+      }
+    },
+    "settings_scroll": {
+      "wall_ms": 499,
+      "frames": 24,
+      "jank_frames": 3,
+      "frame_total_ms": {
+        "avg": 18.84,
+        "p95": 33.3,
+        "max": 33.4
+      },
+      "browser": {
+        "task_ms": 431.88,
+        "script_ms": 402.56,
+        "layout_ms": 0.43,
+        "style_ms": 0.52,
+        "layout_count": 2,
+        "nodes": 226,
+        "documents": 1,
+        "js_heap_mb": 124.35,
+        "js_heap_total_mb": 174.21,
+        "dom_nodes": 226,
+        "listeners": 63577
+      },
+      "memory_mb": {
+        "browser_rss_start": 1636.6,
+        "browser_rss_end": 1657.3,
+        "browser_rss_peak": 1657.3,
+        "browser_rss_samples": [
+          1636.6,
+          1657.3
+        ],
+        "js_heap_start": 118.98,
+        "js_heap_end": 124.35,
+        "js_heap_peak": 146.6,
+        "js_heap_samples": [
+          142.6,
+          146.6
+        ],
+        "sample_interval_ms": 200
+      }
+    },
+    "setup_open": {
+      "wall_ms": 187,
+      "frames": 4,
+      "jank_frames": 2,
+      "frame_total_ms": {
+        "avg": 55.57,
+        "p95": 83.3,
+        "max": 83.3
+      },
+      "browser": {
+        "task_ms": 182.14,
+        "script_ms": 166.06,
+        "layout_ms": 4.12,
+        "style_ms": 2.96,
+        "layout_count": 7,
+        "nodes": 269,
+        "documents": 1,
+        "js_heap_mb": 132.39,
+        "js_heap_total_mb": 175.71,
+        "dom_nodes": 269,
+        "listeners": 63619
+      },
+      "memory_mb": {
+        "browser_rss_start": 1649.7,
+        "browser_rss_end": 1661.2,
+        "browser_rss_peak": 1661.2,
+        "browser_rss_samples": [
+          1649.7,
+          1661.2
+        ],
+        "js_heap_start": 124.39,
+        "js_heap_end": 132.39,
+        "js_heap_peak": 149.7,
+        "js_heap_samples": [
+          149.7
+        ],
+        "sample_interval_ms": 200
+      }
+    },
+    "setup_back": {
+      "wall_ms": 475,
+      "frames": 20,
+      "jank_frames": 2,
+      "frame_total_ms": {
+        "avg": 19.3,
+        "p95": 33.3,
+        "max": 50
+      },
+      "browser": {
+        "task_ms": 390.67,
+        "script_ms": 355.44,
+        "layout_ms": 0.58,
+        "style_ms": 0.71,
+        "layout_count": 4,
+        "nodes": 343,
+        "documents": 1,
+        "js_heap_mb": 117.35,
+        "js_heap_total_mb": 180.96,
+        "dom_nodes": 343,
+        "listeners": 63736
+      },
+      "memory_mb": {
+        "browser_rss_start": 1664.4,
+        "browser_rss_end": 1654.7,
+        "browser_rss_peak": 1664.4,
+        "browser_rss_samples": [
+          1664.4,
+          1654.7
+        ],
+        "js_heap_start": 134.06,
+        "js_heap_end": 117.35,
+        "js_heap_peak": 167.4,
+        "js_heap_samples": [
+          162.7,
+          167.4
+        ],
+        "sample_interval_ms": 200
+      }
+    },
+    "server_url_open": {
+      "wall_ms": 147,
+      "frames": 5,
+      "jank_frames": 2,
+      "frame_total_ms": {
+        "avg": 33.35,
+        "p95": 66.6,
+        "max": 66.6
+      },
+      "browser": {
+        "task_ms": 144.26,
+        "script_ms": 134.46,
+        "layout_ms": 1.4,
+        "style_ms": 1.13,
+        "layout_count": 8,
+        "nodes": 375,
+        "documents": 1,
+        "js_heap_mb": 121.75,
+        "js_heap_total_mb": 181.46,
+        "dom_nodes": 375,
+        "listeners": 63759
+      },
+      "memory_mb": {
+        "browser_rss_start": 1656.1,
+        "browser_rss_end": 1656.1,
+        "browser_rss_peak": 1656.1,
+        "browser_rss_samples": [
+          1656.1
+        ],
+        "js_heap_start": 117.37,
+        "js_heap_end": 121.75,
+        "js_heap_peak": 135.6,
+        "js_heap_samples": [
+          135.6
+        ],
+        "sample_interval_ms": 200
+      }
+    },
+    "server_url_back": {
+      "wall_ms": 320,
+      "frames": 13,
+      "jank_frames": 4,
+      "frame_total_ms": {
+        "avg": 23.61,
+        "p95": 33.4,
+        "max": 50
+      },
+      "browser": {
+        "task_ms": 273.44,
+        "script_ms": 257.27,
+        "layout_ms": 0.58,
+        "style_ms": 0.66,
+        "layout_count": 4,
+        "nodes": 440,
+        "documents": 1,
+        "js_heap_mb": 127.44,
+        "js_heap_total_mb": 181.71,
+        "dom_nodes": 440,
+        "listeners": 63868
+      },
+      "memory_mb": {
+        "browser_rss_start": 1663.6,
+        "browser_rss_end": 1662.3,
+        "browser_rss_peak": 1663.6,
+        "browser_rss_samples": [
+          1663.6,
+          1662.3
+        ],
+        "js_heap_start": 122.26,
+        "js_heap_end": 127.44,
+        "js_heap_peak": 143.2,
+        "js_heap_samples": [
+          140.1,
+          143.2
+        ],
+        "sample_interval_ms": 200
+      }
+    },
+    "controls_mapping_open": {
+      "wall_ms": 151,
+      "frames": 4,
+      "jank_frames": 2,
+      "frame_total_ms": {
+        "avg": 44.43,
+        "p95": 66.7,
+        "max": 66.7
+      },
+      "browser": {
+        "task_ms": 146.22,
+        "script_ms": 136.76,
+        "layout_ms": 1.15,
+        "style_ms": 0.75,
+        "layout_count": 7,
+        "nodes": 522,
+        "documents": 1,
+        "js_heap_mb": 137.41,
+        "js_heap_total_mb": 181.96,
+        "dom_nodes": 522,
+        "listeners": 63947
+      },
+      "memory_mb": {
+        "browser_rss_start": 1664.6,
+        "browser_rss_end": 1664.6,
+        "browser_rss_peak": 1664.6,
+        "browser_rss_samples": [
+          1664.6
+        ],
+        "js_heap_start": 127.46,
+        "js_heap_end": 137.41,
+        "js_heap_peak": 137.41,
+        "js_heap_samples": [],
+        "sample_interval_ms": 200
+      }
+    },
+    "controls_mapping_navigate": {
+      "wall_ms": 641,
+      "frames": 34,
+      "jank_frames": 3,
+      "frame_total_ms": {
+        "avg": 18.18,
+        "p95": 33.4,
+        "max": 33.4
+      },
+      "browser": {
+        "task_ms": 615.52,
+        "script_ms": 551.01,
+        "layout_ms": 6.76,
+        "style_ms": 7.86,
+        "layout_count": 41,
+        "nodes": 588,
+        "documents": 1,
+        "js_heap_mb": 132.66,
+        "js_heap_total_mb": 185.96,
+        "dom_nodes": 588,
+        "listeners": 64027
+      },
+      "memory_mb": {
+        "browser_rss_start": 1671.1,
+        "browser_rss_end": 1689.4,
+        "browser_rss_peak": 1689.4,
+        "browser_rss_samples": [
+          1671.1,
+          1675.2,
+          1689.4
+        ],
+        "js_heap_start": 137.63,
+        "js_heap_end": 132.66,
+        "js_heap_peak": 163.7,
+        "js_heap_samples": [
+          163.7,
+          139.9,
+          147.6
+        ],
+        "sample_interval_ms": 200
+      }
+    },
+    "controls_mapping_back": {
+      "wall_ms": 349,
+      "frames": 20,
+      "jank_frames": 1,
+      "frame_total_ms": {
+        "avg": 17.54,
+        "p95": 16.8,
+        "max": 33.4
+      },
+      "browser": {
+        "task_ms": 304.87,
+        "script_ms": 278.12,
+        "layout_ms": 0.69,
+        "style_ms": 0.59,
+        "layout_count": 4,
+        "nodes": 666,
+        "documents": 1,
+        "js_heap_mb": 140.27,
+        "js_heap_total_mb": 186.21,
+        "dom_nodes": 666,
+        "listeners": 64164
+      },
+      "memory_mb": {
+        "browser_rss_start": 1687.7,
+        "browser_rss_end": 1689.2,
+        "browser_rss_peak": 1689.2,
+        "browser_rss_samples": [
+          1687.7,
+          1689.2
+        ],
+        "js_heap_start": 132.69,
+        "js_heap_end": 140.27,
+        "js_heap_peak": 158.7,
+        "js_heap_samples": [
+          154.5,
+          158.7
+        ],
+        "sample_interval_ms": 200
+      }
+    },
+    "offline_cache_open": {
+      "wall_ms": 127,
+      "frames": 7,
+      "jank_frames": 0,
+      "frame_total_ms": {
+        "avg": 16.65,
+        "p95": 16.7,
+        "max": 16.7
+      },
+      "browser": {
+        "task_ms": 113.65,
+        "script_ms": 104.09,
+        "layout_ms": 0.67,
+        "style_ms": 0.48,
+        "layout_count": 4,
+        "nodes": 684,
+        "documents": 1,
+        "js_heap_mb": 143.76,
+        "js_heap_total_mb": 186.21,
+        "dom_nodes": 684,
+        "listeners": 64187
+      },
+      "memory_mb": {
+        "browser_rss_start": 1683.4,
+        "browser_rss_end": 1683.4,
+        "browser_rss_peak": 1683.4,
+        "browser_rss_samples": [
+          1683.4
+        ],
+        "js_heap_start": 140.35,
+        "js_heap_end": 143.76,
+        "js_heap_peak": 143.76,
+        "js_heap_samples": [],
+        "sample_interval_ms": 200
+      }
+    },
+    "offline_cache_toggle": {
+      "wall_ms": 385,
+      "frames": 22,
+      "jank_frames": 1,
+      "frame_total_ms": {
+        "avg": 17.46,
+        "p95": 16.7,
+        "max": 33.3
+      },
+      "browser": {
+        "task_ms": 347.12,
+        "script_ms": 318.6,
+        "layout_ms": 0.17,
+        "style_ms": 0.03,
+        "layout_count": 1,
+        "nodes": 685,
+        "documents": 1,
+        "js_heap_mb": 122.88,
+        "js_heap_total_mb": 188.21,
+        "dom_nodes": 685,
+        "listeners": 64250
+      },
+      "memory_mb": {
+        "browser_rss_start": 1685.7,
+        "browser_rss_end": 1687.8,
+        "browser_rss_peak": 1687.8,
+        "browser_rss_samples": [
+          1685.7,
+          1687.8
+        ],
+        "js_heap_start": 144.0,
+        "js_heap_end": 122.88,
+        "js_heap_peak": 163.6,
+        "js_heap_samples": [
+          163.6,
+          137.2
+        ],
+        "sample_interval_ms": 200
+      }
+    },
+    "offline_cache_back": {
+      "wall_ms": 352,
+      "frames": 20,
+      "jank_frames": 1,
+      "frame_total_ms": {
+        "avg": 18.42,
+        "p95": 16.8,
+        "max": 50.1
+      },
+      "browser": {
+        "task_ms": 295.37,
+        "script_ms": 270.34,
+        "layout_ms": 0.54,
+        "style_ms": 0.45,
+        "layout_count": 4,
+        "nodes": 747,
+        "documents": 1,
+        "js_heap_mb": 127.0,
+        "js_heap_total_mb": 188.46,
+        "dom_nodes": 747,
+        "listeners": 64370
+      },
+      "memory_mb": {
+        "browser_rss_start": 1688.9,
+        "browser_rss_end": 1690.9,
+        "browser_rss_peak": 1690.9,
+        "browser_rss_samples": [
+          1688.9,
+          1690.9
+        ],
+        "js_heap_start": 122.91,
+        "js_heap_end": 127.0,
+        "js_heap_peak": 144.4,
+        "js_heap_samples": [
+          141.8,
+          144.4
+        ],
+        "sample_interval_ms": 200
+      }
+    },
+    "plugins_open": {
+      "wall_ms": 510,
+      "frames": 30,
+      "jank_frames": 1,
+      "frame_total_ms": {
+        "avg": 17.24,
+        "p95": 16.8,
+        "max": 33.3
+      },
+      "browser": {
+        "task_ms": 349.91,
+        "script_ms": 318.98,
+        "layout_ms": 1.08,
+        "style_ms": 0.7,
+        "layout_count": 7,
+        "nodes": 762,
+        "documents": 1,
+        "js_heap_mb": 133.26,
+        "js_heap_total_mb": 188.46,
+        "dom_nodes": 762,
+        "listeners": 64444
+      },
+      "memory_mb": {
+        "browser_rss_start": 1696.4,
+        "browser_rss_end": 1698.2,
+        "browser_rss_peak": 1698.2,
+        "browser_rss_samples": [
+          1696.4,
+          1695.1,
+          1698.2
+        ],
+        "js_heap_start": 127.08,
+        "js_heap_end": 133.26,
+        "js_heap_peak": 155.6,
+        "js_heap_samples": [
+          150,
+          153.4,
+          155.6
+        ],
+        "sample_interval_ms": 200
+      }
+    },
+    "plugins_back": {
+      "wall_ms": 352,
+      "frames": 21,
+      "jank_frames": 0,
+      "frame_total_ms": {
+        "avg": 16.66,
+        "p95": 16.7,
+        "max": 16.8
+      },
+      "browser": {
+        "task_ms": 299.85,
+        "script_ms": 270.15,
+        "layout_ms": 0.52,
+        "style_ms": 0.4,
+        "layout_count": 4,
+        "nodes": 820,
+        "documents": 1,
+        "js_heap_mb": 137.26,
+        "js_heap_total_mb": 188.46,
+        "dom_nodes": 820,
+        "listeners": 64572
+      },
+      "memory_mb": {
+        "browser_rss_start": 1700.1,
+        "browser_rss_end": 1700.2,
+        "browser_rss_peak": 1700.2,
+        "browser_rss_samples": [
+          1700.1,
+          1700.2
+        ],
+        "js_heap_start": 133.29,
+        "js_heap_end": 137.26,
+        "js_heap_peak": 163.4,
+        "js_heap_samples": [
+          159.2,
+          163.4
+        ],
+        "sample_interval_ms": 200
+      }
+    },
+    "diagnostics_open": {
+      "wall_ms": 11,
+      "frames": 0,
+      "jank_frames": 0,
+      "frame_total_ms": {
+        "avg": 0,
+        "p95": 0.0,
+        "max": 0
+      },
+      "browser": {
+        "task_ms": 5.52,
+        "script_ms": 3.54,
+        "layout_ms": 0.0,
+        "style_ms": 0.06,
+        "layout_count": 0,
+        "nodes": 820,
+        "documents": 1,
+        "js_heap_mb": 137.4,
+        "js_heap_total_mb": 188.46,
+        "dom_nodes": 820,
+        "listeners": 64581
+      },
+      "memory_mb": {
+        "browser_rss_start": 1702.0,
+        "browser_rss_end": 1702.0,
+        "browser_rss_peak": 1702.0,
+        "browser_rss_samples": [
+          1702.0
+        ],
+        "js_heap_start": 137.3,
+        "js_heap_end": 137.4,
+        "js_heap_peak": 137.4,
+        "js_heap_samples": [],
+        "sample_interval_ms": 200
+      }
+    },
+    "diagnostics_action": {
+      "wall_ms": 192,
+      "frames": 6,
+      "jank_frames": 4,
+      "frame_total_ms": {
+        "avg": 33.34,
+        "p95": 50,
+        "max": 50
+      },
+      "browser": {
+        "task_ms": 190.41,
+        "script_ms": 172.53,
+        "layout_ms": 5.39,
+        "style_ms": 0.78,
+        "layout_count": 6,
+        "nodes": 860,
+        "documents": 1,
+        "js_heap_mb": 145.38,
+        "js_heap_total_mb": 188.71,
+        "dom_nodes": 860,
+        "listeners": 64611
+      },
+      "memory_mb": {
+        "browser_rss_start": 1705.6,
+        "browser_rss_end": 1705.6,
+        "browser_rss_peak": 1705.6,
+        "browser_rss_samples": [
+          1705.6
+        ],
+        "js_heap_start": 140.38,
+        "js_heap_end": 145.38,
+        "js_heap_peak": 172.4,
+        "js_heap_samples": [
+          172.4
+        ],
+        "sample_interval_ms": 200
+      }
+    },
+    "diagnostics_close_dialog": {
+      "wall_ms": 66,
+      "frames": 2,
+      "jank_frames": 0,
+      "frame_total_ms": {
+        "avg": 16.7,
+        "p95": 16.7,
+        "max": 16.7
+      },
+      "browser": {
+        "task_ms": 65.67,
+        "script_ms": 60.99,
+        "layout_ms": 0.12,
+        "style_ms": 0.22,
+        "layout_count": 1,
+        "nodes": 861,
+        "documents": 1,
+        "js_heap_mb": 146.7,
+        "js_heap_total_mb": 188.71,
+        "dom_nodes": 861,
+        "listeners": 64619
+      },
+      "memory_mb": {
+        "browser_rss_start": 1716.7,
+        "browser_rss_end": 1716.7,
+        "browser_rss_peak": 1716.7,
+        "browser_rss_samples": [
+          1716.7
+        ],
+        "js_heap_start": 145.62,
+        "js_heap_end": 146.7,
+        "js_heap_peak": 146.7,
+        "js_heap_samples": [],
+        "sample_interval_ms": 200
+      }
+    },
+    "diagnostics_back": {
+      "wall_ms": 643,
+      "frames": 36,
+      "jank_frames": 0,
+      "frame_total_ms": {
+        "avg": 16.67,
+        "p95": 16.7,
+        "max": 16.8
+      },
+      "browser": {
+        "task_ms": 533.31,
+        "script_ms": 486.56,
+        "layout_ms": 0.96,
+        "style_ms": 0.71,
+        "layout_count": 7,
+        "nodes": 943,
+        "documents": 1,
+        "js_heap_mb": 129.26,
+        "js_heap_total_mb": 190.21,
+        "dom_nodes": 943,
+        "listeners": 64788
+      },
+      "memory_mb": {
+        "browser_rss_start": 1708.4,
+        "browser_rss_end": 1704.2,
+        "browser_rss_peak": 1708.4,
+        "browser_rss_samples": [
+          1708.4,
+          1706.3,
+          1704.2
+        ],
+        "js_heap_start": 147.07,
+        "js_heap_end": 129.26,
+        "js_heap_peak": 175.4,
+        "js_heap_samples": [
+          175.4,
+          142.7,
+          146.5,
+          150.5
+        ],
+        "sample_interval_ms": 200
+      }
+    },
+    "settings_close": {
+      "wall_ms": 292,
+      "frames": 14,
+      "jank_frames": 4,
+      "frame_total_ms": {
+        "avg": 21.79,
+        "p95": 33.3,
+        "max": 33.3
+      },
+      "browser": {
+        "task_ms": 299.82,
+        "script_ms": 284.19,
+        "layout_ms": 0.3,
+        "style_ms": 0.3,
+        "layout_count": 1,
+        "nodes": 968,
+        "documents": 1,
+        "js_heap_mb": 133.5,
+        "js_heap_total_mb": 190.46,
+        "dom_nodes": 968,
+        "listeners": 64834
+      },
+      "memory_mb": {
+        "browser_rss_start": 1703.8,
+        "browser_rss_end": 1705.7,
+        "browser_rss_peak": 1705.7,
+        "browser_rss_samples": [
+          1703.8,
+          1705.7
+        ],
+        "js_heap_start": 129.3,
+        "js_heap_end": 133.5,
+        "js_heap_peak": 155.7,
+        "js_heap_samples": [
+          155.7
+        ],
+        "sample_interval_ms": 200
+      }
+    },
+    "live_boot_to_player": {
+      "wall_ms": 1841,
+      "frames": 60,
+      "jank_frames": 14,
+      "frame_total_ms": {
+        "avg": 31.88,
+        "p95": 116.7,
+        "max": 233.3
+      },
+      "browser": {
+        "task_ms": 1696.44,
+        "script_ms": 1421.41,
+        "layout_ms": 0.76,
+        "style_ms": 2.9,
+        "layout_count": 7,
+        "nodes": 340,
+        "documents": 2,
+        "js_heap_mb": 142.65,
+        "js_heap_total_mb": 206.9,
+        "dom_nodes": 340,
+        "listeners": 81
+      },
+      "memory_mb": {
+        "browser_rss_start": 1738.6,
+        "browser_rss_end": 1920.8,
+        "browser_rss_peak": 1920.8,
+        "browser_rss_samples": [
+          1738.6,
+          1742.9,
+          1818.7,
+          1833.3,
+          1856.1,
+          1849.6,
+          1813.5,
+          1920.8
+        ],
+        "js_heap_start": 134.51,
+        "js_heap_end": 142.65,
+        "js_heap_peak": 180.1,
+        "js_heap_samples": [
+          173.9,
+          178.3,
+          179.5,
+          180.1,
+          103.9,
+          126.4,
+          129.9,
+          136.1,
+          127.2
+        ],
+        "sample_interval_ms": 200
+      },
+      "marks_ms": {
+        "channel_on_air": 1639
+      }
+    },
+    "osd_open": {
+      "wall_ms": 514,
+      "frames": 11,
+      "jank_frames": 5,
+      "frame_total_ms": {
+        "avg": 50.0,
+        "p95": 183.4,
+        "max": 183.4
+      },
+      "browser": {
+        "task_ms": 454.9,
+        "script_ms": 425.6,
+        "layout_ms": 0.15,
+        "style_ms": 0.4,
+        "layout_count": 1,
+        "nodes": 247,
+        "documents": 1,
+        "js_heap_mb": 46.18,
+        "js_heap_total_mb": 127.83,
+        "dom_nodes": 247,
+        "listeners": 73
+      },
+      "memory_mb": {
+        "browser_rss_start": 1789.7,
+        "browser_rss_end": 1833.7,
+        "browser_rss_peak": 1833.7,
+        "browser_rss_samples": [
+          1789.7,
+          1827.3,
+          1833.7
+        ],
+        "js_heap_start": 43.5,
+        "js_heap_end": 46.18,
+        "js_heap_peak": 50.4,
+        "js_heap_samples": [
+          49.2,
+          49.5,
+          50.4
+        ],
+        "sample_interval_ms": 200
+      }
+    },
+    "osd_focus_navigate": {
+      "wall_ms": 776,
+      "frames": 24,
+      "jank_frames": 9,
+      "frame_total_ms": {
+        "avg": 31.88,
+        "p95": 66.6,
+        "max": 66.7
+      },
+      "browser": {
+        "task_ms": 596.83,
+        "script_ms": 560.4,
+        "layout_ms": 0.27,
+        "style_ms": 0.4,
+        "layout_count": 2,
+        "nodes": 251,
+        "documents": 1,
+        "js_heap_mb": 52.15,
+        "js_heap_total_mb": 127.83,
+        "dom_nodes": 251,
+        "listeners": 73
+      },
+      "memory_mb": {
+        "browser_rss_start": 1837.1,
+        "browser_rss_end": 1833.7,
+        "browser_rss_peak": 1837.1,
+        "browser_rss_samples": [
+          1837.1,
+          1833.6,
+          1833.6,
+          1833.7
+        ],
+        "js_heap_start": 46.21,
+        "js_heap_end": 52.15,
+        "js_heap_peak": 56.5,
+        "js_heap_samples": [
+          52,
+          53.7,
+          55.1,
+          56.5
+        ],
+        "sample_interval_ms": 200
+      }
+    },
+    "epg_open": {
+      "wall_ms": 1779,
+      "frames": 56,
+      "jank_frames": 25,
+      "frame_total_ms": {
+        "avg": 30.3,
+        "p95": 66.6,
+        "max": 150.1
+      },
+      "browser": {
+        "task_ms": 1433.41,
+        "script_ms": 1391.47,
+        "layout_ms": 1.02,
+        "style_ms": 0.93,
+        "layout_count": 8,
+        "nodes": 316,
+        "documents": 1,
+        "js_heap_mb": 55.33,
+        "js_heap_total_mb": 127.83,
+        "dom_nodes": 316,
+        "listeners": 175
+      },
+      "memory_mb": {
+        "browser_rss_start": 1837.3,
+        "browser_rss_end": 1865.8,
+        "browser_rss_peak": 1869.5,
+        "browser_rss_samples": [
+          1837.3,
+          1837.2,
+          1836.7,
+          1865.7,
+          1869.5,
+          1865.4,
+          1865.8,
+          1865.8
+        ],
+        "js_heap_start": 52.34,
+        "js_heap_end": 55.33,
+        "js_heap_peak": 83.9,
+        "js_heap_samples": [
+          57.4,
+          58.5,
+          69.9,
+          73.7,
+          78.9,
+          83.9,
+          56.5,
+          60.5,
+          60.5
+        ],
+        "sample_interval_ms": 200
+      }
+    },
+    "epg_navigate": {
+      "wall_ms": 1742,
+      "frames": 78,
+      "jank_frames": 26,
+      "frame_total_ms": {
+        "avg": 22.51,
+        "p95": 33.4,
+        "max": 50
+      },
+      "browser": {
+        "task_ms": 1415.43,
+        "script_ms": 1313.58,
+        "layout_ms": 3.41,
+        "style_ms": 3.09,
+        "layout_count": 26,
+        "nodes": 363,
+        "documents": 1,
+        "js_heap_mb": 50.72,
+        "js_heap_total_mb": 129.45,
+        "dom_nodes": 363,
+        "listeners": 217
+      },
+      "memory_mb": {
+        "browser_rss_start": 1865.9,
+        "browser_rss_end": 1859.5,
+        "browser_rss_peak": 1934.8,
+        "browser_rss_samples": [
+          1865.9,
+          1874.7,
+          1880.9,
+          1894.9,
+          1920.2,
+          1926.7,
+          1934.8,
+          1859.5
+        ],
+        "js_heap_start": 55.38,
+        "js_heap_end": 50.72,
+        "js_heap_peak": 90.3,
+        "js_heap_samples": [
+          65.4,
+          56.5,
+          63.8,
+          70.6,
+          75.6,
+          79.5,
+          85.5,
+          90.3,
+          57.4
+        ],
+        "sample_interval_ms": 200
+      }
+    },
+    "epg_details": {
+      "wall_ms": 1010,
+      "frames": 60,
+      "jank_frames": 1,
+      "frame_total_ms": {
+        "avg": 16.95,
+        "p95": 16.8,
+        "max": 33.3
+      },
+      "browser": {
+        "task_ms": 96.06,
+        "script_ms": 86.79,
+        "layout_ms": 0.17,
+        "style_ms": 0.12,
+        "layout_count": 1,
+        "nodes": 369,
+        "documents": 1,
+        "js_heap_mb": 53.45,
+        "js_heap_total_mb": 129.45,
+        "dom_nodes": 369,
+        "listeners": 222
+      },
+      "memory_mb": {
+        "browser_rss_start": 1859.5,
+        "browser_rss_end": 1827.4,
+        "browser_rss_peak": 1859.5,
+        "browser_rss_samples": [
+          1859.5,
+          1822.3,
+          1822.3,
+          1827.4,
+          1827.4
+        ],
+        "js_heap_start": 50.77,
+        "js_heap_end": 53.45,
+        "js_heap_peak": 60.3,
+        "js_heap_samples": [
+          57.5,
+          57.5,
+          59.5,
+          60.3,
+          60.3
+        ],
+        "sample_interval_ms": 200
+      }
+    },
+    "epg_close": {
+      "wall_ms": 406,
+      "frames": 24,
+      "jank_frames": 0,
+      "frame_total_ms": {
+        "avg": 16.67,
+        "p95": 16.8,
+        "max": 16.8
+      },
+      "browser": {
+        "task_ms": 30.23,
+        "script_ms": 25.91,
+        "layout_ms": 0.31,
+        "style_ms": 0.44,
+        "layout_count": 3,
+        "nodes": 379,
+        "documents": 1,
+        "js_heap_mb": 54.11,
+        "js_heap_total_mb": 129.45,
+        "dom_nodes": 379,
+        "listeners": 231
+      },
+      "memory_mb": {
+        "browser_rss_start": 1824.4,
+        "browser_rss_end": 1823.2,
+        "browser_rss_peak": 1824.4,
+        "browser_rss_samples": [
+          1824.4,
+          1823.2
+        ],
+        "js_heap_start": 53.49,
+        "js_heap_end": 54.11,
+        "js_heap_peak": 61,
+        "js_heap_samples": [
+          61,
+          61
+        ],
+        "sample_interval_ms": 200
+      }
+    },
+    "dimmer_toggle": {
+      "wall_ms": 956,
+      "frames": 35,
+      "jank_frames": 10,
+      "frame_total_ms": {
+        "avg": 27.45,
+        "p95": 50.1,
+        "max": 66.7
+      },
+      "browser": {
+        "task_ms": 567.27,
+        "script_ms": 548.44,
+        "layout_ms": 0.27,
+        "style_ms": 0.49,
+        "layout_count": 2,
+        "nodes": 388,
+        "documents": 1,
+        "js_heap_mb": 58.96,
+        "js_heap_total_mb": 129.45,
+        "dom_nodes": 388,
+        "listeners": 236
+      },
+      "memory_mb": {
+        "browser_rss_start": 1823.6,
+        "browser_rss_end": 1825.4,
+        "browser_rss_peak": 1825.7,
+        "browser_rss_samples": [
+          1823.6,
+          1825.7,
+          1825.7,
+          1825.4
+        ],
+        "js_heap_start": 54.14,
+        "js_heap_end": 58.96,
+        "js_heap_peak": 65.9,
+        "js_heap_samples": [
+          62.4,
+          63.4,
+          64.3,
+          65.9,
+          65.9
+        ],
+        "sample_interval_ms": 200
+      }
+    },
+    "dimmer_dialog": {
+      "wall_ms": 1035,
+      "frames": 38,
+      "jank_frames": 13,
+      "frame_total_ms": {
+        "avg": 27.48,
+        "p95": 66.6,
+        "max": 83.3
+      },
+      "browser": {
+        "task_ms": 700.68,
+        "script_ms": 672.93,
+        "layout_ms": 1.39,
+        "style_ms": 1.07,
+        "layout_count": 10,
+        "nodes": 424,
+        "documents": 1,
+        "js_heap_mb": 66.71,
+        "js_heap_total_mb": 129.7,
+        "dom_nodes": 424,
+        "listeners": 259
+      },
+      "memory_mb": {
+        "browser_rss_start": 1826.3,
+        "browser_rss_end": 1824.7,
+        "browser_rss_peak": 1831.7,
+        "browser_rss_samples": [
+          1826.3,
+          1827.9,
+          1824.9,
+          1831.7,
+          1824.7
+        ],
+        "js_heap_start": 58.99,
+        "js_heap_end": 66.71,
+        "js_heap_peak": 73.7,
+        "js_heap_samples": [
+          70.2,
+          70.6,
+          70.8,
+          73,
+          73.7
+        ],
+        "sample_interval_ms": 200
+      }
+    },
+    "debug_overlay": {
+      "wall_ms": 811,
+      "frames": 48,
+      "jank_frames": 1,
+      "frame_total_ms": {
+        "avg": 17.02,
+        "p95": 16.8,
+        "max": 33.3
+      },
+      "browser": {
+        "task_ms": 96.93,
+        "script_ms": 88.16,
+        "layout_ms": 0.0,
+        "style_ms": 0.09,
+        "layout_count": 0,
+        "nodes": 424,
+        "documents": 1,
+        "js_heap_mb": 69.74,
+        "js_heap_total_mb": 129.95,
+        "dom_nodes": 424,
+        "listeners": 259
+      },
+      "memory_mb": {
+        "browser_rss_start": 1828.4,
+        "browser_rss_end": 1823.4,
+        "browser_rss_peak": 1828.4,
+        "browser_rss_samples": [
+          1828.4,
+          1825.0,
+          1825.0,
+          1823.4
+        ],
+        "js_heap_start": 66.74,
+        "js_heap_end": 69.74,
+        "js_heap_peak": 76.7,
+        "js_heap_samples": [
+          76,
+          76,
+          76,
+          76.7
+        ],
+        "sample_interval_ms": 200
+      }
+    },
+    "channel_change": {
+      "wall_ms": 3434,
+      "frames": 205,
+      "jank_frames": 1,
+      "frame_total_ms": {
+        "avg": 16.75,
+        "p95": 16.8,
+        "max": 33.3
+      },
+      "browser": {
+        "task_ms": 152.45,
+        "script_ms": 127.48,
+        "layout_ms": 0.52,
+        "style_ms": 0.3,
+        "layout_count": 3,
+        "nodes": 440,
+        "documents": 1,
+        "js_heap_mb": 74.02,
+        "js_heap_total_mb": 129.95,
+        "dom_nodes": 440,
+        "listeners": 259
+      },
+      "memory_mb": {
+        "browser_rss_start": 1823.6,
+        "browser_rss_end": 1822.3,
+        "browser_rss_peak": 1823.6,
+        "browser_rss_samples": [
+          1823.6,
+          1823.6,
+          1823.6,
+          1823.6,
+          1823.6,
+          1823.6,
+          1823.5,
+          1823.5,
+          1823.1,
+          1823.1,
+          1822.8,
+          1822.8,
+          1822.8,
+          1822.3,
+          1822.3
+        ],
+        "js_heap_start": 69.78,
+        "js_heap_end": 74.02,
+        "js_heap_peak": 81,
+        "js_heap_samples": [
+          77.7,
+          77.7,
+          77.7,
+          77.7,
+          77.7,
+          77.7,
+          77.7,
+          77.7,
+          77.7,
+          77.7,
+          77.7,
+          77.8,
+          77.8,
+          77.8,
+          77.8,
+          81,
+          81
+        ],
+        "sample_interval_ms": 200
+      }
+    },
+    "channel_digit_jump": {
+      "wall_ms": 2084,
+      "frames": 123,
+      "jank_frames": 2,
+      "frame_total_ms": {
+        "avg": 16.94,
+        "p95": 16.7,
+        "max": 33.4
+      },
+      "browser": {
+        "task_ms": 370.38,
+        "script_ms": 234.5,
+        "layout_ms": 0.64,
+        "style_ms": 0.5,
+        "layout_count": 4,
+        "nodes": 242,
+        "documents": 1,
+        "js_heap_mb": 44.83,
+        "js_heap_total_mb": 51.2,
+        "dom_nodes": 242,
+        "listeners": 51
+      },
+      "memory_mb": {
+        "browser_rss_start": 1822.3,
+        "browser_rss_end": 1699.5,
+        "browser_rss_peak": 1822.3,
+        "browser_rss_samples": [
+          1822.3,
+          1822.3,
+          1695.9,
+          1690.9,
+          1690.9,
+          1686.2,
+          1686.2,
+          1691.1,
+          1699.5
+        ],
+        "js_heap_start": 74.1,
+        "js_heap_end": 44.83,
+        "js_heap_peak": 82,
+        "js_heap_samples": [
+          82,
+          82,
+          49.5,
+          49.5,
+          49.6,
+          48.2,
+          48.2,
+          48.2,
+          50,
+          48.3,
+          48.3
+        ],
+        "sample_interval_ms": 200
+      }
+    },
+    "live_back_to_mosaic": {
+      "wall_ms": 831,
+      "frames": 26,
+      "jank_frames": 12,
+      "frame_total_ms": {
+        "avg": 32.66,
+        "p95": 50,
+        "max": 216.7
+      },
+      "browser": {
+        "task_ms": 749.74,
+        "script_ms": 688.93,
+        "layout_ms": 1.39,
+        "style_ms": 1.41,
+        "layout_count": 9,
+        "nodes": 430,
+        "documents": 1,
+        "js_heap_mb": 51.23,
+        "js_heap_total_mb": 58.33,
+        "dom_nodes": 430,
+        "listeners": 263
+      },
+      "memory_mb": {
+        "browser_rss_start": 1700.8,
+        "browser_rss_end": 1721.5,
+        "browser_rss_peak": 1721.5,
+        "browser_rss_samples": [
+          1700.8,
+          1708.6,
+          1701.0,
+          1721.5
+        ],
+        "js_heap_start": 44.9,
+        "js_heap_end": 51.23,
+        "js_heap_peak": 57.3,
+        "js_heap_samples": [
+          50.3,
+          52.7,
+          57.3
+        ],
+        "sample_interval_ms": 200
+      }
+    }
+  },
+  "cold_channel_state": "unplayable"
+}
