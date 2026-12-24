@@ -93,7 +93,7 @@ class RealProxy:
 
             def _proxy(self, head=False):
                 path = urllib.parse.urlparse(self.path).path
-                is_jf = path.startswith(("/Videos/", "/Items/", "/Audio/", "/Users/", "/System/", "/Images/"))
+                is_jf = path.startswith(("/Videos", "/Items", "/Audio", "/Users", "/System", "/Images"))
                 target = self._jellyfin_url() if is_jf else outer.backend + self.path
                 self._log("jf" if is_jf else "be", path)
                 length = int(self.headers.get("Content-Length", "0") or 0)
