@@ -158,6 +158,24 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
   full sync against an in-memory store with no disk or FFI. First phase of the
   web client roadmap (#188, #189).
 
+### Fixed
+
+- **Web connect screen: a real HTML sign-in form for password managers and
+  screen readers.** Flutter web only exposes one transparent input while a
+  field is focused, so Bitwarden/Chrome could not find the e-mail/password pair.
+  The web credentials view now renders a labelled `<form>` with
+  `<input type="email" name="email" autocomplete="username">` and
+  `<input type="password" name="password" autocomplete="current-password">`
+  (plus a submit control), syncs both directions with the Flutter controllers,
+  reads the DOM again before submitting (for managers that fill without an
+  input event), and keeps Tab order e-mail -> password -> Connect. The connect
+  page enables Flutter web semantics while visible, the two mode buttons carry
+  selected state and are activated by Enter/Space, the PIN/QR/error/loading
+  states carry semantic labels and announcements, and native credential fields
+  use an `AutofillGroup` plus `finishAutofillContext(shouldSave: true)`.
+  Chrome test: `test/web_credentials_form_chrome_test.dart`; DOM verified in
+  the deployed bundle.
+
 ## [0.9.0] - 2026-12-24
 
 ### Added

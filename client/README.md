@@ -171,7 +171,12 @@ opens the **Connect this device** screen for that server directly instead of the
 for a generic bundle. The screen offers **Sign in** (e-mail/password, the
 default on web/desktop/phone) and **Pairing code** (PIN/QR, the default on TV);
 either way the backend returns the device token and the Jellyfin URL and key to
-the connected client.
+the connected client. The web sign-in fields are a real HTML form with
+`autocomplete="username"`/`current-password` and labels so Bitwarden/Chrome can
+fill them; native fields use an `AutofillGroup`. The connect screen also enables
+Flutter web semantics while visible (mode buttons with selected state, labelled
+PIN/QR, live-region errors), and `client/web/index.html` keeps Tab order and
+Enter/Space activation on those controls.
 
 **Update behaviour:** there is deliberately **no service worker**. The build
 uses `--pwa-strategy=none`, the script removes the unregistered

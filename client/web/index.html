@@ -35,6 +35,90 @@
   <noscript>Playhead TV needs JavaScript in this browser.</noscript>
   <!-- No service worker: tool/package_web.sh passes --pwa-strategy=none, so a
        reload always fetches the current build instead of a cached old one. -->
+  <script>
+    // Flutter web handles Tab in a capture-phase listener on window, which
+    // skips native HTML inputs (the sign-in form added by
+    // WebCredentialsForm) in favour of Flutter's semantic buttons. Keep Tab
+    // in visual order for that form: e-mail -> password -> Connect, and back.
+    // Flutter semantic buttons are <flt-semantics role="button"> elements that
+    // listen for DOM click events; the browser does not turn Enter or Space
+    // on them into a click, so activate them here to keep the screen usable
+    // with the keyboard alone.
+    (function () {
+      function focusField(id) {
+        var field = document.getElementById(id);
+        if (!field) return false;
+        field.focus();
+        return true;
+      }
+      function focusButton(label) {
+        var buttons = document.querySelectorAll('flt-semantics[role="button"], flt-semantics[role="tab"]');
+        for (var i = 0; i < buttons.length; i++) {
+          var name = (buttons[i].getAttribute('aria-label') || buttons[i].textContent || '').trim();
+          if (name === label) {
+            buttons[i].focus();
+            return true;
+          }
+        }
+        return false;
+      }
+      window.addEventListener('keydown', function (event) {
+        if (event.altKey || event.ctrlKey || event.metaKey) return;
+        var focused = document.activeElement;
+        if ((event.key === 'Enter' || event.key === ' ') && focused && focused.tagName === 'FLT-SEMANTICS') {
+          var focusedRole = focused.getAttribute('role');
+          if (focusedRole === 'button' || focusedRole === 'tab' || focused.hasAttribute('flt-tappable')) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            if (!event.repeat && focused.getAttribute('aria-disabled') !== 'true') focused.click();
+            return;
+          }
+        }
+        if (event.key !== 'Tab' || event.altKey || event.ctrlKey || event.metaKey) return;
+        var form = document.getElementById('playheadtv-sign-in');
+        if (!form) return;
+        var active = document.activeElement;
+        if (!active) return;
+        if (form.contains(active)) {
+          if (active.id === 'email') {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            if (event.shiftKey) focusButton('Pairing code');
+            else focusField('password');
+          } else if (active.id === 'password') {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            if (event.shiftKey) focusField('email');
+            else focusButton('Connect');
+          }
+          return;
+        }
+        var role = active.getAttribute && active.getAttribute('role');
+        var label = ((active.getAttribute && active.getAttribute('aria-label')) || active.textContent || '').trim();
+        if (!event.shiftKey && label === 'Pairing code' && (role === 'button' || role === 'tab')) {
+          if (focusField('email')) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+          }
+        } else if (event.shiftKey && label === 'Connect' && (role === 'button' || role === 'tab')) {
+          if (focusField('password')) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+          }
+        } else if (!event.shiftKey && label === 'Enter details manually' && role === 'button') {
+          if (focusButton('Sign in')) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+          }
+        } else if (event.shiftKey && label === 'Sign in' && (role === 'button' || role === 'tab')) {
+          if (focusButton('Enter details manually')) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+          }
+        }
+      }, true);
+    })();
+  </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>

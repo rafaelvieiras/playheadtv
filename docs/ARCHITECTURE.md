@@ -5023,6 +5023,24 @@ manually" keeps the old manual setup. The decision is a pure function in
 `client/lib/services/pairing_boot.dart`; the mode default is
 `defaultConnectMode` in `client/lib/pages/pairing_page.dart`.
 
+The web sign-in fields are a real HTML platform view (`WebCredentialsForm`,
+`lib/platform/web/web_credentials_form.dart`), not Flutter `TextField`s: a
+password manager needs the e-mail and password inputs to exist in the DOM
+before focus, with `autocomplete="username"` and `autocomplete="current-password"`
+and associated labels. The form syncs `input`/`change`/`blur` and submit events
+into the Flutter controllers and reads the DOM again on submit for managers that
+fill without an input event; the UI button submits the native form so password
+managers still see a submit event. Native builds keep the Material fields inside
+an `AutofillGroup` and call `TextInput.finishAutofillContext(shouldSave: true)`
+after a successful sign-in. On the web the connect page holds a semantics
+handle while it is visible, exposes the two modes as buttons with selected
+state, and labels the PIN, QR code, error live region and loading state; an
+early capture-phase key handler in `client/web/index.html` keeps Tab in visual
+order (`E-mail` -> `Password` -> `Connect`) and activates Flutter semantic
+buttons with Enter/Space, because Flutter web's own
+capture-phase Tab handler otherwise skips native HTML inputs. Chrome test:
+`test/web_credentials_form_chrome_test.dart`.
+
 ## Status
 
 The schema, domain types, SQLite storage layer, REST API, EPG materializer,

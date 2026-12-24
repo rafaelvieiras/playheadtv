@@ -13,8 +13,11 @@
 // UiScale for every size, and no secret (password, PIN, poll secret, token or
 // API key) is ever logged.
 import 'dart:async';
+import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:qr_flutter/qr_flutter.dart';
@@ -32,6 +35,7 @@ import '../ui/form_factor.dart';
 import '../ui/ui_scale.dart';
 import '../widgets/first_run_action.dart';
 import '../widgets/focus_reveal.dart';
+import '../widgets/web_credentials_form.dart';
 import 'mosaic_page.dart';
 import 'server_url_page.dart';
 import 'setup_page.dart';
@@ -89,8 +93,14 @@ class _PairingPageState extends State<PairingPage> {
   final _passwordController = TextEditingController();
   final _jellyfinUrlController = TextEditingController();
   final _jellyfinKeyController = TextEditingController();
+  final _webCredentials = WebCredentialsFormController();
   bool _signingIn = false;
   bool _needsJellyfin = false;
+
+  // Flutter web leaves semantics off until the accessibility placeholder is
+  // activated. The first-run screens are small, so keep semantics on while
+  // this page is visible: screen readers see the fields and buttons at once.
+  SemanticsHandle? _semanticsHandle;
 
   // Bumped on every restart/dispose so a late response from an old PIN can
   // never overwrite a newer one.
@@ -102,6 +112,7 @@ class _PairingPageState extends State<PairingPage> {
   @override
   void initState() {
     super.initState();
+    if (kIsWeb) _semanticsHandle = SemanticsBinding.instance.ensureSemantics();
     _serverUrl = ServerUrlResolver.normalize(widget.serverUrl);
     _initialMode = widget.initialMode ?? defaultConnectMode(isTelevision: DeviceIdentity.isTelevision);
     _mode = _initialMode;
@@ -280,6 +291,10 @@ class _PairingPageState extends State<PairingPage> {
     await settings.setConnection(connection);
     await settings.setChosenServerUrl(_serverUrl);
     AppConfig.applyStoredConnection(connection);
+    if (!kIsWeb && _mode == ConnectMode.credentials) {
+      // Let the platform password manager offer to save the sign-in.
+      TextInput.finishAutofillContext(shouldSave: true);
+    }
     // No token, password or key is logged.
     Log.info('pairing', _mode == ConnectMode.code ? 'device approved, connection stored' : 'signed in, connection stored');
     if (!mounted) return;
@@ -346,6 +361,8 @@ class _PairingPageState extends State<PairingPage> {
     _timer?.cancel();
     _generation++;
     _api?.close();
+    _semanticsHandle?.dispose();
+    _semanticsHandle = null;
     _emailController.dispose();
     _passwordController.dispose();
     _jellyfinUrlController.dispose();
@@ -360,17 +377,27 @@ class _PairingPageState extends State<PairingPage> {
     Widget modeButton(String key, ConnectMode mode, String label) {
       final selected = _mode == mode;
       final scheme = Theme.of(context).colorScheme;
-      return OutlinedButton(
-        key: Key(key),
-        onPressed: _settings == null ? null : () => _selectMode(mode),
-        style: OutlinedButton.styleFrom(
-          backgroundColor: selected ? scheme.primaryContainer : null,
-          foregroundColor: selected ? scheme.onPrimaryContainer : null,
-          minimumSize: Size(0, FirstRunMetrics.of(context.formFactor).minActionHeight),
-        ),
-        child: Padding(
-          padding: EdgeInsets.all(context.ui(10)),
-          child: Text(label, style: TextStyle(fontSize: context.ui(20))),
+      return Semantics(
+        button: true,
+        selected: selected,
+        focusable: true,
+        enabled: _settings != null,
+        label: label,
+        onTap: _settings == null ? null : () => _selectMode(mode),
+        child: ExcludeSemantics(
+          child: OutlinedButton(
+            key: Key(key),
+            onPressed: _settings == null ? null : () => _selectMode(mode),
+            style: OutlinedButton.styleFrom(
+              backgroundColor: selected ? scheme.primaryContainer : null,
+              foregroundColor: selected ? scheme.onPrimaryContainer : null,
+              minimumSize: Size(0, FirstRunMetrics.of(context.formFactor).minActionHeight),
+            ),
+            child: Padding(
+              padding: EdgeInsets.all(context.ui(10)),
+              child: Text(label, style: TextStyle(fontSize: context.ui(20))),
+            ),
+          ),
         ),
       );
     }
@@ -424,10 +451,67 @@ class _PairingPageState extends State<PairingPage> {
     );
   }
 
+  Widget _credentialsFields(BuildContext context) {
+    if (kIsWeb) {
+      final scheme = Theme.of(context).colorScheme;
+      return WebCredentialsForm(
+        key: const Key('pairing-credentials-form'),
+        controller: _webCredentials,
+        emailController: _emailController,
+        passwordController: _passwordController,
+        enabled: _settings != null && !_signingIn,
+        autofocus: true,
+        onSubmit: () => unawaited(_signIn()),
+        onChanged: (_) {
+          if (_error != null) setState(() => _error = null);
+        },
+        padding: EdgeInsets.symmetric(horizontal: context.ui(24), vertical: context.ui(6)),
+        fieldHeight: math.max(44, context.ui(64)),
+        gap: context.ui(12),
+        fontSize: context.ui(22),
+        labelFontSize: math.max(11, context.ui(15)),
+        background: Theme.of(context).scaffoldBackgroundColor,
+        textColor: scheme.onSurface,
+        labelColor: scheme.onSurfaceVariant,
+        outlineColor: scheme.outline,
+        accentColor: scheme.primary,
+      );
+    }
+    return AutofillGroup(
+      child: Column(
+        children: [
+          _textField(
+            context,
+            'pairing-email-field',
+            _emailController,
+            'E-mail',
+            autofocus: true,
+            keyboardType: TextInputType.emailAddress,
+            autofillHints: const [AutofillHints.email],
+          ),
+          _textField(
+            context,
+            'pairing-password-field',
+            _passwordController,
+            'Password',
+            obscureText: true,
+            last: !_needsJellyfin,
+            autofillHints: const [AutofillHints.password],
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _credentialsBody(BuildContext context) {
     final connect = FilledButton(
       key: const Key('pairing-sign-in-button'),
-      onPressed: _signingIn ? null : () => unawaited(_signIn()),
+      onPressed: _signingIn
+          ? null
+          : () {
+              if (kIsWeb && _webCredentials.submit()) return;
+              unawaited(_signIn());
+            },
       child: Padding(
         padding: EdgeInsets.all(context.ui(10)),
         child: Text('Connect', style: TextStyle(fontSize: context.ui(20))),
@@ -443,24 +527,7 @@ class _PairingPageState extends State<PairingPage> {
             style: TextStyle(fontSize: context.ui(20)),
           ),
         ),
-        _textField(
-          context,
-          'pairing-email-field',
-          _emailController,
-          'E-mail',
-          autofocus: true,
-          keyboardType: TextInputType.emailAddress,
-          autofillHints: const [AutofillHints.email],
-        ),
-        _textField(
-          context,
-          'pairing-password-field',
-          _passwordController,
-          'Password',
-          obscureText: true,
-          last: !_needsJellyfin,
-          autofillHints: const [AutofillHints.password],
-        ),
+        _credentialsFields(context),
         if (_needsJellyfin) ...[
           Padding(
             padding: EdgeInsets.symmetric(horizontal: context.ui(24), vertical: context.ui(6)),
@@ -489,16 +556,26 @@ class _PairingPageState extends State<PairingPage> {
         if (_error != null)
           Padding(
             padding: EdgeInsets.symmetric(horizontal: context.ui(24), vertical: context.ui(8)),
-            child: Text(
-              _error!,
-              key: const Key('pairing-error'),
-              style: TextStyle(fontSize: context.ui(20), color: Colors.redAccent),
+            child: Semantics(
+              liveRegion: true,
+              container: true,
+              label: _error!,
+              child: ExcludeSemantics(
+                child: Text(
+                  _error!,
+                  key: const Key('pairing-error'),
+                  style: TextStyle(fontSize: context.ui(20), color: Colors.redAccent),
+                ),
+              ),
             ),
           ),
         if (_signingIn)
           Padding(
             padding: EdgeInsets.all(context.ui(12)),
-            child: const Center(child: CircularProgressIndicator()),
+            child: Semantics(
+              label: 'Signing in',
+              child: const ExcludeSemantics(child: Center(child: CircularProgressIndicator())),
+            ),
           ),
         Padding(
           padding: EdgeInsets.symmetric(horizontal: context.ui(24), vertical: context.ui(8)),
@@ -515,19 +592,25 @@ class _PairingPageState extends State<PairingPage> {
     if (pin == null) return const SizedBox.shrink();
     final data = '$_serverUrl/pin?code=${Uri.encodeQueryComponent(pin)}';
     return Center(
-      child: Container(
-        key: const Key('pairing-qr'),
-        margin: EdgeInsets.symmetric(vertical: context.ui(12)),
-        // White background plus padding gives the QR its required quiet zone.
-        padding: EdgeInsets.all(context.ui(16)),
-        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(context.ui(12))),
-        child: QrImageView(
-          // The encoded address is also the key, so a test can read what the QR holds.
-          key: ValueKey<String>('pairing-qr-data:$data'),
-          data: data,
-          version: QrVersions.auto,
-          size: context.ui(200),
-          errorCorrectionLevel: QrErrorCorrectLevel.M,
+      child: Semantics(
+        image: true,
+        label: 'QR code for approving this device',
+        child: ExcludeSemantics(
+          child: Container(
+            key: const Key('pairing-qr'),
+            margin: EdgeInsets.symmetric(vertical: context.ui(12)),
+            // White background plus padding gives the QR its required quiet zone.
+            padding: EdgeInsets.all(context.ui(16)),
+            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(context.ui(12))),
+            child: QrImageView(
+              // The encoded address is also the key, so a test can read what the QR holds.
+              key: ValueKey<String>('pairing-qr-data:$data'),
+              data: data,
+              version: QrVersions.auto,
+              size: context.ui(200),
+              errorCorrectionLevel: QrErrorCorrectLevel.M,
+            ),
+          ),
         ),
       ),
     );
@@ -569,11 +652,16 @@ class _PairingPageState extends State<PairingPage> {
         ),
         Padding(
           padding: EdgeInsets.symmetric(horizontal: context.ui(24), vertical: context.ui(8)),
-          child: Text(pin,
-              key: const Key('pairing-pin'),
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                  fontSize: context.ui(56), fontWeight: FontWeight.bold, letterSpacing: context.ui(6))),
+          child: Semantics(
+            label: 'Pairing code: ${pin.replaceAll('-', ' ')}',
+            child: ExcludeSemantics(
+              child: Text(pin,
+                  key: const Key('pairing-pin'),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                      fontSize: context.ui(56), fontWeight: FontWeight.bold, letterSpacing: context.ui(6))),
+            ),
+          ),
         ),
         _qr(context),
         Padding(
