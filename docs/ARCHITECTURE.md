@@ -4923,8 +4923,8 @@ never uses a cookie session: the token lives in browser storage (the Flutter
 by the HTTP client; `Set-Cookie`/`Cookie` plays no part in browser auth, and no
 CORS response sets `Access-Control-Allow-Credentials`. `GET /pin` stays a
 server-rendered page for the human approving a pairing; `POST /pair`,
-`POST /pair/poll` and `POST /pin/approve` are the same endpoints for a browser
-as for a native client.
+`POST /pair/poll`, `POST /pair/credentials` and `POST /pin/approve` are the
+same endpoints for a browser as for a native client.
 
 A browser page on another origin is refused by default: the backend emits no
 CORS headers. Set `PLAYHEADTV_ALLOWED_ORIGINS` to a comma-separated list of
@@ -4955,9 +4955,26 @@ conditional `/epg` 200/304).
 
 ## Device pairing
 
-An unconfigured client has no credentials, so it pairs with a short-lived PIN
-instead of asking the user to type a server address, a device token and a
-media-server key.
+An unconfigured client has no credentials, so it connects through one of two
+public paths instead of asking the user to type a server address, a device
+token and a media-server key:
+
+- **Credentials sign-in (`POST /pair/credentials`)** for clients where typing
+  is easy (web, desktop, phone): the screen starts on **Sign in**, the user
+  types the `app_user` e-mail and password, and the same response returns a
+  device-scoped token plus the Jellyfin address and key. No PIN, no second
+  page, and never an admin session token; the route applies the same
+  constant-time/bcrypt credential check, per-address rate limit, body limit and
+  generic failure as `/pin/approve`. While the server has no Jellyfin media
+  source configured it answers `422` and the client asks for the Jellyfin URL
+  and API key inline, then saves them once (`saveJellyfinConfigIfAbsent`).
+- **PIN pairing** for televisions and remotes, where typing credentials is
+  awkward: the screen starts on **Pairing code** and follows the four steps
+  below.
+
+The client screen always offers both modes as tabs (`Sign in` / `Pairing
+code`), defaulting to `Sign in` except on a television. The rest of this
+section describes the PIN path.
 
 1. The client calls `POST /pair` (public) with its display name and platform and
    receives an 8-character PIN (shown `XXXX-XXXX`, from an alphabet without
@@ -4984,20 +5001,27 @@ change them, and a read never returns the key, only whether one is set and its
 last characters. Today there is one such configuration for the single tenant;
 per-profile or per-user media-server tokens would hang off the same tenant key.
 
-Abuse limits: a per-address rate limit on `POST /pair`, `POST /pair/poll` and
-`POST /pin/approve`, a cap on pending pairings, a per-pairing failed-approval
+Abuse limits: a per-address rate limit on `POST /pair`, `POST /pair/poll`,
+`POST /pair/credentials` and `POST /pin/approve`, a cap on pending pairings, a
+per-pairing failed-approval
 counter that deletes the pairing after a few wrong tries, constant-time
 comparisons, generic error messages that do not reveal whether a PIN or an
 e-mail exists, and lazy cleanup of expired rows. None of the secrets is logged
 or put in a URL.
 
+The authenticated device token is minted through the same `newDevice` path
+for both modes, stored only as its hash, and gets the web/desktop platform
+label (`web` is a valid platform alongside the native ones). The admin Devices
+page lists and revokes it the same way.
+
 Client side: the app is built with an optional official server address
 (`--dart-define=PLAYHEADTV_OFFICIAL_URL`). When the connection is not configured
-it opens the pairing screen for that server, or for one the user chose earlier;
+it opens the connect screen for that server, or for one the user chose earlier;
 without either it first asks for a server address. "Select another server" on the
-pairing screen and Settings > Server reach the address screen, and "Enter details
+connect screen and Settings > Server reach the address screen, and "Enter details
 manually" keeps the old manual setup. The decision is a pure function in
-`client/lib/services/pairing_boot.dart`.
+`client/lib/services/pairing_boot.dart`; the mode default is
+`defaultConnectMode` in `client/lib/pages/pairing_page.dart`.
 
 ## Status
 

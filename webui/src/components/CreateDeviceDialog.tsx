@@ -30,6 +30,7 @@ export const PLATFORM_LABELS: Record<Platform, string> = {
   android_tv: 'Android TV',
   ios: 'iOS',
   tvos: 'tvOS',
+  web: 'Web',
 }
 
 const emptyForm: DeviceInput = { name: '', platform: 'linux' }

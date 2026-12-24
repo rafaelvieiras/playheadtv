@@ -146,7 +146,10 @@ void main() {
 
       // No client: the start call fails at once and the error state is what is
       // measured, which is the state with the most to fit in.
-      await tester.pumpWidget(app(const PairingPage(serverUrl: 'http://192.0.2.1:9394')));
+      await tester.pumpWidget(app(const PairingPage(
+        serverUrl: 'http://192.0.2.1:9394',
+        initialMode: ConnectMode.code,
+      )));
       await tester.pump(const Duration(seconds: 1));
 
       expect(find.byKey(const Key('pairing-page')), findsOneWidget);
@@ -155,6 +158,24 @@ void main() {
       expect(find.byKey(const Key('pairing-retry-button')), findsOneWidget);
       expectThumbSized(tester, find.byKey(const Key('pairing-select-server-button')), 'pairing $name');
       expectThumbSized(tester, find.byKey(const Key('pairing-manual-button')), 'pairing $name');
+    });
+
+    testWidgets('the sign-in screen fits $name and answers a finger', (tester) async {
+      tester.view.physicalSize = size * 2.75;
+      tester.view.devicePixelRatio = 2.75;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(app(const PairingPage(serverUrl: 'http://192.0.2.1:9394')));
+      await tester.pump(const Duration(seconds: 1));
+
+      expect(find.byKey(const Key('pairing-email-field')), findsOneWidget);
+      expect(find.byKey(const Key('pairing-password-field')), findsOneWidget);
+      expectFingerSized(tester, 'sign-in $name');
+      await expectReachable(tester, find.byType(TextField), 'sign-in $name');
+      await expectReachable(tester, find.byType(OutlinedButton), 'sign-in $name');
+      expectThumbSized(tester, find.byKey(const Key('pairing-sign-in-button')), 'sign-in $name');
+      expectThumbSized(tester, find.byKey(const Key('pairing-select-server-button')), 'sign-in $name');
+      expectThumbSized(tester, find.byKey(const Key('pairing-manual-button')), 'sign-in $name');
     });
 
     testWidgets('manual entry fits $name and answers a finger', (tester) async {

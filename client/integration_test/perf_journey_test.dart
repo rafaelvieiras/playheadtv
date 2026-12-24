@@ -588,6 +588,16 @@ void main() {
         timeout: const Duration(seconds: 20),
         failMessage: 'pairing page did not open',
       );
+      // The benchmark boot has no television identity, so the page starts on
+      // the sign-in form; switch to the pairing code to exercise /pair.
+      await pumpUntil(
+        tester,
+        () => has('pairing-mode-code'),
+        timeout: const Duration(seconds: 20),
+        failMessage: 'pairing mode selector never built',
+      );
+      await tester.tap(find.byKey(const Key('pairing-mode-code')));
+      await tester.pump();
       await pumpUntil(
         tester,
         () => has('pairing-pin'),

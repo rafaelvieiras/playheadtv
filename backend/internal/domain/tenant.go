@@ -34,6 +34,7 @@ const (
 	PlatformAndroidTV Platform = "android_tv"
 	PlatformIOS       Platform = "ios"
 	PlatformTVOS      Platform = "tvos"
+	PlatformWeb       Platform = "web"
 )
 
 // Device is a playback client. It doubles as the identity behind push

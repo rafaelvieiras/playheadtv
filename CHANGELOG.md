@@ -13,6 +13,16 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ### Added
 
+- **Client/backend: one-screen connect with account sign-in or pairing code.**
+  `PairingPage` now offers **Sign in** (default on web, desktop and phone) and
+  **Pairing code** (PIN/QR, default on television) on the same screen. Sign in
+  posts the e-mail/password with the device identity to the new public
+  `POST /pair/credentials`, which verifies the `app_user` like `/pin/approve`,
+  mints a device-scoped token (never an admin session) and returns the Jellyfin
+  URL/key in one step; while no Jellyfin source is configured it answers 422 and
+  the form asks for the URL/key inline. The pairing-code tab requests `/pair`
+  only when selected. Adds the `web` device platform to the backend and admin
+  Devices page, plus client/backend tests for the new flow.
 - **Client web: guide title pass and per-channel schedule store.** The web
   guide shows all title rows in one frame instead of two rows per frame (26
   notification frames on a 52-channel guide), and the guide's details backdrop

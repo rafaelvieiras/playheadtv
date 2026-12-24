@@ -1,13 +1,17 @@
-// Quick-connect pairing screen: POST /pair, show the temporary PIN large and a
-// QR of <server>/pin?code=<PIN>, then poll /pair/poll on the interval the
-// server asks for. On approval the credentials the server hands back are stored
-// through the existing connection store and the app moves to the home page.
+// Connect-this-device screen. It offers two ways to get a device token from
+// the backend:
 //
-// A fresh PIN is requested when the current one expires or is already
-// delivered. "Select another server" goes to ServerUrlPage; "Enter details
+//   * Sign in: POST /pair/credentials with the app_user e-mail/password. One
+//     step, no PIN; the default where typing is easy (web, desktop, phone).
+//   * Pairing code: POST /pair, show the temporary PIN and a QR of
+//     <server>/pin?code=<PIN>, then poll /pair/poll. The default on a TV.
+//
+// On success either path hands back the device token and Jellyfin URL/key;
+// they are stored through the existing connection store and the app moves to
+// the home page. "Select another server" goes to ServerUrlPage; "Enter details
 // manually" keeps the old SetupPage reachable. Six baseline buttons only,
-// UiScale for every size, and no secret (PIN, poll secret or token) is ever
-// logged.
+// UiScale for every size, and no secret (password, PIN, poll secret, token or
+// API key) is ever logged.
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -32,6 +36,14 @@ import 'mosaic_page.dart';
 import 'server_url_page.dart';
 import 'setup_page.dart';
 
+/// The two connection methods offered by the first-run screen.
+enum ConnectMode { credentials, code }
+
+/// The default method: a television remote is poor at e-mail/password, so it
+/// starts on the pairing code; every other client starts on Sign in.
+ConnectMode defaultConnectMode({required bool isTelevision}) =>
+    isTelevision ? ConnectMode.code : ConnectMode.credentials;
+
 /// Called after the credentials are stored, with the page's own context. The
 /// boot flow in main.dart replaces itself with the home page here.
 typedef PairingDone = void Function(BuildContext context);
@@ -44,7 +56,17 @@ class PairingPage extends StatefulWidget {
   /// Replaced by tests (the API client uses it).
   final http.Client? httpClient;
 
-  const PairingPage({super.key, required this.serverUrl, this.onDone, this.httpClient});
+  /// Forces the starting method; null uses [defaultConnectMode]. Tests use it
+  /// to cover both branches deterministically.
+  final ConnectMode? initialMode;
+
+  const PairingPage({
+    super.key,
+    required this.serverUrl,
+    this.onDone,
+    this.httpClient,
+    this.initialMode,
+  });
 
   @override
   State<PairingPage> createState() => _PairingPageState();
@@ -56,10 +78,19 @@ class _PairingPageState extends State<PairingPage> {
   PairingApi? _api;
   Timer? _timer;
 
+  late final ConnectMode _initialMode;
+  late ConnectMode _mode;
   late String _serverUrl;
   String? _pin;
   String? _pollSecret;
   Duration _pollInterval = const Duration(seconds: 3);
+
+  final _emailController = TextEditingController();
+  final _passwordController = TextEditingController();
+  final _jellyfinUrlController = TextEditingController();
+  final _jellyfinKeyController = TextEditingController();
+  bool _signingIn = false;
+  bool _needsJellyfin = false;
 
   // Bumped on every restart/dispose so a late response from an old PIN can
   // never overwrite a newer one.
@@ -72,6 +103,8 @@ class _PairingPageState extends State<PairingPage> {
   void initState() {
     super.initState();
     _serverUrl = ServerUrlResolver.normalize(widget.serverUrl);
+    _initialMode = widget.initialMode ?? defaultConnectMode(isTelevision: DeviceIdentity.isTelevision);
+    _mode = _initialMode;
     unawaited(_boot());
   }
 
@@ -81,14 +114,31 @@ class _PairingPageState extends State<PairingPage> {
     setState(() {
       _settings = settings;
       _keyBindings = KeyBindingsService(settings);
+      _loading = _mode == ConnectMode.code;
     });
     _api = PairingApi(baseUrl: _serverUrl, client: widget.httpClient);
-    await _startPairing();
+    if (_mode == ConnectMode.code) await _startPairing();
+  }
+
+  void _selectMode(ConnectMode mode) {
+    if (_mode == mode) return;
+    if (_mode == ConnectMode.code) {
+      _timer?.cancel();
+      _generation++;
+      _pin = null;
+      _pollSecret = null;
+    }
+    setState(() {
+      _mode = mode;
+      _error = null;
+      _loading = mode == ConnectMode.code;
+    });
+    if (mode == ConnectMode.code) unawaited(_startPairing());
   }
 
   Future<void> _startPairing() async {
     final api = _api;
-    if (api == null) return;
+    if (api == null || _mode != ConnectMode.code) return;
     _timer?.cancel();
     final generation = ++_generation;
     setState(() {
@@ -102,7 +152,7 @@ class _PairingPageState extends State<PairingPage> {
       name: DeviceIdentity.name(hostname: device.model),
       platform: DeviceIdentity.platform(isAndroidTv: device.isTv),
     );
-    if (!mounted || generation != _generation) return;
+    if (!mounted || generation != _generation || _mode != ConnectMode.code) return;
     switch (result) {
       case final PairingStarted started:
         setState(() {
@@ -131,10 +181,10 @@ class _PairingPageState extends State<PairingPage> {
   Future<void> _poll() async {
     final api = _api;
     final secret = _pollSecret;
-    if (api == null || secret == null) return;
+    if (api == null || secret == null || _mode != ConnectMode.code) return;
     final generation = _generation;
     final result = await api.poll(secret, retryAfter: _pollInterval);
-    if (!mounted || generation != _generation) return;
+    if (!mounted || generation != _generation || _mode != ConnectMode.code) return;
     switch (result) {
       case PairingPending(:final retryAfter):
         _pollInterval = retryAfter;
@@ -151,12 +201,60 @@ class _PairingPageState extends State<PairingPage> {
     }
   }
 
+  Future<void> _signIn() async {
+    final api = _api;
+    if (api == null || _signingIn || _approved) return;
+    final email = _emailController.text.trim();
+    final password = _passwordController.text;
+    if (email.isEmpty || password.isEmpty) {
+      setState(() => _error = 'Enter your e-mail and password.');
+      return;
+    }
+    setState(() {
+      _signingIn = true;
+      _error = null;
+    });
+    final device = await DeviceIdentity.detect();
+    final result = await api.signIn(
+      email: email,
+      password: password,
+      name: DeviceIdentity.name(hostname: device.model),
+      platform: DeviceIdentity.platform(isAndroidTv: device.isTv),
+      jellyfinUrl: _needsJellyfin ? _jellyfinUrlController.text.trim() : '',
+      jellyfinApiKey: _needsJellyfin ? _jellyfinKeyController.text : '',
+    );
+    if (!mounted) return;
+    switch (result) {
+      case final PairingApproved approved:
+        await _onApproved(approved);
+      case final PairingPollFailure failure:
+        setState(() {
+          _signingIn = false;
+          if (failure.statusCode == 422) {
+            _needsJellyfin = true;
+            _error = 'This server has no media server configured yet. Enter the Jellyfin URL and API key.';
+          } else {
+            _error = failure.message;
+          }
+        });
+        Log.info('pairing', 'sign-in refused (${failure.statusCode ?? 'network'})');
+      default:
+        setState(() {
+          _signingIn = false;
+          _error = 'The server sent an unexpected response.';
+        });
+    }
+  }
+
   Future<void> _onApproved(PairingApproved approved) async {
     final settings = _settings;
     if (settings == null || _approved) return;
     _approved = true;
     _timer?.cancel();
-    setState(() => _loading = true);
+    setState(() {
+      _loading = true;
+      _signingIn = false;
+    });
     final connection = ConnectionSettings(
       jellyfinUrl: approved.jellyfinUrl,
       jellyfinApiKey: approved.jellyfinApiKey,
@@ -170,8 +268,11 @@ class _PairingPageState extends State<PairingPage> {
       // server's reply cannot be used, so the old code is of no value anyway.
       setState(() {
         _loading = false;
-        _pin = null;
-        _pollSecret = null;
+        _signingIn = false;
+        if (_mode == ConnectMode.code) {
+          _pin = null;
+          _pollSecret = null;
+        }
         _error = problem;
       });
       return;
@@ -179,8 +280,8 @@ class _PairingPageState extends State<PairingPage> {
     await settings.setConnection(connection);
     await settings.setChosenServerUrl(_serverUrl);
     AppConfig.applyStoredConnection(connection);
-    // No token or key is logged.
-    Log.info('pairing', 'device approved, connection stored');
+    // No token, password or key is logged.
+    Log.info('pairing', _mode == ConnectMode.code ? 'device approved, connection stored' : 'signed in, connection stored');
     if (!mounted) return;
     final onDone = widget.onDone;
     if (onDone != null) {
@@ -193,9 +294,10 @@ class _PairingPageState extends State<PairingPage> {
         .pushAndRemoveUntil(MaterialPageRoute(builder: (_) => const MosaicPage()), (route) => false);
   }
 
-  // Both secondary screens are pushed, not swapped in: Back from either one
-  // returns to the PIN instead of leaving the app.
+  // Secondary screens are pushed, not swapped in: Back from either one returns
+  // to this screen.
   void _resume() {
+    if (_mode != ConnectMode.code) return;
     if (_pin != null && _pollSecret != null) {
       // The code is still valid (a stale one answers 404 and gets replaced).
       _schedulePoll(_pollInterval);
@@ -214,7 +316,11 @@ class _PairingPageState extends State<PairingPage> {
       _api?.close();
       _serverUrl = chosen;
       _api = PairingApi(baseUrl: _serverUrl, client: widget.httpClient);
-      await _startPairing();
+      if (_mode == ConnectMode.code) {
+        await _startPairing();
+      } else {
+        setState(() => _error = null);
+      }
       return;
     }
     _resume();
@@ -223,7 +329,7 @@ class _PairingPageState extends State<PairingPage> {
   Future<void> _goToManual() async {
     _timer?.cancel();
     await Navigator.of(context).push<void>(MaterialPageRoute(
-      // Not the first screen any more: it sits above the PIN, so Back returns.
+      // Not the first screen any more: it sits above this page, so Back returns.
       builder: (_) => SetupPage(
         httpClient: widget.httpClient,
         onSaved: (ctx) => Navigator.of(ctx)
@@ -240,11 +346,169 @@ class _PairingPageState extends State<PairingPage> {
     _timer?.cancel();
     _generation++;
     _api?.close();
+    _emailController.dispose();
+    _passwordController.dispose();
+    _jellyfinUrlController.dispose();
+    _jellyfinKeyController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) => UiScaled(child: _buildPage(context));
+
+  Widget _modeSelector(BuildContext context) {
+    Widget modeButton(String key, ConnectMode mode, String label) {
+      final selected = _mode == mode;
+      final scheme = Theme.of(context).colorScheme;
+      return OutlinedButton(
+        key: Key(key),
+        onPressed: _settings == null ? null : () => _selectMode(mode),
+        style: OutlinedButton.styleFrom(
+          backgroundColor: selected ? scheme.primaryContainer : null,
+          foregroundColor: selected ? scheme.onPrimaryContainer : null,
+          minimumSize: Size(0, FirstRunMetrics.of(context.formFactor).minActionHeight),
+        ),
+        child: Padding(
+          padding: EdgeInsets.all(context.ui(10)),
+          child: Text(label, style: TextStyle(fontSize: context.ui(20))),
+        ),
+      );
+    }
+
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: context.ui(24), vertical: context.ui(8)),
+      child: Row(
+        children: [
+          Expanded(child: modeButton('pairing-mode-credentials', ConnectMode.credentials, 'Sign in')),
+          SizedBox(width: context.ui(12)),
+          Expanded(child: modeButton('pairing-mode-code', ConnectMode.code, 'Pairing code')),
+        ],
+      ),
+    );
+  }
+
+  Widget _textField(
+    BuildContext context,
+    String key,
+    TextEditingController controller,
+    String label, {
+    bool obscureText = false,
+    bool autofocus = false,
+    bool last = false,
+    TextInputType? keyboardType,
+    Iterable<String>? autofillHints,
+  }) {
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: context.ui(24), vertical: context.ui(6)),
+      child: TextField(
+        key: Key(key),
+        controller: controller,
+        autofocus: autofocus,
+        obscureText: obscureText,
+        autocorrect: false,
+        enableSuggestions: false,
+        keyboardType: keyboardType,
+        textInputAction: last ? TextInputAction.done : TextInputAction.next,
+        autofillHints: autofillHints,
+        style: TextStyle(fontSize: context.ui(22)),
+        decoration: InputDecoration(
+          labelText: label,
+          border: const OutlineInputBorder(),
+          labelStyle: TextStyle(fontSize: context.ui(20)),
+        ),
+        onChanged: (_) {
+          if (_error != null) setState(() => _error = null);
+        },
+        onSubmitted: (_) => last ? unawaited(_signIn()) : FocusScope.of(context).nextFocus(),
+      ),
+    );
+  }
+
+  Widget _credentialsBody(BuildContext context) {
+    final connect = FilledButton(
+      key: const Key('pairing-sign-in-button'),
+      onPressed: _signingIn ? null : () => unawaited(_signIn()),
+      child: Padding(
+        padding: EdgeInsets.all(context.ui(10)),
+        child: Text('Connect', style: TextStyle(fontSize: context.ui(20))),
+      ),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: EdgeInsets.symmetric(horizontal: context.ui(24), vertical: context.ui(8)),
+          child: Text(
+            'Sign in with your Playhead TV account to connect this device.',
+            style: TextStyle(fontSize: context.ui(20)),
+          ),
+        ),
+        _textField(
+          context,
+          'pairing-email-field',
+          _emailController,
+          'E-mail',
+          autofocus: true,
+          keyboardType: TextInputType.emailAddress,
+          autofillHints: const [AutofillHints.email],
+        ),
+        _textField(
+          context,
+          'pairing-password-field',
+          _passwordController,
+          'Password',
+          obscureText: true,
+          last: !_needsJellyfin,
+          autofillHints: const [AutofillHints.password],
+        ),
+        if (_needsJellyfin) ...[
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: context.ui(24), vertical: context.ui(6)),
+            child: Text(
+              'This server has no media server configured yet. Enter the Jellyfin address and API key.',
+              key: const Key('pairing-jellyfin-help'),
+              style: TextStyle(fontSize: context.ui(20)),
+            ),
+          ),
+          _textField(
+            context,
+            'pairing-jellyfin-url-field',
+            _jellyfinUrlController,
+            'Jellyfin URL',
+            keyboardType: TextInputType.url,
+          ),
+          _textField(
+            context,
+            'pairing-jellyfin-key-field',
+            _jellyfinKeyController,
+            'Jellyfin API key',
+            obscureText: true,
+            last: true,
+          ),
+        ],
+        if (_error != null)
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: context.ui(24), vertical: context.ui(8)),
+            child: Text(
+              _error!,
+              key: const Key('pairing-error'),
+              style: TextStyle(fontSize: context.ui(20), color: Colors.redAccent),
+            ),
+          ),
+        if (_signingIn)
+          Padding(
+            padding: EdgeInsets.all(context.ui(12)),
+            child: const Center(child: CircularProgressIndicator()),
+          ),
+        Padding(
+          padding: EdgeInsets.symmetric(horizontal: context.ui(24), vertical: context.ui(8)),
+          child: FirstRunMetrics.of(context.formFactor).fullWidthActions
+              ? FirstRunAction(child: connect)
+              : Align(alignment: Alignment.centerLeft, child: connect),
+        ),
+      ],
+    );
+  }
 
   Widget _qr(BuildContext context) {
     final pin = _pin;
@@ -269,8 +533,65 @@ class _PairingPageState extends State<PairingPage> {
     );
   }
 
-  // Both escapes from a PIN that will not work. The television wraps them side
-  // by side; a phone stacks them at thumb size (lib/ui/first_run_metrics.dart).
+  Widget _codeBody(BuildContext context) {
+    final pin = _pin;
+    if (pin == null) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: context.ui(24), vertical: context.ui(8)),
+            child: Text(_error ?? 'The server did not offer a pairing code.',
+                key: const Key('pairing-error'),
+                style: TextStyle(fontSize: context.ui(20), color: Colors.redAccent)),
+          ),
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: context.ui(24), vertical: context.ui(6)),
+            child: OutlinedButton(
+              key: const Key('pairing-retry-button'),
+              onPressed: () => unawaited(_startPairing()),
+              child: Padding(
+                padding: EdgeInsets.all(context.ui(10)),
+                child: Text('Try again', style: TextStyle(fontSize: context.ui(20))),
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: EdgeInsets.symmetric(horizontal: context.ui(24), vertical: context.ui(8)),
+          child: Text('Enter this code on the Playhead TV website to approve this device.',
+              style: TextStyle(fontSize: context.ui(20))),
+        ),
+        Padding(
+          padding: EdgeInsets.symmetric(horizontal: context.ui(24), vertical: context.ui(8)),
+          child: Text(pin,
+              key: const Key('pairing-pin'),
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                  fontSize: context.ui(56), fontWeight: FontWeight.bold, letterSpacing: context.ui(6))),
+        ),
+        _qr(context),
+        Padding(
+          padding: EdgeInsets.symmetric(horizontal: context.ui(24), vertical: context.ui(8)),
+          child: Text(
+            'On a phone or computer, open $_serverUrl/pin and enter the code. Sign in with your '
+            'Playhead TV account and approve this device.',
+            key: const Key('pairing-instructions'),
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: context.ui(20)),
+          ),
+        ),
+      ],
+    );
+  }
+
+  // Both escapes from a connection that will not work. The television wraps
+  // them side by side; a phone stacks them at thumb size (lib/ui/first_run_metrics.dart).
   Widget _secondaryActions(BuildContext context) {
     final other = OutlinedButton(
       key: const Key('pairing-select-server-button'),
@@ -299,7 +620,6 @@ class _PairingPageState extends State<PairingPage> {
   }
 
   Widget _buildPage(BuildContext context) {
-    final pin = _pin;
     return Focus(
       canRequestFocus: false,
       skipTraversal: true,
@@ -324,60 +644,21 @@ class _PairingPageState extends State<PairingPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-              if (_loading)
-                Padding(
-                  padding: EdgeInsets.all(context.ui(24)),
-                  child: const Center(child: CircularProgressIndicator()),
-                )
-              else if (pin == null) ...[
-                Padding(
-                  padding: EdgeInsets.symmetric(horizontal: context.ui(24), vertical: context.ui(8)),
-                  child: Text(_error ?? 'The server did not offer a pairing code.',
-                      key: const Key('pairing-error'),
-                      style: TextStyle(fontSize: context.ui(20), color: Colors.redAccent)),
-                ),
-                Padding(
-                  padding: EdgeInsets.symmetric(horizontal: context.ui(24), vertical: context.ui(6)),
-                  child: OutlinedButton(
-                    key: const Key('pairing-retry-button'),
-                    onPressed: () => unawaited(_startPairing()),
-                    child: Padding(
-                      padding: EdgeInsets.all(context.ui(10)),
-                      child: Text('Try again', style: TextStyle(fontSize: context.ui(20))),
-                    ),
+                  _modeSelector(context),
+                  if (_loading)
+                    Padding(
+                      padding: EdgeInsets.all(context.ui(24)),
+                      child: const Center(child: CircularProgressIndicator()),
+                    )
+                  else if (_mode == ConnectMode.credentials)
+                    _credentialsBody(context)
+                  else
+                    _codeBody(context),
+                  SizedBox(height: context.ui(12)),
+                  Padding(
+                    padding: EdgeInsets.symmetric(horizontal: context.ui(24)),
+                    child: _secondaryActions(context),
                   ),
-                ),
-              ] else ...[
-                Padding(
-                  padding: EdgeInsets.symmetric(horizontal: context.ui(24), vertical: context.ui(8)),
-                  child: Text('Enter this code on the Playhead TV website to approve this device.',
-                      style: TextStyle(fontSize: context.ui(20))),
-                ),
-                Padding(
-                  padding: EdgeInsets.symmetric(horizontal: context.ui(24), vertical: context.ui(8)),
-                  child: Text(pin,
-                      key: const Key('pairing-pin'),
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                          fontSize: context.ui(56), fontWeight: FontWeight.bold, letterSpacing: context.ui(6))),
-                ),
-                _qr(context),
-                Padding(
-                  padding: EdgeInsets.symmetric(horizontal: context.ui(24), vertical: context.ui(8)),
-                  child: Text(
-                    'On a phone or computer, open $_serverUrl/pin and enter the code. Sign in with your '
-                    'Playhead TV account and approve this device.',
-                    key: const Key('pairing-instructions'),
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: context.ui(20)),
-                  ),
-                ),
-              ],
-              SizedBox(height: context.ui(12)),
-              Padding(
-                padding: EdgeInsets.symmetric(horizontal: context.ui(24)),
-                child: _secondaryActions(context),
-              ),
                 ],
               ),
             ),

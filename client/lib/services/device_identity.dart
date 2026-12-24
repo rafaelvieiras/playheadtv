@@ -14,6 +14,7 @@ const List<String> backendPlatforms = <String>[
   'android_tv',
   'ios',
   'tvos',
+  'web',
 ];
 
 /// Maps the running platform and a display name to the pairing request.
@@ -63,6 +64,8 @@ class DeviceIdentity {
       case 'macos':
         // No macOS entry on the backend; the closest Apple target is ios.
         return 'ios';
+      case 'web':
+        return 'web';
       default:
         return 'linux';
     }
