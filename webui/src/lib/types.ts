@@ -644,7 +644,7 @@ export interface MediaSourceInput {
 }
 
 // Mirrors backend/internal/domain.Platform.
-export type Platform = 'linux' | 'windows' | 'android' | 'android_tv' | 'ios' | 'tvos'
+export type Platform = 'linux' | 'windows' | 'android' | 'android_tv' | 'ios' | 'tvos' | 'web'
 
 // Mirrors backend/internal/domain.Device (backend/internal/api/auth.go). The
 // API token hash never round-trips to a client.

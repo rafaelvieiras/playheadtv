@@ -11,7 +11,7 @@ import (
 func TestPairingRoutesRejectOversizedBodies(t *testing.T) {
 	_, mux := newTestDB(t)
 	huge := `{"name":"` + strings.Repeat("a", 64<<10) + `","platform":"android_tv"}`
-	for _, path := range []string{"/pair", "/pair/poll", "/pin/approve"} {
+	for _, path := range []string{"/pair", "/pair/poll", "/pair/credentials", "/pin/approve"} {
 		rec := pairingPost(t, mux, pairingTestRemote, path, huge)
 		if rec.Code != http.StatusBadRequest {
 			t.Errorf("POST %s with a 64 KiB body: got %d, want 400", path, rec.Code)

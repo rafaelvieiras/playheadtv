@@ -182,8 +182,10 @@ clients read the client releases from GitHub over HTTPS.
 (checksums beside it). Extract it and serve the top directory
 (`playheadtv-web-X.Y.Z/`) as static files. Build the deployment bundle with
 `PLAYHEADTV_OFFICIAL_URL=https://your.backend.example` so a fresh browser opens
-the pairing PIN screen for that server directly instead of asking for the
-Server address first; the official URL is a build-time define, not a secret.
+the connect screen for that server directly instead of asking for the Server
+address first; the official URL is a build-time define, not a secret. The
+connect screen offers account sign-in and a pairing PIN (QR code) for devices
+that cannot type credentials.
 The bundle has **no service worker**: a reload always fetches the current build
 (use your static host's normal HTTP cache headers if needed); update it by
 replacing the directory. Serving it from the same origin as the API behind this

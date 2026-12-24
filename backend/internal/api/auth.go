@@ -330,9 +330,9 @@ func createDevice(db storage.DB) http.HandlerFunc {
 		}
 		switch domain.Platform(req.Platform) {
 		case domain.PlatformLinux, domain.PlatformWindows, domain.PlatformAndroid,
-			domain.PlatformAndroidTV, domain.PlatformIOS, domain.PlatformTVOS:
+			domain.PlatformAndroidTV, domain.PlatformIOS, domain.PlatformTVOS, domain.PlatformWeb:
 		default:
-			writeError(w, http.StatusBadRequest, "platform must be one of linux, windows, android, android_tv, ios, tvos")
+			writeError(w, http.StatusBadRequest, "platform must be one of linux, windows, android, android_tv, ios, tvos, web")
 			return
 		}
 
@@ -461,10 +461,12 @@ func isOpenPath(r *http.Request) bool {
 	}
 	// Device pairing: an unconfigured client has no credentials yet. POST
 	// /pair mints the PIN/poll secret, /pair/poll is credentialed by the
-	// poll secret, /pin/approve by the human's app_user e-mail/password in
-	// the body, and GET /pin serves the human-facing approval form — all in
-	// pairing.go and pin_page.go.
-	if r.Method == http.MethodPost && (r.URL.Path == "/pair" || r.URL.Path == "/pair/poll" || r.URL.Path == "/pin/approve") {
+	// poll secret, /pair/credentials verifies the app_user e-mail/password
+	// directly for clients whose user can type them, /pin/approve by the
+	// human's app_user e-mail/password in the body, and GET /pin serves the
+	// human-facing approval form — all in pairing.go and pin_page.go.
+	if r.Method == http.MethodPost && (r.URL.Path == "/pair" || r.URL.Path == "/pair/poll" ||
+		r.URL.Path == "/pair/credentials" || r.URL.Path == "/pin/approve") {
 		return true
 	}
 	if r.Method == http.MethodGet && r.URL.Path == "/pin" {

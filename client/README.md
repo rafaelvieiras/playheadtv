@@ -166,10 +166,12 @@ unpacked bundle also stays in `client/build/web`. The archive's top directory is
 
 Set `PLAYHEADTV_OFFICIAL_URL` for a deployment build to bake in the public
 backend address (`--dart-define=PLAYHEADTV_OFFICIAL_URL`). A fresh browser then
-opens the pairing PIN screen for that server directly instead of the **Server
-address** form; the address is public and safe to bake. Leave it unset for a
-generic bundle. Pairing still needs the admin to approve the PIN, and the
-backend returns the Jellyfin URL and key to the approved device.
+opens the **Connect this device** screen for that server directly instead of the
+**Server address** form; the address is public and safe to bake. Leave it unset
+for a generic bundle. The screen offers **Sign in** (e-mail/password, the
+default on web/desktop/phone) and **Pairing code** (PIN/QR, the default on TV);
+either way the backend returns the device token and the Jellyfin URL and key to
+the connected client.
 
 **Update behaviour:** there is deliberately **no service worker**. The build
 uses `--pwa-strategy=none`, the script removes the unregistered
@@ -185,10 +187,12 @@ CanvasKit is bundled locally.
 Serve the extracted directory behind the backend's TLS reverse proxy on the
 same origin (no CORS configuration needed) or on another origin listed in
 `PLAYHEADTV_ALLOWED_ORIGINS` (see [`deploy/README.md`](../deploy/README.md)).
-A fresh browser tab has no stored connection, so it opens the **Server
-address** screen: type the backend address, approve the pairing PIN on
-`<server>/pin`, then it reaches the channel list and keeps the device token in
-browser storage. The client uses `Authorization: Bearer` with the device token
+A fresh browser tab has no stored connection, so with the official URL baked
+in it opens **Connect this device** already pointed at that server: sign in
+with the account (e-mail/password), or switch to **Pairing code** and approve
+its PIN on `<server>/pin`; either way it reaches the channel list and keeps the
+device token in browser storage. Without the define it first asks for the
+backend address. The client uses `Authorization: Bearer` with the device token
 (no cookie session). Settings hides controls the browser lacks: no full-screen
 or Android-only video-player row, Diagnostics shows the in-memory log ring
 instead of a file bundle, no update banner/changelog or exit dialog appears;

@@ -1,6 +1,8 @@
-// Public, unauthenticated client for the temporary-PIN pairing API:
-//   POST /pair       starts a pairing, returns the PIN and the poll secret;
-//   POST /pair/poll  reports pending / approved / expired.
+// Public, unauthenticated client for the pairing API:
+//   POST /pair              starts a pairing, returns the PIN and poll secret;
+//   POST /pair/poll         reports pending / approved / expired;
+//   POST /pair/credentials  signs in with app_user credentials and returns a
+//                           device token plus the Jellyfin config in one step.
 //
 // Pure HTTP (package:http) with an injectable client, so the whole flow is
 // unit-tested with MockClient and no backend. The server is untrusted: URLs
@@ -119,6 +121,8 @@ class PairingApi {
   static const int maxPollSecretLength = 128;
   static const int maxTokenLength = 4096;
   static const int maxApiKeyLength = 4096;
+  static const int maxEmailLength = 320;
+  static const int maxPasswordLength = 1024;
 
   /// Upper bounds on the server-reported durations; a hostile server cannot
   /// make the client wait for years or poll in a tight loop.
@@ -232,24 +236,107 @@ class PairingApi {
 
     final status = _stringField(json, 'status', 32);
     if (status == 'pending') return PairingPending(retryAfter ?? const Duration(seconds: 3));
-    if (status == 'approved') {
-      final token = _stringField(json, 'device_token', maxTokenLength);
-      final key = _stringField(json, 'jellyfin_api_key', maxApiKeyLength);
-      // The Jellyfin URL is a server value used to build request URLs later:
-      // http(s) only, bounded, never a javascript:/file: scheme.
-      final jellyfinUrl = ServerUrlResolver.normalize(_stringField(json, 'jellyfin_url', ServerUrlResolver.maxUrlLength));
-      // Both end up in HTTP headers: a control character (CR/LF) from a hostile
-      // server must never get that far. Tokens are URL-safe text; keys are
-      // printable ASCII without spaces.
-      if (!_headerSafe.hasMatch(token) || !_headerSafe.hasMatch(key)) {
-        return const PairingPollFailure('The server sent an unexpected response.');
-      }
-      if (token.isEmpty || key.isEmpty || jellyfinUrl.isEmpty) {
-        return const PairingPollFailure('The server sent an unexpected response.');
-      }
-      return PairingApproved(deviceToken: token, jellyfinUrl: jellyfinUrl, jellyfinApiKey: key);
-    }
+    if (status == 'approved') return _parseApproved(json);
     return const PairingPollFailure('The server sent an unexpected response.');
+  }
+
+  /// Signs in directly with the app_user credentials (POST /pair/credentials)
+  /// and returns the device-scoped credentials in one step. A server with no
+  /// Jellyfin media source yet answers 422; the failure carries [statusCode]
+  /// 422 and the caller can retry with [jellyfinUrl] and [jellyfinApiKey].
+  Future<PairingPollResult> signIn({
+    required String email,
+    required String password,
+    required String name,
+    required String platform,
+    String jellyfinUrl = '',
+    String jellyfinApiKey = '',
+  }) async {
+    if (baseUrl.isEmpty) return const PairingPollFailure('The server address is not valid.');
+    final safeName = _trimmed(name, maxNameLength);
+    final safePlatform = _trimmed(platform, maxPlatformLength);
+    final safeEmail = email.trim();
+    if (safeName.isEmpty) return const PairingPollFailure('A device name is required.');
+    if (safePlatform.isEmpty) return const PairingPollFailure('A device platform is required.');
+    if (safeEmail.isEmpty || password.isEmpty) {
+      return const PairingPollFailure('Enter your e-mail and password.');
+    }
+    if (safeEmail.length > maxEmailLength || password.length > maxPasswordLength) {
+      return const PairingPollFailure('The e-mail or password is too long.');
+    }
+
+    final body = <String, Object>{
+      'email': safeEmail,
+      'password': password,
+      'name': safeName,
+      'platform': safePlatform,
+    };
+    if (jellyfinUrl.trim().isNotEmpty || jellyfinApiKey.isNotEmpty) {
+      body['jellyfin_url'] = jellyfinUrl.trim();
+      body['jellyfin_api_key'] = jellyfinApiKey;
+    }
+
+    final http.Response response;
+    try {
+      response = await _client
+          .post(
+            Uri.parse('$baseUrl/pair/credentials'),
+            headers: const {'content-type': 'application/json'},
+            body: jsonEncode(body),
+          )
+          .timeout(_timeout);
+    } on TimeoutException {
+      return const PairingPollFailure('The server did not respond.');
+    } on http.ClientException {
+      return const PairingPollFailure('Could not reach the server.');
+    }
+
+    if (response.statusCode == 422) {
+      return const PairingPollFailure(
+        'This server has no media server configured yet. Enter the Jellyfin URL and API key.',
+        statusCode: 422,
+      );
+    }
+    if (response.statusCode == 401) {
+      return const PairingPollFailure('Invalid e-mail or password.', statusCode: 401);
+    }
+    if (response.statusCode == 429) {
+      return const PairingPollFailure('Too many attempts. Try again later.', statusCode: 429);
+    }
+    if (response.statusCode == 404 || response.statusCode == 405) {
+      return PairingPollFailure(
+        'This server does not support signing in from the client. Use a pairing code instead.',
+        statusCode: response.statusCode,
+      );
+    }
+    if (response.statusCode != 200) {
+      return PairingPollFailure(_refusedMessage(response.statusCode), statusCode: response.statusCode);
+    }
+
+    final json = _decodeObject(response);
+    if (json == null) return const PairingPollFailure('The server sent an unexpected response.');
+    if (_stringField(json, 'status', 32) != 'approved') {
+      return const PairingPollFailure('The server sent an unexpected response.');
+    }
+    return _parseApproved(json);
+  }
+
+  PairingPollResult _parseApproved(Map<String, Object?> json) {
+    final token = _stringField(json, 'device_token', maxTokenLength);
+    final key = _stringField(json, 'jellyfin_api_key', maxApiKeyLength);
+    // The Jellyfin URL is a server value used to build request URLs later:
+    // http(s) only, bounded, never a javascript:/file: scheme.
+    final jellyfinUrl = ServerUrlResolver.normalize(_stringField(json, 'jellyfin_url', ServerUrlResolver.maxUrlLength));
+    // Both end up in HTTP headers: a control character (CR/LF) from a hostile
+    // server must never get that far. Tokens are URL-safe text; keys are
+    // printable ASCII without spaces.
+    if (!_headerSafe.hasMatch(token) || !_headerSafe.hasMatch(key)) {
+      return const PairingPollFailure('The server sent an unexpected response.');
+    }
+    if (token.isEmpty || key.isEmpty || jellyfinUrl.isEmpty) {
+      return const PairingPollFailure('The server sent an unexpected response.');
+    }
+    return PairingApproved(deviceToken: token, jellyfinUrl: jellyfinUrl, jellyfinApiKey: key);
   }
 
   static final RegExp _headerSafe = RegExp(r'^[\x21-\x7E]+$');

@@ -20,12 +20,22 @@ http.Response _json(Object body, [int status = 200]) =>
 Map<String, Object> _started(String pin) =>
     {'pin': pin, 'poll_secret': 'a' * 64, 'expires_in': 600, 'poll_interval': 1};
 
-Future<void> _pump(WidgetTester tester, http.Client client, {PairingDone? onDone}) async {
+Future<void> _pump(
+  WidgetTester tester,
+  http.Client client, {
+  PairingDone? onDone,
+  ConnectMode? mode = ConnectMode.code,
+}) async {
   tester.view.physicalSize = const Size(1920, 1080);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(MaterialApp(
-    home: PairingPage(serverUrl: _server, httpClient: client, onDone: onDone),
+    home: PairingPage(
+      serverUrl: _server,
+      httpClient: client,
+      onDone: onDone,
+      initialMode: mode,
+    ),
   ));
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 50));
@@ -105,7 +115,7 @@ void main() {
   testWidgets('only arrows and Select reach "Select another server"', (tester) async {
     final client = MockClient((r) async => r.url.path == '/pair' ? _json(_started('ABCD-EFGH')) : _json({'status': 'pending'}));
     await _pump(tester, client);
-    for (var i = 0; i < 4; i++) {
+    for (var i = 0; i < 12; i++) {
       final focused = FocusManager.instance.primaryFocus;
       final label = focused?.debugLabel ?? '';
       if (label.contains('select-server')) break;
@@ -186,4 +196,119 @@ void main() {
     expect(seen, contains('other.example.com/pair'));
     await tester.pumpWidget(const SizedBox());
   });
+  test('the default mode is credentials except on a television', () {
+    expect(defaultConnectMode(isTelevision: false), ConnectMode.credentials);
+    expect(defaultConnectMode(isTelevision: true), ConnectMode.code);
+  });
+
+  testWidgets('starts on the sign-in form without requesting a pairing code', (tester) async {
+    final paths = <String>[];
+    final client = MockClient((r) async {
+      paths.add(r.url.path);
+      if (r.url.path == '/pair') return _json(_started('ABCD-EFGH'));
+      return _json({'status': 'pending'});
+    });
+    await _pump(tester, client, mode: null);
+    expect(find.byKey(const Key('pairing-email-field')), findsOneWidget);
+    expect(find.byKey(const Key('pairing-password-field')), findsOneWidget);
+    expect(find.byKey(const Key('pairing-sign-in-button')), findsOneWidget);
+    expect(find.byKey(const Key('pairing-pin')), findsNothing);
+    expect(paths, isEmpty);
+
+    await tester.tap(find.byKey(const Key('pairing-mode-code')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(_pinShown(tester), 'ABCD-EFGH');
+    expect(paths, ['/pair']);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('signing in stores the connection and calls onDone without a PIN', (tester) async {
+    final requests = <Map<String, Object?>>[];
+    var done = false;
+    final client = MockClient((r) async {
+      requests.add(jsonDecode(r.body) as Map<String, Object?>);
+      expect(r.url.path, '/pair/credentials');
+      return _json({
+        'status': 'approved',
+        'device_token': 'device-token-value',
+        'jellyfin_url': 'http://jellyfin.example.com:8096',
+        'jellyfin_api_key': 'jellyfin-key-value',
+      });
+    });
+    await _pump(tester, client, mode: null, onDone: (_) => done = true);
+    await tester.enterText(find.byKey(const Key('pairing-email-field')), ' user@example.com ');
+    await tester.enterText(find.byKey(const Key('pairing-password-field')), 'secret-password');
+    await tester.ensureVisible(find.byKey(const Key('pairing-sign-in-button')));
+    await tester.tap(find.byKey(const Key('pairing-sign-in-button')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(done, isTrue);
+    expect(requests, hasLength(1));
+    expect(requests.single['email'], 'user@example.com');
+    expect(requests.single['password'], 'secret-password');
+    expect(requests.single['platform'], isNotEmpty);
+    expect(requests.single.containsKey('jellyfin_url'), isFalse);
+    final stored = (await SettingsService.create()).connection;
+    expect(stored.playheadBaseUrl, _server);
+    expect(stored.playheadDeviceToken, 'device-token-value');
+    expect(stored.jellyfinUrl, 'http://jellyfin.example.com:8096');
+    expect(AppConfig.isConnectionConfigured, isTrue);
+  });
+
+  testWidgets('wrong credentials show an error and keep the sign-in form', (tester) async {
+    var done = false;
+    final client = MockClient((_) async => _json({'error': 'invalid email or password'}, 401));
+    await _pump(tester, client, mode: null, onDone: (_) => done = true);
+    await tester.enterText(find.byKey(const Key('pairing-email-field')), 'user@example.com');
+    await tester.enterText(find.byKey(const Key('pairing-password-field')), 'wrong');
+    await tester.ensureVisible(find.byKey(const Key('pairing-sign-in-button')));
+    await tester.tap(find.byKey(const Key('pairing-sign-in-button')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(done, isFalse);
+    expect(find.byKey(const Key('pairing-error')), findsOneWidget);
+    expect(find.byKey(const Key('pairing-email-field')), findsOneWidget);
+    expect(AppConfig.isConnectionConfigured, isFalse);
+  });
+
+  testWidgets('a server without Jellyfin asks for it inline and then signs in', (tester) async {
+    var calls = 0;
+    var done = false;
+    final bodies = <Map<String, Object?>>[];
+    final client = MockClient((r) async {
+      calls++;
+      final body = jsonDecode(r.body) as Map<String, Object?>;
+      bodies.add(body);
+      if (calls == 1) return _json({'error': 'no media server configured'}, 422);
+      expect(body['jellyfin_url'], 'http://jellyfin.example.com:8096');
+      expect(body['jellyfin_api_key'], 'jellyfin-key');
+      return _json({
+        'status': 'approved',
+        'device_token': 'device-token-value',
+        'jellyfin_url': 'http://jellyfin.example.com:8096',
+        'jellyfin_api_key': 'jellyfin-key',
+      });
+    });
+    await _pump(tester, client, mode: null, onDone: (_) => done = true);
+    await tester.enterText(find.byKey(const Key('pairing-email-field')), 'user@example.com');
+    await tester.enterText(find.byKey(const Key('pairing-password-field')), 'secret-password');
+    await tester.ensureVisible(find.byKey(const Key('pairing-sign-in-button')));
+    await tester.tap(find.byKey(const Key('pairing-sign-in-button')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.byKey(const Key('pairing-jellyfin-url-field')), findsOneWidget);
+    expect(find.byKey(const Key('pairing-jellyfin-key-field')), findsOneWidget);
+    expect(done, isFalse);
+    expect(bodies.first.containsKey('jellyfin_url'), isFalse);
+    await tester.enterText(find.byKey(const Key('pairing-jellyfin-url-field')), 'http://jellyfin.example.com:8096');
+    await tester.enterText(find.byKey(const Key('pairing-jellyfin-key-field')), 'jellyfin-key');
+    await tester.ensureVisible(find.byKey(const Key('pairing-sign-in-button')));
+    await tester.tap(find.byKey(const Key('pairing-sign-in-button')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(calls, 2);
+    expect(done, isTrue);
+  });
+
 }

@@ -14,12 +14,13 @@ void main() {
       expect(DeviceIdentity.platform(operatingSystem: 'android', isAndroidTv: true), 'android_tv');
       expect(DeviceIdentity.platform(operatingSystem: 'ios'), 'ios');
       expect(DeviceIdentity.platform(operatingSystem: 'macos'), 'ios');
+      expect(DeviceIdentity.platform(operatingSystem: 'web'), 'web');
       expect(DeviceIdentity.platform(operatingSystem: 'fuchsia'), 'linux');
       expect(DeviceIdentity.platform(operatingSystem: 'LINUX'), 'linux');
     });
 
     test('every mapped platform is one the backend accepts', () {
-      for (final os in ['linux', 'windows', 'android', 'ios', 'macos', 'fuchsia', '']) {
+      for (final os in ['linux', 'windows', 'android', 'ios', 'macos', 'web', 'fuchsia', '']) {
         expect(backendPlatforms, contains(DeviceIdentity.platform(operatingSystem: os)));
       }
     });

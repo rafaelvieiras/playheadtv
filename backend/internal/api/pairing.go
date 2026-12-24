@@ -54,6 +54,7 @@ const (
 	pollPerAddrLimit    = 600 // a 10-min pairing polls ~200 times; leave headroom
 	approvePerAddrLimit = 10
 	approvePerPinLimit  = 5
+	signInPerAddrLimit  = 10
 )
 
 // pairingColumns is the explicit column list for domain.Pairing; the storage
@@ -77,6 +78,7 @@ func limitPublicBody(w http.ResponseWriter, r *http.Request) {
 func registerPairing(mux Router, db storage.DB, encKey [32]byte) {
 	mux.HandleFunc("POST /pair", createPairing(db))
 	mux.HandleFunc("POST /pair/poll", pollPairing(db, encKey))
+	mux.HandleFunc("POST /pair/credentials", signInDevice(db, encKey))
 	mux.HandleFunc("GET /pin", pinPageHandler(db, encKey))
 	mux.HandleFunc("POST /pin/approve", approvePairing(db, encKey))
 }
@@ -130,7 +132,7 @@ func normalizePairingPin(pin string) string {
 func validPlatform(p domain.Platform) bool {
 	switch p {
 	case domain.PlatformLinux, domain.PlatformWindows, domain.PlatformAndroid,
-		domain.PlatformAndroidTV, domain.PlatformIOS, domain.PlatformTVOS:
+		domain.PlatformAndroidTV, domain.PlatformIOS, domain.PlatformTVOS, domain.PlatformWeb:
 		return true
 	}
 	return false
@@ -177,7 +179,7 @@ func createPairing(db storage.DB) http.HandlerFunc {
 		}
 		platform := domain.Platform(req.Platform)
 		if !validPlatform(platform) {
-			writeError(w, http.StatusBadRequest, "platform must be one of linux, windows, android, android_tv, ios, tvos")
+			writeError(w, http.StatusBadRequest, "platform must be one of linux, windows, android, android_tv, ios, tvos, web")
 			return
 		}
 
@@ -385,6 +387,138 @@ func pollPairing(db storage.DB, encKey [32]byte) http.HandlerFunc {
 
 		if deviceToken == "" {
 			writeJSON(w, http.StatusOK, pollPairingResponse{Status: string(domain.PairingPending)})
+			return
+		}
+		writeJSON(w, http.StatusOK, pollPairingResponse{
+			Status:      string(domain.PairingApproved),
+			DeviceToken: deviceToken,
+			JellyfinURL: jellyfinURL,
+			JellyfinKey: jellyfinKey,
+		})
+	}
+}
+
+// signInDeviceRequest is the body of POST /pair/credentials: the direct login
+// path for a client whose user can type the app_user credentials (the web
+// client and desktops). The PIN flow stays for televisions and remotes.
+type signInDeviceRequest struct {
+	Email          string `json:"email"`
+	Password       string `json:"password"`
+	Name           string `json:"name"`
+	Platform       string `json:"platform"`
+	JellyfinURL    string `json:"jellyfin_url"`
+	JellyfinAPIKey string `json:"jellyfin_api_key"`
+}
+
+// signInDevice is POST /pair/credentials. It verifies the app_user
+// credentials directly, mints a device-scoped token (never an admin session)
+// and returns the tenant's Jellyfin config in one response, without a pairing
+// row or PIN. A server with no Jellyfin media_source yet answers 422 until the
+// request carries a valid jellyfin_url and jellyfin_api_key, the same rule
+// /pin/approve applies. Every credential failure is the same 401 so the route
+// does not reveal whether an e-mail exists.
+func signInDevice(db storage.DB, encKey [32]byte) http.HandlerFunc {
+	byAddr := newAttemptLimiter(signInPerAddrLimit, pairingWindow)
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !byAddr.allow(clientAddr(r)) {
+			w.Header().Set("Retry-After", strconv.Itoa(int(pairingWindow.Seconds())))
+			writeError(w, http.StatusTooManyRequests, "too many sign-in attempts, try again later")
+			return
+		}
+
+		var req signInDeviceRequest
+		limitPublicBody(w, r)
+		if err := decodeJSON(r, &req); err != nil {
+			writeError(w, http.StatusBadRequest, "invalid request body")
+			return
+		}
+		req.Email = strings.TrimSpace(req.Email)
+		req.Name = strings.TrimSpace(req.Name)
+		if req.Email == "" || req.Password == "" {
+			writeError(w, http.StatusBadRequest, "email and password are required")
+			return
+		}
+		if req.Name == "" {
+			writeError(w, http.StatusBadRequest, "name is required")
+			return
+		}
+		platform := domain.Platform(req.Platform)
+		if !validPlatform(platform) {
+			writeError(w, http.StatusBadRequest, "platform must be one of linux, windows, android, android_tv, ios, tvos, web")
+			return
+		}
+
+		var (
+			deviceToken  string
+			jellyfinURL  string
+			jellyfinKey  string
+			needJellyfin bool
+		)
+		err := db.Transact(r.Context(), func(tx storage.DB) error {
+			// Verify credentials first. The unknown-e-mail path spends the same
+			// bcrypt time as a wrong password, and every failure returns the same
+			// message below.
+			var user domain.User
+			uerr := tx.Query(r.Context(), &user,
+				"SELECT id, tenant_id, email, password_hash, created_at FROM app_user WHERE tenant_id = ? AND email = ?",
+				DefaultTenantID, req.Email,
+			)
+			credsOK := false
+			switch {
+			case uerr == nil:
+				credsOK = checkPassword(user.PasswordHash, req.Password)
+			case errors.Is(uerr, sql.ErrNoRows):
+				burnPasswordCheck(req.Password)
+			default:
+				return uerr
+			}
+			if !credsOK {
+				return nil
+			}
+
+			url, key, found, jerr := readJellyfinConfig(r.Context(), tx, encKey)
+			if jerr != nil {
+				return jerr
+			}
+			if !found {
+				if !(req.JellyfinURL != "" && req.JellyfinAPIKey != "" && validJellyfinBaseURL(req.JellyfinURL)) {
+					needJellyfin = true
+					return nil
+				}
+				if err := saveJellyfinConfigIfAbsent(r.Context(), tx, encKey, req.JellyfinURL, req.JellyfinAPIKey); err != nil {
+					return err
+				}
+				url, key, found, jerr = readJellyfinConfig(r.Context(), tx, encKey)
+				if jerr != nil {
+					return jerr
+				}
+				if !found {
+					needJellyfin = true
+					return nil
+				}
+			}
+
+			device, token, err := newDevice(req.Name, platform)
+			if err != nil {
+				return err
+			}
+			if err := insertDevice(r.Context(), tx, device); err != nil {
+				return err
+			}
+			deviceToken, jellyfinURL, jellyfinKey = token, url, key
+			return nil
+		})
+		if err != nil {
+			handleDBError(w, err)
+			return
+		}
+		if needJellyfin {
+			writeError(w, http.StatusUnprocessableEntity,
+				"this server has no media server configured yet: enter the Jellyfin address (http:// or https://) and API key")
+			return
+		}
+		if deviceToken == "" {
+			writeError(w, http.StatusUnauthorized, "invalid email or password")
 			return
 		}
 		writeJSON(w, http.StatusOK, pollPairingResponse{
