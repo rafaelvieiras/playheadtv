@@ -34,11 +34,33 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
   pairing token lives in `shared_preferences`/localStorage), the Screen Wake
   Lock when available, and an IndexedDB art cache with an in-memory fallback.
   Absent capabilities are hidden: no full-screen row, no mosaic exit dialog,
-  no updater, no file bundle (Diagnostics shows the ring instead). The web
-  video engine is a placeholder until #192, so the real client compiles with
-  `flutter build web` and boots through pairing to the channel list; validated
-  in Chromium and Firefox against a local mock backend and covered by the new
-  Chrome and VM capability tests.
+  no updater, no file bundle (Diagnostics shows the ring instead). The real
+  client compiles with `flutter build web` and boots through pairing to the
+  channel list; validated in Chromium and Firefox against a local mock backend
+  and covered by the new Chrome and VM capability tests.
+- **Client: the web video engine and its capability probe (#192).**
+  `WebVideoEngine`/`WebVideoPlayback` (`lib/video/web_playback.dart`) play a
+  source through one `HTMLVideoElement` per playback (drawn as a Flutter
+  platform view), with open-at-metadata, play/pause/seek/volume/loop,
+  live position/duration/buffered/size/ended/dropped-frame state, media errors
+  mapped to `UnsupportedMediaException`/`StateError`, and element reuse through
+  `PlaybackPool` (`repoint`/`park`; 20 repoints measured with `created=1,
+  reused=20`, no leaked elements). `MediaCapabilityProbe` maps the catalog's
+  video/audio/container metadata to browser MIME/codec strings, asks
+  `navigator.mediaCapabilities.decodingInfo` with `video.canPlayType` as
+  fallback (H.264/AAC MP4 supported, MKV and AC3 unsupported, missing metadata
+  unknown), and caches the answers; the mosaic preview asks the same probe
+  before building its player. `PlaybackCapability.maxConcurrentDecoders` is 2
+  for the browser after two simultaneous elements were measured in desktop
+  Chrome (hard cut when the probe says 1); the pool preloads and cross-fades
+  with two, and an unsupported item shows the unplayable notice without
+  creating a player and resumes at the next programme. `EpgClip` carries the
+  container/audio metadata through cache JSON and tail copies. Measured in
+  desktop Chrome 151: preview open 26–32 ms, channel open 60–89 ms (on air
+  169–248 ms), 0–2 dropped frames of 38–65, two elements 0 dropped;
+  validated in a real web build against a local mock backend (MP4 playback,
+  MKV skipped to next programme, 2-element crossfade). Chrome tests:
+  `web_media_capability_chrome_test.dart`, `web_video_engine_chrome_test.dart`.
 
 ### Changed
 

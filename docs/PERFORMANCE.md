@@ -650,3 +650,20 @@ of one channel's mutable head 390 ms; guide read of a 6 h channel window 54 µs
 per call (synchronous, from the in-memory model; 144 entries returned); reopen
 1,853 ms (all entries loaded from IndexedDB). Reproduce with
 `flutter test --platform chrome test/bench/web_schedule_store_bench.dart`.
+
+### Web video engine (`<video>`), 2026-12-23
+
+Desktop Chrome 151 headless against a local mock backend serving a 160x120
+H.264/AAC MP4 (12 s), real web build driven through the mosaic into the player:
+preview `loadedmetadata` 26–32 ms; first channel item open (set `src` to
+metadata) 60–89 ms, item opened 62–91 ms, channel on air 169–248 ms from load
+start; dropped frames 0–2 of 38–65 over 1.7–2.3 s of headless software
+playback. Two muted elements playing at once in the same browser: both advanced
+1.06 s in 1.1 s, 0 dropped of 22/21 frames — the probe's
+`maxConcurrentDecoders` is 2 after that measurement; with the probe at 1 the
+app took the hard-cut path (1 element, same DOM node across the boundary). An
+MKV item answered unsupported: 0 `<video>` elements and 0 stream requests;
+the channel resumed 8 s later on the next MP4 (61 ms open). Reproduce the
+engine half with `flutter test --platform chrome
+test/web_video_engine_chrome_test.dart` and the probe with
+`test/web_media_capability_chrome_test.dart`.

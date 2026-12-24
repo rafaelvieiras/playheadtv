@@ -1246,8 +1246,11 @@ behind ports (rationale: `ARCHITECTURE.md` "Client platform ports").
       config from localStorage + URL query, browser identity and pairing token,
       wake lock, capability flags in Settings/Diagnostics, IndexedDB art store,
       and the placeholder engine that makes the real web build boot.
-- [ ] Phase 2c — web video engine over `<video>`/MSE with a browser capability
-      probe (#192).
+- [x] Phase 2c — web video engine over `<video>` with a browser capability
+      probe (#192): `WebVideoEngine`/`WebVideoPlayback`, `MediaCapabilityProbe`
+      (decodingInfo + canPlayType fallback), probe-gated mosaic preview,
+      two-element crossfade or one-decoder hard cut, measured in desktop Chrome
+      (see `ARCHITECTURE.md` "Web video engine").
 - [ ] Phase 3 — backend browser access: same origin or CORS, bearer auth (#193).
 - [ ] Phase 4 — Flutter web target: build, PWA shell, keyboard input and CI
       (#194).

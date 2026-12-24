@@ -2734,17 +2734,17 @@ off-main work. `WebPlatform` (roadmap #188) reports the absent capabilities
 schedule store and the art cache from IndexedDB (#190, #191), logs to a console
 mirror and an in-memory ring, reads config from browser storage and the URL
 query, keeps a browser device name and takes the Screen Wake Lock when the
-browser offers it (see "Web platform services" below). The web video engine is
-a placeholder behind the engine selector until #192, so the real client
-compiles and boots in a browser; `tool/web_platform_check.dart` still compiles
-the port surface alone. A harness or a domain test replaces the platform with
-a fake (`Platforms.install(fake)`, restored with `null`), the same shape as
+browser offers it (see "Web platform services" below), and plays media through
+`WebVideoEngine` over one `<video>` element per playback (#192; see "Web video
+engine" below). `tool/web_platform_check.dart` still compiles the port surface
+alone. A harness or a domain test replaces the platform with a fake
+(`Platforms.install(fake)`, restored with `null`), the same shape as
 `playbackCapability` and `useVideoEngine`.
 
 **The boundary is enforced.** `client/test/platform_boundary_test.dart` scans
 `lib/` and fails when a file outside the platform implementation allowlist
 imports `dart:io`, `dart:ffi`, `dart:isolate`, `dart:js_interop`,
-`package:sqlite3`, `package:fvp`, `package:video_player*`,
+`dart:ui_web`, `package:sqlite3`, `package:fvp`, `package:video_player*`,
 `package:path_provider`, `package:dbus`, `package:idb_shim`, `package:web` or a
 platform implementation file (`platform_io.dart`, `platform/io/...`,
 `platform/web/...`, with `platform.dart` allowed as the conditional selector),
@@ -2993,12 +2993,8 @@ does not:
   data and metadata in one transaction, keeps the 96 MiB LRU cap and the
   one-minute failure cooldown, and falls back to `MemoryArtStore` when
   IndexedDB cannot be opened.
-- **Web video engine placeholder.** `lib/video/video_engine.dart` imports
-  `engines_native.dart` on the VM and `engines_web.dart` on the web. The web
-  file provides the same engine class names as stubs: an `open` reports that
-  the browser engine lands in #192, the mosaic preview catches it and keeps its
-  placeholder, and the app boots through the server-URL / pairing flow to the
-  channel list. This is the seam #192 replaces with `<video>`/MSE.
+- **Web video engine.** See "Web video engine" below for `WebVideoEngine`,
+  the browser probe and the measured playback numbers.
 - **Tests and validation.** `test/web_platform_chrome_test.dart` runs in
   Chrome over the real localStorage/URL/IndexedDB: config, browser identity
   persistence, log ring and console mirror, capability flags and the art bytes.
@@ -3014,6 +3010,82 @@ does not:
   opens `playheadtv_schedule_*` and `playheadtv_art`, calls `/channels`,
   `/epg/changes` and `/epg` with the bearer token and reaches the mosaic with
   no missing-platform exception.
+
+### Web video engine (browser, #192)
+
+`WebVideoEngine` (`lib/video/engines_web.dart`, selected by the conditional
+import in `lib/video/video_engine.dart`) creates `WebVideoPlayback`
+(`lib/video/web_playback.dart`) playbacks. Each owns one `HTMLVideoElement`
+created before the widget exists; `buildView` registers a unique platform-view
+factory returning that element, so opening happens before the first frame and
+the element survives rebuilds. The video fills its layout (`object-fit:
+contain`, pointer events off; Flutter overlays keep the taps). The native
+engine names stay as aliases so the selector, config and labels compile
+unchanged; `supportsPairedAudio` and `opensAtPosition` are false,
+`maxConcurrentDecoders` comes from the probe, and there is no separate audio
+track or track-menu support.
+
+- **Lifecycle.** `open` sets `src` (or resolves an asset through
+  `ui_web.assetManager.getAssetUrl`), calls `load()` and waits for
+  `loadedmetadata` or `error`; media error codes 3/4 become
+  `UnsupportedMediaException`, everything else `StateError` (the player's
+  existing "never build a player" and runtime-failure paths). `repoint` changes
+  the source without replacing the element and `park` pauses, mutes and keeps
+  it, so `PlaybackPool` reuses the same DOM element across channel changes (20
+  repoints measured: `created=1, reused=20, overflow=0`, live elements 1 → 0
+  after dispose). `play` calls `HTMLMediaElement.play()`; if the browser's
+  autoplay policy refuses it the source stays loaded and the playback retries
+  on the next pointer or key gesture. `pause`, `seek`, `volume`, `loop` map to
+  the element properties; `state` reads live `currentTime`, `duration`,
+  `buffered`, `videoWidth/Height`, `ended`, `readyState` and
+  `getVideoPlaybackQuality().droppedVideoFrames` (`audioUnderruns` is unknown).
+  `tracks` is empty, which is what hides the OSD track buttons instead of
+  offering dead controls; `dispose` cancels the error watcher, removes `src`,
+  calls `load()` and removes the element.
+- **Capability probe.** `MediaCapabilityProbe`
+  (`lib/platform/web/media_capability_probe.dart`) implements the
+  `PlaybackCapability` seam used by the player and the mosaic preview. The pure
+  mapping (`lib/platform/web/media_capability_format.dart`) turns the catalog's
+  ffprobe fields (`video_codec`, `audio_codec`, `audio_channels`, `container`,
+  `width`, `height`) into browser MIME/codec strings: H.264 (`avc1.42E01E`),
+  AAC (`mp4a.40.2`), HEVC, VP8/VP9/AV1, Opus/Vorbis/FLAC/MP3 are probed; MKV
+  and AVI/FLV/MPEG-TS containers and AC3/EAC3/DTS/TrueHD audio are refused
+  before any browser call; missing or unknown metadata is `unknown` (playback
+  attempted). A probe calls `navigator.mediaCapabilities.decodingInfo` with
+  `type: 'file'`, the source's width/height/bitrate/framerate and audio
+  channels, and falls back to `HTMLVideoElement.canPlayType` when the API is
+  absent or rejects the configuration; answers cache per full metadata shape.
+  In desktop Chrome 151: H.264/AAC MP4 → supported, MKV and AC3 → unsupported,
+  missing metadata → unknown.
+- **Pool budget and crossfade.** `PlaybackCapability.maxConcurrentDecoders` is
+  2 natively and 2 in the web probe after two simultaneous `<video>` elements
+  were measured in desktop Chrome 151 (both played 1.06 s of a 1.5 s clip in
+  1.1 s, 0 frames dropped, 22/21 frames); a browser that cannot hold two is a
+  hard cut: with the probe returning 1 the player skips the preload timer and
+  `_resumeAt` parks the old element before opening the next one (measured with
+  a 2-program schedule: one element, same DOM node after the boundary,
+  `created=1, reused=1`, no second player). With 2 the pool preloads the next
+  item (`created=2`) and the existing 800 ms crossfade runs over both HTML
+  elements (measured: 2 elements in the DOM and playing during the ramp, no
+  page errors, active element swapped). `PlaybackPool`'s capacity follows the
+  budget; when one decoder is available it is 1 and the pool hands back the
+  same parked slot.
+- **Mosaic preview.** The featured tile asks the same probe before creating its
+  decorative player; an unsupported item leaves the placeholder and requests no
+  stream. An unsupported item on a channel creates no player at all, the
+  `UnplayableNotice` card shows, and the channel resumes after the programme
+  ends.
+- **Measured in desktop Chrome 151 headless (local mock backend, 160x120
+  H.264/AAC MP4 fixture, 12 s):** first preview metadata 26–32 ms; first channel
+  item `initialize: loaded … in 60–89 ms` (item opened 62–91 ms, channel on air
+  169–248 ms from load start); dropped frames 0–2 of 38–65 over ~1.7–2.3 s
+  (software-rendered headless); two elements simultaneously: 0 dropped of
+  22/21; unsupported MKV item: 0 `<video>` elements and 0 stream requests until
+  the next programme (8 s later) started the valid MP4 (61 ms open, no page
+  errors). Tests: `test/web_media_capability_chrome_test.dart`,
+  `test/web_video_engine_chrome_test.dart` (Chrome, real MP4 fixture),
+  `test/media_capability_format_test.dart`, `test/epg_clip_metadata_test.dart`
+  (VM); the CI Chrome step runs both Chrome files.
 
 ## Client dimmer
 
