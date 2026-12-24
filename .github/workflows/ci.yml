@@ -94,7 +94,7 @@ jobs:
         # same suite runs on the VM against SQLite and idb_shim's memory
         # factory) and the browser platform services (#191); Ubuntu runners
         # ship Google Chrome.
-        run: flutter test --platform chrome test/web_schedule_store_chrome_test.dart test/web_platform_chrome_test.dart
+        run: flutter test --platform chrome test/web_schedule_store_chrome_test.dart test/web_platform_chrome_test.dart test/web_media_capability_chrome_test.dart test/web_video_engine_chrome_test.dart
       - name: Launcher and install script tests
         working-directory: client
         run: tool/test_launcher.sh

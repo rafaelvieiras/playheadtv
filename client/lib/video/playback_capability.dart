@@ -23,6 +23,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import '../log/log.dart';
+import 'playback_capability_native.dart'
+    if (dart.library.js_interop) 'playback_capability_web.dart'
+    as platform_capability;
 
 /// What the platform says about one media shape.
 enum CodecSupport {
@@ -42,9 +45,24 @@ enum CodecSupport {
 /// tests (see `test/playback_capability_test.dart`).
 abstract class PlaybackCapability {
   /// An answer for [codec] (an ffprobe name such as `h264`, `hevc`, `mpeg4`)
-  /// at [width]x[height]. Never throws: a platform that cannot answer returns
-  /// [CodecSupport.unknown], which never blocks playback.
-  Future<CodecSupport> check({String? codec, int? width, int? height});
+  /// at [width]x[height], with the optional audio and container shape when the
+  /// source publishes it (a browser needs them to decide what `<video>` can
+  /// play; Android only asks about the video decoder). Never throws: a
+  /// platform that cannot answer returns [CodecSupport.unknown], which never
+  /// blocks playback.
+  Future<CodecSupport> check({
+    String? codec,
+    String? container,
+    String? audioCodec,
+    int? audioChannels,
+    int? width,
+    int? height,
+  });
+
+  /// How many players this device can play at the same time. Native two-player
+  /// engines keep their default of 2; the web probe answers 1 unless the
+  /// browser was measured playing two elements at once.
+  int get maxConcurrentDecoders => 2;
 }
 
 /// The capability in force. Lazily the platform one, so a harness that boots the
@@ -52,7 +70,8 @@ abstract class PlaybackCapability {
 /// [videoEngine]), and a test replaces it with a fake.
 PlaybackCapability? _capability;
 
-PlaybackCapability get playbackCapability => _capability ??= PlatformPlaybackCapability();
+PlaybackCapability get playbackCapability =>
+    _capability ??= platform_capability.defaultPlaybackCapability();
 
 /// Replaces the capability (tests, and a platform that needs a different
 /// answer). Passing null restores the platform one.
@@ -63,9 +82,12 @@ set playbackCapability(PlaybackCapability? value) => _capability = value;
 /// be consulted, so the answer is always [CodecSupport.unknown].
 class PlatformPlaybackCapability implements PlaybackCapability {
   PlatformPlaybackCapability({MethodChannel? channel})
-      : _channel = channel ?? const MethodChannel('playheadtv/codec');
+    : _channel = channel ?? const MethodChannel('playheadtv/codec');
 
   final MethodChannel _channel;
+
+  @override
+  int get maxConcurrentDecoders => 2;
 
   /// Answers already given, by codec and size: a channel that plays a hundred
   /// 320x240 mpeg4 clips asks the same question a hundred times, and the answer
@@ -73,7 +95,14 @@ class PlatformPlaybackCapability implements PlaybackCapability {
   final Map<String, CodecSupport> _cache = <String, CodecSupport>{};
 
   @override
-  Future<CodecSupport> check({String? codec, int? width, int? height}) async {
+  Future<CodecSupport> check({
+    String? codec,
+    String? container,
+    String? audioCodec,
+    int? audioChannels,
+    int? width,
+    int? height,
+  }) async {
     final name = codec?.trim().toLowerCase();
     // An item nobody probed (or a backend that does not send the shape) is
     // played, not refused: "unknown" is the pre-existing behavior.
@@ -83,11 +112,14 @@ class PlatformPlaybackCapability implements PlaybackCapability {
     if (cached != null) return cached;
     CodecSupport answer;
     try {
-      final raw = await _channel.invokeMethod<String>('canDecode', <String, Object?>{
-        'codec': name,
-        'width': width ?? 0,
-        'height': height ?? 0,
-      });
+      final raw = await _channel.invokeMethod<String>(
+        'canDecode',
+        <String, Object?>{
+          'codec': name,
+          'width': width ?? 0,
+          'height': height ?? 0,
+        },
+      );
       answer = switch (raw) {
         'supported' => CodecSupport.supported,
         'unsupported' => CodecSupport.unsupported,
@@ -97,12 +129,18 @@ class PlatformPlaybackCapability implements PlaybackCapability {
       // A desktop build, or an older install: nothing to ask.
       answer = CodecSupport.unknown;
     } on PlatformException catch (e) {
-      Log.debug('codec', 'the platform could not answer for $name: ${e.message}');
+      Log.debug(
+        'codec',
+        'the platform could not answer for $name: ${e.message}',
+      );
       answer = CodecSupport.unknown;
     }
     _cache[key] = answer;
     if (answer == CodecSupport.unsupported) {
-      Log.info('codec', 'this device has no decoder for $name at ${width ?? 0}x${height ?? 0}');
+      Log.info(
+        'codec',
+        'this device has no decoder for $name at ${width ?? 0}x${height ?? 0}',
+      );
     }
     return answer;
   }
@@ -145,6 +183,13 @@ bool isUnsupportedMediaError(Object error) {
     'decoder for the format',
     'unsupported format',
     'codec not found',
+    // Browser media element error codes and pipeline messages.
+    'media_err_decode',
+    'media_err_src_not_supported',
+    'demuxer_error',
+    'decoder_error_not_supported',
+    'pipeline_error_decode',
+    'src_not_supported',
   ];
   return needles.any(text.contains);
 }

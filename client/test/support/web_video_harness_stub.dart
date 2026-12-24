@@ -1,0 +1,11 @@
+// VM stand-in for the Chrome-only video engine harness (the tests skip on the
+// VM before calling any of these).
+import 'package:client/video/video_engine.dart';
+
+VideoEngine? createBrowserVideoEngine() => null;
+void debugMutePlayback(VideoPlayback playback) {}
+void debugAttachPlayback(VideoPlayback playback) {}
+String debugElementId(VideoPlayback playback) => '';
+bool debugSameElement(VideoPlayback a, VideoPlayback b) => false;
+int debugLiveElementCount() => 0;
+int debugDocumentVideoCount() => 0;

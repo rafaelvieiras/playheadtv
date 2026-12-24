@@ -81,6 +81,15 @@ void main() {
       expect(isUnsupportedMediaError('MediaCodecAudioRenderer error, index=1'), isTrue);
     });
 
+    test('a browser media element decode or unsupported-source error is the media', () {
+      expect(isUnsupportedMediaError('MEDIA_ERR_DECODE'), isTrue);
+      expect(isUnsupportedMediaError('MEDIA_ERR_SRC_NOT_SUPPORTED'), isTrue);
+      expect(isUnsupportedMediaError('DEMUXER_ERROR_COULD_NOT_OPEN'), isTrue);
+      expect(isUnsupportedMediaError('DECODER_ERROR_NOT_SUPPORTED'), isTrue);
+      expect(isUnsupportedMediaError('PIPELINE_ERROR_DECODE'), isTrue);
+      expect(isUnsupportedMediaError('MEDIA_ERR_NETWORK'), isFalse);
+    });
+
     test('a source that is slow, gone or refused is not', () {
       for (final e in <String>[
         'SocketException: Connection refused',

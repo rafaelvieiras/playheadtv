@@ -1,67 +1,17 @@
-// The browser engine placeholder: the real <video>/MSE engine is issue #192.
-// This stub exists only so the web build of the client compiles and boots for
-// the platform-services phase (#191). Opening a playback reports why it cannot
-// play yet; the mosaic preview catches it and keeps its placeholder. No
-// platform package is imported here.
-import 'package:flutter/widgets.dart';
-
+// The browser video engine: `<video>` elements behind the same VideoEngine
+// seam as the native engines. `WebVideoEngine` is the real engine; the native
+// class names exist here only so the config/selector code compiles on the web.
 import 'video_engine.dart';
+import 'web_playback.dart';
 
-class _StubPlayback implements VideoPlayback {
-  const _StubPlayback();
-
-  @override
-  String get source => '';
+class WebVideoEngine implements VideoEngine {
+  const WebVideoEngine();
 
   @override
-  PlaybackState get state => PlaybackState.uninitialized;
+  String get name => 'browser <video>';
 
   @override
-  Future<void> open({String label = 'initialize', Duration? startAt}) =>
-      Future<void>.error(UnsupportedError('the web video engine lands in #192'));
-
-  @override
-  Future<void> play() async {}
-
-  @override
-  Future<void> pause() async {}
-
-  @override
-  Future<void> seekTo(Duration position) async {}
-
-  @override
-  Future<void> setVolume(double volume) async {}
-
-  @override
-  Future<void> setLooping(bool looping) async {}
-
-  @override
-  MediaTracks get tracks => MediaTracks.none;
-
-  @override
-  void selectAudio(List<int> tracks) {}
-
-  @override
-  void selectSubtitles(List<int> tracks) {}
-
-  @override
-  void tune(PlaybackTuning tuning) {}
-
-  @override
-  Widget buildView() => const SizedBox.shrink();
-
-  @override
-  Future<void> dispose() async {}
-}
-
-abstract class _StubEngine implements VideoEngine {
-  const _StubEngine();
-
-  @override
-  String get name => 'web stub (video engine in #192)';
-
-  @override
-  String get decoderSummary => 'none (browser engine lands in #192)';
+  String get decoderSummary => 'browser media stack';
 
   @override
   bool get supportsPairedAudio => false;
@@ -73,30 +23,35 @@ abstract class _StubEngine implements VideoEngine {
   void register() {}
 
   @override
-  VideoPlayback createNetwork(Uri uri, {Uri? audioUri}) => const _StubPlayback();
+  VideoPlayback createNetwork(Uri uri, {Uri? audioUri}) =>
+      WebVideoPlayback.network(uri, audioUri: audioUri);
 
   @override
-  VideoPlayback createAsset(String assetPath) => const _StubPlayback();
+  VideoPlayback createAsset(String assetPath) =>
+      WebVideoPlayback.asset(assetPath);
 }
 
-// The four native names exist here so the engine selector and the Settings
-// label compile unchanged in a web build; each behaves as the same stub until
-// #192 adds the real browser engine.
-class FvpVideoEngine extends _StubEngine {
-  const FvpVideoEngine();
+// The native engine names the selector and Settings know. On the web every
+// selection runs the browser engine: there is only one way to play here.
+class FvpVideoEngine extends WebVideoEngine {
+  FvpVideoEngine();
   static List<String>? decoderOverride;
   static bool? avsyncAudioOverride;
 }
 
-class ExoVideoEngine extends _StubEngine {
-  const ExoVideoEngine();
+class ExoVideoEngine extends WebVideoEngine {
+  ExoVideoEngine();
   static bool platformView = false;
 }
 
-class Media3Engine extends _StubEngine {
-  const Media3Engine();
+class Media3Engine extends WebVideoEngine {
+  Media3Engine();
 }
 
-class MdkEngine extends _StubEngine {
-  const MdkEngine();
+class MdkEngine extends WebVideoEngine {
+  MdkEngine();
 }
+
+VideoEngine defaultVideoEngine() => const WebVideoEngine();
+
+VideoEngine createVideoEngine(VideoEngineKind kind) => const WebVideoEngine();

@@ -6,9 +6,9 @@
 // localStorage. Everything that is legitimately absent in a browser is reported
 // as absent (no session marker, no resizable window, no in-app exit, no
 // updater, no process sample), never as an empty implementation of a port that
-// does not exist on this platform. The web video engine lands in #192; until
-// then the video composition selects a stub engine so the app still compiles
-// and boots.
+// does not exist on this platform. Playback is the browser video engine
+// (`lib/video/engines_web.dart`, #192), composed through the conditional import
+// in `video_engine.dart`; the capability probe lives in `media_capability_probe.dart`.
 import 'dart:async';
 import 'dart:js_interop';
 import 'dart:math';

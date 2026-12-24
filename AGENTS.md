@@ -640,8 +640,9 @@ issue #188. What to keep in mind when touching `client/`:
   plus `lib/log/{log_file,log_location,log_setup}.dart` are the rest of the
   allowlist. `createPlatform()` selects `platform_io.dart` or `platform_web.dart`
   (web roadmap #188: the browser composition compiles, capabilities a browser
-  lacks are absent, the schedule store is the IndexedDB implementation of #190;
-  the art store and the web video engine are still to come).
+  lacks are absent, the schedule and art stores are the IndexedDB implementations
+  of #190/#191 and the web video engine is `WebVideoEngine` over `<video>`,
+  #192).
 - **No domain file (`lib/` minus the allowlist) imports `dart:io`, `dart:ffi`,
   `dart:isolate`, `dart:js_interop`, `package:sqlite3`, `package:fvp`,
   `package:video_player*`, `package:path_provider`, `package:dbus`,
@@ -697,11 +698,41 @@ issue #188. What to keep in mind when touching `client/`:
   exists. No resizable window, no in-app exit, no updater (`releaseSource` and
   `readState` null), no process counters or log file: those are reported as
   absent, and the UI hides the full-screen row, the mosaic exit dialog and the
-  diagnostics file bundle. The web video engine is a placeholder
-  (`lib/video/engines_web.dart`, chosen by the conditional import in
-  `video_engine.dart`) until #192, so the real client compiles and boots.
-  Chrome tests: `test/web_platform_chrome_test.dart` (CI browser step); the two
-  new web service files are in the `platform_boundary_test.dart` allowlist.
+  diagnostics file bundle. The real client compiles and boots (the video engine
+  is the next bullet). Chrome tests: `test/web_platform_chrome_test.dart` (CI
+  browser step); the web service files are in the `platform_boundary_test.dart`
+  allowlist.
+- **Web video engine (#192).** `lib/video/web_playback.dart` wraps one
+  `HTMLVideoElement` (`package:web`, a Flutter platform view registered by
+  `buildView`); `lib/video/engines_web.dart` exposes `WebVideoEngine` through
+  the conditional import in `video_engine.dart` (`engines_native.dart` on
+  native) and keeps the native class names as aliases. A playback can be
+  repointed and parked, so `PlaybackPool` reuses the element; `open` waits for
+  `loadedmetadata`, maps media errors (codes 3/4) to `UnsupportedMediaException`
+  and the rest to `StateError`; state reads live `currentTime`, `duration`,
+  `buffered`, `videoWidth/videoHeight`, `ended`, `getVideoPlaybackQuality()`
+  (dropped frames; audio underruns unknown); `tracks` is `MediaTracks.none`, so
+  the OSD hides the track buttons; unmuted autoplay held by the browser is
+  retried on the next pointer/key gesture. Browser capability answers come from
+  `lib/platform/web/media_capability_probe.dart` (`MediaCapabilityProbe`):
+  `lib/platform/web/media_capability_format.dart` maps the catalog's ffprobe
+  names (`h264`/`aac`/`mp4`, refusing `mkv`, AC3/EAC3/DTS, unknown or missing
+  metadata = unknown; WebM VP9/Opus acceptable), then
+  `navigator.mediaCapabilities.decodingInfo` is asked and `video.canPlayType`
+  is the fallback; the answer is cached per full shape. `PlaybackCapability`
+  gained `maxConcurrentDecoders` (native 2; web probe 2 after desktop Chrome was
+  measured playing two elements at once, 0 frames dropped). When it is 1 the
+  player skips the preload timer and `_resumeAt` parks the old element before
+  opening the next (hard cut at the programme boundary); with 2 the pool
+  preloads and cross-fades. The mosaic preview asks the same probe before
+  creating its decorative player. Chrome tests:
+  `test/web_media_capability_chrome_test.dart` and
+  `test/web_video_engine_chrome_test.dart` (CI browser step; real MP4 fixture
+  in `test/support/web_video_fixture.dart`), VM tests in
+  `test/media_capability_format_test.dart`; `lib/video/web_playback.dart`,
+  `lib/video/engines_web.dart` (via `web_playback.dart`) and
+  `lib/platform/web/media_capability_probe.dart` are in the platform allowlist
+  (`dart:ui_web` added to the banned import regex).
 
 ## Client offline cache (offline first, excluding the video flow)
 

@@ -1,0 +1,138 @@
+// The browser video engine in Chrome, against a real H.264/AAC MP4: open,
+// play/pause, seek, volume, end of media, element reuse across channel-change
+// style repoints, error mapping and the no-tracks capability surface.
+//
+//   flutter test --platform chrome test/web_video_engine_chrome_test.dart
+import 'package:client/video/playback_capability.dart';
+import 'package:client/video/playback_pool.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show Size;
+import 'package:flutter_test/flutter_test.dart';
+
+import 'support/web_video_fixture.dart';
+import 'support/web_video_harness_stub.dart'
+    if (dart.library.js_interop) 'support/web_video_harness_web.dart' as harness;
+
+Future<void> waitFor(
+  bool Function() condition, {
+  Duration timeout = const Duration(seconds: 10),
+  String? label,
+}) async {
+  final watch = Stopwatch()..start();
+  while (!condition()) {
+    if (watch.elapsed > timeout) {
+      fail('timed out waiting for ${label ?? 'condition'} after ${watch.elapsed}');
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+  }
+}
+
+void main() {
+  if (!kIsWeb) {
+    test('web video engine tests need Chrome', () {},
+        skip: 'run with: flutter test --platform chrome test/web_video_engine_chrome_test.dart');
+    return;
+  }
+
+  test('opens a direct-play H.264/AAC MP4 and reports size and duration', () async {
+    final engine = harness.createBrowserVideoEngine()!;
+    expect(engine.supportsPairedAudio, isFalse);
+    expect(engine.opensAtPosition, isFalse);
+    final playback = engine.createNetwork(Uri.parse(webVideoFixtureDataUri));
+    await playback.open();
+    final state = playback.state;
+    expect(state.isInitialized, isTrue);
+    expect(state.size, const Size(160, 120));
+    expect(state.duration.inMilliseconds, inInclusiveRange(1400, 1700));
+    expect(playback.tracks.audio, isEmpty);
+    expect(playback.tracks.subtitle, isEmpty);
+    await playback.dispose();
+  });
+
+  test('play, pause, seek, volume, dropped frames and end of media', () async {
+    final engine = harness.createBrowserVideoEngine()!;
+    final playback = engine.createNetwork(Uri.parse(webVideoFixtureDataUri));
+    await playback.open();
+    harness.debugMutePlayback(playback);
+    await playback.setVolume(0.35);
+    expect(playback.state.volume, closeTo(0.35, 0.001));
+
+    await playback.play();
+    await waitFor(
+      () => playback.state.isPlaying && playback.state.position > const Duration(milliseconds: 120),
+      label: 'playback to advance',
+    );
+    expect(playback.state.droppedVideoFrames, isNotNull);
+    expect(playback.state.droppedVideoFrames!, greaterThanOrEqualTo(0));
+
+    await playback.pause();
+    await waitFor(() => !playback.state.isPlaying, label: 'pause');
+    final pausedAt = playback.state.position;
+    await Future<void>.delayed(const Duration(milliseconds: 250));
+    expect(
+      (playback.state.position - pausedAt).abs(),
+      lessThan(const Duration(milliseconds: 100)),
+      reason: 'a paused video must not advance',
+    );
+
+    await playback.seekTo(const Duration(milliseconds: 850));
+    await waitFor(
+      () => playback.state.position >= const Duration(milliseconds: 780),
+      label: 'seek to 850 ms',
+    );
+    expect(playback.state.isEnded, isFalse);
+
+    await playback.seekTo(const Duration(milliseconds: 1150));
+    await playback.play();
+    await waitFor(() => playback.state.isEnded, label: 'end of media');
+    expect(playback.state.isPlaying, isFalse);
+    expect(playback.state.position.inMilliseconds, greaterThan(1000));
+    await playback.dispose();
+  });
+
+  test('20 channel-change repoints reuse one element and leave no element behind', () async {
+    final before = harness.debugLiveElementCount();
+    final engine = harness.createBrowserVideoEngine()!;
+    final pool = PlaybackPool(engine, capacity: 1);
+    final source = Uri.parse(webVideoFixtureDataUri);
+    final first = await pool.acquire(source);
+    await first.open();
+    final elementId = harness.debugElementId(first);
+    await pool.release(first);
+    for (var zap = 1; zap <= 20; zap++) {
+      final playback = await pool.acquire(source);
+      expect(identical(playback, first), isTrue, reason: 'zap $zap built a new player');
+      await playback.open();
+      expect(harness.debugElementId(playback), elementId);
+      expect(harness.debugSameElement(playback, first), isTrue);
+      await pool.release(playback);
+    }
+    expect(pool.created, 1);
+    expect(pool.reused, 20);
+    expect(pool.overflow, 0);
+    expect(harness.debugLiveElementCount(), before + 1);
+    await pool.disposeAll();
+    expect(harness.debugLiveElementCount(), before);
+  }, timeout: const Timeout(Duration(minutes: 2)));
+
+  test('a source the browser cannot play throws the unplayable-media error', () async {
+    final engine = harness.createBrowserVideoEngine()!;
+    final playback = engine.createNetwork(Uri.parse('data:video/mp4;base64,AAAA'));
+    await expectLater(
+      playback.open(),
+      throwsA(anyOf(isA<UnsupportedMediaException>(), isA<StateError>())),
+    );
+    await playback.dispose();
+  });
+
+  test('destroying a playback with no open keeps the live count clean', () async {
+    final before = harness.debugLiveElementCount();
+    final engine = harness.createBrowserVideoEngine()!;
+    final a = engine.createNetwork(Uri.parse(webVideoFixtureDataUri));
+    final b = engine.createAsset('assets/slate/gap_slate.mp4');
+    expect(harness.debugLiveElementCount(), before + 2);
+    await a.dispose();
+    await b.dispose();
+    expect(harness.debugLiveElementCount(), before);
+  });
+}

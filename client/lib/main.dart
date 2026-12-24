@@ -263,7 +263,8 @@ class AppConfig {
   /// order. This exists because a machine can crash inside one decoder while
   /// the others are fine — the fix must not need a new build.
   static List<String>? videoDecodersSetting([Map<String, String>? env]) {
-    final fromEnv = (env ?? Platforms.current.environment)['PLAYHEADTV_VIDEO_DECODERS'];
+    final fromEnv =
+        (env ?? Platforms.current.environment)['PLAYHEADTV_VIDEO_DECODERS'];
     if (fromEnv != null) {
       final parsed = _decoderList(fromEnv);
       if (parsed != null) return parsed;
@@ -282,7 +283,8 @@ class AppConfig {
   /// workaround for mdk-sdk#179). It exists to compare the two on a machine
   /// where the workaround costs an even cadence.
   static bool? videoAvsyncSetting([Map<String, String>? env]) {
-    final fromEnv = (env ?? Platforms.current.environment)['PLAYHEADTV_AVSYNC_AUDIO'];
+    final fromEnv =
+        (env ?? Platforms.current.environment)['PLAYHEADTV_AVSYNC_AUDIO'];
     if (fromEnv != null) {
       final parsed = _boolValue(fromEnv);
       if (parsed != null) return parsed;
@@ -436,8 +438,7 @@ class AppConfig {
     _channelLoadStallBound = channelLoadStallBound;
     _channelSwitchDelayDefault = channelSwitchDelay;
     _cacheDir =
-        cacheDir ??
-        Platforms.current.createTempDir('playheadtv_cache_');
+        cacheDir ?? Platforms.current.createTempDir('playheadtv_cache_');
   }
 }
 
@@ -498,8 +499,11 @@ class ChannelEntry {
   /// lib/video/playback_capability.dart). Null means "nobody knows", which is
   /// played, never refused.
   final String? videoCodec;
+  final String? container;
   final int? width;
   final int? height;
+  final String? audioCodec;
+  final int? audioChannels;
   // Where in the media item this unit starts playing (epg_entry
   // item_offset_ms: nonzero only for the later segments of a split item).
   // The unit plays from here for `clipDuration`, so every seek into it (a
@@ -513,8 +517,11 @@ class ChannelEntry {
     this.programOrdinal = 0,
     this.program,
     this.videoCodec,
+    this.container,
     this.width,
     this.height,
+    this.audioCodec,
+    this.audioChannels,
     this.itemOffset = Duration.zero,
   });
 
@@ -548,8 +555,11 @@ List<ChannelEntry> unitsOfProgram(
         programOrdinal: ordinal,
         program: program,
         videoCodec: program.videoCodec,
+        container: program.container,
         width: program.width,
         height: program.height,
+        audioCodec: program.audioCodec,
+        audioChannels: program.audioChannels,
         itemOffset: Duration(milliseconds: program.itemOffsetMs),
       ),
     ];
@@ -567,8 +577,11 @@ List<ChannelEntry> unitsOfProgram(
           programOrdinal: ordinal,
           program: program,
           videoCodec: clip.videoCodec,
+          container: clip.container,
           width: clip.width,
           height: clip.height,
+          audioCodec: clip.audioCodec,
+          audioChannels: clip.audioChannels,
         ),
   ];
 }
@@ -716,7 +729,6 @@ const cutChannelChangeForced = bool.fromEnvironment(
   'PLAYHEADTV_CUT_CHANNEL_CHANGE',
 );
 
-
 // Leveling. Five seconds of audio is what the measurement decodes: on the box
 // that costs about 2.8 s of wall clock, and a shorter window stops being about
 // the content and starts being about one sound effect.
@@ -851,7 +863,12 @@ Future<void> main() async {
   _installErrorLogging();
   // Sampling, the isolate watchdog and the session marker. Started right after
   // the log exists so an early freeze is still covered.
-  unawaited(Diag.start(version: appVersion, marker: Platforms.current.createSessionMarker(Log.directoryPath)));
+  unawaited(
+    Diag.start(
+      version: appVersion,
+      marker: Platforms.current.createSessionMarker(Log.directoryPath),
+    ),
+  );
   // The offline runtime is opened before the first frame instead of while the
   // channel is being loaded: its SQLite open measured 44-892 ms (warm vs cold
   // page cache) and everything that follows reuses the same instance
@@ -887,10 +904,10 @@ Future<void> main() async {
   final bootSettings = await SettingsService.create();
   selectVideoEngine(
     resolveVideoEngineKind(
-      AppConfig.videoEngineSetting ??
-          bootSettings.videoEngine,
+      AppConfig.videoEngineSetting ?? bootSettings.videoEngine,
       isAndroid: Platforms.current.isAndroid,
-      onFallback: (reason) => Log.warn('video', 'keeping the default engine: $reason'),
+      onFallback: (reason) =>
+          Log.warn('video', 'keeping the default engine: $reason'),
     ),
   );
   Log.info('video', 'engine: ${videoEngine.name}');
@@ -1248,7 +1265,15 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
   /// instead of building a native player and destroying the previous one.
   PlaybackPool? _playbackPool;
 
-  PlaybackPool get _pool => _playbackPool ??= PlaybackPool(videoEngine);
+  PlaybackPool get _pool => _playbackPool ??= PlaybackPool(
+    videoEngine,
+    capacity: _oneDecoder ? 1 : 2,
+  );
+
+  /// Whether the device can play only one video at a time (the browser probe
+  /// answers 1 until two simultaneous elements are measured): the player skips
+  /// preloading and cuts at the programme boundary instead of crossfading.
+  bool get _oneDecoder => playbackCapability.maxConcurrentDecoders <= 1;
 
   /// Gives a playback back: a pooled slot is parked and reused, anything else is
   /// disposed exactly as before.
@@ -1412,7 +1437,8 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
 
   /// True when a held-arrow repeat may move the focus now (and records the step).
   bool _epgHoldRepeat() {
-    if (_epgLastStep.isRunning && _epgLastStep.elapsed < epgHoldRepeatInterval) {
+    if (_epgLastStep.isRunning &&
+        _epgLastStep.elapsed < epgHoldRepeatInterval) {
       return false;
     }
     _epgLastStep
@@ -2415,17 +2441,17 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     final watch = Stopwatch()..start();
     try {
       return await retryOpen<({VideoPlayback playback, Duration startOffset})>(
-      attempt: (_) => _createControllerOnce(entry, seekTo: seekTo),
-      onRetry: (n, e) => Log.warn(
-        'player',
-        'item ${entry.id} failed to open (attempt $n), retrying',
-        error: e,
-      ),
-      // A decoder that does not exist, or refuses to start, will not answer
-      // differently 600ms later: retrying only builds and tears down another
-      // player (and another MediaCodec) for the same refusal.
-      shouldRetry: (e) => e is! UnsupportedMediaException,
-    );
+        attempt: (_) => _createControllerOnce(entry, seekTo: seekTo),
+        onRetry: (n, e) => Log.warn(
+          'player',
+          'item ${entry.id} failed to open (attempt $n), retrying',
+          error: e,
+        ),
+        // A decoder that does not exist, or refuses to start, will not answer
+        // differently 600ms later: retrying only builds and tears down another
+        // player (and another MediaCodec) for the same refusal.
+        shouldRetry: (e) => e is! UnsupportedMediaException,
+      );
     } finally {
       // Opening a source: capability probe, HTTP, and the native initialize that
       // waits behind the shared GL queue. One line per controller built.
@@ -2447,6 +2473,9 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     // (main.dart `_enterUnplayableWait`). An unknown answer plays as before.
     final support = await playbackCapability.check(
       codec: entry.videoCodec,
+      container: entry.container,
+      audioCodec: entry.audioCodec,
+      audioChannels: entry.audioChannels,
       width: entry.width,
       height: entry.height,
     );
@@ -2455,13 +2484,17 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
       // Remembered on the way out: the transition, the preload and the hard cut
       // all read this set to know a player must not be built for it, and to show
       // the "waiting for the next program" card instead of skipping silently.
+      final shape = [
+        entry.videoCodec,
+        entry.audioCodec,
+        entry.container,
+      ].whereType<String>().where((part) => part.isNotEmpty).join(' ');
+      final reason =
+          'no decoder for ${shape.isEmpty ? 'this format' : shape} '
+          'at ${entry.width ?? 0}x${entry.height ?? 0}';
       _unplayable.add(entry.id);
-      _unplayableReason[entry.id] =
-          'no decoder for ${entry.videoCodec} at ${entry.width ?? 0}x${entry.height ?? 0}';
-      throw UnsupportedMediaException(
-        'no decoder for ${entry.videoCodec} at ${entry.width ?? 0}x${entry.height ?? 0}',
-        codec: entry.videoCodec,
-      );
+      _unplayableReason[entry.id] = reason;
+      throw UnsupportedMediaException(reason, codec: entry.videoCodec);
     }
     // Where this unit plays from, and whether that source already starts at the
     // requested position (a plugin asked for a start offset produces a stream
@@ -2651,18 +2684,20 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     // ever — the engine's threads can wedge (fvp/libmdk's raster thread, see
     // AGENTS.md). Bound it: a stuck open becomes a failed unit, and the load
     // tries the next one instead of showing a spinner nobody can fix.
-    await controller.open(startAt: opensAtPosition ? position : null).timeout(
-      channelOpenBound,
-      onTimeout: () {
-        Log.error(
-          'player',
-          'the video engine did not open in ${channelOpenBound.inSeconds}s; abandoning this unit',
+    await controller
+        .open(startAt: opensAtPosition ? position : null)
+        .timeout(
+          channelOpenBound,
+          onTimeout: () {
+            Log.error(
+              'player',
+              'the video engine did not open in ${channelOpenBound.inSeconds}s; abandoning this unit',
+            );
+            throw TimeoutException(
+              'video open timed out after ${channelOpenBound.inSeconds}s',
+            );
+          },
         );
-        throw TimeoutException(
-          'video open timed out after ${channelOpenBound.inSeconds}s',
-        );
-      },
-    );
     if (!alreadyPositioned && !opensAtPosition && position > Duration.zero) {
       await controller.seekTo(position);
     }
@@ -3131,11 +3166,22 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     );
     _preloadTimer?.cancel();
     final preloadIn = preloadDelay(remaining: effective, lead: lead);
-    Log.debug(
-      'player',
-      'item $index scheduled: preload in ${preloadIn.inSeconds}s (lead ${lead.inSeconds}s), advance in ${effective.inSeconds}s',
-    );
-    _preloadTimer = Timer(preloadIn, () => _preloadNext(index + 1, generation));
+    if (_oneDecoder) {
+      _preloadTimer = null;
+      Log.debug(
+        'player',
+        'item $index scheduled: no preload (one decoder), advance in ${effective.inSeconds}s',
+      );
+    } else {
+      Log.debug(
+        'player',
+        'item $index scheduled: preload in ${preloadIn.inSeconds}s (lead ${lead.inSeconds}s), advance in ${effective.inSeconds}s',
+      );
+      _preloadTimer = Timer(
+        preloadIn,
+        () => _preloadNext(index + 1, generation),
+      );
+    }
 
     _advanceTimer?.cancel();
     _advanceTimer = Timer(effective, () => _crossfadeTo(index + 1, generation));
@@ -3420,6 +3466,10 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
         _unplayableReason[nextEntry.id] ?? 'the video cannot be decoded here',
         generation,
       );
+      return;
+    }
+    if (_oneDecoder) {
+      await _resumeAt(nextIndex, generation);
       return;
     }
     // Not ready yet (a slow source, a failed first attempt): keep what is on
@@ -4336,6 +4386,26 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
       'player',
       'resuming at item $index with a hard cut (no preload to fade from)',
     );
+    if (_oneDecoder) {
+      // One decoder: park the old element(s) before opening the next source so
+      // the pool hands the same player back instead of overlapping two.
+      final stale = <VideoPlayback>[
+        ?_controllerA,
+        ?_controllerB,
+        ?_gapHoldPending,
+      ];
+      _gapHoldPending = null;
+      for (final playback in stale) {
+        await _letGo(playback);
+      }
+      if (!mounted || generation != _loadGeneration) return;
+      setState(() {
+        _controllerA = null;
+        _controllerB = null;
+        _headController = null;
+        _onAir = false;
+      });
+    }
     _resetPreload();
     final VideoPlayback controller;
     try {
@@ -4375,6 +4445,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
       _headController = controller;
       _headIndex = index;
       _playbackOffset = Duration.zero;
+      _onAir = true;
       _status = 'playing: ${entry.label}';
     });
     _syncWatermark();
@@ -4400,7 +4471,8 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     while (_knownExpanded < _known.length) {
       final cur =
           currentOrdinal ?? (out.isEmpty ? null : out.first.programOrdinal);
-      if (cur != null && (_knownExpanded - 1) - cur >= AppConfig.workingSetSize) {
+      if (cur != null &&
+          (_knownExpanded - 1) - cur >= AppConfig.workingSetSize) {
         break;
       }
       if (generation != _loadGeneration) return;
@@ -4755,7 +4827,9 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
   DateTime? _picturePlayhead() {
     final head = _headController;
     final active = _aIsActive ? _controllerA : _controllerB;
-    if (head == null || !identical(head, active) || _headIndex != _currentIndex) {
+    if (head == null ||
+        !identical(head, active) ||
+        _headIndex != _currentIndex) {
       return null;
     }
     if (_currentIndex < 0 || _currentIndex >= channel.length) return null;
@@ -5191,7 +5265,6 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
   bool get _cutChannelChange =>
       cutChannelChangeForced || !_settings.fadeChannelChange;
 
-
   /// Stops all playback when the app leaves the screen (Android Home, a
   /// minimized window). Reuses the channel-switch teardown, so every timer,
   /// preload, gap hold and both controllers go away through the GL queue, and
@@ -5290,9 +5363,15 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     try {
       final active = _aIsActive ? _controllerA : _controllerB;
       if (active == null) return null;
-      final known = channel.isNotEmpty && _currentIndex >= 0 && _currentIndex < channel.length;
+      final known =
+          channel.isNotEmpty &&
+          _currentIndex >= 0 &&
+          _currentIndex < channel.length;
       if (!known) return null;
-      Diag.setContext('channel', '${_channels[_currentIndex].number} ${_channels[_currentIndex].name}');
+      Diag.setContext(
+        'channel',
+        '${_channels[_currentIndex].number} ${_channels[_currentIndex].name}',
+      );
       final onAir = channel[_currentIndex].program;
       if (onAir != null) {
         // The title is what makes a report reproducible ("it froze on this one");
@@ -5325,7 +5404,8 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     Log.debug('app', 'lifecycle ${state.name}');
     // Backgrounded is not closed: the system reclaiming a paused app is normal,
     // so the session marker says which of the two happened.
-    if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
       Diag.markBackground();
     } else if (state == AppLifecycleState.resumed) {
       Diag.markForeground();

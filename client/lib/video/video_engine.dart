@@ -30,6 +30,10 @@ class PlaybackState {
   final Size size;
   final double volume;
 
+  /// Whether the engine reached the end of the media (an engine that does not
+  /// report it leaves this false; the schedule timers drive the change).
+  final bool isEnded;
+
   /// The engine gave up on this source. It stays false while it retries on its
   /// own, so a true here means the controller will not play this item without
   /// being opened again.
@@ -54,6 +58,7 @@ class PlaybackState {
     this.bufferedUntil,
     this.size = Size.zero,
     this.volume = 1,
+    this.isEnded = false,
     this.hasError = false,
     this.droppedVideoFrames,
     this.audioUnderruns,
@@ -278,15 +283,15 @@ abstract class VideoEngine {
 /// separated track) — but the player still parses and plays one if a plugin
 /// answers it (`PluginStream.mode`).
 List<String> pluginPlaybackModes(VideoEngine engine) => [
-      if (engine.supportsPairedAudio) 'pair',
-      'remux',
-    ];
+  if (engine.supportsPairedAudio) 'pair',
+  'remux',
+];
 
 VideoEngine? _engine;
 
 /// The engine in use. Lazily the default one, so a test harness that boots the
 /// app without `main()` still has an engine.
-VideoEngine get videoEngine => _engine ??= FvpVideoEngine();
+VideoEngine get videoEngine => _engine ??= defaultVideoEngine();
 
 /// Whether the platform draws the picture into its own surface, when the engine
 /// in force keeps a Flutter texture otherwise.
@@ -413,12 +418,7 @@ String videoEngineLabel(VideoEngineKind saved, {required VideoEngine running}) {
 /// Installs the engine [kind] names. Call before [VideoEngine.register] and
 /// before any playback exists.
 void selectVideoEngine(VideoEngineKind kind) =>
-    useVideoEngine(switch (kind) {
-      VideoEngineKind.fvp => FvpVideoEngine(),
-      VideoEngineKind.exo => ExoVideoEngine(),
-      VideoEngineKind.media3 => Media3Engine(),
-      VideoEngineKind.mdk => MdkEngine(),
-    });
+    useVideoEngine(createVideoEngine(kind));
 
 /// Replaces the engine (a test double, or a platform choice made at startup);
 /// null goes back to the default. Call before any playback is created.

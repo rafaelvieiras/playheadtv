@@ -94,8 +94,11 @@ class EpgClip {
   /// The clip's video file, when the backend sent it (see [EpgEntry.videoCodec]):
   /// what a player decides "can I decode this?" from before it opens anything.
   final String? videoCodec;
+  final String? container;
   final int? width;
   final int? height;
+  final String? audioCodec;
+  final int? audioChannels;
 
   const EpgClip({
     required this.id,
@@ -106,8 +109,11 @@ class EpgClip {
     this.title,
     this.durationMs,
     this.videoCodec,
+    this.container,
     this.width,
     this.height,
+    this.audioCodec,
+    this.audioChannels,
   });
 
   factory EpgClip.fromJson(Map<String, dynamic> json) => EpgClip(
@@ -119,8 +125,11 @@ class EpgClip {
         endAt: DateTime.fromMillisecondsSinceEpoch(json['end_at'] as int, isUtc: true),
         durationMs: json['duration_ms'] as int?,
         videoCodec: json['video_codec'] as String?,
+        container: json['container'] as String?,
         width: json['width'] as int?,
         height: json['height'] as int?,
+        audioCodec: json['audio_codec'] as String?,
+        audioChannels: json['audio_channels'] as int?,
       );
 
   Map<String, dynamic> toJson() => {
@@ -132,8 +141,11 @@ class EpgClip {
         'title': title,
         'duration_ms': durationMs,
         if (videoCodec != null) 'video_codec': videoCodec,
+        if (container != null) 'container': container,
         if (width != null) 'width': width,
         if (height != null) 'height': height,
+        if (audioCodec != null) 'audio_codec': audioCodec,
+        if (audioChannels != null) 'audio_channels': audioChannels,
       };
 
   EpgClip withCatalog(CatalogItemInfo info) => EpgClip(
@@ -145,8 +157,11 @@ class EpgClip {
         title: info.title,
         durationMs: durationMs,
         videoCodec: videoCodec,
+        container: container,
         width: width,
         height: height,
+        audioCodec: audioCodec,
+        audioChannels: audioChannels,
       );
 }
 
@@ -551,6 +566,12 @@ class EpgEntry {
               externalId: c.externalId,
               title: c.title,
               durationMs: c.durationMs,
+              videoCodec: c.videoCodec,
+              container: c.container,
+              width: c.width,
+              height: c.height,
+              audioCodec: c.audioCodec,
+              audioChannels: c.audioChannels,
             ),
         ],
       );

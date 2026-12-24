@@ -23,6 +23,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../video/playback_capability.dart';
 import '../video/video_engine.dart';
 import '../util/controller_lifecycle.dart';
 
@@ -299,11 +300,38 @@ class _MosaicPageState extends State<MosaicPage> with WidgetsBindingObserver {
       var externalId = entry.externalId;
       var itemStart = entry.startAt;
       var itemEnd = entry.endAt;
+      var videoCodec = entry.videoCodec;
+      var container = entry.container;
+      var audioCodec = entry.audioCodec;
+      var audioChannels = entry.audioChannels;
+      var width = entry.width;
+      var height = entry.height;
       if (entry.isTailGroup) {
         final clip = entry.clips.firstWhere((c) => c.endAt.isAfter(now), orElse: () => entry.clips.first);
         externalId = clip.externalId;
         itemStart = clip.startAt;
         itemEnd = clip.endAt;
+        videoCodec = clip.videoCodec;
+        container = clip.container;
+        audioCodec = clip.audioCodec;
+        audioChannels = clip.audioChannels;
+        width = clip.width;
+        height = clip.height;
+      }
+      if (!mounted) return;
+      // Decorative or not, never build a player for a source this device cannot
+      // play: the featured tile stays on its placeholder instead.
+      final support = await playbackCapability.check(
+        codec: videoCodec,
+        container: container,
+        audioCodec: audioCodec,
+        audioChannels: audioChannels,
+        width: width,
+        height: height,
+      );
+      if (support == CodecSupport.unsupported) {
+        Log.debug('mosaic', 'preview skipped: ${entry.displayTitle} cannot be played here');
+        return;
       }
       if (!mounted) return;
 
