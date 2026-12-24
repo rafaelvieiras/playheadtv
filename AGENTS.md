@@ -1145,6 +1145,15 @@ device, driven by scripts that end in a file an agent or a human can read.
   the target directory, caps extracted size and entry count, and kills a plugin
   process that misses its call timeout. Don't add a path that skips any of
   those because "it's the same host".
+- Browser access is CORS + bearer only (`internal/api/cors.go`, wired in
+  `cmd/server/main.go` outside `RequireAuth`): origins come from
+  `PLAYHEADTV_ALLOWED_ORIGINS` as exact `scheme://host[:port]` values, never a
+  wildcard, and a disallowed origin gets no `Access-Control-*` headers. Errors
+  from `RequireAuth` must still carry the CORS headers; keep exposed headers in
+  sync with what the web client reads (`X-Epg-Revision` is easy to forget). No
+  cookie session and no `Access-Control-Allow-Credentials`. `GET /epg/changes`
+  has its own ETag/`If-None-Match`; the CORS preflight is answered before auth,
+  actual requests still go through `RequireAuth`.
 - `internal/storage/scan.go` maps a Go field to its column via automatic
   CamelCase→snake_case. When a domain field's name doesn't spell out to its
   column (e.g. `FillerRule.Scope` vs column `scope_type`), the `SELECT`

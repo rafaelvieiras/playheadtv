@@ -110,6 +110,16 @@ Registry, `client-vX.Y.Z` publishes the packaged Linux client, which updates its
 from those releases. See [`docs/RELEASING.md`](docs/RELEASING.md). The running
 backend reports its version at `GET /version`.
 
+### Browser access
+
+The web build talks to the same API as the native clients with a bearer device
+token stored in browser storage (no cookie session). Serving it from the same
+origin as the backend needs no configuration. For another origin, set
+`PLAYHEADTV_ALLOWED_ORIGINS` to a comma-separated list of exact
+`scheme://host[:port]` origins (no wildcard); unset keeps the API same-origin
+only. Details are in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and
+[`deploy/README.md`](deploy/README.md).
+
 ### Logging
 
 The backend logs as it always has. Set `PLAYHEADTV_LOG_LEVEL` (`error`, `warn`, `info`,

@@ -277,7 +277,14 @@ func run() error {
 	// anything the page loads or links to.
 	mux.Handle("/admin/", noReferrer(http.StripPrefix("/admin/", spaFileServer(webuiDist))))
 
-	srv := &http.Server{Addr: addr, Handler: api.RequireAuth(db, mux)}
+	allowedOrigins, originWarnings := api.ParseAllowedOrigins(os.Getenv(api.AllowedOriginsEnvVar))
+	for _, warning := range originWarnings {
+		logging.Warnf("api: %s", warning)
+	}
+	if len(allowedOrigins) > 0 {
+		logging.Infof("api: CORS allowed origins: %s", strings.Join(allowedOrigins, ", "))
+	}
+	srv := &http.Server{Addr: addr, Handler: api.WithCORS(allowedOrigins, api.RequireAuth(db, mux))}
 
 	serveErr := make(chan error, 1)
 	go func() {

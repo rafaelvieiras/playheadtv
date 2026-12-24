@@ -4790,6 +4790,47 @@ interrupted. Unattended, the banner leaves after 25 s (and is not remembered as
 dismissed), the changelog after 90 s (it counts as shown from the moment it
 appears).
 
+## Authentication and browser access (#193)
+
+Every API request except the public bootstrap/session/pairing endpoints, health
+and version carries a credential the client already holds: the native clients
+send `Authorization: Bearer <device token>` (or a session token for authoring),
+and the browser does the same from its stored device token. The browser client
+never uses a cookie session: the token lives in browser storage (the Flutter
+`shared_preferences` / localStorage `flutter.connection_*` keys) and is attached
+by the HTTP client; `Set-Cookie`/`Cookie` plays no part in browser auth, and no
+CORS response sets `Access-Control-Allow-Credentials`. `GET /pin` stays a
+server-rendered page for the human approving a pairing; `POST /pair`,
+`POST /pair/poll` and `POST /pin/approve` are the same endpoints for a browser
+as for a native client.
+
+A browser page on another origin is refused by default: the backend emits no
+CORS headers. Set `PLAYHEADTV_ALLOWED_ORIGINS` to a comma-separated list of
+exact origins (`https://tv.example.com`, `http://localhost:5173`) to allow
+them. Entries are `scheme://host[:port]`, normalized to lower case, an optional
+trailing slash is accepted, and duplicate entries are ignored. Wildcards,
+paths, query strings, fragments and credentials are rejected at startup with a
+warning and never become an allowed origin. An unset/empty value keeps the
+API same-origin only; serving the web build from the same origin as the API
+(behind the same reverse proxy as `/admin/`) needs no CORS configuration.
+
+`internal/api/cors.go` wraps `RequireAuth` from the outside, so an allowed
+preflight is answered before auth and error responses still reach the browser.
+An allowed origin gets `Access-Control-Allow-Origin: <that exact origin>` and
+`Vary: Origin`; preflights (`OPTIONS` with `Access-Control-Request-Method`)
+answer `204` with methods `GET, POST, PUT, DELETE, OPTIONS` and headers
+`Authorization, Content-Type, If-None-Match, Range`. Actual responses expose
+`ETag, Content-Range, Retry-After, X-Epg-Revision` (the last is the revision the
+cache stores; browsers hide non-safelisted response headers otherwise). A
+`401`/`403` carries those CORS headers too, so the client sees the HTTP status
+and message rather than a network error. Requests from an origin not in the
+list get no `Access-Control-*` headers (and a preflight is not answered with
+`204`). `GET /epg/changes` now also carries `Cache-Control: no-cache`, an
+`ETag` and `Vary: Authorization`; `If-None-Match` answers `304` with no body,
+like `GET /epg`. Tests: `internal/api/cors_test.go` (origin parser, preflight,
+disallowed origin, CORS on 401, device-bearer reads of `/epg/changes` and
+conditional `/epg` 200/304).
+
 ## Device pairing
 
 An unconfigured client has no credentials, so it pairs with a short-lived PIN

@@ -2,6 +2,9 @@ package api
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"hash/fnv"
 	"net/http"
@@ -74,11 +77,27 @@ func getEPGChanges(db storage.DB, mat *materializer.Materializer) http.HandlerFu
 			handleDBError(w, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, epgChangesResponse{
+		resp := epgChangesResponse{
 			Revision:  revision,
 			HorizonMs: horizon,
 			Channels:  channels,
-		})
+		}
+		body, err := json.Marshal(resp)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "could not encode the guide changes")
+			return
+		}
+		sum := sha256.Sum256(body)
+		etag := `"` + hex.EncodeToString(sum[:12]) + `"`
+		h := w.Header()
+		h.Set("Cache-Control", "no-cache")
+		h.Set("ETag", etag)
+		h.Add("Vary", "Authorization")
+		if etagMatches(r.Header.Get("If-None-Match"), etag) {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+		writeJSON(w, http.StatusOK, resp)
 	}
 }
 

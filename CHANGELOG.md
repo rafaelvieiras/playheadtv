@@ -13,6 +13,21 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ### Added
 
+- **Backend: browser access with CORS and bearer auth (#193).**
+  `PLAYHEADTV_ALLOWED_ORIGINS` is a comma-separated exact-origin allowlist
+  (`scheme://host[:port]`, normalized, no wildcard; invalid entries warn and
+  are ignored). `internal/api/cors.go` wraps `RequireAuth` from the outside:
+  allowed preflights answer `204` with `GET, POST, PUT, DELETE, OPTIONS` and
+  `Authorization, Content-Type, If-None-Match, Range`; allowed actual responses
+  carry `Access-Control-Allow-Origin`, `Vary: Origin` and expose `ETag`,
+  `Content-Range`, `Retry-After` and `X-Epg-Revision`; `401`/`403` responses
+  carry the CORS headers too, and disallowed origins get none. The browser
+  keeps using `Authorization: Bearer <device token>` stored in browser storage,
+  with no cookie session, and pairing uses the existing public endpoints.
+  `GET /epg/changes` now sends `Cache-Control: no-cache`, `ETag` and
+  `Vary: Authorization`, answering `If-None-Match` with `304` like `/epg`.
+  Tests in `internal/api/cors_test.go`; documented in `ARCHITECTURE.md`,
+  `deploy/README.md` and the root `README.md`.
 - **Client: the web schedule store on IndexedDB (#190).** The browser build of
   `ScheduleCache` (`lib/platform/web/indexeddb_schedule_cache.dart`, over
   `idb_shim`) keeps channels, entries (keyed `[channel_id, id]`, indexed by
