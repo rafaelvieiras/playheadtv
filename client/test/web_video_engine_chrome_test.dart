@@ -90,6 +90,34 @@ void main() {
     await playback.dispose();
   });
 
+  // Regression: the browser paused the playing element itself when the
+  // Flutter platform view entered the document, and the channel stayed frozen
+  // on its first frame until the next programme. A pause the app did not ask
+  // for must resume while the playback still wants to play.
+  test('a browser pause while playback is wanted is resumed', () async {
+    final engine = harness.createBrowserVideoEngine()!;
+    final playback = engine.createNetwork(Uri.parse(webVideoFixtureDataUri));
+    await playback.open();
+    harness.debugMutePlayback(playback);
+    harness.debugAttachPlayback(playback);
+    await playback.play();
+    await waitFor(
+      () => playback.state.position > const Duration(milliseconds: 120),
+      label: 'playback to start',
+    );
+    // Bypass WebVideoPlayback.pause(): this is the browser pausing the
+    // element under the app, as it does when the platform view is inserted.
+    harness.debugPauseElement(playback);
+    final pausedAt = playback.state.position;
+    await waitFor(
+      () =>
+          playback.state.isPlaying &&
+          playback.state.position > pausedAt + const Duration(milliseconds: 80),
+      label: 'playback to resume after a browser pause',
+    );
+    await playback.dispose();
+  });
+
   test('20 channel-change repoints reuse one element and leave no element behind', () async {
     final before = harness.debugLiveElementCount();
     final engine = harness.createBrowserVideoEngine()!;

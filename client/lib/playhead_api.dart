@@ -1141,15 +1141,12 @@ class PlayheadApi {
 
   // --- Stream (audio/subtitle) selection preferences (tiers 2-4) ---
   //
-  // These three endpoints are session-authenticated on the backend (see
-  // backend/internal/api/stream_preferences.go), same tier as other
-  // authoring endpoints (unlike /epg, /channels, /catalog-items/{id}, which
-  // also accept a plain device token) — [deviceToken] above must hold a
-  // real app_user session token (from POST /sessions) for these three calls
-  // to succeed, not just a paired device token. See
-  // services/stream_preferences_service.dart for how a fetch failure here
-  // (e.g. a deployment only configured with a device token) degrades to an
-  // empty cascade instead of disrupting playback.
+  // GET /stream-preferences/config (channel/global) and /meta accept a plain
+  // device token too, because the playback client applies those rules. PUT and
+  // the personal /stream-preferences/me tier stay session-only (see
+  // backend/internal/api/auth.go). The service never calls /me on a device.
+  // See services/stream_preferences_service.dart for how a failed fetch here
+  // degrades to an empty cascade instead of disrupting playback.
 
   Future<StreamRuleCascade> getMyStreamPreference() async {
     final data = await _getJson(Uri.parse('$_normalizedBaseUrl/stream-preferences/me'));

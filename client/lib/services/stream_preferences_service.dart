@@ -1,9 +1,10 @@
 // Caching/sync service for the stream (audio/subtitle) selection cascade
 // (tiers 2-4 — see AGENTS.md "Client app structure" and issue #3). Mirrors
-// SettingsService's shared_preferences persistence pattern: fetches tiers
-// 2 (user profile) and 4 (global admin) once at boot/login, caches the
-// decoded cascades + the revision they were fetched at, and polls
-// GET /stream-preferences/meta periodically to decide whether to refetch.
+// SettingsService's shared_preferences persistence pattern: fetches tier 4
+// (global admin) once at boot/login, caches the decoded cascade + the
+// revision it was fetched at, and polls GET /stream-preferences/meta
+// periodically to decide whether to refetch. Tier 2 (the personal profile)
+// needs an app_user session and stays empty on a device token.
 // Tier 3 (channel admin) is fetched lazily per channel (there's no bulk
 // "every channel's config" endpoint) and cached per channel id, invalidated
 // wholesale whenever the tenant-wide revision changes.
@@ -65,27 +66,23 @@ class StreamPreferencesService {
 
   /// True once a refresh ever stored the rules (even an empty set): from then on the
   /// first playback can read the cached copy instead of waiting for the backend.
-  bool get hasCachedRules => _prefs.containsKey(_userRulesKey);
+  bool get hasCachedRules => _prefs.containsKey(_globalRulesKey);
 
-  /// Initial fetch at boot/login: populates tiers 2 + 4 so the very first
-  /// playback decision already has a cache to read, without waiting for the
-  /// first poll tick. A failure here (e.g. this deployment's configured
-  /// bearer token is a device token, not a session token — see the doc
-  /// comment on PlayheadApi's stream-preference methods) is swallowed: an
-  /// empty cache resolves to "no preference configured", which is exactly
-  /// today's pre-cascade behavior (player default audio, no subtitle) —
-  /// never something that should block or crash playback.
+  /// Initial fetch at boot/login: populates the global (tier 4) rules so the
+  /// very first playback decision already has a cache to read, without waiting
+  /// for the first poll tick. The personal tier (tier 2) needs an app_user
+  /// session; a playback client holds a device token, so it stays empty here.
+  /// A failure is swallowed: an empty cache resolves to "no preference
+  /// configured", which is exactly the pre-cascade behavior (player default
+  /// audio, no subtitle) — never something that should block playback.
   Future<void> refreshAll() async {
     try {
       final results = await Future.wait([
-        _api.getMyStreamPreference(),
         _api.getStreamPreferenceConfig(scopeType: 'global'),
         _api.getStreamPreferencesMeta(),
       ]).timeout(requestBudget);
-      final userRules = results[0] as StreamRuleCascade;
-      final globalRules = results[1] as StreamRuleCascade;
-      final meta = results[2] as StreamPreferencesMeta;
-      await _prefs.setString(_userRulesKey, _encode(userRules));
+      final globalRules = results[0] as StreamRuleCascade;
+      final meta = results[1] as StreamPreferencesMeta;
       await _prefs.setString(_globalRulesKey, _encode(globalRules));
       await _prefs.setInt(_revisionKey, meta.revision);
     } catch (_) {

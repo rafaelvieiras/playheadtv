@@ -79,11 +79,14 @@ class WebVideoPlayback implements RepointablePlayback {
   final String _viewType = 'playheadtv-video-${_viewCounter++}';
   Widget? _view;
   StreamSubscription<web.Event>? _errorWatch;
+  StreamSubscription<web.Event>? _pauseWatch;
 
   bool _ready = false;
   bool _parked = false;
   bool _disposed = false;
   bool _wantPlay = false;
+  bool _resumingBrowserPause = false;
+  int _browserPauseResumes = 0;
   double _volume = 1;
   Size _size = Size.zero;
   String? _activeError;
@@ -106,9 +109,50 @@ class WebVideoPlayback implements RepointablePlayback {
       ..pointerEvents = 'none';
     _element.setAttribute('data-playheadtv-video', _viewType);
     _errorWatch = _element.onError.listen(_onError);
+    _pauseWatch = web.EventStreamProvider<web.Event>('pause')
+        .forTarget(_element)
+        .listen(_onBrowserPause);
   }
 
   void _onError(web.Event _) => _recordError();
+
+  // The browser can pause a playing media element on its own when the Flutter
+  // platform view enters the document (the app started the source before the
+  // widget mounted), leaving the channel frozen on its first frame until the
+  // next programme. The app's own pause()/park() clear _wantPlay first, so a
+  // pause that arrives while playback is still wanted is the browser's and
+  // must be undone once the element is connected.
+  void _onBrowserPause(web.Event _) {
+    if (_disposed || _parked || !_wantPlay) return;
+    if (!_element.isConnected || _element.ended || _element.error != null) {
+      return;
+    }
+    if (!_element.paused || _resumingBrowserPause) return;
+    if (_browserPauseResumes >= 2) return;
+    _browserPauseResumes++;
+    _resumingBrowserPause = true;
+    scheduleMicrotask(() async {
+      try {
+        if (_disposed || _parked || !_wantPlay || _element.ended) return;
+        if (!_element.paused || _element.error != null) return;
+        await _element.play().toDart;
+        Log.debug(
+          'web',
+          'playback resumed after the browser paused the element',
+        );
+      } catch (e) {
+        if (_element.error != null) {
+          _recordError();
+        } else {
+          _blockedByGesture.add(this);
+          _installGestureRetry();
+          Log.debug('web', 'playback still held after a browser pause ($e)');
+        }
+      } finally {
+        _resumingBrowserPause = false;
+      }
+    });
+  }
 
   String get _hostLabel => _assetPath != null ? 'asset' : _uri.host;
 
@@ -219,6 +263,8 @@ class WebVideoPlayback implements RepointablePlayback {
   Future<void> open({String label = 'initialize', Duration? startAt}) async {
     if (_disposed) throw StateError('the browser playback is disposed');
     _parked = false;
+    _wantPlay = false;
+    _browserPauseResumes = 0;
     _ready = false;
     _activeError = null;
     _reportedError = null;
@@ -276,6 +322,7 @@ class WebVideoPlayback implements RepointablePlayback {
   Future<void> play() async {
     if (_disposed || _parked) return;
     _wantPlay = true;
+    _browserPauseResumes = 0;
     try {
       await _element.play().toDart;
     } catch (e) {
@@ -405,6 +452,8 @@ class WebVideoPlayback implements RepointablePlayback {
     _blockedByGesture.remove(this);
     await _errorWatch?.cancel();
     _errorWatch = null;
+    await _pauseWatch?.cancel();
+    _pauseWatch = null;
     try {
       _element.pause();
       _element.removeAttribute('src');

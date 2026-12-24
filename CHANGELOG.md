@@ -160,6 +160,24 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ### Fixed
 
+- **Web playback: the first programme after tuning no longer freezes.** The
+  player called `play()` before Flutter mounted the platform view; when the
+  `<video>` entered the document the browser paused it on its own, leaving the
+  channel frozen on its first frame until the next programme (channel changes
+  and tab returns repeated it). `WebVideoPlayback` now listens for that
+  browser-initiated pause and resumes when playback is still wanted and the
+  element is connected; the app's own pause/park paths clear the wanted flag
+  first, so they are untouched. Chrome test:
+  `test/web_video_engine_chrome_test.dart` ("a browser pause while playback is
+  wanted is resumed").
+- **Stream selection rules load on paired clients without 401s.** The web
+  client's stream-preferences refresh now reads `GET
+  /stream-preferences/config` (global) and `GET /stream-preferences/meta` with
+  its device token and never calls the session-only
+  `/stream-preferences/me`; paired devices can read the channel/global rules
+  (backend 0.9.1), so tiers 3-4 actually apply and startup no longer logs
+  repeated 401s. Tests: `test/stream_preferences_service_test.dart`,
+  `backend/internal/api/auth_test.go`.
 - **Web connect screen: a real HTML sign-in form for password managers and
   screen readers.** Flutter web only exposes one transparent input while a
   field is focused, so Bitwarden/Chrome could not find the e-mail/password pair.
@@ -175,6 +193,20 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
   use an `AutofillGroup` plus `finishAutofillContext(shouldSave: true)`.
   Chrome test: `test/web_credentials_form_chrome_test.dart`; DOM verified in
   the deployed bundle.
+
+## [0.9.1] - 2026-12-24
+
+### Added
+
+- **Backend: paired devices can read the shared stream-selection rules.**
+  `GET /stream-preferences/config` and `GET /stream-preferences/meta` now
+  accept a device token (the playback client applies the channel/global
+  cascade); `/meta` for a device reports the revision of the shared
+  `stream_preference_rule` rows, since a device has no personal preference
+  row. `PUT` on both and the personal `GET`/`PUT /stream-preferences/me` stay
+  session-only. No database migration. Tests:
+  `internal/api/auth_test.go` (device reads config/meta, PUT and `/me` keep
+  401).
 
 ## [0.9.0] - 2026-12-24
 
