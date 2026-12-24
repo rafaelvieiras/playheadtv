@@ -310,19 +310,33 @@ type streamPreferencesMetaResponse struct {
 func getStreamPreferencesMeta(db storage.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		userID, ok := r.Context().Value(ctxUserID).(string)
-		if !ok || userID == "" {
+		if ok && userID == "" {
+			ok = false
+		}
+		// A paired playback device reads the tenant/channel rules but has no
+		// personal preference row; it gets the revision of the shared rules.
+		_, device := r.Context().Value(ctxDeviceID).(string)
+		if !ok && !device {
 			writeError(w, http.StatusUnauthorized, "unauthorized")
 			return
 		}
 		var revs []int64
-		err := db.Query(r.Context(), &revs,
-			`SELECT COALESCE(MAX(u), 0) FROM (
-				SELECT updated_at AS u FROM stream_preference WHERE tenant_id = ? AND user_id = ?
-				UNION ALL
-				SELECT updated_at AS u FROM stream_preference_rule WHERE tenant_id = ?
-			)`,
-			DefaultTenantID, userID, DefaultTenantID,
-		)
+		var err error
+		if ok {
+			err = db.Query(r.Context(), &revs,
+				`SELECT COALESCE(MAX(u), 0) FROM (
+					SELECT updated_at AS u FROM stream_preference WHERE tenant_id = ? AND user_id = ?
+					UNION ALL
+					SELECT updated_at AS u FROM stream_preference_rule WHERE tenant_id = ?
+				)`,
+				DefaultTenantID, userID, DefaultTenantID,
+			)
+		} else {
+			err = db.Query(r.Context(), &revs,
+				`SELECT COALESCE(MAX(updated_at), 0) FROM stream_preference_rule WHERE tenant_id = ?`,
+				DefaultTenantID,
+			)
+		}
 		if err != nil {
 			handleDBError(w, err)
 			return

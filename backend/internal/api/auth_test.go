@@ -257,15 +257,33 @@ func TestDeviceTokenAuthorizesEPGAndRevocationInvalidatesIt(t *testing.T) {
 		t.Fatalf("GET /epg/changes with device token: status = %d, body = %s", rec2.Code, rec2.Body.String())
 	}
 
-	// A playback client also reads which plugins exist: that is how it knows a
-	// channel from its guide can be played here at all.
-	for _, path := range []string{"/plugins"} {
+	// A playback client also reads which plugins exist (that is how it knows a
+	// channel from its guide can be played here at all) and the global/channel
+	// audio-subtitle rules it applies when opening a stream.
+	for _, path := range []string{
+		"/plugins",
+		"/stream-preferences/config?scope_type=global",
+		"/stream-preferences/meta",
+	} {
 		req := httptest.NewRequest("GET", path, nil)
 		req.Header.Set("Authorization", "Bearer "+createResp.Token)
 		rec := httptest.NewRecorder()
 		mux.ServeHTTP(rec, req)
 		if rec.Code != http.StatusOK {
 			t.Fatalf("GET %s with device token: status = %d, body = %s", path, rec.Code, rec.Body.String())
+		}
+	}
+
+	// Editing those rules and the personal tier still need an app_user session.
+	for _, req := range []*http.Request{
+		httptest.NewRequest("PUT", "/stream-preferences/config?scope_type=global", strings.NewReader(`{"rules":{}}`)),
+		httptest.NewRequest("GET", "/stream-preferences/me", nil),
+	} {
+		req.Header.Set("Authorization", "Bearer "+createResp.Token)
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusUnauthorized {
+			t.Fatalf("%s %s with device token: status = %d, want 401", req.Method, req.URL.RequestURI(), rec.Code)
 		}
 	}
 

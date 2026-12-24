@@ -406,6 +406,11 @@ var deviceOrSessionGET = map[string]bool{
 	// plugin declared (see plugin_settings.go). Every other field of a source
 	// stays on the session-only authoring routes.
 	"/plugin-sources": true,
+	// Audio/subtitle selection rules the player applies: the channel and global
+	// tiers are read-only to a paired device (the PUT routes and the personal
+	// /stream-preferences/me tier stay session-only).
+	"/stream-preferences/config": true,
+	"/stream-preferences/meta":   true,
 }
 
 // isPluginTogglePath matches PUT /plugins/{id} (turn it on or off) and

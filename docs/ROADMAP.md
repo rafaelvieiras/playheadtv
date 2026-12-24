@@ -972,15 +972,13 @@ actionable checklist.
       (`client/lib/main.dart`) applies the result via
       `setAudioTracks`/`setSubtitleTracks`, replacing the old unconditional
       `setSubtitleTracks([])`. Known gap: the three new endpoints are
-      session-authenticated (same tier as other authoring endpoints), but
-      the playback client currently only holds a device token (no login
-      flow exists) — a device-token-only deployment gets a 401 on every
-      fetch, which the caching service treats as "no preference configured"
-      rather than a hard failure, so playback is unaffected but the feature
-      is inert until the client is configured with a session token instead
-      (or a future client login flow exists). Not resolved in this slice —
-      flagged rather than worked around, since changing the endpoints'
-      auth tier would contradict the issue's own explicit design.
+      session-authenticated; follow-up (24/dez/2026): `GET
+      /stream-preferences/config` and `GET /stream-preferences/meta` now
+      accept a device token (the player needs tiers 3-4), while PUT and
+      the personal `/stream-preferences/me` tier stay session-only. The
+      client reads the global/channel rules with its device token and no
+      longer calls `/me`, so paired playback clients apply the shared rules
+      without 401s; tier 2 still needs a session.
       Verified: `cd backend && go build ./... && go vet ./... && go test
       ./...` clean; a real, isolated `go run ./cmd/server` instance
       (own temp SQLite file and port) exercised end to end via `curl`

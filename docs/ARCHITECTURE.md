@@ -3034,8 +3034,14 @@ track or track-menu support.
   repoints measured: `created=1, reused=20, overflow=0`, live elements 1 → 0
   after dispose). `play` calls `HTMLMediaElement.play()`; if the browser's
   autoplay policy refuses it the source stays loaded and the playback retries
-  on the next pointer or key gesture. `pause`, `seek`, `volume`, `loop` map to
-  the element properties; `state` reads live `currentTime`, `duration`,
+  on the next pointer or key gesture. The browser can pause a playing media
+  element itself when the Flutter platform view enters the document after
+  `play()` was called; the playback watches `pause` and resumes when
+  `_wantPlay` is still true and the element is connected (the app's own
+  `pause()`/`park()` clear `_wantPlay` first, so they never trigger it).
+  Without this the first programme after a channel open sat frozen on its
+  first frame until the next programme. `pause`, `seek`, `volume`, `loop` map
+  to the element properties; `state` reads live `currentTime`, `duration`,
   `buffered`, `videoWidth/Height`, `ended`, `readyState` and
   `getVideoPlaybackQuality().droppedVideoFrames` (`audioUnderruns` is unknown).
   `tracks` is empty, which is what hides the OSD track buttons instead of
@@ -4952,6 +4958,15 @@ list get no `Access-Control-*` headers (and a preflight is not answered with
 like `GET /epg`. Tests: `internal/api/cors_test.go` (origin parser, preflight,
 disallowed origin, CORS on 401, device-bearer reads of `/epg/changes` and
 conditional `/epg` 200/304).
+
+A paired playback device reads the shared stream-selection rules as well:
+`GET /stream-preferences/config` and `GET /stream-preferences/meta` accept a
+device token, and `/meta` for a device reports the revision of the shared
+`stream_preference_rule` rows (a device has no personal preference row). The
+`PUT` routes and `GET`/`PUT /stream-preferences/me` stay session-only; the
+client reads only the global/channel tiers with its device token, so it no
+longer calls `/me` and gets no 401 during startup. Tests:
+`internal/api/auth_test.go` and `test/stream_preferences_service_test.dart`.
 
 ## Device pairing
 
