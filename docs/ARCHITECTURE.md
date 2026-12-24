@@ -3586,7 +3586,12 @@ holds the pure policy:
   when larger), so a slow library gets more time without tuning and the lead
   decays back as fast preloads replace the slow samples.
 - **Short items.** An item shorter than the lead preloads right after it starts;
-  the `minTransitionInterval` floor still applies to its length.
+  the `minTransitionInterval` floor still applies to a malformed clip shorter
+  than 5 s, but a positive remainder of a real clip (a channel tuned in or a
+  resync near its end) is kept as measured. Clamping 0.47 s left of a 5 s
+  filler to 5 s froze the channel on its ended frame, and repeating that after
+  each late seek turned it into a slideshow of final frames (`transitionDelay`
+  in `lib/preload_lead.dart`, unit-tested).
 - **No dead stop.** A failed attempt is retried after 1, 2, 4, 8 s, then every
   16 s, and the status shows an error only after four failures, without ever
   giving up. When the transition arrives before the preload is ready, the

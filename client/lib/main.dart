@@ -750,16 +750,6 @@ const gainRampUpDuration = Duration(seconds: 2);
 // Below this a correction is not worth a fade.
 const gainRampMinDeltaDb = 1.0;
 
-// Last-resort floor under _scheduleTransitions' `effective` duration. The
-// GET /epg filters in _loadAndPlayChannel/_doFetchNextEpgSlice (and
-// pullsync's own sync-time guard) should already keep a non-positive-duration
-// item out of `channel` entirely, but if one ever slips through anyway,
-// _scheduleTransitions would otherwise fire its next-item Timer immediately,
-// churning real controller create/dispose cycles fast enough to exhaust file
-// descriptors (reproduced 2026-09-30 — see AGENTS.md). This never changes
-// normal playback: every real clip duration is comfortably above it.
-const minTransitionInterval = Duration(seconds: 5);
-
 /// How many units the player gives up on before it reports that the channel
 /// cannot start at all. A 24/7 channel must not die because one item of its
 /// guide became unplayable: the source behind an item can disappear (a removed
@@ -3159,8 +3149,10 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     required int generation,
   }) {
     final entry = channel[index];
-    var effective = remaining ?? entry.clipDuration;
-    if (effective < minTransitionInterval) effective = minTransitionInterval;
+    final effective = transitionDelay(
+      clipDuration: entry.clipDuration,
+      remaining: remaining,
+    );
     // The lead is the configured one, grown by what recent preloads measured
     // (preload_lead.dart). An item shorter than it preloads right after it
     // starts.
