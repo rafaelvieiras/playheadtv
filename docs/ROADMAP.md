@@ -1251,7 +1251,12 @@ behind ports (rationale: `ARCHITECTURE.md` "Client platform ports").
       (decodingInfo + canPlayType fallback), probe-gated mosaic preview,
       two-element crossfade or one-decoder hard cut, measured in desktop Chrome
       (see `ARCHITECTURE.md` "Web video engine").
-- [ ] Phase 3 — backend browser access: same origin or CORS, bearer auth (#193).
+- [x] Phase 3 — backend browser access (#193): `PLAYHEADTV_ALLOWED_ORIGINS`
+      exact-origin allowlist (no wildcard), CORS middleware outward of
+      `RequireAuth` (PREFLIGHT 204, headers on 401, `Vary: Origin`,
+      exposed `ETag`/`Content-Range`/`Retry-After`/`X-Epg-Revision`), bearer
+      auth with no cookie session; `GET /epg/changes` gains `ETag` and
+      conditional `304`; documented in `ARCHITECTURE.md` and `deploy/`.
 - [ ] Phase 4 — Flutter web target: build, PWA shell, keyboard input and CI
       (#194).
 - [ ] Phase 5 — web playback parity: what plays, what is skipped, how the pool

@@ -36,9 +36,11 @@ admin).
    releases are tagged `vX.Y.Z`, client releases `client-vX.Y.Z`).
 2. Review the environment block. `PLAYHEADTV_EPG_WINDOW` is the main knob;
    `PLAYHEADTV_LOG_LEVEL` (`error`, `warn`, `info`, `debug`, `trace`; unset keeps the
-   default output) filters the log; the
-   rest of the backend's variables are in the root `README.md`. Decide how the
-   encryption key is handled (next section).
+   default output) filters the log; `PLAYHEADTV_ALLOWED_ORIGINS` is an optional
+   comma-separated list of exact browser origins allowed to call the API when
+   the web client is served from another origin (see "Browser origins" below);
+   the rest of the backend's variables are in the root `README.md`. Decide how
+   the encryption key is handled (next section).
 3. Let your manager deploy it and wait for the container to become healthy.
    Check `curl http://127.0.0.1:9394/version` on the host.
 4. Create the admin user **before** exposing the instance (next section).
@@ -173,3 +175,20 @@ Terminate TLS in front of port 9394 and forward everything (`/`, `/admin/`,
 `/mcp`). The client expects `playhead_base_url` to be the public HTTPS origin.
 The update check of the client does not go through your backend: installed
 clients read the client releases from GitHub over HTTPS.
+
+### Browser origins
+
+The web client uses the same API as the native clients, with
+`Authorization: Bearer <device token>` stored in browser storage; it does not
+use a cookie session. Prefer serving the built web client from the same origin
+as the API behind this reverse proxy (for example `/` or `/app/`): same-origin
+requests need no CORS configuration.
+
+If the web client is hosted on another origin, set
+`PLAYHEADTV_ALLOWED_ORIGINS` to the exact comma-separated origins, e.g.
+`PLAYHEADTV_ALLOWED_ORIGINS: https://tv.example.com,http://localhost:5173`.
+No wildcard is supported; entries with a path, query, fragment or credentials
+are ignored with a startup warning. Allowed origins get CORS headers on normal
+and `401`/`403` responses, `OPTIONS` preflights answer `204`, and the client
+can read `ETag`, `Content-Range`, `Retry-After` and `X-Epg-Revision`. Leave the
+variable unset to keep the API same-origin only.
