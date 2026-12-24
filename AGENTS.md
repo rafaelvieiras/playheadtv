@@ -724,6 +724,18 @@ issue #188. What to keep in mind when touching `client/`:
   `flutter test --platform chrome test/web_boot_chrome_test.dart` boots
   `main()` to the first screen; VM tests `test/backspace_text_edit_test.dart`,
   `test/web_capabilities_test.dart`, `test/select_key_aliases_test.dart`.
+- **Web playback parity (#195).** Browser differences go through
+  `PlaybackCapability`/`VideoEngine`, not `isWeb` in `main.dart`:
+  `MediaCapabilityProbe` refuses MKV and AC3 before `_createControllerOnce`
+  builds a player and logs `Log.info('codec', 'browser cannot play ...')`; the
+  main path shows `UnplayableNotice` and resumes at the next programme;
+  `WebVideoPlayback.open` maps `MEDIA_ERR_DECODE`/`MEDIA_ERR_SRC_NOT_SUPPORTED`
+  to `UnsupportedMediaException`. `WebVideoPlayback.tracks` is
+  `MediaTracks.none` so the OSD has no CC/audio controls; `DiagnosticsPage`
+  shows `Video engine` and `Player capabilities` rows from `videoEngine`/
+  `playbackCapability` (tests in `test/web_parity_chrome_test.dart`), and the
+  debug overlay shows `ProcessStats.available == false` ("not available here")
+  on the browser while frame timing/stall detection still run.
 - **Web video engine (#192).** `lib/video/web_playback.dart` wraps one
   `HTMLVideoElement` (`package:web`, a Flutter platform view registered by
   `buildView`); `lib/video/engines_web.dart` exposes `WebVideoEngine` through

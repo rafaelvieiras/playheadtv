@@ -120,6 +120,11 @@ class ProcessStats {
   double cpuPercent = 0;
   int rssKb = 0;
 
+  /// Whether the platform has produced process metrics at all. A browser has no
+  /// /proc (sampleProcess returns null), so the debug overlay says so instead
+  /// of drawing zeroes.
+  bool get available => _lastSampleAt != null || rssKb > 0;
+
   Future<void> sample() async {
     try {
       final sample = await Platforms.current.sampleProcess();

@@ -1262,8 +1262,12 @@ behind ports (rationale: `ARCHITECTURE.md` "Client platform ports").
       CanvasKit, tar/checksums), CI web build and Chrome boot smoke, Backspace
       Back alias guarded in text fields, browser shortest-side form factor,
       native-only rows hidden/removed; validated in Chromium and Firefox.
-- [ ] Phase 5 — web playback parity: what plays, what is skipped, how the pool
-      behaves in a browser (#195).
+- [x] Phase 5 — web playback parity (#195): capability probe decides MP4 vs
+      MKV/AC3 before a player, `UnplayableNotice` skip path, runtime
+      `UnsupportedMediaException` path, continuous next programme on one
+      element (`created=1`), OSD hides tracks, Diagnostics engine/capability
+      rows, debug overlay says process metrics are unavailable on the web;
+      Chrome tests in `web_parity_chrome_test.dart` and `web_video_engine_chrome_test.dart`.
 
 ## Releases and deployment
 

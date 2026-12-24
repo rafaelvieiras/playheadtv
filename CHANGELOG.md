@@ -13,6 +13,22 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ### Added
 
+- **Client: web playback parity (#195).** The browser decision is the
+  capability seam, not a browser check: H.264/AAC MP4 is probed through
+  `MediaCapabilities` and plays; MKV/AC3/EAC3/DTS are unsupported and make no
+  player or stream request, showing `UnplayableNotice` and resuming at the
+  next programme; an `open` failure with `MEDIA_ERR_DECODE`/`MEDIA_ERR_SRC_NOT_SUPPORTED`
+  throws `UnsupportedMediaException` (same #109 path, checked in Chrome);
+  unknown metadata still plays. A channel continues into its next programme on
+  one `<video>` element (`pool.created=1`; 20 repoints `created=1/reused=20`),
+  with two elements for the 800 ms crossfade or a hard cut when the probe says
+  one. The OSD hides CC/audio controls (`MediaTracks.none`,
+  `supportsPairedAudio` false). Diagnostics now has Video engine and Player
+  capabilities rows (`players at once`, paired audio, opens at position) and
+  the debug overlay reports engine capabilities while saying process CPU/RSS
+  are not available in a browser instead of drawing zeroes. Chrome tests:
+  `test/web_parity_chrome_test.dart` and the expanded
+  `test/web_video_engine_chrome_test.dart`.
 - **Client: Flutter web target, PWA shell, keyboard input and CI (#194).**
   `client/web/` now carries the real Flutter web shell: `index.html` (Playhead
   TV title/meta/theme, viewport-fit, no overscroll), `manifest.json` (standalone,

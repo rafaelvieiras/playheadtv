@@ -196,6 +196,21 @@ chrome test/web_boot_chrome_test.dart` boots the app to the first screen;
 `test/backspace_text_edit_test.dart`, `test/web_capabilities_test.dart` and
 `test/form_factor_test.dart` cover the web keyboard/UI rules on the VM.
 
+**Web playback parity.** H.264/AAC in MP4 is probed through
+`MediaCapabilities` and plays continuously across programmes on one `<video>`
+element (pool `created=1` across repoints); MKV or AC3 is refused before a
+player is built, shows the unplayable notice and skips at the programme end,
+and a failed `open` maps to the same `UnsupportedMediaException` path. The
+browser exposes no tracks, so the OSD hides its CC/audio controls.
+Settings -> Diagnostics shows **Video engine** (`browser <video> · browser
+media stack`) and **Player capabilities** (`players at once: 2 · paired audio:
+no · opens at position: no`); the debug overlay (`D`) reports the same engine
+and capabilities and marks process CPU/RSS "not available here" instead of
+drawing zeroes (frame timing and stall detection still work in a tab). The
+browser checks live in `test/web_parity_chrome_test.dart`,
+`test/web_media_capability_chrome_test.dart` and
+`test/web_video_engine_chrome_test.dart`.
+
 ## Packaged install and auto-update
 
 Releases of the client (`client-vX.Y.Z` on GitHub Releases) ship a Linux x86_64

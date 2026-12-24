@@ -11,6 +11,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../video/playback_capability.dart';
 import '../video/video_engine.dart';
 
 import '../log/log.dart';
@@ -37,6 +38,7 @@ class _DebugOverlayState extends State<DebugOverlay> {
   PerfSnapshot _perf = PerfSnapshot.empty;
   double _cpuPercent = 0;
   int _rssKb = 0;
+  bool _processAvailable = false;
 
   @override
   void initState() {
@@ -50,6 +52,7 @@ class _DebugOverlayState extends State<DebugOverlay> {
         _perf = PerfStats.instance.snapshot();
         _cpuPercent = ProcessStats.instance.cpuPercent;
         _rssKb = ProcessStats.instance.rssKb;
+        _processAvailable = ProcessStats.instance.available;
       });
     });
   }
@@ -90,6 +93,8 @@ class _DebugOverlayState extends State<DebugOverlay> {
                 _section('Playback'),
                 _row('Player', widget.engineName),
                 _row('Decoder preference', widget.decoderPreference),
+                _row('Players at once', '${playbackCapability.maxConcurrentDecoders}'),
+                _row('Paired audio', videoEngine.supportsPairedAudio ? 'yes' : 'no'),
                 _row('Protocol', 'http'),
                 _row('Stream type', 'Direct (no transcoding)'),
                 const SizedBox(height: 8),
@@ -101,8 +106,11 @@ class _DebugOverlayState extends State<DebugOverlay> {
                 _row('Worst frame', '${_perf.worstFrameMs.toStringAsFixed(1)} ms'),
                 const SizedBox(height: 8),
                 _section('System (process)'),
-                _row('CPU', '${_cpuPercent.toStringAsFixed(0)}%'),
-                _row('Memory (RSS)', '${(_rssKb / 1024).toStringAsFixed(0)} MB'),
+                if (_processAvailable) ...[
+                  _row('CPU', '${_cpuPercent.toStringAsFixed(0)}%'),
+                  _row('Memory (RSS)', '${(_rssKb / 1024).toStringAsFixed(0)} MB'),
+                ] else
+                  _row('Process metrics', 'not available here'),
                 if (video != null) ...[
                   const SizedBox(height: 8),
                   _section('Video'),

@@ -15,7 +15,20 @@ import '../services/settings_service.dart';
 import '../ui/ui_scale.dart';
 import '../widgets/focus_reveal.dart';
 import '../version.dart';
+import '../video/playback_capability.dart';
+import '../video/video_engine.dart';
 import '../widgets/app_icons.dart';
+
+/// One line for the engine's capabilities: what the player can do on this
+/// device, read from the same seams the player reads (not a browser check).
+String engineCapabilitiesLabel({
+  required int maxConcurrentDecoders,
+  required bool supportsPairedAudio,
+  required bool opensAtPosition,
+}) =>
+    'players at once: $maxConcurrentDecoders · '
+    'paired audio: ${supportsPairedAudio ? 'yes' : 'no'} · '
+    'opens at position: ${opensAtPosition ? 'yes' : 'no'}';
 
 class DiagnosticsPage extends StatefulWidget {
   const DiagnosticsPage({super.key});
@@ -124,6 +137,28 @@ class _DiagnosticsPageState extends State<DiagnosticsPage> {
                   leading: const Icon(AppIcons.diagnostics),
                   title: const Text('Log file'),
                   subtitle: Text(pathLabel, key: const Key('diagnostics-path-value')),
+                ),
+                ListTile(
+                  key: const Key('diagnostics-engine-tile'),
+                  leading: const Icon(AppIcons.videoEngine),
+                  title: const Text('Video engine'),
+                  subtitle: Text(
+                    '${videoEngine.name} · ${videoEngine.decoderSummary}',
+                    key: const Key('diagnostics-engine-value'),
+                  ),
+                ),
+                ListTile(
+                  key: const Key('diagnostics-capabilities-tile'),
+                  leading: const Icon(AppIcons.videoEngine),
+                  title: const Text('Player capabilities'),
+                  subtitle: Text(
+                    engineCapabilitiesLabel(
+                      maxConcurrentDecoders: playbackCapability.maxConcurrentDecoders,
+                      supportsPairedAudio: videoEngine.supportsPairedAudio,
+                      opensAtPosition: videoEngine.opensAtPosition,
+                    ),
+                    key: const Key('diagnostics-capabilities-value'),
+                  ),
                 ),
                 ListTile(
                   key: const Key('diagnostics-level-tile'),
