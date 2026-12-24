@@ -30,19 +30,20 @@ import '../../cache/schedule_cache.dart';
 import '../../cache/snapshot_apply.dart';
 import '../../log/log.dart';
 import '../../playhead_api.dart';
+import '../../services/perf_trace.dart';
+
+// The web store has its own schema version: the per-channel blob layout only
+// exists here, and bumping the shared SQLite version would wipe every native
+// client's cached guide for a change they do not use.
+const webScheduleCacheSchemaVersion = 2;
 
 const _metaStore = 'meta';
 const _channelsStore = 'channels';
 const _entriesStore = 'entries';
 const _syncStore = 'channel_sync';
-const _entriesTimeIndex = 'by_channel_time';
-
-Map<String, Object?> _entryRecord(String channelId, EpgEntry e) => <String, Object?>{
+Map<String, Object?> _channelEntriesRecord(String channelId, List<EpgEntry> entries) => <String, Object?>{
       'channel_id': channelId,
-      'id': e.id,
-      'start_at': e.startAt.millisecondsSinceEpoch,
-      'end_at': e.endAt.millisecondsSinceEpoch,
-      'json': jsonEncode(e.toJson()),
+      'entries': jsonEncode([for (final e in entries) e.toJson()]),
     };
 
 Map<String, Object?> _channelRecord(PlayheadChannel channel, int position) => <String, Object?>{
@@ -82,6 +83,7 @@ class IndexedDbScheduleCache implements ScheduleCache {
     Duration clientLimit = defaultClientWindowLimit,
     DateTime Function()? clock,
   }) async {
+    final idbWatch = Stopwatch()..start();
     final db = await _openDatabase(factory, dbName);
     try {
       final tx = db.transactionList([_metaStore, _channelsStore, _entriesStore, _syncStore], idbModeReadOnly);
@@ -93,7 +95,9 @@ class IndexedDbScheduleCache implements ScheduleCache {
       final syncF = tx.objectStore(_syncStore).getAll();
       final results = await Future.wait([metaF, channelsF, entriesF, syncF]);
       await tx.completed;
+      PerfTrace.span('web_cache_read', idbWatch, count: results[2].length);
 
+      final decodeWatch = Stopwatch()..start();
       final meta = <String, String>{};
       for (final raw in results[0]) {
         final m = raw as Map;
@@ -109,11 +113,17 @@ class IndexedDbScheduleCache implements ScheduleCache {
       ];
 
       final entries = <String, Map<String, EpgEntry>>{};
+      var entryCount = 0;
       for (final raw in results[2]) {
         final m = raw as Map;
         final channelId = m['channel_id'] as String;
-        final entry = EpgEntry.fromJson(Map<String, dynamic>.from(jsonDecode(m['json'] as String) as Map));
-        (entries[channelId] ??= <String, EpgEntry>{})[entry.id] = entry;
+        final rows = jsonDecode(m['entries'] as String) as List;
+        final byId = entries[channelId] = <String, EpgEntry>{};
+        for (final item in rows) {
+          final entry = EpgEntry.fromJson(Map<String, dynamic>.from(item as Map));
+          byId[entry.id] = entry;
+        }
+        entryCount += byId.length;
       }
 
       final sync = <String, ChannelSyncState>{
@@ -123,6 +133,7 @@ class IndexedDbScheduleCache implements ScheduleCache {
             token: raw['token'] as String,
           ),
       };
+      PerfTrace.span('web_cache_decode', decodeWatch, count: entryCount);
 
       return IndexedDbScheduleCache._(
         db,
@@ -152,18 +163,20 @@ class IndexedDbScheduleCache implements ScheduleCache {
     } catch (_) {
       existing = null;
     }
-    if (existing != null && existing != scheduleCacheSchemaVersion) {
+    if (existing != null && existing != webScheduleCacheSchemaVersion) {
       await factory.deleteDatabase(dbName);
     }
     return factory.open(
       dbName,
-      version: scheduleCacheSchemaVersion,
+      version: webScheduleCacheSchemaVersion,
       onUpgradeNeeded: (event) {
         final db = event.database;
         db.createObjectStore(_metaStore, keyPath: 'key');
         db.createObjectStore(_channelsStore, keyPath: 'id');
-        final entries = db.createObjectStore(_entriesStore, keyPath: ['channel_id', 'id']);
-        entries.createIndex(_entriesTimeIndex, ['channel_id', 'start_at', 'end_at']);
+        // One record per channel: the whole channel's guide is encoded once.
+        // A row per entry meant ~30k IndexedDB requests on a cold sync and ~30k
+        // JSON decodes on reopen (measured in client/perf/README.md).
+        db.createObjectStore(_entriesStore, keyPath: 'channel_id');
         db.createObjectStore(_syncStore, keyPath: 'channel_id');
       },
     );
@@ -208,12 +221,21 @@ class IndexedDbScheduleCache implements ScheduleCache {
     final entries = tx.objectStore(_entriesStore);
     final meta = tx.objectStore(_metaStore);
     final waits = <Future<void>>[];
+    final touched = <String>{
+      for (final key in delta.deletedEntryKeys) key.$1,
+      for (final put in delta.putEntries) put.$1,
+    };
     try {
-      for (final key in delta.deletedEntryKeys) {
-        waits.add(entries.delete([key.$1, key.$2]));
-      }
-      for (final put in delta.putEntries) {
-        waits.add(entries.put(_entryRecord(put.$1, put.$2)).then((_) {}));
+      // Rewrite only the channels the apply touched, each as one record: the
+      // net delta is already in `next`, so one write per channel replaces the
+      // per-entry puts the old schema queued.
+      for (final channelId in touched) {
+        final rows = next.allEntries(channelId);
+        if (rows.isEmpty) {
+          waits.add(entries.delete(channelId));
+        } else {
+          waits.add(entries.put(_channelEntriesRecord(channelId, rows)).then((_) {}));
+        }
       }
       waits.add(
         meta
@@ -319,10 +341,6 @@ class IndexedDbScheduleCache implements ScheduleCache {
     final oldChannels = _model.channels();
     final removed = {for (final c in oldChannels) c.id}
       ..removeAll({for (final c in channels) c.id});
-    final deletedEntries = <(String, String)>[
-      for (final id in removed)
-        for (final e in _model.allEntries(id)) (id, e.id),
-    ];
     if (!_model.replaceChannels(channels)) return false;
     final snapshot = List<PlayheadChannel>.of(_model.channels());
     _emit(const CacheChange({}, channelsChanged: true));
@@ -335,10 +353,8 @@ class IndexedDbScheduleCache implements ScheduleCache {
       for (var i = 0; i < snapshot.length; i++) {
         waits.add(channelStore.put(_channelRecord(snapshot[i], i)).then((_) {}));
       }
-      for (final key in deletedEntries) {
-        waits.add(entries.delete([key.$1, key.$2]));
-      }
       for (final id in removed) {
+        waits.add(entries.delete(id));
         waits.add(sync.delete(id));
       }
       await Future.wait(waits);
@@ -388,9 +404,13 @@ class IndexedDbScheduleCache implements ScheduleCache {
     if (_closed) throw StateError('the schedule store is closed');
     // Compute on a fork; the live copy only changes once the transaction is
     // durable, so a failed apply leaves the previous copy intact.
+    final computeWatch = Stopwatch()..start();
     final next = _model.fork();
     final delta = next.applySnapshot(byChannel, from: from, updates: updates);
+    PerfTrace.span('web_apply_compute', computeWatch, count: delta.putEntries.length);
+    final persistWatch = Stopwatch()..start();
     await _enqueue(() => _persistApply(delta, next));
+    PerfTrace.span('web_apply_persist', persistWatch, count: delta.putEntries.length);
     _model = next;
     if (delta.changed.isNotEmpty) _emit(CacheChange(delta.changed));
     return delta.changed;

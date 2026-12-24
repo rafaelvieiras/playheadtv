@@ -223,6 +223,7 @@ class Bench:
         self.profile_dir = profile_dir
         self.phases: dict[str, dict] = {}
         self.logs: list[str] = []
+        self.traces: list[dict] = []
         self.errors: list[str] = []
         self.phase: str | None = None
         self.phase_wall = 0.0
@@ -237,6 +238,11 @@ class Bench:
         text = msg.text
         if text.startswith("2026-") or text.startswith("playheadtv"):
             self.logs.append(text)
+        elif text.startswith('{"window"'):
+            try:
+                self.traces.append(json.loads(text))
+            except json.JSONDecodeError:
+                pass
 
     def log_count(self, needle: str, since: int = 0) -> int:
         return sum(1 for line in self.logs[since:] if needle in line)
@@ -448,8 +454,9 @@ def main():
     url = f"{base}/?{query}"
 
     report: dict = {"suite": "bench_web_journey", "env": {"os": "web-chrome", "viewport": "1280x720",
-                                                       "headless": True, "backend": backend,
-                                                       "url_origin": base}, "phases": {}, "errors": []}
+                                                       "headless": True,
+                                                       "backend": "<configured backend>",
+                                                       "url_origin": "<local proxy>"}, "phases": {}, "errors": []}
     try:
         with sync_playwright() as pw:
             ctx = pw.chromium.launch_persistent_context(
@@ -484,7 +491,8 @@ setInterval(function () {
                 try:
                     page.evaluate("document.querySelector('flt-semantics-placeholder')?.click()")
                     text = bench.body_text()
-                    if "Settings" in text and ("Globo" in text or "Filmes" in text or "Canal" in text):
+                    lines = [line.strip() for line in text.splitlines() if line.strip()]
+                    if "Settings" in lines and any(line != "Settings" for line in lines):
                         break
                 except Exception:
                     pass
@@ -633,7 +641,6 @@ setInterval(function () {
 
             # Re-open the live player on a channel the browser can actually decode.
             playable = pick_playable_channel(base)
-            report["playable_channel"] = {"id": playable[0], "number": playable[1]} if playable else None
             if playable:
                 chan_id, chan_num = playable
                 page.evaluate(
@@ -759,10 +766,8 @@ setInterval(function () {
 
             report["phases"] = bench.phases
             report["errors"] = bench.errors
-            report["log_summary"] = [
-                l for l in bench.logs
-                if any(k in l for k in ("guide refreshed", "[sync]", "[player]", "[cache]", "[codec]"))
-            ][-40:]
+            if bench.traces:
+                report["trace"] = bench.traces
             report["env"]["chrome"] = page.evaluate("navigator.userAgent")
             ctx.close()
     finally:

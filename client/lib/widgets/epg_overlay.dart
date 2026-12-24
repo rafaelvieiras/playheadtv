@@ -42,7 +42,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/foundation.dart' show ValueListenable, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -73,7 +73,12 @@ const _nowTickInterval = Duration(seconds: 10);
 const _scrollAnimation = Duration(milliseconds: 150);
 const _longPressThreshold = Duration(milliseconds: 500);
 // How many rows get their cell titles per frame after the guide opens (see `_titleRows`).
-const _titleRowsPerFrame = 2;
+// On the web the guide's title pass is one frame instead of 26: the browser's
+// software-rendered frames are far more expensive than a TV box's, and the
+// incremental pass kept the main thread busy for over a second (measured in
+// client/perf/README.md). Native keeps the incremental pass that keeps the
+// first frame light on the box.
+const _titleRowsPerFrame = kIsWeb ? 1 << 20 : 2;
 
 // Sizes are pixels at 1080p; `EpgOverlayState._u` multiplies them by the shared
 // UiScale (lib/ui/ui_scale.dart). The time axis is not part of this: the 3h
@@ -1756,6 +1761,12 @@ class EpgOverlayState extends State<EpgOverlay>
                             jellyfinBackdropUrl(
                               backdrop.itemId,
                               tag: backdrop.tag,
+                              // The panel paints a heavy dark gradient over the
+                              // backdrop and only covers the guide header band:
+                              // a 640 px copy is indistinguishable here and
+                              // decodes about nine times faster than the 1920 px
+                              // default (measured in client/perf/README.md).
+                              maxWidth: 640,
                             ),
                             imageKey: Key('epg-details-art-${entry.id}'),
                             fit: BoxFit.cover,

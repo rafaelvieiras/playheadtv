@@ -2,7 +2,6 @@
 // fast feedback for the shared store contract (channel store, entries,
 // bookkeeping, atomic apply, reopen, clear) without a browser. The same suite
 // runs against the real browser IndexedDB in web_schedule_store_chrome_test.dart.
-import 'package:client/cache/schedule_cache.dart';
 import 'package:client/platform/web/indexeddb_schedule_cache.dart';
 import 'package:client/playhead_api.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -32,7 +31,7 @@ void main() {
     final factory = newIdbFactoryMemory();
     final db = await factory.open(
       'ptv_old_schema',
-      version: scheduleCacheSchemaVersion + 1,
+      version: webScheduleCacheSchemaVersion + 1,
       onUpgradeNeeded: (event) {
         event.database.createObjectStore('entries', keyPath: 'id');
       },

@@ -9,13 +9,17 @@ and a **memory profile** (samples every 200 ms) in the JSON files here.
 
 - `baseline-2026-12-24-web.json` - Chrome 151 headless, web bundle 0.11.1
   against the real backend and Jellyfin (same-origin local proxy), real catalog
-  and EPG.
+  and EPG. This is the post-optimization run (guide title pass and per-channel
+  IndexedDB entries); the live backend catalog/EPG changes between runs, so
+  compare phases as trends, not byte-exact values.
 - `baseline-2026-12-24-desktop.json` - Linux desktop (headless X display,
   software GL), profile build, Go fixture backend and fixture video (60 s clip,
   2 audio tracks).
 - `baseline-2026-12-24-android-emulator.json` - AVD Android 16 (API 36,
   1920x1080, x86_64, 2 CPUs, swiftshader), profile build, same backend/fixture
   as desktop.
+- `budgets.json` - regression ceilings for the committed snapshots; check any
+  fresh run with `tool/check_perf_budget.py --env web --baseline <file>`.
 
 Absolute numbers are comparable only in the same environment. Web frames are
 `requestAnimationFrame` intervals (not engine `FrameTiming`); desktop uses
@@ -24,6 +28,11 @@ Web memory is the Chrome process-tree RSS plus CDP JS heap; native memory is
 `VmRSS` from `/proc/self/status`. The JSON keeps the full series
 (`memory_mb.samples`, `browser_rss_samples`, `js_heap_samples`) as well as the
 peaks.
+
+The web `epg_open` phase includes the first Select (showing the OSD) and the
+second Select that opens the guide, plus fixed driver waits, so its wall time
+includes those waits; its frame, jank and script counters are the comparable
+signal. The native harness ends each phase on a real widget/log condition.
 
 ## Screen and action map
 
@@ -65,55 +74,91 @@ and then warm boot. A live channel currently airing H.264/AAC MP4 was picked
 automatically for the playback phases; the channel opened from the mosaic after
 navigation was an MKV/HEVC programme, exercising the real unplayable notice.
 
-| Phase | wall ms | frames | jank | rAF p95 | rAF max | Chrome task ms | script ms | JS heap peak MB | RSS peak MB |
+| Phase | wall ms | frames | jank | rAF p95 | rAF max | Chrome task ms | script ms | JS heap peak MB | Chrome RSS peak MB |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| `boot_to_mosaic` | 6057 | 144 | 13 | 66.6 | 1433.4 | 5315.68 | 4973.54 | 118.7 | 1534.1 |
-| `cold_sync` | 533 | 23 | 1 | 16.7 | 83.4 | 225.19 | 195.42 | 127.1 | 1528.8 |
-| `mosaic_navigate` | 813 | 45 | 2 | 16.8 | 50 | 326.2 | 287.38 | 132.8 | 1555.8 |
-| `mosaic_open_channel` | 601 | 25 | 4 | 66.7 | 83.4 | 401.88 | 367.68 | 148.2 | 1596.8 |
-| `player_to_mosaic` | 671 | 35 | 4 | 33.3 | 50 | 480.91 | 429.35 | 164.9 | 1615.8 |
-| `settings_open` | 286 | 12 | 3 | 66.6 | 66.6 | 171.19 | 152.38 | 140.4 | 1651.9 |
-| `settings_scroll` | 499 | 24 | 3 | 33.3 | 33.4 | 431.88 | 402.56 | 146.6 | 1657.3 |
-| `setup_open` | 187 | 4 | 2 | 83.3 | 83.3 | 182.14 | 166.06 | 149.7 | 1661.2 |
-| `setup_back` | 475 | 20 | 2 | 33.3 | 50 | 390.67 | 355.44 | 167.4 | 1664.4 |
-| `server_url_open` | 147 | 5 | 2 | 66.6 | 66.6 | 144.26 | 134.46 | 135.6 | 1656.1 |
-| `server_url_back` | 320 | 13 | 4 | 33.4 | 50 | 273.44 | 257.27 | 143.2 | 1663.6 |
-| `controls_mapping_open` | 151 | 4 | 2 | 66.7 | 66.7 | 146.22 | 136.76 | 137.41 | 1664.6 |
-| `controls_mapping_navigate` | 641 | 34 | 3 | 33.4 | 33.4 | 615.52 | 551.01 | 163.7 | 1689.4 |
-| `controls_mapping_back` | 349 | 20 | 1 | 16.8 | 33.4 | 304.87 | 278.12 | 158.7 | 1689.2 |
-| `offline_cache_open` | 127 | 7 | 0 | 16.7 | 16.7 | 113.65 | 104.09 | 143.76 | 1683.4 |
-| `offline_cache_toggle` | 385 | 22 | 1 | 16.7 | 33.3 | 347.12 | 318.6 | 163.6 | 1687.8 |
-| `offline_cache_back` | 352 | 20 | 1 | 16.8 | 50.1 | 295.37 | 270.34 | 144.4 | 1690.9 |
-| `plugins_open` | 510 | 30 | 1 | 16.8 | 33.3 | 349.91 | 318.98 | 155.6 | 1698.2 |
-| `plugins_back` | 352 | 21 | 0 | 16.7 | 16.8 | 299.85 | 270.15 | 163.4 | 1700.2 |
-| `diagnostics_open` | 11 | 0 | 0 | 0.0 | 0 | 5.52 | 3.54 | 137.4 | 1702.0 |
-| `diagnostics_action` | 192 | 6 | 4 | 50 | 50 | 190.41 | 172.53 | 172.4 | 1705.6 |
-| `diagnostics_close_dialog` | 66 | 2 | 0 | 16.7 | 16.7 | 65.67 | 60.99 | 146.7 | 1716.7 |
-| `diagnostics_back` | 643 | 36 | 0 | 16.7 | 16.8 | 533.31 | 486.56 | 175.4 | 1708.4 |
-| `settings_close` | 292 | 14 | 4 | 33.3 | 33.3 | 299.82 | 284.19 | 155.7 | 1705.7 |
-| `live_boot_to_player` | 1841 | 60 | 14 | 116.7 | 233.3 | 1696.44 | 1421.41 | 180.1 | 1920.8 |
-| `osd_open` | 514 | 11 | 5 | 183.4 | 183.4 | 454.9 | 425.6 | 50.4 | 1833.7 |
-| `osd_focus_navigate` | 776 | 24 | 9 | 66.6 | 66.7 | 596.83 | 560.4 | 56.5 | 1837.1 |
-| `epg_open` | 1779 | 56 | 25 | 66.6 | 150.1 | 1433.41 | 1391.47 | 83.9 | 1869.5 |
-| `epg_navigate` | 1742 | 78 | 26 | 33.4 | 50 | 1415.43 | 1313.58 | 90.3 | 1934.8 |
-| `epg_details` | 1010 | 60 | 1 | 16.8 | 33.3 | 96.06 | 86.79 | 60.3 | 1859.5 |
-| `epg_close` | 406 | 24 | 0 | 16.8 | 16.8 | 30.23 | 25.91 | 61 | 1824.4 |
-| `dimmer_toggle` | 956 | 35 | 10 | 50.1 | 66.7 | 567.27 | 548.44 | 65.9 | 1825.7 |
-| `dimmer_dialog` | 1035 | 38 | 13 | 66.6 | 83.3 | 700.68 | 672.93 | 73.7 | 1831.7 |
-| `debug_overlay` | 811 | 48 | 1 | 16.8 | 33.3 | 96.93 | 88.16 | 76.7 | 1828.4 |
-| `channel_change` | 3434 | 205 | 1 | 16.8 | 33.3 | 152.45 | 127.48 | 81 | 1823.6 |
-| `channel_digit_jump` | 2084 | 123 | 2 | 16.7 | 33.4 | 370.38 | 234.5 | 82 | 1822.3 |
-| `live_back_to_mosaic` | 831 | 26 | 12 | 50 | 216.7 | 749.74 | 688.93 | 57.3 | 1721.5 |
+| `boot_to_mosaic` | 3440 | 137 | 21 | 33.4 | 279.5 | 2908.02 | 2502.99 | 24.8 | 1265.7 |
+| `cold_sync` | 2830 | 115 | 4 | 16.8 | 850 | 1251.31 | 1138.77 | 113.5 | 1493.0 |
+| `mosaic_navigate` | 753 | 43 | 2 | 16.8 | 33.3 | 257.09 | 239.08 | 92.2 | 1495.3 |
+| `mosaic_open_channel` | 2062 | 113 | 6 | 16.8 | 83.4 | 1354.54 | 1270.4 | 109.2 | 1526.3 |
+| `player_to_mosaic` | 2281 | 133 | 2 | 16.8 | 50 | 1571.94 | 1467.61 | 112.3 | 1543.2 |
+| `settings_open` | 286 | 12 | 2 | 83.4 | 83.4 | 177.32 | 161.29 | 116.6 | 1584.5 |
+| `settings_scroll` | 515 | 26 | 3 | 33.3 | 33.4 | 453.56 | 408.41 | 118.1 | 1576.6 |
+| `setup_open` | 176 | 4 | 2 | 66.7 | 66.7 | 169.49 | 157.38 | 62.6 | 1530.5 |
+| `setup_back` | 434 | 20 | 2 | 33.4 | 50 | 370.02 | 351.62 | 69.1 | 1534.4 |
+| `server_url_open` | 136 | 5 | 2 | 49.9 | 49.9 | 125.96 | 117.17 | 74.6 | 1534.6 |
+| `server_url_back` | 308 | 12 | 3 | 50 | 50 | 262.78 | 247.21 | 78.6 | 1543.2 |
+| `controls_mapping_open` | 127 | 4 | 2 | 50 | 50 | 118.93 | 112.6 | 61.48 | 1509.7 |
+| `controls_mapping_navigate` | 639 | 35 | 3 | 33.3 | 33.4 | 614.1 | 553.84 | 74.4 | 1528.8 |
+| `controls_mapping_back` | 352 | 20 | 1 | 16.8 | 33.3 | 318.73 | 285.16 | 73.3 | 1535.1 |
+| `offline_cache_open` | 125 | 7 | 0 | 16.8 | 16.8 | 112.22 | 104.58 | 56.4 | 1524.2 |
+| `offline_cache_toggle` | 385 | 22 | 0 | 16.7 | 16.7 | 331.06 | 314.05 | 63.2 | 1527.7 |
+| `offline_cache_back` | 379 | 20 | 1 | 16.7 | 33.4 | 301.78 | 282.15 | 67 | 1531.2 |
+| `plugins_open` | 509 | 31 | 0 | 16.8 | 16.8 | 319.87 | 303.64 | 73.7 | 1531.5 |
+| `plugins_back` | 431 | 26 | 0 | 16.7 | 16.8 | 261.28 | 243.1 | 77.5 | 1532.5 |
+| `diagnostics_open` | 7 | 0 | 0 | 0.0 | 0 | 2.78 | 1.56 | 72.8 | 1526.8 |
+| `diagnostics_action` | 183 | 6 | 3 | 50 | 50 | 182.85 | 169.29 | 84.4 | 1532.2 |
+| `diagnostics_close_dialog` | 64 | 2 | 0 | 16.6 | 16.6 | 64.11 | 60.71 | 82.0 | 1543.7 |
+| `diagnostics_back` | 561 | 30 | 1 | 16.7 | 50 | 446.91 | 418.64 | 60.6 | 1531.4 |
+| `settings_close` | 280 | 14 | 3 | 33.4 | 33.4 | 281.59 | 271.54 | 66.4 | 1528.0 |
+| `live_boot_to_player` | 1434 | 51 | 9 | 116.5 | 250.1 | 1215.66 | 1038.33 | 111.2 | 1657.2 |
+| `osd_open` | 511 | 10 | 4 | 200 | 200 | 434.54 | 399.55 | 52.7 | 1572.4 |
+| `osd_focus_navigate` | 809 | 22 | 10 | 66.7 | 66.7 | 683.3 | 653.9 | 53 | 1577.0 |
+| `epg_open` | 1745 | 70 | 12 | 66.7 | 166.7 | 903.72 | 831.74 | 62.2 | 1604.1 |
+| `epg_navigate` | 1548 | 79 | 12 | 33.3 | 50 | 1185.65 | 1084.38 | 71.5 | 1662.1 |
+| `epg_details` | 1053 | 57 | 3 | 16.8 | 50.1 | 300.1 | 253.54 | 74.5 | 1668.9 |
+| `epg_close` | 408 | 25 | 0 | 16.8 | 16.8 | 61.88 | 48.05 | 79 | 1641.9 |
+| `dimmer_toggle` | 970 | 35 | 11 | 50.1 | 66.8 | 668.2 | 630.21 | 83.6 | 1647.3 |
+| `dimmer_dialog` | 1020 | 37 | 12 | 66.7 | 83.3 | 731.46 | 681.63 | 81.5 | 1651.2 |
+| `debug_overlay` | 811 | 48 | 1 | 16.8 | 33.2 | 163.9 | 133.06 | 87.3 | 1655.8 |
+| `channel_change` | 3434 | 206 | 0 | 16.8 | 16.8 | 309.93 | 241.56 | 95.6 | 1669.5 |
+| `channel_digit_jump` | 4197 | 251 | 0 | 16.7 | 16.8 | 2021.52 | 1859.54 | 66 | 1683.7 |
+| `live_back_to_mosaic` | 2295 | 126 | 9 | 33.3 | 50 | 1630.81 | 1496.7 | 63.8 | 1716.4 |
 
-Summary: boot to mosaic 6.06 s (`boot_to_mosaic`, worst frame 1433 ms); `cold_sync`
-533 ms in this run (earlier cold runs against the same backend reached 8 s and
-~33 s for the first guide refresh/store). `live_boot_to_player` reached the
-chosen channel on air in 1.84 s. The heaviest phases in the browser are the
-guide: `epg_open` 1.78 s / 56 frames / 25 jank / p95 66.6 ms and `epg_navigate`
-1.74 s / 78 frames / 26 jank / script 1.31 s; `osd_open` 514 ms with p95
-183.4 ms; dimmer phases 50-83 ms p95. JS heap ends between ~44 and 148 MB; the
-Chrome process tree peaks at ~1.93 GB RSS over the lifecycle (player + cache +
-artwork).
+Summary: boot to mosaic 3.44 s (`boot_to_mosaic`, 137 frames, 21 jank, p95
+33.4 ms; the previous pre-optimization snapshot was 6.06 s), live player boot
+1.43 s. `cold_sync` was 2.83 s in this run because the live backend had a fresh
+head update (an earlier run of the same build measured 0.55 s); the controlled
+store benchmark below is the stable comparison. The guide is still the heaviest
+screen: `epg_open` 1.75 s wall (including fixed driver waits), 12 jank of 70
+frames, 832 ms script, p95 66.7 ms; `epg_navigate` 1.55 s, 12 jank of 79, 1.08
+s script, p95 33.3 ms.
+`osd_open` is 511 ms with p95 200 ms (first CanvasKit raster pass). JS heap
+peaks at 111 MB; Chrome process tree peaks at 1.66 GB RSS (down from ~1.9 GB in
+the pre-optimization snapshot; live data differs, so treat memory as a trend).
+
+### Improvements measured on 2026-12-24
+
+Controlled store benchmark (`flutter test --platform chrome test/bench/web_schedule_store_bench.dart`;
+48 h, 52 channels, 59,904 entries, 31 MB JSON):
+
+| Metric | Before (per-entry rows) | After (one record per channel) |
+|---|---:|---:|
+| Cold fill (write whole window) | 7,614 ms | **1,247 ms** |
+| Incremental apply | 390 ms | **56 ms** |
+| Window read (1000 calls, 6 h) | 54.1 us | **39.2 us** |
+| Reopen from IndexedDB | 1,853 ms | **689 ms** |
+
+Web trace against the live backend, same data and same trace build before/after
+(`PLAYHEADTV_PERF_TRACE=true`, `PLAYHEADTV_TRACE_CONSOLE=true`; fix2 = store
+blob + smaller guide backdrop + instrumentation, fix3 = fix2 + web guide title
+pass in one frame):
+
+| Phase | Before: jank / script | fix2: jank / script | fix3: jank / script |
+|---|---|---|---|
+| `epg_open` | 23 / 1565 ms | 23 / 1565 ms | **11 / 767 ms** |
+| `epg_navigate` | 35 / 1665 ms | 35 / 1665 ms | **11 / 766 ms** |
+| `live_boot_to_player` | 10 / 1246 ms | 10 / 1246 ms | **10 / 1103 ms** |
+
+Store apply spans on the first live sync: `web_apply_compute` stayed at ~50-61
+ms; `web_apply_persist` dropped from 2,650 ms to 496-601 ms (per-entry puts to
+one record per channel). Reopen spans: `web_cache_read` 755 ms to 442 ms and
+`web_cache_decode` 237 ms to 209 ms; `runtime:cache_open` on the warm boot fell
+from 972 ms to 657 ms in the trace. The guide details backdrop is now requested
+at `maxWidth=640` instead of 1920 (the panel paints a 62-93% dark gradient over
+it); in the trace runs `epg_open` raster p95 fell from 153.7 ms before to
+140.8 ms in fix2 and 76.8 ms in fix3. The web title pass shows all channel titles in one frame instead of two
+rows per frame (26 notification frames on the 52-channel guide); native keeps
+the incremental pass for the TV box.
 
 ## Desktop Linux (virtual X display, software GL, profile build)
 
@@ -159,7 +204,9 @@ Summary: `boot_to_mosaic` 432 ms (worst frame 88 ms); channel open 384 ms;
 with 1 jank; `channel_change` 3.18 s including the default 3 s delay;
 `channel_digit_jump` 4.76 s (1.5 s debounce + 3 s delay + load). RSS rises from
 ~352 MB at boot to ~518 MB at the end of the journey; full memory samples are
-saved per phase.
+saved per phase. These native snapshots predate the guide backdrop `maxWidth`
+change (shared code); native guide work is unchanged (the web title batching is
+`kIsWeb` only).
 
 ## Android emulator (swiftshader, profile build)
 
@@ -208,8 +255,8 @@ debounce). Process RSS in the memory profile rises from ~284 MB to ~340 MB. On
 Android the app's `ProcessStats` does not read `/proc` (`Platform.isLinux` is
 false), so the committed Android JSON has `rss_mb` = 0 in the top-level field;
 the real RSS samples are in `memory_mb` and `cpu_percent` is computed by the
-harness from `/proc/self/stat`. The harness now also falls back to
-`/proc/self/status` for `rss_mb` on future runs.
+harness from `/proc/self/stat`. The harness falls back to `/proc/self/status`
+for `rss_mb` on future runs.
 
 ## Reproduce
 
@@ -226,6 +273,9 @@ tool/bench_journey.sh android --serial emulator-5554 --out perf/baseline-android
 python3 tool/bench_web_journey.py \
   --bundle <bundle-dir> \
   --out perf/baseline-web.json
+
+# Check a fresh run against the regression ceilings
+python3 tool/check_perf_budget.py --env web --baseline perf/baseline-web.json
 ```
 
 The complete memory profile (200 ms samples) is in the three JSON files; the

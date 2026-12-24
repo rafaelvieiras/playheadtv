@@ -7,6 +7,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../cache/offline_runtime.dart';
+import '../services/perf_trace.dart' show perfTraceNoImages;
 
 class ArtImage extends StatefulWidget {
   final String url;
@@ -48,6 +49,7 @@ class ArtImage extends StatefulWidget {
 class _ArtImageState extends State<ArtImage> {
   @override
   Widget build(BuildContext context) {
+    if (perfTraceNoImages) return widget.fallback(context);
     final art = OfflineRuntime.current?.art;
     final cached = art?.cachedImage(widget.url);
     if (cached != null) {

@@ -1,0 +1,112 @@
+{
+  "version": 1,
+  "description": "Ceilings for the committed full-journey baselines. They catch regressions, not hardware differences: check a fresh run with tool/check_perf_budget.py --baseline.",
+  "environments": {
+    "web": {
+      "baseline": "baseline-2026-12-24-web.json",
+      "phases": {
+        "boot_to_mosaic": {
+          "wall_ms": 8000,
+          "jank_frames": 30,
+          "rss_peak_mb": 2000
+        },
+        "cold_sync": {
+          "wall_ms": 12000,
+          "jank_frames": 10
+        },
+        "live_boot_to_player": {
+          "wall_ms": 4000,
+          "p95_ms": 150
+        },
+        "osd_open": {
+          "wall_ms": 1000,
+          "p95_ms": 250,
+          "jank_frames": 8
+        },
+        "epg_open": {
+          "wall_ms": 3000,
+          "p95_ms": 120,
+          "jank_frames": 20,
+          "script_ms": 1200
+        },
+        "epg_navigate": {
+          "wall_ms": 3000,
+          "p95_ms": 60,
+          "jank_frames": 25,
+          "script_ms": 1600
+        },
+        "epg_details": {
+          "wall_ms": 2000,
+          "p95_ms": 25
+        },
+        "epg_close": {
+          "wall_ms": 1000,
+          "p95_ms": 25
+        }
+      }
+    },
+    "desktop": {
+      "baseline": "baseline-2026-12-24-desktop.json",
+      "phases": {
+        "boot_to_mosaic": {
+          "wall_ms": 1500,
+          "p95_ms": 120,
+          "jank_frames": 8
+        },
+        "mosaic_open_channel": {
+          "wall_ms": 1500,
+          "p95_ms": 400
+        },
+        "osd_open": {
+          "wall_ms": 500,
+          "p95_ms": 30
+        },
+        "epg_open": {
+          "wall_ms": 600,
+          "p95_ms": 30,
+          "jank_frames": 2
+        },
+        "epg_navigate": {
+          "wall_ms": 4000,
+          "p95_ms": 40,
+          "jank_frames": 5
+        },
+        "epg_details": {
+          "wall_ms": 2000,
+          "p95_ms": 30
+        }
+      }
+    },
+    "android-emulator": {
+      "baseline": "baseline-2026-12-24-android-emulator.json",
+      "phases": {
+        "boot_to_mosaic": {
+          "wall_ms": 3000,
+          "p95_ms": 400,
+          "jank_frames": 10
+        },
+        "epg_open": {
+          "wall_ms": 500,
+          "p95_ms": 30
+        },
+        "epg_navigate": {
+          "wall_ms": 4000,
+          "p95_ms": 60,
+          "jank_frames": 8
+        },
+        "epg_details": {
+          "wall_ms": 2000,
+          "p95_ms": 30
+        },
+        "channel_change": {
+          "wall_ms": 6000,
+          "p95_ms": 150
+        },
+        "channel_digit_jump": {
+          "wall_ms": 7000,
+          "p95_ms": 60
+        }
+      }
+    }
+  }
+}
