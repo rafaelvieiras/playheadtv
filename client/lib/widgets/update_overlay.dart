@@ -117,7 +117,7 @@ class _UpdateOverlayHostState extends State<UpdateOverlayHost> {
         _bindings?.resolve(key) ??
         (selectKeyAliases.contains(key)
             ? InputAction.select
-            : backKeyAliases.contains(key)
+            : backKeyAliases.contains(key) && !(key == LogicalKeyboardKey.backspace && isTextEditingFocused())
             ? InputAction.back
             : null);
     if (action != InputAction.select && action != InputAction.back) return KeyEventResult.ignored;

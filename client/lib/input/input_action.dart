@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart' show EditableText, FocusManager, FocusNode;
 
 import '../services/settings_service.dart';
 
@@ -95,14 +96,35 @@ final Set<LogicalKeyboardKey> selectKeyAliases = {
 };
 
 /// Keys that mean "back" besides the default `Esc`: the Android/TV remote Back
-/// button (reported as `goBack`, never as `Esc`) and the gamepad B button. Like
+/// button (reported as `goBack`, never as `Esc`), the gamepad B button, and
+/// Backspace on a keyboard (the browser/keyboard Back). Like
 /// `selectKeyAliases`, they always mean `back` unless the user bound that exact
-/// key to another action, so the 6-button baseline holds on a D-pad remote.
+/// key to another action, so the 6-button baseline holds on every keyboard.
+///
+/// Backspace is ignored while a text field has focus: it edits the text there
+/// (see [isTextEditingFocused]) instead of leaving the screen.
 final Set<LogicalKeyboardKey> backKeyAliases = {
   LogicalKeyboardKey.escape,
   LogicalKeyboardKey.goBack,
   LogicalKeyboardKey.gameButtonB,
+  LogicalKeyboardKey.backspace,
 };
+
+/// Whether the primary focus is inside a text field. Backspace must edit text
+/// there, not trigger the app's Back action.
+bool isTextEditingFocused() {
+  final FocusNode? primary;
+  try {
+    primary = FocusManager.instance.primaryFocus;
+  } on Object {
+    // No widgets binding yet (pure unit tests): there is no text field either.
+    return false;
+  }
+  final context = primary?.context;
+  if (context == null) return false;
+  if (context.widget is EditableText) return true;
+  return context.findAncestorWidgetOfExactType<EditableText>() != null;
+}
 
 /// Resolves LogicalKeyboardKey -> InputAction by combining the default +
 /// the persisted override (SettingsService). The action is persisted by
@@ -133,6 +155,9 @@ class KeyBindingsService {
   }
 
   InputAction? resolve(LogicalKeyboardKey key) {
+    // Backspace belongs to the focused text field: let editing have it instead
+    // of binding it to Back (the user asked for delete, not leave).
+    if (key == LogicalKeyboardKey.backspace && isTextEditingFocused()) return null;
     final bindings = effectiveBindings;
     for (final entry in bindings.entries) {
       if (entry.value == key) return entry.key;

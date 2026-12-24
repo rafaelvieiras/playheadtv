@@ -629,7 +629,11 @@ class _SettingsPageState extends State<SettingsPage> {
                   key: const Key('settings-diagnostics-tile'),
                   leading: const Icon(AppIcons.diagnostics),
                   title: const Text('Diagnostics'),
-                  subtitle: const Text('Log file location and a shareable log bundle'),
+                  subtitle: Text(
+                    Platforms.current.isWeb || (Log.ring != null && Log.filePath == null)
+                        ? 'Recent log in memory and log level'
+                        : 'Log file location and a shareable log bundle',
+                  ),
                   onTap: () {
                     Navigator.of(context).push(MaterialPageRoute(builder: (_) => const DiagnosticsPage()));
                   },

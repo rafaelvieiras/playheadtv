@@ -17,6 +17,9 @@ Reads webui/brand/logo-playheadtv.png and writes:
                                                      the .deb's hicolor set
   packaging/linux/icons/playheadtv-<size>.png        the hicolor sizes the .deb
                                                      installs
+  web/favicon.png                                     the browser tab icon
+  web/icons/Icon-<size>.png                          the PWA icons (192, 512)
+  web/icons/Icon-maskable-<size>.png                 the maskable PWA icons
 
 Android gets a plate: the one the web UI uses (webui/scripts/brand-images.mjs),
 a square of the ink colour #050b14 with the trimmed wordmark at 86% of it. A
@@ -27,6 +30,11 @@ Linux gets no plate. The wordmark is a complete illustration — white line art
 with a black outline — so it already reads on a light and on a dark background,
 and the desktop icon is drawn by the shell over its own background. Baking the
 plate in painted a black square in the dock and in the app grid.
+
+The browser gets a plate too: a transparent tab or PWA icon becomes a white box
+on a light tab and disappears on a dark one. The maskable variants keep the
+wordmark inside the inner 70% safe zone so a launcher that crops to a circle or
+squircle still shows the whole mark.
 
 The files are committed, because the Android and Linux builds must not depend on
 Python or Pillow. Run this only when the wordmark changes; --check exits 1 if any
@@ -57,15 +65,17 @@ MIPMAPS = {
 TV_BANNER = (320, 180)  # Android TV rejects other banner shapes
 HICOLOR = [48, 64, 128, 256, 512]
 LINUX_INSET = 0.92  # the desktop icon is drawn alone, so it fills the canvas
+WEB_ICON_SIZES = [192, 512]
+WEB_MASKABLE_INSET = 0.70  # inside the maskable safe zone
 
 
 def trimmed() -> Image.Image:
     return Image.open(SOURCE).convert("RGBA").crop(Image.open(SOURCE).convert("RGBA").getbbox())
 
 
-def plate(size: tuple[int, int], wordmark: Image.Image) -> Image.Image:
+def plate(size: tuple[int, int], wordmark: Image.Image, inset: float = INSET) -> Image.Image:
     """The wordmark centred on an ink plate of `size`, no larger than INSET of it."""
-    return centred(size, wordmark, INK, INSET)
+    return centred(size, wordmark, INK, inset)
 
 
 def bare(size: tuple[int, int], wordmark: Image.Image) -> Image.Image:
@@ -113,6 +123,13 @@ def targets(wordmark: Image.Image) -> dict[Path, bytes]:
     written[linux / "playheadtv.png"] = png(bare((256, 256), wordmark))
     for size in HICOLOR:
         written[linux / "icons" / f"playheadtv-{size}.png"] = png(bare((size, size), wordmark))
+    web = CLIENT / "web"
+    written[web / "favicon.png"] = png(plate((64, 64), wordmark))
+    for size in WEB_ICON_SIZES:
+        written[web / "icons" / f"Icon-{size}.png"] = png(plate((size, size), wordmark))
+        written[web / "icons" / f"Icon-maskable-{size}.png"] = png(
+            plate((size, size), wordmark, WEB_MASKABLE_INSET)
+        )
     return written
 
 

@@ -1257,8 +1257,11 @@ behind ports (rationale: `ARCHITECTURE.md` "Client platform ports").
       exposed `ETag`/`Content-Range`/`Retry-After`/`X-Epg-Revision`), bearer
       auth with no cookie session; `GET /epg/changes` gains `ETag` and
       conditional `304`; documented in `ARCHITECTURE.md` and `deploy/`.
-- [ ] Phase 4 — Flutter web target: build, PWA shell, keyboard input and CI
-      (#194).
+- [x] Phase 4 — Flutter web target (#194): `client/web/` shell and wordmark
+      icons, `tool/package_web.sh` (version define, no service worker, local
+      CanvasKit, tar/checksums), CI web build and Chrome boot smoke, Backspace
+      Back alias guarded in text fields, browser shortest-side form factor,
+      native-only rows hidden/removed; validated in Chromium and Firefox.
 - [ ] Phase 5 — web playback parity: what plays, what is skipped, how the pool
       behaves in a browser (#195).
 

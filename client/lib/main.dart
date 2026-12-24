@@ -1134,7 +1134,10 @@ class _InitialRouteResolverState extends State<_InitialRouteResolver> {
     final formFactor = resolveFormFactor(
       size: size,
       isTelevision: identity.isTv,
-      isMobilePlatform: Platforms.current.isAndroid || Platforms.current.isIOS,
+      // A browser tab has no phone/desktop flag: its viewport is the handheld
+      // signal, following the same shortest-side rule as Android/iOS.
+      isMobilePlatform:
+          Platforms.current.isAndroid || Platforms.current.isIOS || Platforms.current.isWeb,
     );
     ClientFormFactorState.notifier.value = formFactor;
     Log.info(

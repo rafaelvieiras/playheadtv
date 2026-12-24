@@ -47,6 +47,9 @@ transcoding. See the [root README](../README.md) and
   `lib/services/app_window.dart`) for full screen to work there.
 - **Android / Android TV**: planned. Only the default Flutter `android/` scaffold
   exists. It has not been built or tested against this app.
+- **Web**: the browser build (`client/web/`, `tool/package_web.sh`) runs the same
+  Dart app with the browser platform implementations and `<video>` playback.
+  See [Web build](#web-build) below.
 
 The video engine is [`fvp`](https://github.com/wang-bin/fvp) (libmdk) behind
 `video_player`.
@@ -144,6 +147,55 @@ fvm flutter run -d linux \
   --dart-define=PLAYHEADTV_DEVICE_TOKEN=<device-token>
 ```
 
+## Web build
+
+Build and package the static browser bundle with the same version define as the
+native packages:
+
+```sh
+tool/package_web.sh X.Y.Z [output dir]   # default output: client/dist
+```
+
+It runs `flutter build web --release --pwa-strategy=none --no-web-resources-cdn
+--dart-define=PLAYHEADTV_CLIENT_VERSION=X.Y.Z` and writes
+`playheadtv-web-X.Y.Z.tar.gz` plus `playheadtv-web-X.Y.Z-checksums.txt`; the
+unpacked bundle also stays in `client/build/web`. The archive's top directory is
+`playheadtv-web-X.Y.Z/`. The script verifies the version define is in
+`main.dart.js` and that no service worker is registered.
+
+**Update behaviour:** there is deliberately **no service worker**. The build
+uses `--pwa-strategy=none`, the script removes the unregistered
+`flutter_service_worker.js` file, and the page loads `flutter_bootstrap.js`
+without `serviceWorkerSettings`. A reload therefore fetches the current build
+from the static host instead of keeping an old cached copy; setting the HTTP
+cache headers on the static host is the only caching policy. `index.html` has
+the Playhead TV title/meta/theme, `manifest.json` the name, colours and
+wordmark icons (`tool/brand_icons.py` generates the favicon and the 192/512
+normal and maskable icons from `webui/brand/logo-playheadtv.png`), and
+CanvasKit is bundled locally.
+
+Serve the extracted directory behind the backend's TLS reverse proxy on the
+same origin (no CORS configuration needed) or on another origin listed in
+`PLAYHEADTV_ALLOWED_ORIGINS` (see [`deploy/README.md`](../deploy/README.md)).
+A fresh browser tab has no stored connection, so it opens the **Server
+address** screen: type the backend address, approve the pairing PIN on
+`<server>/pin`, then it reaches the channel list and keeps the device token in
+browser storage. The client uses `Authorization: Bearer` with the device token
+(no cookie session). Settings hides controls the browser lacks: no full-screen
+or Android-only video-player row, Diagnostics shows the in-memory log ring
+instead of a file bundle, no update banner/changelog or exit dialog appears;
+Plugins remains available because it operates on the backend with the device
+token (installing is admin-only). A narrow browser viewport (shortest side under
+500 dp) uses the same phone layout as Android/iOS; desktop widths use the TV
+layout. Keys work like a remote: arrow keys move/switch channels, Enter
+selects, digits jump to a channel, Escape or Backspace goes back (Backspace
+edits text while a field has focus); a browser tab has no system Back or
+process exit. In Chromium 151 and Firefox 162 the bundle paired against a
+same-origin backend and listed channels. Tests: `flutter test --platform
+chrome test/web_boot_chrome_test.dart` boots the app to the first screen;
+`test/backspace_text_edit_test.dart`, `test/web_capabilities_test.dart` and
+`test/form_factor_test.dart` cover the web keyboard/UI rules on the VM.
+
 ## Packaged install and auto-update
 
 Releases of the client (`client-vX.Y.Z` on GitHub Releases) ship a Linux x86_64
@@ -214,7 +266,7 @@ defaults" button.
 | Next channel / previous channel | Arrow Up / Arrow Down |
 | Jump to channel number | `0`-`9` (commits after ~1.5 s, or immediately at 3 digits) |
 | Select | Enter: shows the OSD; pressed again with the OSD visible, opens the EPG |
-| Back | Esc: closes the EPG, otherwise returns to the mosaic. On the mosaic it asks "Exit Playhead TV?" |
+| Back | Esc or Backspace (Backspace edits a focused text field): closes the EPG, otherwise returns to the mosaic. On the mosaic it asks "Exit Playhead TV?" (native only; a browser tab has no exit dialog) |
 | Home | Home: returns to the mosaic |
 | Debug overlay | `D` |
 
@@ -239,6 +291,7 @@ lib/
   playhead_api.dart             HTTP client for the backend (channels, EPG, catalog items)
   cache/                        offline cache: SQLite schedule cache, background syncer, poster cache
   input/input_action.dart       InputAction enum, default key bindings, KeyBindingsService
+  web/                          Flutter web shell: index.html, manifest, icons (from brand_icons.py)
   pages/                        mosaic home, settings, "Remap controls", "Offline cache"
   services/settings_service.dart   shared_preferences persistence
   services/app_exit.dart        exit seam (AppExit) and the teardown order before terminating

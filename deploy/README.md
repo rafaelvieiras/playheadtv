@@ -176,6 +176,17 @@ Terminate TLS in front of port 9394 and forward everything (`/`, `/admin/`,
 The update check of the client does not go through your backend: installed
 clients read the client releases from GitHub over HTTPS.
 
+### Serving the web client
+
+`client/tool/package_web.sh X.Y.Z` builds `playheadtv-web-X.Y.Z.tar.gz`
+(checksums beside it). Extract it and serve the top directory
+(`playheadtv-web-X.Y.Z/`) as static files. The bundle has **no service
+worker**: a reload always fetches the current build (use your static host's
+normal HTTP cache headers if needed); update it by replacing the directory.
+Serving it from the same origin as the API behind this reverse proxy needs no
+CORS configuration; on a separate origin list that origin in
+`PLAYHEADTV_ALLOWED_ORIGINS` (next section).
+
 ### Browser origins
 
 The web client uses the same API as the native clients, with

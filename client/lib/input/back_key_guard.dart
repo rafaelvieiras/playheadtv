@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import 'input_action.dart';
@@ -31,6 +32,9 @@ class BackKeyGuard extends StatelessWidget {
       skipTraversal: true,
       onKeyEvent: (node, event) {
         if (!backKeyAliases.contains(event.logicalKey)) return KeyEventResult.ignored;
+        if (event.logicalKey == LogicalKeyboardKey.backspace && isTextEditingFocused()) {
+          return KeyEventResult.ignored;
+        }
         if (popupOwnsBack(FocusManager.instance.primaryFocus?.context)) return KeyEventResult.ignored;
         return KeyEventResult.handled;
       },

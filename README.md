@@ -71,8 +71,9 @@ Working today:
 - **Admin web UI** (`webui/`): React SPA embedded in the Go binary and
   served under `/admin/` — EPG grid, channels, blocks, schedule, filler,
   media sources and devices.
-- **Flutter client** (`client/`): Linux and Windows desktop, Android TV and
-  Android phones. Real playback from the materialized EPG with
+- **Flutter client** (`client/`): Linux and Windows desktop, Android TV,
+  Android phones and a browser build (`client/web/`, `tool/package_web.sh`).
+  Real playback from the materialized EPG with
   preload+crossfade, a mosaic home screen (twelve-cell ring on a television, a
   channel column on a phone), a full-screen EPG overlay, remappable controls, a
   channel OSD with an always-on clock, channel logos, an offline cache that

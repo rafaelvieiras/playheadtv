@@ -74,12 +74,14 @@ void main() {
     Log.configure(level: LogLevel.error);
   });
 
-  testWidgets('Settings hides the full-screen row on a platform with no resizable window', (tester) async {
+  testWidgets('Settings hides the full-screen and video-engine rows on a browser', (tester) async {
     Platforms.install(_WebLikePlatform());
     await _pump(tester, const SettingsPage());
     expect(find.byKey(const Key('settings-page')), findsOneWidget);
     expect(find.byKey(const Key('settings-fullscreen-tile')), findsNothing);
+    expect(find.byKey(const Key('settings-video-engine-tile')), findsNothing);
     expect(find.byKey(const Key('settings-diagnostics-tile')), findsOneWidget);
+    expect(find.text('Recent log in memory and log level'), findsOneWidget);
   });
 
   testWidgets('Diagnostics shows the in-memory ring instead of a file bundle action', (tester) async {

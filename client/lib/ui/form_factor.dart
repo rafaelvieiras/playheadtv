@@ -31,9 +31,10 @@ const double phoneMaxShortestSide = 500;
 /// operating system at all.
 ///
 /// * a television (Android TV, or any desktop) is always [ClientFormFactor.tv];
-/// * a mobile device is a phone only while its shortest side is under
-///   [phoneMaxShortestSide] — a tablet is a big screen, and treating it as a
-///   10-foot display is both harmless and what the layout already does well;
+/// * a mobile device (or a browser page, whose viewport is the only signal)
+///   is a phone only while its shortest side is under [phoneMaxShortestSide] —
+///   a tablet is a big screen, and treating it as a 10-foot display is both
+///   harmless and what the layout already does well;
 /// * an unusable size falls back to [ClientFormFactor.tv], i.e. to today.
 ClientFormFactor resolveFormFactor({
   required Size size,
