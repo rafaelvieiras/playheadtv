@@ -170,6 +170,13 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
   first, so they are untouched. Chrome test:
   `test/web_video_engine_chrome_test.dart` ("a browser pause while playback is
   wanted is resumed").
+- **Tuning into a short clip near its end no longer freezes on the final
+  frame.** `transitionDelay` (`lib/preload_lead.dart`) now keeps the positive
+  remaining time of a real clip (a channel switch or resync joining a 5 s
+  filler near its end) instead of clamping it to the 5 s malformed-item floor,
+  which left the picture ended until the timer fired and repeated the freeze
+  after each late seek. The floor still protects non-positive/malformed
+  durations. Tests: `test/preload_lead_test.dart` ("transitionDelay ...").
 - **Stream selection rules load on paired clients without 401s.** The web
   client's stream-preferences refresh now reads `GET
   /stream-preferences/config` (global) and `GET /stream-preferences/meta` with

@@ -90,6 +90,36 @@ Duration preloadDelay({required Duration remaining, required Duration lead}) {
   return d.isNegative ? Duration.zero : d;
 }
 
+/// Last-resort floor for a transition whose duration is not a positive,
+/// legitimate clip length. The GET /epg filters in `_loadAndPlayChannel` and
+/// `_doFetchNextEpgSlice` (and pullsync's own sync-time guard) already keep a
+/// non-positive-duration item out of `channel`, but if one slips through
+/// anyway, scheduling its timer immediately would churn controller
+/// create/dispose cycles fast enough to exhaust file descriptors
+/// (reproduced 2026-09-30 — see AGENTS.md).
+const minTransitionInterval = Duration(seconds: 5);
+
+/// How long the player waits before moving to the next item. A positive
+/// remainder of a real clip (a tune-in or resync that joined near its end) is
+/// kept as measured: clamping 0.47 s of a 5 s filler to 5 s left the channel
+/// frozen on the ended frame until the timer fired, and repeating the clamp
+/// after each late seek turned it into a slideshow of final frames. Only
+/// non-positive durations, or a malformed clip shorter than the floor, get
+/// [minTransitionInterval].
+Duration transitionDelay({
+  required Duration clipDuration,
+  Duration? remaining,
+  Duration floor = minTransitionInterval,
+}) {
+  final effective = remaining ?? clipDuration;
+  if (effective <= Duration.zero) return floor;
+  // A malformed clip shorter than the floor stays floored even when a
+  // remaining tail was passed; a real clip (at or above the floor) may
+  // legitimately have less than the floor left after a tune-in or resync.
+  if (clipDuration < floor && effective < floor) return floor;
+  return effective;
+}
+
 /// Failed preload attempts before the player reports an error (it keeps
 /// retrying until [preloadMaxAttempts], see [preloadRetryDelay]).
 const preloadAttemptsBeforeError = 4;

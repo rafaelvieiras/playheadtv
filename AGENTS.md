@@ -1436,6 +1436,11 @@ device, driven by scripts that end in a file an agent or a human can read.
   `TrimDurationMs` bug); (3) `_scheduleTransitions` clamps `effective` to
   `minTransitionInterval` (5s) as a last-resort floor, so even a bug nobody
   has thought of yet can't turn a near-zero duration into a runaway loop.
+  Keep the floor for malformed/non-positive clip durations, but do not apply
+  it to the positive remainder of a real clip (a tune-in or resync near its
+  end): clamping that froze a 5 s filler on its ended frame for seconds and
+  turned the channel into a final-frame slideshow after each late seek. That
+  decision lives in `transitionDelay` (`client/lib/preload_lead.dart`).
   Confirmed via a 20-cycle player↔mosaic stress test (real controllers, fake
   video server) that the normal lifecycle itself doesn't leak file
   descriptors — the leak only shows up when something schedules a genuinely

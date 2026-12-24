@@ -92,6 +92,46 @@ void main() {
     });
   });
 
+  group('transitionDelay', () {
+    test('a real clip joined near its end keeps the measured remaining time', () {
+      // Channel 4's 5.041 s vinheta joined with 0.47 s left: the old 5 s
+      // floor froze the channel on the ended frame until the timer fired.
+      expect(
+        transitionDelay(
+          clipDuration: const Duration(milliseconds: 5041),
+          remaining: const Duration(milliseconds: 470),
+        ),
+        const Duration(milliseconds: 470),
+      );
+      expect(
+        transitionDelay(
+          clipDuration: const Duration(milliseconds: 5041),
+          remaining: const Duration(milliseconds: 1500),
+        ),
+        const Duration(milliseconds: 1500),
+      );
+    });
+
+    test('a full clip above the floor keeps its own length', () {
+      expect(
+        transitionDelay(clipDuration: const Duration(milliseconds: 5041)),
+        const Duration(milliseconds: 5041),
+      );
+    });
+
+    test('non-positive and malformed near-zero durations keep the floor', () {
+      expect(transitionDelay(clipDuration: Duration.zero), minTransitionInterval);
+      expect(
+        transitionDelay(clipDuration: const Duration(seconds: 5), remaining: Duration.zero),
+        minTransitionInterval,
+      );
+      expect(
+        transitionDelay(clipDuration: const Duration(milliseconds: 1), remaining: const Duration(milliseconds: 1)),
+        minTransitionInterval,
+      );
+    });
+  });
+
   group('retry back-off', () {
     const base = Duration(seconds: 1);
 
