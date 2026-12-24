@@ -3149,6 +3149,61 @@ in CI (`brand_icons.py --check`) covers them too.
   (page errors 0; the local IndexedDB databases `playheadtv_schedule_*` and
   `playheadtv_art` were created).
 
+### Web playback parity (#195)
+
+The browser uses the same decisions and paths as the native clients; browser
+differences stay in `PlaybackCapability`, `VideoEngine`/`VideoPlayback` and the
+capability rows, not in scattered `isWeb` checks in `main.dart`.
+
+- **What plays, and when it is refused before a player is built.** The
+  capability check maps the catalog's ffprobe metadata to browser MIME/codec
+  shapes (`media_capability_format.dart`): H.264/AAC in MP4 is probed through
+  `navigator.mediaCapabilities.decodingInfo` (with `video.canPlayType` as
+  fallback), and MKV/AVI/FLV/MPEG-TS containers as well as AC3/EAC3/DTS/TrueHD
+  audio are refused as unsupported up front (`Log.info('codec', 'browser
+  cannot play ...')`). `main.dart`'s `_createControllerOnce` then takes the
+  same path as a native decoder refusal: no player is created, the channel
+  enters `_enterUnplayableWait`, `UnplayableNotice` says why and until when,
+  and it resumes by itself at the next programme (`Log.warn('player', 'cannot
+  play unit ...')`). A source that fails during `open` with
+  `MEDIA_ERR_DECODE`/`MEDIA_ERR_SRC_NOT_SUPPORTED` throws
+  `UnsupportedMediaException`, so a runtime failure reaches the same notice
+  path (#109) instead of retrying a broken format; unknown/missing metadata is
+  `unknown` (played, never refused).
+- **Continuous programmes and pool reuse.** The same MP4/H.264/AAC fixture
+  plays through its end, is parked and repointed to the next programme on one
+  `<video>` element: `web_video_engine_chrome_test.dart` proves the next item
+  advances with `pool.created == 1` and only one live element. The 20-zap
+  reuse test keeps `created == 1, reused == 20, overflow == 0`; pool counters
+  only create when no parked slot exists (a one-decoder browser falls back to a
+  hard cut and still reuses its single element).
+- **Tracks.** `WebVideoPlayback.tracks` is always `MediaTracks.none` and
+  `WebVideoEngine.supportsPairedAudio` is false; the OSD hides CC/audio buttons
+  when the lists are empty and no paired-audio URL is requested. The debug
+  overlay and Diagnostics report what the engine exposes.
+- **Diagnostics and performance on the web.** `DiagnosticsPage` gained two
+  non-interactive rows: **Video engine** (`browser <video> · browser media
+  stack`) and **Player capabilities** (`players at once: 2 · paired audio: no ·
+  opens at position: no`, built by `engineCapabilitiesLabel` from the same
+  `videoEngine`/`playbackCapability` seams). The debug overlay shows the engine,
+  decoder preference, players-at-once and paired-audio rows; `PerfStats` frame
+  timing and `VideoStallTracker` still report (timers work in a tab), while
+  `ProcessStats.available` is false on the web because `sampleProcess()` is
+  null there, so the System section says "not available here" instead of
+  showing fake 0% CPU / 0 MB RSS. Log file paths are replaced by the in-memory
+  ring (see "Web platform services"), and no platform-channel/missing-plugin
+  exception reaches the page.
+- **Validation.** `test/web_media_capability_chrome_test.dart` (MP4 supported,
+  MKV/AC3 unsupported, missing metadata unknown, decodingInfo size/channels,
+  canPlayType fallback, cache, 2-player budget); `test/web_video_engine_chrome_test.dart`
+  (open/play/end, continuous next programme on one element, 20 repoints
+  `created=1/reused=20`, unsupported source throws `UnsupportedMediaException`,
+  cleanup); `test/web_parity_chrome_test.dart` (Diagnostics engine/capability
+  rows and no platform exception; debug overlay capabilities and "not available
+  here" process metrics). #192's same-origin mock-backend run already covered
+  the full channel: supported MP4 aired, an unsupported MKV item made no stream
+  request and showed the notice, and the next programme resumed.
+
 ## Client dimmer
 
 A software dimmer lowers the picture's brightness: `DimmerOverlay`

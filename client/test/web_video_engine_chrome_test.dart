@@ -115,12 +115,38 @@ void main() {
     expect(harness.debugLiveElementCount(), before);
   }, timeout: const Timeout(Duration(minutes: 2)));
 
+  test('a channel continues into the next programme on the same element', () async {
+    final before = harness.debugLiveElementCount();
+    final engine = harness.createBrowserVideoEngine()!;
+    final pool = PlaybackPool(engine, capacity: 1);
+    final source = Uri.parse(webVideoFixtureDataUri);
+    final first = await pool.acquire(source);
+    await first.open();
+    harness.debugMutePlayback(first);
+    await first.play();
+    await waitFor(() => first.state.isEnded, label: 'first programme to end');
+    await pool.release(first);
+    final second = await pool.acquire(source);
+    expect(identical(second, first), isTrue, reason: 'the next programme reuses the element');
+    await second.open();
+    await second.play();
+    await waitFor(
+      () => second.state.isPlaying && second.state.position > const Duration(milliseconds: 100),
+      label: 'second programme to advance',
+    );
+    expect(pool.created, 1);
+    expect(pool.reused, 1);
+    expect(harness.debugLiveElementCount(), before + 1);
+    await pool.release(second);
+    await pool.disposeAll();
+    expect(harness.debugLiveElementCount(), before);
+  }, timeout: const Timeout(Duration(minutes: 1)));
   test('a source the browser cannot play throws the unplayable-media error', () async {
     final engine = harness.createBrowserVideoEngine()!;
     final playback = engine.createNetwork(Uri.parse('data:video/mp4;base64,AAAA'));
     await expectLater(
       playback.open(),
-      throwsA(anyOf(isA<UnsupportedMediaException>(), isA<StateError>())),
+      throwsA(isA<UnsupportedMediaException>()),
     );
     await playback.dispose();
   });

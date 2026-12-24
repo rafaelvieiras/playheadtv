@@ -84,6 +84,17 @@ void main() {
     expect(find.text('Recent log in memory and log level'), findsOneWidget);
   });
 
+  test('the capabilities label names every engine capability', () {
+    expect(
+      engineCapabilitiesLabel(maxConcurrentDecoders: 2, supportsPairedAudio: false, opensAtPosition: false),
+      'players at once: 2 · paired audio: no · opens at position: no',
+    );
+    expect(
+      engineCapabilitiesLabel(maxConcurrentDecoders: 1, supportsPairedAudio: true, opensAtPosition: true),
+      'players at once: 1 · paired audio: yes · opens at position: yes',
+    );
+  });
+
   testWidgets('Diagnostics shows the in-memory ring instead of a file bundle action', (tester) async {
     final sink = MemoryLogSink();
     Log.configure(level: LogLevel.info, sink: sink);
