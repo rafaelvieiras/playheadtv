@@ -1,0 +1,1303 @@
+{
+  "suite": "perf_journey_test",
+  "env": {
+    "os": "linux",
+    "cpus": 12,
+    "display": true,
+    "container": false,
+    "mode": "profile"
+  },
+  "phases": {
+    "boot_to_mosaic": {
+      "wall_ms": 432,
+      "frames": 3,
+      "jank_frames": 3,
+      "frame_total_ms": {
+        "avg": 84.4,
+        "p95": 88.31,
+        "max": 88.31
+      },
+      "build_ms": {
+        "avg": 0.54,
+        "p95": 0.83,
+        "max": 0.83
+      },
+      "raster_ms": {
+        "avg": 32.38,
+        "p95": 87.96,
+        "max": 87.96
+      },
+      "cpu_percent": 123.59,
+      "rss_mb": 348.5,
+      "memory_mb": {
+        "start": 270.9375,
+        "end": 352.1,
+        "peak": 352.1,
+        "min": 271.2,
+        "samples": [
+          271.2,
+          274.7,
+          322.3,
+          332.8,
+          336.1,
+          352.1
+        ],
+        "sample_interval_ms": 200
+      },
+      "marks_ms": {
+        "first_pump": 7,
+        "mosaic_tiles": 432
+      }
+    },
+    "mosaic_navigate": {
+      "wall_ms": 924,
+      "frames": 9,
+      "jank_frames": 4,
+      "frame_total_ms": {
+        "avg": 100.6,
+        "p95": 455.35,
+        "max": 455.35
+      },
+      "build_ms": {
+        "avg": 21.05,
+        "p95": 183.62,
+        "max": 183.62
+      },
+      "raster_ms": {
+        "avg": 63.35,
+        "p95": 255.07,
+        "max": 255.07
+      },
+      "cpu_percent": 85.89,
+      "rss_mb": 398.46,
+      "memory_mb": {
+        "start": 386.98828125,
+        "end": 398.5,
+        "peak": 400.3,
+        "min": 384.6,
+        "samples": [
+          387.0,
+          384.6,
+          387.9,
+          400.3,
+          389.4,
+          398.5
+        ],
+        "sample_interval_ms": 200
+      }
+    },
+    "mosaic_open_channel": {
+      "wall_ms": 384,
+      "frames": 3,
+      "jank_frames": 2,
+      "frame_total_ms": {
+        "avg": 134.3,
+        "p95": 298.58,
+        "max": 298.58
+      },
+      "build_ms": {
+        "avg": 57.18,
+        "p95": 170.57,
+        "max": 170.57
+      },
+      "raster_ms": {
+        "avg": 49.75,
+        "p95": 112.81,
+        "max": 112.81
+      },
+      "cpu_percent": 128.49,
+      "rss_mb": 422.16,
+      "memory_mb": {
+        "start": 404.2890625,
+        "end": 422.2,
+        "peak": 422.2,
+        "min": 404.3,
+        "samples": [
+          404.3,
+          417.4,
+          421.0,
+          422.1,
+          422.2
+        ],
+        "sample_interval_ms": 200
+      },
+      "marks_ms": {
+        "channel_banner": 325,
+        "picture_up": 384
+      }
+    },
+    "osd_open": {
+      "wall_ms": 57,
+      "frames": 1,
+      "jank_frames": 0,
+      "frame_total_ms": {
+        "avg": 7.33,
+        "p95": 7.33,
+        "max": 7.33
+      },
+      "build_ms": {
+        "avg": 0.41,
+        "p95": 0.41,
+        "max": 0.41
+      },
+      "raster_ms": {
+        "avg": 5.46,
+        "p95": 5.46,
+        "max": 5.46
+      },
+      "cpu_percent": 71.17,
+      "rss_mb": 429.73,
+      "memory_mb": {
+        "start": 428.20703125,
+        "end": 429.7,
+        "peak": 429.7,
+        "min": 428.2,
+        "samples": [
+          428.2,
+          429.7
+        ],
+        "sample_interval_ms": 200
+      }
+    },
+    "osd_focus_navigate": {
+      "wall_ms": 744,
+      "frames": 6,
+      "jank_frames": 3,
+      "frame_total_ms": {
+        "avg": 151.66,
+        "p95": 386.36,
+        "max": 386.36
+      },
+      "build_ms": {
+        "avg": 0.67,
+        "p95": 0.91,
+        "max": 0.91
+      },
+      "raster_ms": {
+        "avg": 86.21,
+        "p95": 338.96,
+        "max": 338.96
+      },
+      "cpu_percent": 119.35,
+      "rss_mb": 431.5,
+      "memory_mb": {
+        "start": 429.83984375,
+        "end": 431.5,
+        "peak": 431.5,
+        "min": 428.7,
+        "samples": [
+          429.8,
+          428.7,
+          429.1,
+          430.0,
+          431.5
+        ],
+        "sample_interval_ms": 200
+      }
+    },
+    "epg_open": {
+      "wall_ms": 170,
+      "frames": 1,
+      "jank_frames": 0,
+      "frame_total_ms": {
+        "avg": 7.42,
+        "p95": 7.42,
+        "max": 7.42
+      },
+      "build_ms": {
+        "avg": 0.16,
+        "p95": 0.16,
+        "max": 0.16
+      },
+      "raster_ms": {
+        "avg": 5.18,
+        "p95": 5.18,
+        "max": 5.18
+      },
+      "cpu_percent": 49.3,
+      "rss_mb": 431.04,
+      "memory_mb": {
+        "start": 431.625,
+        "end": 431.1,
+        "peak": 435.0,
+        "min": 431.1,
+        "samples": [
+          431.6,
+          435.0,
+          431.1
+        ],
+        "sample_interval_ms": 200
+      },
+      "marks_ms": {
+        "epg_ready": 170
+      }
+    },
+    "epg_navigate": {
+      "wall_ms": 1495,
+      "frames": 16,
+      "jank_frames": 1,
+      "frame_total_ms": {
+        "avg": 28.75,
+        "p95": 13.01,
+        "max": 310.14
+      },
+      "build_ms": {
+        "avg": 1.69,
+        "p95": 3.91,
+        "max": 7.54
+      },
+      "raster_ms": {
+        "avg": 25.22,
+        "p95": 7.3,
+        "max": 300.44
+      },
+      "cpu_percent": 75.45,
+      "rss_mb": 435.05,
+      "memory_mb": {
+        "start": 431.26171875,
+        "end": 435.1,
+        "peak": 435.1,
+        "min": 431.3,
+        "samples": [
+          431.3,
+          431.3,
+          432.6,
+          433.9,
+          431.5,
+          432.4,
+          433.8,
+          434.7,
+          435.1
+        ],
+        "sample_interval_ms": 200
+      }
+    },
+    "epg_details": {
+      "wall_ms": 876,
+      "frames": 3,
+      "jank_frames": 0,
+      "frame_total_ms": {
+        "avg": 12.74,
+        "p95": 17.88,
+        "max": 17.88
+      },
+      "build_ms": {
+        "avg": 1.3,
+        "p95": 2.96,
+        "max": 2.96
+      },
+      "raster_ms": {
+        "avg": 6.65,
+        "p95": 6.68,
+        "max": 6.68
+      },
+      "cpu_percent": 88.42,
+      "rss_mb": 433.79,
+      "memory_mb": {
+        "start": 435.14453125,
+        "end": 433.8,
+        "peak": 435.2,
+        "min": 432.4,
+        "samples": [
+          435.2,
+          432.4,
+          432.4,
+          432.5,
+          432.5,
+          433.8
+        ],
+        "sample_interval_ms": 200
+      }
+    },
+    "epg_close": {
+      "wall_ms": 132,
+      "frames": 2,
+      "jank_frames": 0,
+      "frame_total_ms": {
+        "avg": 6.9,
+        "p95": 7.28,
+        "max": 7.28
+      },
+      "build_ms": {
+        "avg": 0.3,
+        "p95": 0.5,
+        "max": 0.5
+      },
+      "raster_ms": {
+        "avg": 4.78,
+        "p95": 5.3,
+        "max": 5.3
+      },
+      "cpu_percent": 119.44,
+      "rss_mb": 434.34,
+      "memory_mb": {
+        "start": 433.89453125,
+        "end": 434.4,
+        "peak": 434.4,
+        "min": 433.9,
+        "samples": [
+          433.9,
+          434.4
+        ],
+        "sample_interval_ms": 200
+      }
+    },
+    "track_picker_open": {
+      "wall_ms": 246,
+      "frames": 3,
+      "jank_frames": 1,
+      "frame_total_ms": {
+        "avg": 26.71,
+        "p95": 59.44,
+        "max": 59.44
+      },
+      "build_ms": {
+        "avg": 0.72,
+        "p95": 1.24,
+        "max": 1.24
+      },
+      "raster_ms": {
+        "avg": 24.05,
+        "p95": 56.25,
+        "max": 56.25
+      },
+      "cpu_percent": 112.65,
+      "rss_mb": 433.92,
+      "memory_mb": {
+        "start": 434.42578125,
+        "end": 433.9,
+        "peak": 434.4,
+        "min": 433.2,
+        "samples": [
+          434.4,
+          433.2,
+          433.9
+        ],
+        "sample_interval_ms": 200
+      }
+    },
+    "track_picker_select": {
+      "wall_ms": 173,
+      "frames": 2,
+      "jank_frames": 0,
+      "frame_total_ms": {
+        "avg": 7.46,
+        "p95": 8.06,
+        "max": 8.06
+      },
+      "build_ms": {
+        "avg": 0.53,
+        "p95": 0.68,
+        "max": 0.68
+      },
+      "raster_ms": {
+        "avg": 5.38,
+        "p95": 6.37,
+        "max": 6.37
+      },
+      "cpu_percent": 68.93,
+      "rss_mb": 435.38,
+      "memory_mb": {
+        "start": 434.0390625,
+        "end": 435.4,
+        "peak": 435.4,
+        "min": 434.0,
+        "samples": [
+          434.0,
+          435.4,
+          435.4
+        ],
+        "sample_interval_ms": 200
+      }
+    },
+    "dimmer_toggle": {
+      "wall_ms": 324,
+      "frames": 4,
+      "jank_frames": 2,
+      "frame_total_ms": {
+        "avg": 38.43,
+        "p95": 94.93,
+        "max": 94.93
+      },
+      "build_ms": {
+        "avg": 0.67,
+        "p95": 1.0,
+        "max": 1.0
+      },
+      "raster_ms": {
+        "avg": 33.3,
+        "p95": 92.89,
+        "max": 92.89
+      },
+      "cpu_percent": 133.17,
+      "rss_mb": 434.8,
+      "memory_mb": {
+        "start": 435.51953125,
+        "end": 434.8,
+        "peak": 435.5,
+        "min": 434.0,
+        "samples": [
+          435.5,
+          434.0,
+          434.8
+        ],
+        "sample_interval_ms": 200
+      }
+    },
+    "dimmer_dialog": {
+      "wall_ms": 657,
+      "frames": 8,
+      "jank_frames": 1,
+      "frame_total_ms": {
+        "avg": 17.32,
+        "p95": 62.81,
+        "max": 62.81
+      },
+      "build_ms": {
+        "avg": 1.01,
+        "p95": 2.67,
+        "max": 2.67
+      },
+      "raster_ms": {
+        "avg": 14.29,
+        "p95": 59.89,
+        "max": 59.89
+      },
+      "cpu_percent": 111.13,
+      "rss_mb": 435.43,
+      "memory_mb": {
+        "start": 434.921875,
+        "end": 435.4,
+        "peak": 435.4,
+        "min": 433.1,
+        "samples": [
+          434.9,
+          433.1,
+          434.3,
+          435.2,
+          435.4
+        ],
+        "sample_interval_ms": 200
+      }
+    },
+    "dimmer_off": {
+      "wall_ms": 328,
+      "frames": 4,
+      "jank_frames": 0,
+      "frame_total_ms": {
+        "avg": 11.72,
+        "p95": 13.09,
+        "max": 13.09
+      },
+      "build_ms": {
+        "avg": 0.57,
+        "p95": 0.83,
+        "max": 0.83
+      },
+      "raster_ms": {
+        "avg": 9.11,
+        "p95": 10.18,
+        "max": 10.18
+      },
+      "cpu_percent": 106.92,
+      "rss_mb": 437.51,
+      "memory_mb": {
+        "start": 437.87109375,
+        "end": 437.5,
+        "peak": 437.9,
+        "min": 436.8,
+        "samples": [
+          437.9,
+          436.8,
+          437.5
+        ],
+        "sample_interval_ms": 200
+      }
+    },
+    "debug_overlay": {
+      "wall_ms": 371,
+      "frames": 3,
+      "jank_frames": 1,
+      "frame_total_ms": {
+        "avg": 18.24,
+        "p95": 38.21,
+        "max": 38.21
+      },
+      "build_ms": {
+        "avg": 8.12,
+        "p95": 23.44,
+        "max": 23.44
+      },
+      "raster_ms": {
+        "avg": 8.09,
+        "p95": 12.59,
+        "max": 12.59
+      },
+      "cpu_percent": 50.01,
+      "rss_mb": 437.82,
+      "memory_mb": {
+        "start": 438.921875,
+        "end": 437.8,
+        "peak": 438.9,
+        "min": 435.9,
+        "samples": [
+          438.9,
+          435.9,
+          437.8
+        ],
+        "sample_interval_ms": 200
+      }
+    },
+    "channel_change": {
+      "wall_ms": 3177,
+      "frames": 47,
+      "jank_frames": 0,
+      "frame_total_ms": {
+        "avg": 6.54,
+        "p95": 7.94,
+        "max": 11.17
+      },
+      "build_ms": {
+        "avg": 0.23,
+        "p95": 1.18,
+        "max": 4.05
+      },
+      "raster_ms": {
+        "avg": 4.64,
+        "p95": 5.31,
+        "max": 6.88
+      },
+      "cpu_percent": 87.31,
+      "rss_mb": 443.3,
+      "memory_mb": {
+        "start": 437.90234375,
+        "end": 443.3,
+        "peak": 443.3,
+        "min": 436.7,
+        "samples": [
+          437.9,
+          438.5,
+          438.6,
+          438.8,
+          438.9,
+          438.9,
+          439.0,
+          439.1,
+          439.2,
+          439.3,
+          436.7,
+          436.8,
+          436.9,
+          437.0,
+          437.1,
+          437.2,
+          443.3,
+          443.3,
+          443.3
+        ],
+        "sample_interval_ms": 200
+      },
+      "marks_ms": {
+        "on_air": 3177
+      }
+    },
+    "channel_digit_jump": {
+      "wall_ms": 4757,
+      "frames": 69,
+      "jank_frames": 1,
+      "frame_total_ms": {
+        "avg": 7.45,
+        "p95": 11.88,
+        "max": 34.43
+      },
+      "build_ms": {
+        "avg": 0.17,
+        "p95": 1.12,
+        "max": 1.54
+      },
+      "raster_ms": {
+        "avg": 4.69,
+        "p95": 5.12,
+        "max": 9.37
+      },
+      "cpu_percent": 163.04,
+      "rss_mb": 450.37,
+      "memory_mb": {
+        "start": 441.14453125,
+        "end": 450.4,
+        "peak": 450.4,
+        "min": 440.0,
+        "samples": [
+          441.2,
+          440.0,
+          440.6,
+          440.9,
+          441.5,
+          442.1,
+          442.6,
+          443.4,
+          444.0,
+          444.1,
+          444.1,
+          444.1,
+          444.2,
+          444.2,
+          444.2,
+          444.2,
+          444.2,
+          444.2,
+          444.2,
+          444.3,
+          444.3,
+          444.3,
+          444.3,
+          444.0,
+          450.3,
+          450.4
+        ],
+        "sample_interval_ms": 200
+      },
+      "marks_ms": {
+        "on_air": 4756
+      }
+    },
+    "player_to_mosaic": {
+      "wall_ms": 148,
+      "frames": 2,
+      "jank_frames": 1,
+      "frame_total_ms": {
+        "avg": 18.87,
+        "p95": 29.1,
+        "max": 29.1
+      },
+      "build_ms": {
+        "avg": 1.32,
+        "p95": 2.03,
+        "max": 2.03
+      },
+      "raster_ms": {
+        "avg": 9.85,
+        "p95": 13.5,
+        "max": 13.5
+      },
+      "cpu_percent": 150.43,
+      "rss_mb": 472.21,
+      "memory_mb": {
+        "start": 450.44140625,
+        "end": 472.4,
+        "peak": 472.4,
+        "min": 450.4,
+        "samples": [
+          450.4,
+          472.4
+        ],
+        "sample_interval_ms": 200
+      }
+    },
+    "settings_open": {
+      "wall_ms": 260,
+      "frames": 3,
+      "jank_frames": 1,
+      "frame_total_ms": {
+        "avg": 26.24,
+        "p95": 55.1,
+        "max": 55.1
+      },
+      "build_ms": {
+        "avg": 3.75,
+        "p95": 6.03,
+        "max": 6.03
+      },
+      "raster_ms": {
+        "avg": 19.65,
+        "p95": 44.17,
+        "max": 44.17
+      },
+      "cpu_percent": 72.48,
+      "rss_mb": 475.69,
+      "memory_mb": {
+        "start": 472.9765625,
+        "end": 475.7,
+        "peak": 475.7,
+        "min": 472.1,
+        "samples": [
+          473.0,
+          472.1,
+          475.7
+        ],
+        "sample_interval_ms": 200
+      }
+    },
+    "setup_open": {
+      "wall_ms": 421,
+      "frames": 4,
+      "jank_frames": 1,
+      "frame_total_ms": {
+        "avg": 67.36,
+        "p95": 250.18,
+        "max": 250.18
+      },
+      "build_ms": {
+        "avg": 18.53,
+        "p95": 71.71,
+        "max": 71.71
+      },
+      "raster_ms": {
+        "avg": 45.57,
+        "p95": 171.46,
+        "max": 171.46
+      },
+      "cpu_percent": 63.5,
+      "rss_mb": 489.0,
+      "memory_mb": {
+        "start": 481.51953125,
+        "end": 489.1,
+        "peak": 491.5,
+        "min": 476.7,
+        "samples": [
+          481.5,
+          476.7,
+          491.5,
+          489.1
+        ],
+        "sample_interval_ms": 200
+      }
+    },
+    "server_url_open": {
+      "wall_ms": 158,
+      "frames": 4,
+      "jank_frames": 1,
+      "frame_total_ms": {
+        "avg": 20.6,
+        "p95": 64.55,
+        "max": 64.55
+      },
+      "build_ms": {
+        "avg": 0.94,
+        "p95": 1.99,
+        "max": 1.99
+      },
+      "raster_ms": {
+        "avg": 16.89,
+        "p95": 56.66,
+        "max": 56.66
+      },
+      "cpu_percent": 40.94,
+      "rss_mb": 501.3,
+      "memory_mb": {
+        "start": 487.51171875,
+        "end": 501.3,
+        "peak": 501.3,
+        "min": 487.5,
+        "samples": [
+          487.5,
+          501.3
+        ],
+        "sample_interval_ms": 200
+      }
+    },
+    "pairing_open": {
+      "wall_ms": 253,
+      "frames": 3,
+      "jank_frames": 2,
+      "frame_total_ms": {
+        "avg": 78.23,
+        "p95": 154.03,
+        "max": 154.03
+      },
+      "build_ms": {
+        "avg": 2.09,
+        "p95": 3.09,
+        "max": 3.09
+      },
+      "raster_ms": {
+        "avg": 68.24,
+        "p95": 130.78,
+        "max": 130.78
+      },
+      "cpu_percent": 71.82,
+      "rss_mb": 509.54,
+      "memory_mb": {
+        "start": 507.1328125,
+        "end": 509.6,
+        "peak": 509.6,
+        "min": 491.6,
+        "samples": [
+          507.1,
+          491.6,
+          500.1,
+          509.6
+        ],
+        "sample_interval_ms": 200
+      },
+      "marks_ms": {
+        "pin_ready": 253
+      }
+    },
+    "controls_mapping_open": {
+      "wall_ms": 168,
+      "frames": 4,
+      "jank_frames": 1,
+      "frame_total_ms": {
+        "avg": 57.06,
+        "p95": 208.57,
+        "max": 208.57
+      },
+      "build_ms": {
+        "avg": 2.62,
+        "p95": 8.73,
+        "max": 8.73
+      },
+      "raster_ms": {
+        "avg": 51.28,
+        "p95": 191.47,
+        "max": 191.47
+      },
+      "cpu_percent": 44.36,
+      "rss_mb": 519.16,
+      "memory_mb": {
+        "start": 499.7265625,
+        "end": 519.2,
+        "peak": 519.2,
+        "min": 499.7,
+        "samples": [
+          499.7,
+          519.2
+        ],
+        "sample_interval_ms": 200
+      }
+    },
+    "controls_mapping_navigate": {
+      "wall_ms": 427,
+      "frames": 5,
+      "jank_frames": 1,
+      "frame_total_ms": {
+        "avg": 15.58,
+        "p95": 47.94,
+        "max": 47.94
+      },
+      "build_ms": {
+        "avg": 0.76,
+        "p95": 1.12,
+        "max": 1.12
+      },
+      "raster_ms": {
+        "avg": 13.0,
+        "p95": 44.67,
+        "max": 44.67
+      },
+      "cpu_percent": 72.09,
+      "rss_mb": 506.73,
+      "memory_mb": {
+        "start": 512.23828125,
+        "end": 506.8,
+        "peak": 512.2,
+        "min": 500.9,
+        "samples": [
+          512.2,
+          505.5,
+          500.9,
+          506.7
+        ],
+        "sample_interval_ms": 200
+      }
+    },
+    "controls_capture": {
+      "wall_ms": 194,
+      "frames": 2,
+      "jank_frames": 1,
+      "frame_total_ms": {
+        "avg": 35.4,
+        "p95": 61.26,
+        "max": 61.26
+      },
+      "build_ms": {
+        "avg": 3.15,
+        "p95": 3.16,
+        "max": 3.16
+      },
+      "raster_ms": {
+        "avg": 30.42,
+        "p95": 56.26,
+        "max": 56.26
+      },
+      "cpu_percent": 47.86,
+      "rss_mb": 510.8,
+      "memory_mb": {
+        "start": 506.81640625,
+        "end": 510.8,
+        "peak": 510.8,
+        "min": 506.8,
+        "samples": [
+          506.8,
+          510.8,
+          510.8
+        ],
+        "sample_interval_ms": 200
+      }
+    },
+    "offline_cache_open": {
+      "wall_ms": 159,
+      "frames": 4,
+      "jank_frames": 0,
+      "frame_total_ms": {
+        "avg": 11.33,
+        "p95": 18.59,
+        "max": 18.59
+      },
+      "build_ms": {
+        "avg": 1.16,
+        "p95": 2.53,
+        "max": 2.53
+      },
+      "raster_ms": {
+        "avg": 6.4,
+        "p95": 10.52,
+        "max": 10.52
+      },
+      "cpu_percent": 89.94,
+      "rss_mb": 533.37,
+      "memory_mb": {
+        "start": 525.02734375,
+        "end": 533.4,
+        "peak": 533.4,
+        "min": 525.0,
+        "samples": [
+          525.0,
+          533.4
+        ],
+        "sample_interval_ms": 200
+      }
+    },
+    "offline_cache_toggle": {
+      "wall_ms": 353,
+      "frames": 2,
+      "jank_frames": 1,
+      "frame_total_ms": {
+        "avg": 39.96,
+        "p95": 73.58,
+        "max": 73.58
+      },
+      "build_ms": {
+        "avg": 0.78,
+        "p95": 1.26,
+        "max": 1.26
+      },
+      "raster_ms": {
+        "avg": 37.53,
+        "p95": 71.43,
+        "max": 71.43
+      },
+      "cpu_percent": 19.18,
+      "rss_mb": 528.55,
+      "memory_mb": {
+        "start": 533.46484375,
+        "end": 528.6,
+        "peak": 533.5,
+        "min": 528.5,
+        "samples": [
+          533.5,
+          528.5,
+          528.6
+        ],
+        "sample_interval_ms": 200
+      }
+    },
+    "plugins_open": {
+      "wall_ms": 673,
+      "frames": 5,
+      "jank_frames": 0,
+      "frame_total_ms": {
+        "avg": 9.68,
+        "p95": 23.97,
+        "max": 23.97
+      },
+      "build_ms": {
+        "avg": 0.77,
+        "p95": 2.11,
+        "max": 2.11
+      },
+      "raster_ms": {
+        "avg": 5.53,
+        "p95": 13.13,
+        "max": 13.13
+      },
+      "cpu_percent": 35.74,
+      "rss_mb": 522.96,
+      "memory_mb": {
+        "start": 515.0703125,
+        "end": 523.0,
+        "peak": 523.0,
+        "min": 515.1,
+        "samples": [
+          515.1,
+          522.8,
+          522.8,
+          522.8,
+          523.0
+        ],
+        "sample_interval_ms": 200
+      }
+    },
+    "settings_scroll": {
+      "wall_ms": 1575,
+      "frames": 20,
+      "jank_frames": 0,
+      "frame_total_ms": {
+        "avg": 6.0,
+        "p95": 6.55,
+        "max": 6.68
+      },
+      "build_ms": {
+        "avg": 0.42,
+        "p95": 0.57,
+        "max": 0.63
+      },
+      "raster_ms": {
+        "avg": 3.76,
+        "p95": 3.92,
+        "max": 4.03
+      },
+      "cpu_percent": 59.26,
+      "rss_mb": 537.9,
+      "memory_mb": {
+        "start": 537.0,
+        "end": 537.9,
+        "peak": 539.8,
+        "min": 534.1,
+        "samples": [
+          537.0,
+          539.8,
+          534.9,
+          537.0,
+          538.3,
+          534.1,
+          535.2,
+          536.3,
+          537.9,
+          537.9
+        ],
+        "sample_interval_ms": 200
+      }
+    },
+    "diagnostics_open": {
+      "wall_ms": 159,
+      "frames": 2,
+      "jank_frames": 1,
+      "frame_total_ms": {
+        "avg": 18.06,
+        "p95": 27.62,
+        "max": 27.62
+      },
+      "build_ms": {
+        "avg": 2.05,
+        "p95": 2.83,
+        "max": 2.83
+      },
+      "raster_ms": {
+        "avg": 13.54,
+        "p95": 23.23,
+        "max": 23.23
+      },
+      "cpu_percent": 51.71,
+      "rss_mb": 534.98,
+      "memory_mb": {
+        "start": 537.984375,
+        "end": 518.0,
+        "peak": 538.0,
+        "min": 517.9,
+        "samples": [
+          538.0,
+          517.9
+        ],
+        "sample_interval_ms": 200
+      }
+    },
+    "diagnostics_action": {
+      "wall_ms": 986,
+      "frames": 3,
+      "jank_frames": 0,
+      "frame_total_ms": {
+        "avg": 6.41,
+        "p95": 7.53,
+        "max": 7.53
+      },
+      "build_ms": {
+        "avg": 0.98,
+        "p95": 1.94,
+        "max": 1.94
+      },
+      "raster_ms": {
+        "avg": 3.74,
+        "p95": 4.33,
+        "max": 4.33
+      },
+      "cpu_percent": 18.76,
+      "rss_mb": 519.48,
+      "memory_mb": {
+        "start": 518.02734375,
+        "end": 519.5,
+        "peak": 519.5,
+        "min": 518.0,
+        "samples": [
+          518.0,
+          519.2,
+          519.3,
+          519.3,
+          519.3,
+          519.5,
+          519.5
+        ],
+        "sample_interval_ms": 200
+      }
+    },
+    "settings_toggle": {
+      "wall_ms": 1176,
+      "frames": 15,
+      "jank_frames": 0,
+      "frame_total_ms": {
+        "avg": 6.03,
+        "p95": 6.7,
+        "max": 7.74
+      },
+      "build_ms": {
+        "avg": 0.57,
+        "p95": 1.98,
+        "max": 2.28
+      },
+      "raster_ms": {
+        "avg": 3.9,
+        "p95": 4.29,
+        "max": 4.4
+      },
+      "cpu_percent": 57.34,
+      "rss_mb": 509.97,
+      "memory_mb": {
+        "start": 510.9765625,
+        "end": 510.0,
+        "peak": 511.8,
+        "min": 506.2,
+        "samples": [
+          511.0,
+          511.4,
+          511.8,
+          506.2,
+          506.5,
+          507.1,
+          510.0,
+          510.0
+        ],
+        "sample_interval_ms": 200
+      }
+    },
+    "settings_close": {
+      "wall_ms": 59,
+      "frames": 1,
+      "jank_frames": 0,
+      "frame_total_ms": {
+        "avg": 12.51,
+        "p95": 12.51,
+        "max": 12.51
+      },
+      "build_ms": {
+        "avg": 1.0,
+        "p95": 1.0,
+        "max": 1.0
+      },
+      "raster_ms": {
+        "avg": 6.57,
+        "p95": 6.57,
+        "max": 6.57
+      },
+      "cpu_percent": 81.01,
+      "rss_mb": 517.77,
+      "memory_mb": {
+        "start": 510.12109375,
+        "end": 517.8,
+        "peak": 517.8,
+        "min": 510.1,
+        "samples": [
+          510.1,
+          517.8
+        ],
+        "sample_interval_ms": 200
+      }
+    },
+    "exit_dialog": {
+      "wall_ms": 124,
+      "frames": 2,
+      "jank_frames": 0,
+      "frame_total_ms": {
+        "avg": 8.42,
+        "p95": 9.57,
+        "max": 9.57
+      },
+      "build_ms": {
+        "avg": 1.25,
+        "p95": 1.94,
+        "max": 1.94
+      },
+      "raster_ms": {
+        "avg": 6.05,
+        "p95": 6.14,
+        "max": 6.14
+      },
+      "cpu_percent": 92.26,
+      "rss_mb": 513.46,
+      "memory_mb": {
+        "start": 517.84765625,
+        "end": 513.5,
+        "peak": 517.9,
+        "min": 513.5,
+        "samples": [
+          517.9,
+          513.5
+        ],
+        "sample_interval_ms": 200
+      }
+    }
+  },
+  "cold_boot_until_mosaic_ms": 766,
+  "journey": {
+    "channels": 16,
+    "items_per_channel": 8,
+    "item_minutes": 30,
+    "video_seconds": 60,
+    "boot_marks_ms": {
+      "test:main": 0,
+      "runtime:start": 184,
+      "runtime:settings": 184,
+      "runtime:dirs": 184,
+      "runtime:cache_open": 199,
+      "runtime:art": 199,
+      "sync:start": 199,
+      "runtime:syncer_started": 199,
+      "availability:record": 255,
+      "runtime:availability": 199,
+      "sync:meta": 221,
+      "sync:channels": 224,
+      "sync:changes": 229,
+      "sync:snapshot": 243,
+      "sync:resolved": 243,
+      "sync:stored": 251,
+      "player_init": 2135,
+      "runtime_open": 2136,
+      "stream_prefs:created": 2136,
+      "stream_prefs:refresh_started": 2136,
+      "stream_prefs:refresh_done": 2140,
+      "warm_start": 2140,
+      "load:upcoming": 2140,
+      "load:rules_awaited": 2140,
+      "load:rules": 2156,
+      "load:expanded": 2156,
+      "open:capability": 2156,
+      "open:source": 2156,
+      "open:prepared": 2192,
+      "load:opened": 2192,
+      "load:boost": 2192,
+      "load:volume": 2192,
+      "load:playing": 2192,
+      "channel_on_air": 2192
+    }
+  }
+}

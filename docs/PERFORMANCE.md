@@ -667,3 +667,37 @@ the channel resumed 8 s later on the next MP4 (61 ms open). Reproduce the
 engine half with `flutter test --platform chrome
 test/web_video_engine_chrome_test.dart` and the probe with
 `test/web_media_capability_chrome_test.dart`.
+
+## Full-journey baseline and memory profile, 2026-12-24
+
+`client/perf/README.md` maps every screen and user action measured from boot to
+exit in three environments (web Chrome against the real backend, Linux desktop
+on a virtual display with software GL, and the `lab-tv` Android 16 emulator with
+swiftshader). The raw results are `client/perf/baseline-2026-12-24-web.json`,
+`...-desktop.json` and `...-android-emulator.json`. Every phase also stores a
+memory profile: RSS samples every 200 ms on the native harnesses and Chrome
+process-tree RSS plus CDP JS-heap samples on the web.
+
+Reproduce with `client/tool/bench_journey.sh desktop|android`, or
+`client/tool/bench_web_journey.py` (the web runner needs a built web bundle and
+the desktop client's stored backend connection; the proxy injects the device
+token server-side). The Dart harness is `integration_test/perf_journey_test.dart`;
+it extends the existing `PerfProbe` with `/proc` memory samples and CPU fallback
+on Android and chunks the JSON report for logcat.
+
+Main numbers (same environment only):
+
+- **Web/Chrome:** boot to mosaic 6.06 s (worst frame 1433 ms); `cold_sync` 533 ms
+  on this warm-backend run (cold first runs reached 8 s and ~33 s); live player
+  boot 1.84 s; `epg_open` 1.78 s / 25 jank frames of 56 / p95 66.6 ms;
+  `epg_navigate` 1.74 s / 26 jank of 78 / 1.31 s script; `osd_open` p95 183 ms;
+  JS heap 44-148 MB; Chrome tree RSS peak ~1.93 GB.
+- **Desktop profile:** boot 432 ms; channel open 384 ms; `epg_open` 170 ms;
+  `epg_navigate` 1.50 s with 1 jank; channel change 3.18 s including the default
+  3 s delay; RSS peak ~518 MB (from ~352 MB at boot).
+- **Android emulator, profile:** boot 688 ms; channel open 263 ms; raster p95 is
+  swiftshader-bound (742 ms on mosaic navigation); `epg_open` 156 ms;
+  `epg_navigate` 1.52 s with 1 jank; RSS peak ~340 MB (from ~284 MB).
+
+The web guide phases are the clearest next target (script time, not frame
+building, dominates `epg_navigate`), followed by the cold-boot sync/store path.

@@ -13,6 +13,16 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ### Added
 
+- **Client: full-journey performance baseline and harness.** Added
+  `integration_test/perf_journey_test.dart`, `tool/bench_journey.sh` (desktop
+  profile and Android emulator/device) and `tool/bench_web_journey.py` (Chrome
+  against a real backend through a same-origin proxy), plus the per-phase memory
+  profile (RSS, Chrome process-tree RSS and CDP JS heap) and the 2026-12-24
+  baselines under `client/perf/`. Covers boot, mosaic, playback, OSD, guide
+  navigation/details, track picker, dimmer, debug overlay, channel changes,
+  settings pages, remap capture, offline cache, plugins, diagnostics, pairing
+  and exit. Refresh of `perf_probe.dart` adds `/proc` RSS/CPU fallback on Android
+  and logcat-safe chunked JSON.
 - **Client: web playback parity (#195).** The browser decision is the
   capability seam, not a browser check: H.264/AAC MP4 is probed through
   `MediaCapabilities` and plays; MKV/AC3/EAC3/DTS are unsupported and make no
