@@ -154,6 +154,7 @@ native packages:
 
 ```sh
 tool/package_web.sh X.Y.Z [output dir]   # default output: client/dist
+PLAYHEADTV_OFFICIAL_URL=https://tv.example.com tool/package_web.sh X.Y.Z
 ```
 
 It runs `flutter build web --release --pwa-strategy=none --no-web-resources-cdn
@@ -162,6 +163,13 @@ It runs `flutter build web --release --pwa-strategy=none --no-web-resources-cdn
 unpacked bundle also stays in `client/build/web`. The archive's top directory is
 `playheadtv-web-X.Y.Z/`. The script verifies the version define is in
 `main.dart.js` and that no service worker is registered.
+
+Set `PLAYHEADTV_OFFICIAL_URL` for a deployment build to bake in the public
+backend address (`--dart-define=PLAYHEADTV_OFFICIAL_URL`). A fresh browser then
+opens the pairing PIN screen for that server directly instead of the **Server
+address** form; the address is public and safe to bake. Leave it unset for a
+generic bundle. Pairing still needs the admin to approve the PIN, and the
+backend returns the Jellyfin URL and key to the approved device.
 
 **Update behaviour:** there is deliberately **no service worker**. The build
 uses `--pwa-strategy=none`, the script removes the unregistered

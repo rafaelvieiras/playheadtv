@@ -3106,7 +3106,10 @@ in CI (`brand_icons.py --check`) covers them too.
   and no old build is pinned in the browser. CanvasKit is bundled locally
   instead of fetched from the CDN. The version define is checked in
   `main.dart.js` and is the same `PLAYHEADTV_CLIENT_VERSION` contract as the
-  Linux/Android packages. The script writes `playheadtv-web-<version>.tar.gz`
+  Linux/Android packages. `PLAYHEADTV_OFFICIAL_URL` (optional) is forwarded as
+  `--dart-define=PLAYHEADTV_OFFICIAL_URL` and checked in `main.dart.js`; a
+  fresh browser then goes straight to pairing for that server instead of the
+  Server address form. The script writes `playheadtv-web-<version>.tar.gz`
   and a SHA-256 checksums file (top directory
   `playheadtv-web-<version>/`, extract under the reverse proxy). CI builds it
   with `tool/package_web.sh 0.0.0 /tmp/playheadtv-web-dist` and syntax-checks

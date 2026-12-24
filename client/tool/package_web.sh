@@ -17,7 +17,10 @@
 # origin, or on another origin listed in PLAYHEADTV_ALLOWED_ORIGINS.
 #
 # Environment: FLUTTER overrides the flutter command (default "flutter");
-# SKIP_BUILD=1 reuses an existing build/web bundle.
+# SKIP_BUILD=1 reuses an existing build/web bundle. PLAYHEADTV_OFFICIAL_URL
+# (optional, e.g. https://tv.example.com) is baked as the quick-connect server
+# address: a fresh browser then opens the pairing PIN screen directly instead
+# of the Server address form. Leave it unset for a generic bundle.
 set -euo pipefail
 
 VERSION="${1:?usage: package_web.sh <version> [output dir]}"
@@ -36,16 +39,32 @@ if [ -z "${FLUTTER:-}" ]; then
     if command -v fvm >/dev/null 2>&1 && [ -f .fvmrc ]; then FLUTTER="fvm flutter"; else FLUTTER="flutter"; fi
 fi
 
+if [ -n "${PLAYHEADTV_OFFICIAL_URL:-}" ]; then
+    case "$PLAYHEADTV_OFFICIAL_URL" in
+        http://*|https://*) ;;
+        *)
+            echo "package_web.sh: PLAYHEADTV_OFFICIAL_URL must start with http:// or https://" >&2
+            exit 2
+            ;;
+    esac
+fi
+
 BUNDLE="$CLIENT_DIR/build/web"
 if [ "${SKIP_BUILD:-0}" != 1 ]; then
     # --pwa-strategy=none is still accepted (hidden/deprecated) and keeps the
     # old-build cache out of the bundle; --no-web-resources-cdn bundles
     # CanvasKit locally instead of fetching it from Google's CDN.
     $FLUTTER pub get
-    $FLUTTER build web --release \
-        --pwa-strategy=none \
-        --no-web-resources-cdn \
+    BUILD_ARGS=(
+        build web --release
+        --pwa-strategy=none
+        --no-web-resources-cdn
         --dart-define=PLAYHEADTV_CLIENT_VERSION="$VERSION"
+    )
+    if [ -n "${PLAYHEADTV_OFFICIAL_URL:-}" ]; then
+        BUILD_ARGS+=(--dart-define=PLAYHEADTV_OFFICIAL_URL="$PLAYHEADTV_OFFICIAL_URL")
+    fi
+    $FLUTTER "${BUILD_ARGS[@]}"
 fi
 # --pwa-strategy=none still emits this file, but the bootstrap does not register
 # it; drop it so the static bundle cannot ship a service worker at all.
@@ -64,6 +83,10 @@ fi
 # dropped it would report 0.0.0-dev and refuse updates/changelogs.
 if ! grep -aqF "$VERSION" "$BUNDLE/main.dart.js"; then
     echo "package_web.sh: version $VERSION is not compiled into main.dart.js" >&2
+    exit 1
+fi
+if [ -n "${PLAYHEADTV_OFFICIAL_URL:-}" ] && ! grep -aqF "$PLAYHEADTV_OFFICIAL_URL" "$BUNDLE/main.dart.js"; then
+    echo "package_web.sh: PLAYHEADTV_OFFICIAL_URL is not compiled into main.dart.js" >&2
     exit 1
 fi
 

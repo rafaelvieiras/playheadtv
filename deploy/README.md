@@ -180,12 +180,15 @@ clients read the client releases from GitHub over HTTPS.
 
 `client/tool/package_web.sh X.Y.Z` builds `playheadtv-web-X.Y.Z.tar.gz`
 (checksums beside it). Extract it and serve the top directory
-(`playheadtv-web-X.Y.Z/`) as static files. The bundle has **no service
-worker**: a reload always fetches the current build (use your static host's
-normal HTTP cache headers if needed); update it by replacing the directory.
-Serving it from the same origin as the API behind this reverse proxy needs no
-CORS configuration; on a separate origin list that origin in
-`PLAYHEADTV_ALLOWED_ORIGINS` (next section).
+(`playheadtv-web-X.Y.Z/`) as static files. Build the deployment bundle with
+`PLAYHEADTV_OFFICIAL_URL=https://your.backend.example` so a fresh browser opens
+the pairing PIN screen for that server directly instead of asking for the
+Server address first; the official URL is a build-time define, not a secret.
+The bundle has **no service worker**: a reload always fetches the current build
+(use your static host's normal HTTP cache headers if needed); update it by
+replacing the directory. Serving it from the same origin as the API behind this
+reverse proxy needs no CORS configuration; on a separate origin list that origin
+in `PLAYHEADTV_ALLOWED_ORIGINS` (next section).
 
 ### Browser origins
 
