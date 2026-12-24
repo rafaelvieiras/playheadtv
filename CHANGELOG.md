@@ -13,7 +13,7 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ### Added
 
-- **Client/backend: one-screen connect with account sign-in or pairing code.**
+- **Client: one-screen connect with account sign-in or pairing code.**
   `PairingPage` now offers **Sign in** (default on web, desktop and phone) and
   **Pairing code** (PIN/QR, default on television) on the same screen. Sign in
   posts the e-mail/password with the device identity to the new public
@@ -21,8 +21,8 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
   mints a device-scoped token (never an admin session) and returns the Jellyfin
   URL/key in one step; while no Jellyfin source is configured it answers 422 and
   the form asks for the URL/key inline. The pairing-code tab requests `/pair`
-  only when selected. Adds the `web` device platform to the backend and admin
-  Devices page, plus client/backend tests for the new flow.
+  only when selected. Adds the `web` device platform to the client and tests for
+  both modes, including the Jellyfin bootstrap and phone layout.
 - **Client web: guide title pass and per-channel schedule store.** The web
   guide shows all title rows in one frame instead of two rows per frame (26
   notification frames on a 52-channel guide), and the guide's details backdrop
@@ -157,6 +157,20 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
   file imports a native package again, and `platform_ports_test.dart` runs a
   full sync against an in-memory store with no disk or FFI. First phase of the
   web client roadmap (#188, #189).
+
+## [0.9.0] - 2026-12-24
+
+### Added
+
+- **Backend: credential sign-in for the connect screen.** New public
+  `POST /pair/credentials` verifies an `app_user` e-mail/password with the same
+  bcrypt, constant-time and per-address rate-limit rules as `/pin/approve`,
+  then mints a device-scoped token (never an admin session) and returns the
+  Jellyfin URL/key in one response; when no Jellyfin source exists yet it
+  answers 422 with the same URL/key requirement as the PIN flow. Adds the `web`
+  device platform to the backend and admin Devices page, with backend tests for
+  happy path, indistinguishable credential failures, Jellyfin bootstrap, input
+  validation, body limit and rate limit; no database migration.
 
 ## [0.11.1] - 2026-12-15 (client)
 
