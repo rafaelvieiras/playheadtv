@@ -662,8 +662,13 @@ issue #188. What to keep in mind when touching `client/`:
   (`lib/cache/memory_schedule_store.dart`; `test/support/memory_schedule_store.dart`
   only re-exports it) and `test/platform_ports_test.dart` (a full sync with the
   in-memory store and no `dart:io` import in the file).
-- Web branch check (needs a `web/index.html`; `client/web/` arrives in #194):
-  `flutter build web --release -t tool/web_platform_check.dart --output <dir>`.
+- Web branch check: `flutter build web --release -t tool/web_platform_check.dart --output <dir>`.
+  The real web target lives in `client/web/` (`index.html`, `manifest.json`,
+  favicon/icons from `brand_icons.py`); build it with
+  `client/tool/package_web.sh <version> [out]`, which passes
+  `PLAYHEADTV_CLIENT_VERSION`, `--pwa-strategy=none` and
+  `--no-web-resources-cdn`. `flutter build web` adds `web/**` to
+  `client/analysis_options.yaml`; revert that file before committing.
 - **Web schedule store (#190).** `lib/platform/web/indexeddb_schedule_cache.dart`
   implements `ScheduleCache` over IndexedDB (`idb_shim`): schema version =
   `scheduleCacheSchemaVersion` (a database of another version is recreated
@@ -702,6 +707,23 @@ issue #188. What to keep in mind when touching `client/`:
   is the next bullet). Chrome tests: `test/web_platform_chrome_test.dart` (CI
   browser step); the web service files are in the `platform_boundary_test.dart`
   allowlist.
+- **Web target and keyboard (#194).** `client/web/` carries the PWA shell
+  (title/meta/theme, manifest, icons generated from the wordmark). There is no
+  service worker: the build uses `--pwa-strategy=none`, the script removes the
+  unregistered `flutter_service_worker.js`, and a reload always fetches the
+  current build. On a browser `resolveFormFactor` passes the web platform as
+  mobile so a narrow viewport uses the phone layout (desktop widths stay tv).
+  Keyboard: arrows/Enter/digits are the same actions as a remote; Backspace is
+  in `backKeyAliases` and acts as Back outside text fields — `isTextEditingFocused()`
+  in `lib/input/input_action.dart` keeps it editing the focused field (page
+  `resolve` and `BackKeyGuard` both ignore it there). The browser tab has no
+  window/exit/update/file controls: Settings hides the full-screen and video
+  engine rows, Diagnostics shows the log ring, the mosaic Back is a no-op and
+  no update overlay appears; Plugins remains reachable because it only calls
+  the backend with the device token (install stays session-only). Chrome smoke:
+  `flutter test --platform chrome test/web_boot_chrome_test.dart` boots
+  `main()` to the first screen; VM tests `test/backspace_text_edit_test.dart`,
+  `test/web_capabilities_test.dart`, `test/select_key_aliases_test.dart`.
 - **Web video engine (#192).** `lib/video/web_playback.dart` wraps one
   `HTMLVideoElement` (`package:web`, a Flutter platform view registered by
   `buildView`); `lib/video/engines_web.dart` exposes `WebVideoEngine` through

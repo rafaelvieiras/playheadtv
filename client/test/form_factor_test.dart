@@ -21,6 +21,17 @@ void main() {
       );
     });
 
+    test('a browser viewport follows the same shortest-side phone rule', () {
+      expect(
+        resolveFormFactor(size: const Size(390, 844), isTelevision: false, isMobilePlatform: true),
+        ClientFormFactor.phone,
+      );
+      expect(
+        resolveFormFactor(size: const Size(1280, 720), isTelevision: false, isMobilePlatform: true),
+        ClientFormFactor.tv,
+      );
+    });
+
     test('a tablet is not a phone', () {
       expect(
         resolveFormFactor(size: const Size(800, 1280), isTelevision: false, isMobilePlatform: true),

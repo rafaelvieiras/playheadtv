@@ -39,7 +39,12 @@ void main() {
 void backAliasTests() {
   test('the remote Back button and the gamepad B button resolve to back', () async {
     final keys = await _service();
-    for (final key in [LogicalKeyboardKey.escape, LogicalKeyboardKey.goBack, LogicalKeyboardKey.gameButtonB]) {
+    for (final key in [
+      LogicalKeyboardKey.escape,
+      LogicalKeyboardKey.goBack,
+      LogicalKeyboardKey.gameButtonB,
+      LogicalKeyboardKey.backspace,
+    ]) {
       expect(keys.resolve(key), InputAction.back, reason: key.keyLabel);
     }
   });

@@ -95,6 +95,14 @@ jobs:
         # factory) and the browser platform services (#191); Ubuntu runners
         # ship Google Chrome.
         run: flutter test --platform chrome test/web_schedule_store_chrome_test.dart test/web_platform_chrome_test.dart test/web_media_capability_chrome_test.dart test/web_video_engine_chrome_test.dart
+      - name: Web boot smoke (Chrome, first screen)
+        working-directory: client
+        # Boots the real app in headless Chrome and reaches the first-run server
+        # address screen; the bundle itself is built in the next step.
+        run: flutter test --platform chrome test/web_boot_chrome_test.dart
+      - name: Web build (version define, no service worker)
+        working-directory: client
+        run: tool/package_web.sh 0.0.0 /tmp/playheadtv-web-dist
       - name: Launcher and install script tests
         working-directory: client
         run: tool/test_launcher.sh
@@ -112,3 +120,4 @@ jobs:
           bash -n client/tool/package_deb.sh
           bash -n client/tool/package_linux.sh
           bash -n client/tool/package_appimage.sh
+          bash -n client/tool/package_web.sh

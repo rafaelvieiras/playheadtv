@@ -13,6 +13,25 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ### Added
 
+- **Client: Flutter web target, PWA shell, keyboard input and CI (#194).**
+  `client/web/` now carries the real Flutter web shell: `index.html` (Playhead
+  TV title/meta/theme, viewport-fit, no overscroll), `manifest.json` (standalone,
+  colours, 192/512 and maskable icons) and favicon/icons generated from the
+  wordmark by `tool/brand_icons.py` (CI identity gate covers them).
+  `tool/package_web.sh <version>` builds the bundle with
+  `--dart-define=PLAYHEADTV_CLIENT_VERSION`, `--pwa-strategy=none` and
+  `--no-web-resources-cdn`, removes the unregistered service worker file,
+  verifies the version define and writes `playheadtv-web-<version>.tar.gz`
+  plus checksums. CI runs a Chrome boot smoke (`test/web_boot_chrome_test.dart`,
+  real `main()` to the Server address first screen) and the web build.
+  Keyboard: Backspace joins Escape as Back outside text fields
+  (`isTextEditingFocused` keeps it editing the focused field), arrows/Enter/
+  digits match the remote. Browser form factor resolves once from the viewport
+  using the phone shortest-side rule; native-only rows stay hidden (Settings
+  full-screen/video player, Diagnostics file bundle) and the browser has no
+  update overlay or exit dialog. `client/README.md` documents the web build,
+  deploy and keys; validated in Chromium 151 and Firefox 162 pairing against a
+  same-origin backend and listing channels with the bearer token.
 - **Backend: browser access with CORS and bearer auth (#193).**
   `PLAYHEADTV_ALLOWED_ORIGINS` is a comma-separated exact-origin allowlist
   (`scheme://host[:port]`, normalized, no wildcard; invalid entries warn and
