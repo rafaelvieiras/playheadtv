@@ -3020,7 +3020,8 @@ factory returning that element, so opening happens before the first frame and
 the element survives rebuilds. The video fills its layout (`object-fit:
 contain`, pointer events off; Flutter overlays keep the taps). The native
 engine names stay as aliases so the selector, config and labels compile
-unchanged; `supportsPairedAudio` and `opensAtPosition` are false,
+unchanged; `supportsPairedAudio` is false, `opensAtPosition` is true (the
+engine sets the requested position itself, direct or transcoded),
 `maxConcurrentDecoders` comes from the probe, and there is no separate audio
 track or track-menu support.
 
@@ -3198,7 +3199,7 @@ capability rows, not in scattered `isWeb` checks in `main.dart`.
 - **Diagnostics and performance on the web.** `DiagnosticsPage` gained two
   non-interactive rows: **Video engine** (`browser <video> · browser media
   stack`) and **Player capabilities** (`players at once: 2 · paired audio: no ·
-  opens at position: no`, built by `engineCapabilitiesLabel` from the same
+  opens at position: yes`, built by `engineCapabilitiesLabel` from the same
   `videoEngine`/`playbackCapability` seams). The debug overlay shows the engine,
   decoder preference, players-at-once and paired-audio rows; `PerfStats` frame
   timing and `VideoStallTracker` still report (timers work in a tab), while
