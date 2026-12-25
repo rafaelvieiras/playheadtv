@@ -118,6 +118,59 @@ void main() {
     await playback.dispose();
   });
 
+  // Regression: switching channels reuses the element and Flutter detaches it
+  // from the document while play() is still pending. Chrome rejects that play
+  // with AbortError ("the media was removed from the document") and leaves the
+  // element paused on its first frame until some later gesture or channel
+  // change. The player must retry by itself once the element is back.
+  test('playback recovers when the element is detached while play() is pending', () async {
+    final engine = harness.createBrowserVideoEngine()!;
+    final playback = engine.createNetwork(Uri.parse(webVideoFixtureDataUri));
+    await playback.open();
+    harness.debugMutePlayback(playback);
+    harness.debugAttachPlayback(playback);
+    final playing = playback.play();
+    harness.debugDetachElement(playback);
+    await Future<void>.delayed(const Duration(milliseconds: 80));
+    harness.debugAttachPlayback(playback);
+    await playing;
+    await waitFor(
+      () =>
+          playback.state.isPlaying &&
+          playback.state.position > const Duration(milliseconds: 100),
+      label: 'playback to start after the element was reattached',
+    );
+    await playback.dispose();
+  });
+
+  // The player must verify that it is actually advancing, not trust a paused
+  // flag or a frame on screen: a pause the browser applies while the element is
+  // detached never reaches a pause listener, so the watchdog has to resume it.
+  test('playback resumes when paused while detached and reattached', () async {
+    final engine = harness.createBrowserVideoEngine()!;
+    final playback = engine.createNetwork(Uri.parse(webVideoFixtureDataUri));
+    await playback.open();
+    harness.debugMutePlayback(playback);
+    harness.debugAttachPlayback(playback);
+    await playback.play();
+    await waitFor(
+      () => playback.state.position > const Duration(milliseconds: 120),
+      label: 'playback to start',
+    );
+    harness.debugDetachElement(playback);
+    harness.debugPauseElement(playback);
+    final pausedAt = playback.state.position;
+    await Future<void>.delayed(const Duration(milliseconds: 250));
+    harness.debugAttachPlayback(playback);
+    await waitFor(
+      () =>
+          playback.state.isPlaying &&
+          playback.state.position > pausedAt + const Duration(milliseconds: 80),
+      label: 'playback to resume after reattach',
+    );
+    await playback.dispose();
+  });
+
   test('20 channel-change repoints reuse one element and leave no element behind', () async {
     final before = harness.debugLiveElementCount();
     final engine = harness.createBrowserVideoEngine()!;

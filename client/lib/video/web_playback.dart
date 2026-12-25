@@ -21,6 +21,12 @@ import 'video_engine.dart';
 
 int _viewCounter = 0;
 
+/// How often a wanted browser element is checked for real progress, and how
+/// long its clock may stand still with data available before the source is
+/// reloaded. A frame on screen is not proof of playback.
+const Duration _playbackWatchInterval = Duration(milliseconds: 500);
+const Duration _playbackAdvanceBound = Duration(milliseconds: 2500);
+
 /// The playbacks waiting for the browser's next pointer/key gesture after the
 /// autoplay policy held them back. One listener pair serves every playback.
 final Set<WebVideoPlayback> _blockedByGesture = <WebVideoPlayback>{};
@@ -85,8 +91,16 @@ class WebVideoPlayback implements RepointablePlayback {
   bool _parked = false;
   bool _disposed = false;
   bool _wantPlay = false;
-  bool _resumingBrowserPause = false;
-  int _browserPauseResumes = 0;
+  bool _playInFlight = false;
+  bool _loadingSource = false;
+  bool _recovering = false;
+  bool _heldByGestureLogged = false;
+  int _epoch = 0;
+  int _stallRecoveries = 0;
+  double? _lastProgressTime;
+  DateTime? _lastProgressAt;
+  Timer? _playbackWatch;
+  Timer? _playRetryTimer;
   double _volume = 1;
   Size _size = Size.zero;
   String? _activeError;
@@ -117,41 +131,202 @@ class WebVideoPlayback implements RepointablePlayback {
   void _onError(web.Event _) => _recordError();
 
   // The browser can pause a playing media element on its own when the Flutter
-  // platform view enters the document (the app started the source before the
-  // widget mounted), leaving the channel frozen on its first frame until the
-  // next programme. The app's own pause()/park() clear _wantPlay first, so a
-  // pause that arrives while playback is still wanted is the browser's and
-  // must be undone once the element is connected.
+  // platform view enters the document, and a detached element can lose its
+  // pending play() call (AbortError) when the view is removed and reinserted
+  // during a channel switch. The app's own pause()/park() clear _wantPlay first,
+  // so any pause while playback is still wanted belongs to the browser and must
+  // be undone. The watchdog below also checks the clock, so a pause that never
+  // reaches this listener is recovered too.
   void _onBrowserPause(web.Event _) {
     if (_disposed || _parked || !_wantPlay) return;
-    if (!_element.isConnected || _element.ended || _element.error != null) {
+    if (_recovering || _loadingSource) return;
+    if (_element.ended || _element.error != null || !_element.paused) return;
+    scheduleMicrotask(() {
+      if (_disposed || _parked || !_wantPlay) return;
+      if (_recovering || _loadingSource) return;
+      if (_element.ended || _element.error != null || !_element.paused) return;
+      unawaited(_ensurePlaying('the browser paused the element'));
+    });
+  }
+
+  Future<void> _ensurePlaying(String reason) async {
+    if (_disposed || _parked || !_wantPlay) return;
+    if (!_element.paused) return;
+    if (!_element.isConnected) {
+      _schedulePlayRetry(reason);
       return;
     }
-    if (!_element.paused || _resumingBrowserPause) return;
-    if (_browserPauseResumes >= 2) return;
-    _browserPauseResumes++;
-    _resumingBrowserPause = true;
-    scheduleMicrotask(() async {
-      try {
-        if (_disposed || _parked || !_wantPlay || _element.ended) return;
-        if (!_element.paused || _element.error != null) return;
-        await _element.play().toDart;
-        Log.debug(
-          'web',
-          'playback resumed after the browser paused the element',
-        );
-      } catch (e) {
-        if (_element.error != null) {
-          _recordError();
-        } else {
-          _blockedByGesture.add(this);
-          _installGestureRetry();
-          Log.debug('web', 'playback still held after a browser pause ($e)');
-        }
-      } finally {
-        _resumingBrowserPause = false;
+    await _requestPlay(reason);
+  }
+
+  Future<void> _requestPlay(
+    String reason, {
+    bool throwOnMediaError = false,
+  }) async {
+    if (_disposed || _parked || !_wantPlay) return;
+    if (_playInFlight) return;
+    _playInFlight = true;
+    try {
+      await _element.play().toDart;
+      if (_disposed || _parked || !_wantPlay) return;
+      _playRetryTimer?.cancel();
+      _playRetryTimer = null;
+      _blockedByGesture.remove(this);
+      _heldByGestureLogged = false;
+      if (reason != 'play') {
+        Log.debug('web', 'playback resumed after $reason');
       }
+    } catch (e) {
+      if (_element.error != null) {
+        _recordError();
+        if (throwOnMediaError) {
+          throw StateError('the browser video player failed: $_activeError');
+        }
+        return;
+      }
+      final text = '$e';
+      if (text.contains('NotAllowedError')) {
+        // A browser holds unmuted autoplay back until the first tap or key. Keep
+        // the source loaded and try again on the next gesture instead of treating
+        // the item as broken (the channel is parked on its last frame otherwise).
+        _blockedByGesture.add(this);
+        _installGestureRetry();
+        if (!_heldByGestureLogged) {
+          _heldByGestureLogged = true;
+          Log.info(
+            'web',
+            'the browser held playback until the next tap or key ($text)',
+          );
+        }
+      } else {
+        // The platform view can leave the document while play() is pending;
+        // Chrome rejects that request with AbortError. Retry by itself once the
+        // element is back instead of waiting for a gesture (the channel would
+        // stay frozen on its first frame until the next tap or key).
+        Log.debug('web', 'play was interrupted ($text); retrying');
+        _schedulePlayRetry(reason);
+      }
+    } finally {
+      _playInFlight = false;
+    }
+  }
+
+  void _schedulePlayRetry(String reason) {
+    if (_disposed || _parked || !_wantPlay) return;
+    if (_playRetryTimer != null) return;
+    final delay = _element.isConnected
+        ? const Duration(milliseconds: 100)
+        : const Duration(milliseconds: 200);
+    _playRetryTimer = Timer(delay, () {
+      _playRetryTimer = null;
+      if (_disposed || _parked || !_wantPlay) return;
+      if (_recovering || _loadingSource) return;
+      if (!_element.paused) return;
+      if (!_element.isConnected) {
+        _schedulePlayRetry(reason);
+        return;
+      }
+      unawaited(_requestPlay(reason));
     });
+  }
+
+  void _startPlaybackWatch() {
+    _stopPlaybackWatch();
+    _lastProgressTime = null;
+    _lastProgressAt = null;
+    _playbackWatch = Timer.periodic(
+      _playbackWatchInterval,
+      (_) => _checkPlayback(),
+    );
+  }
+
+  void _stopPlaybackWatch() {
+    _playbackWatch?.cancel();
+    _playbackWatch = null;
+    _playRetryTimer?.cancel();
+    _playRetryTimer = null;
+    _lastProgressTime = null;
+    _lastProgressAt = null;
+  }
+
+  void _checkPlayback() {
+    if (_disposed || _parked || !_wantPlay || !_ready) return;
+    if (_recovering || _loadingSource || _element.seeking) return;
+    if (_element.error != null) {
+      _recordError();
+      return;
+    }
+    if (_element.ended) return;
+    final now = DateTime.now();
+    if (_element.paused) {
+      _lastProgressTime = null;
+      _lastProgressAt = null;
+      unawaited(_ensurePlaying('the browser paused the element'));
+      return;
+    }
+    final position = _element.currentTime;
+    if (!position.isFinite) return;
+    if (_element.readyState < web.HTMLMediaElement.HAVE_FUTURE_DATA) {
+      // Buffering, not a stuck decoder: give the buffer a fresh window.
+      _lastProgressTime = position;
+      _lastProgressAt = now;
+      return;
+    }
+    final last = _lastProgressTime;
+    if (last == null || (position - last).abs() > 0.02) {
+      _lastProgressTime = position;
+      _lastProgressAt = now;
+      return;
+    }
+    final since = _lastProgressAt ?? now;
+    if (now.difference(since) < _playbackAdvanceBound) return;
+    unawaited(_recoverStalledPlayback(position));
+  }
+
+  Future<void> _recoverStalledPlayback(double position) async {
+    if (_disposed ||
+        _parked ||
+        !_wantPlay ||
+        !_ready ||
+        _recovering ||
+        _loadingSource) {
+      return;
+    }
+    _recovering = true;
+    final epoch = _epoch;
+    _stallRecoveries++;
+    Log.warn(
+      'web',
+      'the browser playback stopped advancing at '
+          '${position.toStringAsFixed(1)}s; reloading the source '
+          '(attempt $_stallRecoveries)',
+    );
+    try {
+      await _loadSource(_sourceUrl(), 'recover');
+      if (epoch != _epoch || _disposed || _parked || !_wantPlay) return;
+      final duration = _element.duration;
+      if (position.isFinite &&
+          position > 0 &&
+          duration.isFinite &&
+          duration > 0) {
+        _element.currentTime = math.min(
+          position,
+          math.max(0.0, duration - 0.05),
+        );
+      }
+      _lastProgressTime = null;
+      _lastProgressAt = null;
+      await _requestPlay('the stalled source was reloaded');
+    } catch (e) {
+      if (_element.error != null) {
+        _recordError();
+      } else {
+        Log.warn('web', 'could not reload the stalled browser playback: $e');
+        _schedulePlayRetry('the stalled source could not be reloaded');
+      }
+    } finally {
+      _recovering = false;
+    }
   }
 
   String get _hostLabel => _assetPath != null ? 'asset' : _uri.host;
@@ -262,14 +437,28 @@ class WebVideoPlayback implements RepointablePlayback {
   @override
   Future<void> open({String label = 'initialize', Duration? startAt}) async {
     if (_disposed) throw StateError('the browser playback is disposed');
+    _epoch++;
+    _stopPlaybackWatch();
+    _blockedByGesture.remove(this);
+    _heldByGestureLogged = false;
+    _stallRecoveries = 0;
     _parked = false;
     _wantPlay = false;
-    _browserPauseResumes = 0;
+    _recovering = false;
     _ready = false;
     _activeError = null;
     _reportedError = null;
     final url = _sourceUrl();
     if (url.isEmpty) throw StateError('the browser playback has no source');
+    _loadingSource = true;
+    try {
+      await _loadSource(url, label);
+    } finally {
+      _loadingSource = false;
+    }
+  }
+
+  Future<void> _loadSource(String url, String label) async {
     final settled = Completer<bool>(); // true = metadata, false = error
     final subscriptions = <StreamSubscription<web.Event>>[
       _element.onLoadedMetadata.listen((_) {
@@ -322,43 +511,25 @@ class WebVideoPlayback implements RepointablePlayback {
   Future<void> play() async {
     if (_disposed || _parked) return;
     _wantPlay = true;
-    _browserPauseResumes = 0;
-    try {
-      await _element.play().toDart;
-    } catch (e) {
-      if (_element.error != null) {
-        _recordError();
-        throw StateError('the browser video player failed: $_activeError');
-      }
-      // A browser holds unmuted autoplay back until the first tap or key. Keep
-      // the source loaded and try again on the next gesture instead of treating
-      // the item as broken (the channel is parked on its last frame otherwise).
-      _blockedByGesture.add(this);
-      _installGestureRetry();
-      Log.info(
-        'web',
-        'the browser held playback until the next tap or key ($e)',
-      );
-    }
+    _epoch++;
+    _stallRecoveries = 0;
+    _heldByGestureLogged = false;
+    _blockedByGesture.remove(this);
+    _startPlaybackWatch();
+    await _requestPlay('play', throwOnMediaError: true);
   }
 
   Future<void> _retryPlayAfterGesture() async {
     if (_disposed || !_wantPlay || _parked) return;
-    try {
-      await _element.play().toDart;
-    } catch (e) {
-      if (_element.error != null) {
-        _recordError();
-      } else {
-        _blockedByGesture.add(this);
-        Log.debug('web', 'playback still held by the browser ($e)');
-      }
-    }
+    await _ensurePlaying('the next tap or key');
   }
 
   @override
   Future<void> pause() async {
     _wantPlay = false;
+    _epoch++;
+    _stopPlaybackWatch();
+    _blockedByGesture.remove(this);
     if (_disposed) return;
     _element.pause();
   }
@@ -368,6 +539,8 @@ class WebVideoPlayback implements RepointablePlayback {
     if (_disposed || !_ready) return;
     final target = math.max(0, position.inMicroseconds) / 1000000.0;
     _element.currentTime = target;
+    _lastProgressTime = target;
+    _lastProgressAt = DateTime.now();
   }
 
   @override
@@ -432,7 +605,9 @@ class WebVideoPlayback implements RepointablePlayback {
   Future<void> park() async {
     if (_disposed) return;
     _wantPlay = false;
+    _epoch++;
     _parked = true;
+    _stopPlaybackWatch();
     _blockedByGesture.remove(this);
     try {
       _element.pause();
@@ -448,7 +623,9 @@ class WebVideoPlayback implements RepointablePlayback {
     _disposed = true;
     _parked = true;
     _wantPlay = false;
+    _epoch++;
     _liveElements--;
+    _stopPlaybackWatch();
     _blockedByGesture.remove(this);
     await _errorWatch?.cancel();
     _errorWatch = null;

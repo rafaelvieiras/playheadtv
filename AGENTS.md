@@ -746,8 +746,13 @@ issue #188. What to keep in mind when touching `client/`:
   and the rest to `StateError`; state reads live `currentTime`, `duration`,
   `buffered`, `videoWidth/videoHeight`, `ended`, `getVideoPlaybackQuality()`
   (dropped frames; audio underruns unknown); `tracks` is `MediaTracks.none`, so
-  the OSD hides the track buttons; unmuted autoplay held by the browser is
-  retried on the next pointer/key gesture. Browser capability answers come from
+  the OSD hides the track buttons; unmuted autoplay held by the browser
+  (`NotAllowedError`) is retried on the next pointer/key gesture, while a play
+  interrupted by the platform view leaving the document (`AbortError`) retries
+  by itself once the element is connected; a 500 ms watchdog resumes a paused
+  element and reloads the source when `currentTime` stops advancing with media
+  ready, so a visible frame is never treated as proof of playback. Browser
+  capability answers come from
   `lib/platform/web/media_capability_probe.dart` (`MediaCapabilityProbe`):
   `lib/platform/web/media_capability_format.dart` maps the catalog's ffprobe
   names (`h264`/`aac`/`mp4`, refusing `mkv`, AC3/EAC3/DTS, unknown or missing
