@@ -30,8 +30,11 @@ class Media3Engine implements VideoEngine {
   void register() {}
 
   @override
-  VideoPlayback createNetwork(Uri uri, {Uri? audioUri}) =>
-      Media3Playback(video: uri, audio: audioUri);
+  VideoPlayback createNetwork(
+    Uri uri, {
+    Uri? audioUri,
+    bool localTranscode = false,
+  }) => Media3Playback(video: uri, audio: audioUri);
 
   @override
   VideoPlayback createAsset(String assetPath) => Media3Playback(asset: assetPath);

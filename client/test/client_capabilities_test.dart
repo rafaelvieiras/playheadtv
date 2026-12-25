@@ -1,0 +1,137 @@
+import 'dart:convert';
+
+import 'package:client/media_source/playback_resolver.dart';
+import 'package:client/playhead_api.dart';
+import 'package:client/video/client_capabilities.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+
+void main() {
+  const caps = ClientCapabilities(
+    videoCodecs: ['h264', 'hevc', 'mpeg4'],
+    audioCodecs: ['aac', 'ac3'],
+    containers: ['mp4', 'mkv', 'avi'],
+    directVideoCodecs: ['h264'],
+    directAudioCodecs: ['aac'],
+    directContainers: ['mp4'],
+    localTranscode: true,
+  );
+
+  test('capability payload names codecs, containers and local transcode', () {
+    final json = caps.toJson();
+    expect(json['video_codecs'], ['h264', 'hevc', 'mpeg4']);
+    expect(json['audio_codecs'], ['aac', 'ac3']);
+    expect(json['containers'], ['mp4', 'mkv', 'avi']);
+    expect(json['local_transcode'], isTrue);
+  });
+
+  test('current capabilities on the VM report the platform decoder set', () {
+    final current = ClientCapabilities.current();
+    expect(current.videoCodecs, isNotEmpty);
+    expect(current.audioCodecs, isNotEmpty);
+    expect(current.containers, isNotEmpty);
+  });
+
+  test('Jellyfin resolver asks PlaybackInfo for a profile-matching transcode', () async {
+    final requests = <http.Request>[];
+    final client = MockClient((request) async {
+      requests.add(request);
+      if (request.url.path == '/Users') {
+        return http.Response(jsonEncode([{'Id': 'user-1', 'Name': 'admin'}]), 200);
+      }
+      if (request.url.path == '/Items/item-1/PlaybackInfo') {
+        return http.Response(
+          jsonEncode({
+            'MediaSources': [
+              {
+                'SupportsDirectPlay': false,
+                'TranscodingUrl': '/videos/item-1/stream.mp4?ApiKey=test&MediaSourceId=item-1',
+              },
+            ],
+          }),
+          200,
+        );
+      }
+      return http.Response('not found', 404);
+    });
+    final resolver = JellyfinPlaybackResolver(
+      baseUrl: 'http://jellyfin.example/',
+      apiKey: 'test',
+      client: client,
+    );
+
+    final uri = await resolver.transcodedStreamUri(
+      externalId: 'item-1',
+      startAt: const Duration(seconds: 42),
+      capabilities: caps,
+    );
+    expect(uri.toString(), startsWith('http://jellyfin.example/videos/item-1/stream.mp4?'));
+    expect(uri.queryParameters['ApiKey'], 'test');
+
+    expect(requests.map((r) => r.url.path), ['/Users', '/Items/item-1/PlaybackInfo']);
+    final play = requests.last;
+    expect(play.method, 'POST');
+    expect(play.headers['Authorization'], 'MediaBrowser Token="test"');
+    expect(play.url.queryParameters['UserId'], 'user-1');
+    expect(play.url.queryParameters['StartTimeTicks'], '${42 * 10000000}');
+    final body = jsonDecode(play.body) as Map<String, dynamic>;
+    expect(body['EnableDirectPlay'], isFalse);
+    expect(body['EnableDirectStream'], isFalse);
+    expect(body['EnableTranscoding'], isTrue);
+    final profile = body['DeviceProfile'] as Map<String, dynamic>;
+    final direct = (profile['DirectPlayProfiles'] as List).first as Map<String, dynamic>;
+    expect(direct['VideoCodec'], 'h264');
+    expect(direct['AudioCodec'], 'aac');
+    expect(direct['Container'], 'mp4');
+    final transcode = (profile['TranscodingProfiles'] as List).first as Map<String, dynamic>;
+    expect(transcode['VideoCodec'], 'h264');
+    expect(transcode['AudioCodec'], 'aac');
+    expect(transcode['Container'], 'mp4');
+    expect(transcode['Protocol'], 'http');
+  });
+
+  test('direct URL stays the media-server stream and other sources have no resolver', () {
+    final resolver = JellyfinPlaybackResolver(baseUrl: 'http://jf.example', apiKey: 'k');
+    expect(
+      resolver.directStreamUri('id-1').toString(),
+      'http://jf.example/Videos/id-1/stream?Static=true&ApiKey=k',
+    );
+    expect(
+      resolverForMediaSource(sourceType: 'plex', jellyfinUrl: 'http://jf', jellyfinApiKey: 'k'),
+      isNull,
+    );
+  });
+
+  test('EPG entries carry source transcode policy and client support across JSON', () {
+    final entry = EpgEntry.fromJson({
+      'id': 'e1',
+      'kind': 'program',
+      'catalog_item_id': 'ci1',
+      'start_at': 1000,
+      'end_at': 2000,
+      'source_type': 'jellyfin',
+      'transcode_fallback': true,
+      'transcode_user_choice': true,
+      'client_supports': false,
+    });
+    expect(entry.sourceType, 'jellyfin');
+    expect(entry.transcodeFallback, isTrue);
+    expect(entry.transcodeUserChoice, isTrue);
+    expect(entry.clientSupports, isFalse);
+    final round = EpgEntry.fromJson(entry.toJson());
+    expect(round.transcodeFallback, isTrue);
+    expect(round.transcodeUserChoice, isTrue);
+    expect(round.clientSupports, isFalse);
+    final clip = EpgClip.fromJson({
+      'id': 'c1',
+      'catalog_item_id': 'ci1',
+      'start_at': 1000,
+      'end_at': 2000,
+      'transcode_fallback': true,
+      'transcode_user_choice': true,
+    });
+    expect(clip.transcodeFallback, isTrue);
+    expect(EpgClip.fromJson(clip.toJson()).transcodeUserChoice, isTrue);
+  });
+}

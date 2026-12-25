@@ -75,6 +75,16 @@ type epgItem struct {
 	// older backend sends.
 	Watermark *domain.WatermarkRef `json:"watermark,omitempty"`
 
+	// Source playback policy (migration 0042): the media source type (for a
+	// future Plex/other adapter), whether the admin allows server-side
+	// transcode fallback, and whether this device may choose to use it.
+	SourceType          string `json:"source_type,omitempty"`
+	TranscodeFallback   bool   `json:"transcode_fallback,omitempty"`
+	TranscodeUserChoice bool   `json:"transcode_user_choice,omitempty"`
+	// ClientSupports is the server's answer for the reporting device's codec
+	// profile (nil when no device capabilities were reported).
+	ClientSupports *bool `json:"client_supports,omitempty"`
+
 	// Requires lists the plugins a client must have installed to play this
 	// entry; empty for an item from a source the core talks to directly.
 	Requires []pluginRequirement `json:"requires,omitempty"`
@@ -92,11 +102,15 @@ type epgTailClip struct {
 	DurationMs    *int64  `json:"duration_ms,omitempty"`
 	// Same meaning as on epgItem: what the clip's video file is, so a client
 	// can tell it cannot decode it before it opens it.
-	Width      *int64  `json:"width,omitempty"`
-	Height     *int64  `json:"height,omitempty"`
-	VideoCodec *string `json:"video_codec,omitempty"`
-	Container  *string `json:"container,omitempty"`
-	AudioCodec *string `json:"audio_codec,omitempty"`
+	Width               *int64  `json:"width,omitempty"`
+	Height              *int64  `json:"height,omitempty"`
+	VideoCodec          *string `json:"video_codec,omitempty"`
+	Container           *string `json:"container,omitempty"`
+	AudioCodec          *string `json:"audio_codec,omitempty"`
+	SourceType          string  `json:"source_type,omitempty"`
+	TranscodeFallback   bool    `json:"transcode_fallback,omitempty"`
+	TranscodeUserChoice bool    `json:"transcode_user_choice,omitempty"`
+	ClientSupports      *bool   `json:"client_supports,omitempty"`
 	// Requires lists the plugins this clip needs, same meaning as on epgItem.
 	Requires []pluginRequirement `json:"requires,omitempty"`
 }
@@ -144,7 +158,10 @@ type catalogBrief struct {
 	// PluginConfig is the source's own configuration for that plugin, verbatim.
 	// It travels with the entry because the client resolves playback itself: it
 	// is the only one that knows what to ask the plugin for.
-	PluginConfig *string
+	PluginConfig        *string
+	SourceType          string
+	TranscodeFallback   bool
+	TranscodeUserChoice bool
 	domain.CatalogMetadata
 }
 
@@ -191,7 +208,8 @@ func loadCatalogBriefs(ctx context.Context, db storage.DB, ids []string) (map[st
 				" ci.width, ci.height, ci.video_codec, ci.container,"+
 				" ci.audio_codec, ci.audio_channels, ci.bitrate,"+
 				" ci.overview, ci.content_rating, ci.community_rating, ci.genres, ci.production_year,"+
-				" ms.plugin_id, ms.plugin_min_version, ms.plugin_config_json AS plugin_config"+
+				" ms.plugin_id, ms.plugin_min_version, ms.plugin_config_json AS plugin_config,"+
+				" COALESCE(ms.type, '') AS source_type, COALESCE(ms.transcode_fallback, 0) AS transcode_fallback, COALESCE(ms.transcode_user_choice, 0) AS transcode_user_choice"+
 				" FROM catalog_item ci LEFT JOIN media_source ms ON ms.id = ci.media_source_id"+
 				" WHERE ci.tenant_id = ? AND ci.id IN ("+strings.TrimSuffix(strings.Repeat("?,", len(chunk)), ",")+")",
 			args...)
@@ -318,6 +336,7 @@ func buildEPGView(ctx context.Context, db storage.DB, entries []domain.EpgEntry,
 	if err != nil {
 		return nil, err
 	}
+	caps := loadDeviceCapabilities(ctx, db)
 
 	wms, err := newWatermarkResolver(ctx, db, entries)
 	if err != nil {
@@ -352,6 +371,13 @@ func buildEPGView(ctx context.Context, db storage.DB, entries []domain.EpgEntry,
 				clip.VideoCodec = b.VideoCodec
 				clip.Container = b.Container
 				clip.AudioCodec = blankToNil(b.AudioCodec)
+				clip.SourceType = b.SourceType
+				clip.TranscodeFallback = b.TranscodeFallback
+				clip.TranscodeUserChoice = b.TranscodeUserChoice
+				if caps != nil {
+					supported := caps.supportsItem(clip.CatalogItemID, b.VideoCodec, blankToNil(b.AudioCodec), b.Container)
+					clip.ClientSupports = &supported
+				}
 				clip.Requires = requirementFor(b)
 			}
 			if group == nil {
@@ -395,6 +421,13 @@ func buildEPGView(ctx context.Context, db storage.DB, entries []domain.EpgEntry,
 			item.CommunityRating = b.CommunityRating
 			item.ProductionYear = b.ProductionYear
 			item.Genres = blankToNil(b.Genres)
+			item.SourceType = b.SourceType
+			item.TranscodeFallback = b.TranscodeFallback
+			item.TranscodeUserChoice = b.TranscodeUserChoice
+			if caps != nil {
+				supported := caps.supportsItem(item.CatalogItemID, b.VideoCodec, blankToNil(b.AudioCodec), b.Container)
+				item.ClientSupports = &supported
+			}
 			item.Requires = requirementFor(b)
 		}
 		out = append(out, item)

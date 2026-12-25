@@ -13,6 +13,40 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ### Added
 
+- **Web codec support: local FFmpeg WASM transcoding fallback.** The web
+  client now ships a pinned `@ffmpeg/core` 0.13.0 (`tool/fetch_web_ffmpeg.sh`,
+  `web/ffmpeg/`) and falls back to transcoding items the browser cannot play
+  (HEVC/MKV, AC3/EAC3, AVI, ...) instead of refusing them. Under cross-origin
+  isolation a SharedArrayBuffer bridge lets the page fetch HTTP range requests
+  in the main thread and serve them to the FFmpeg worker, so HTTP media works
+  from an HTTPS page; Matroska windows are built from the original Info/Tracks
+  plus only the requested clusters (the active audio track is selected and
+  downmixed to stereo AAC). Fragmented MP4 windows are appended to a
+  MediaSource and the 500 ms playback watchdog still verifies progress. The
+  first fallback path was validated in production on HEVC/MKV and AVI items
+  with `currentTime` advancing and buffered ahead; the Caddy static route
+  needs `/ffmpeg/*` and `Cross-Origin-Opener-Policy: same-origin` /
+  `Cross-Origin-Embedder-Policy: credentialless`.
+- **Media-server transcode fallback policy (admin).** Migration `0042` adds
+  `media_source.transcode_fallback` and `transcode_user_choice`. The admin
+  media-source editor exposes both (the second only when the first is on, and
+  the API refuses user choice without fallback); an update that omits them
+  keeps the stored policy. Existing sources default to off.
+- **Client capabilities reported to the server and media server, abstractly.**
+  `ClientCapabilities` (`lib/video/client_capabilities.dart`) describes
+  video/audio codecs, containers, direct-play profile and local transcode;
+  devices report it with `PUT /client-capabilities` (stored on the device row),
+  and `GET /epg` annotates entries with `source_type`, the transcode policy
+  and `client_supports` computed for the reporting device. `PlaybackResolver`
+  (`lib/media_source/playback_resolver.dart`) is the source-adapter seam:
+  `JellyfinPlaybackResolver` asks `POST /Items/{id}/PlaybackInfo` with a
+  DeviceProfile built from those capabilities when fallback is allowed and the
+  item is unsupported, and resolves the returned transcoding URL; future
+  sources add a resolver instead of branching the player. Admin
+  `MediaSourceDialog` gains the two switches, and Settings shows the per-device
+  "Transcode unsupported formats" row only when a loaded source allows it.
+  Backend tests: `internal/api/client_capabilities_test.go`.
+
 - **Client: one-screen connect with account sign-in or pairing code.**
   `PairingPage` now offers **Sign in** (default on web, desktop and phone) and
   **Pairing code** (PIN/QR, default on television) on the same screen. Sign in
@@ -214,6 +248,22 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
   use an `AutofillGroup` plus `finishAutofillContext(shouldSave: true)`.
   Chrome test: `test/web_credentials_form_chrome_test.dart`; DOM verified in
   the deployed bundle.
+
+## [0.10.0] - 2026-12-25
+
+### Added
+
+- **Backend: media-source transcode fallback policy and client capability
+  reporting.** Migration `0042_transcode_capabilities.sql` adds
+  `media_source.transcode_fallback`, `media_source.transcode_user_choice` and
+  `device.capabilities_json`/`capabilities_updated_at`. `GET/PUT
+  /media-sources` carry the policy (user choice requires fallback; omitted
+  fields preserve the saved values); `PUT /client-capabilities` lets a device
+  token report its codec/container profile, item overrides and local-transcode
+  support; `GET /epg` enriches entries and tail clips with `source_type`, the
+  source policy and `client_supports` computed from that device profile.
+  Admin media-source editor exposes the switches; MCP media-source tools expose
+  them too. Tests: `internal/api/client_capabilities_test.go`.
 
 ## [0.9.1] - 2026-12-24
 

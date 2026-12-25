@@ -84,7 +84,11 @@ class ExoVideoEngine implements VideoEngine {
       : VideoViewType.textureView;
 
   @override
-  VideoPlayback createNetwork(Uri uri, {Uri? audioUri}) {
+  VideoPlayback createNetwork(
+    Uri uri, {
+    Uri? audioUri,
+    bool localTranscode = false,
+  }) {
     if (audioUri != null) {
       // Two addresses, one timeline: MergingMediaSource on the host side, which
       // a seek moves as one.

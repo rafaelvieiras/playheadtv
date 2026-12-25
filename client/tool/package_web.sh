@@ -50,6 +50,9 @@ if [ -n "${PLAYHEADTV_OFFICIAL_URL:-}" ]; then
 fi
 
 BUNDLE="$CLIENT_DIR/build/web"
+# The local FFmpeg WASM fallback ships its pinned core beside the worker in
+# web/ffmpeg; fetch it before the build copies web/ into build/web.
+"$CLIENT_DIR/tool/fetch_web_ffmpeg.sh" "$CLIENT_DIR/web/ffmpeg"
 if [ "${SKIP_BUILD:-0}" != 1 ]; then
     # --pwa-strategy=none is still accepted (hidden/deprecated) and keeps the
     # old-build cache out of the bundle; --no-web-resources-cdn bundles

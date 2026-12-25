@@ -121,14 +121,16 @@ type (
 	}
 
 	mediaSourceUpdateArgs struct {
-		ID               string         `json:"id" jsonschema:"the media source to replace"`
-		Type             string         `json:"type" jsonschema:"one of: jellyfin, plex, local_folder, plugin"`
-		Name             string         `json:"name" jsonschema:"display name"`
-		BaseURL          *string        `json:"base_url,omitempty" jsonschema:"server base URL; required unless type is local_folder or plugin"`
-		Credential       *string        `json:"credential,omitempty" jsonschema:"new API key/token, encrypted at rest; omitted keeps the stored one. Never returned by any tool"`
-		PluginID         *string        `json:"plugin_id,omitempty" jsonschema:"only for type plugin: the installed plugin that lists this source (see list_plugins)"`
-		PluginMinVersion *string        `json:"plugin_min_version,omitempty" jsonschema:"only for type plugin: oldest plugin version that can read plugin_config"`
-		PluginConfig     map[string]any `json:"plugin_config,omitempty" jsonschema:"only for type plugin: the plugin's own configuration, passed back to it verbatim. It is stored as plain text: never put a secret here"`
+		ID                  string         `json:"id" jsonschema:"the media source to replace"`
+		Type                string         `json:"type" jsonschema:"one of: jellyfin, plex, local_folder, plugin"`
+		Name                string         `json:"name" jsonschema:"display name"`
+		BaseURL             *string        `json:"base_url,omitempty" jsonschema:"server base URL; required unless type is local_folder or plugin"`
+		Credential          *string        `json:"credential,omitempty" jsonschema:"new API key/token, encrypted at rest; omitted keeps the stored one. Never returned by any tool"`
+		PluginID            *string        `json:"plugin_id,omitempty" jsonschema:"only for type plugin: the installed plugin that lists this source (see list_plugins)"`
+		PluginMinVersion    *string        `json:"plugin_min_version,omitempty" jsonschema:"only for type plugin: oldest plugin version that can read plugin_config"`
+		PluginConfig        map[string]any `json:"plugin_config,omitempty" jsonschema:"only for type plugin: the plugin's own configuration, passed back to it verbatim. It is stored as plain text: never put a secret here"`
+		TranscodeFallback   *bool          `json:"transcode_fallback,omitempty" jsonschema:"allow clients to request a transcoded stream from this source when they cannot decode an item"`
+		TranscodeUserChoice *bool          `json:"transcode_user_choice,omitempty" jsonschema:"let each device choose whether to use the transcode fallback; requires transcode_fallback"`
 	}
 	pluginInstallArgs struct {
 		ID      string `json:"id" jsonschema:"the plugin id, as listed by list_plugins"`

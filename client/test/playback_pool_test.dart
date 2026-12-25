@@ -137,7 +137,11 @@ class _CountingEngine implements VideoEngine {
   void register() {}
 
   @override
-  VideoPlayback createNetwork(Uri uri, {Uri? audioUri}) {
+  VideoPlayback createNetwork(
+    Uri uri, {
+    Uri? audioUri,
+    bool localTranscode = false,
+  }) {
     created++;
     return _playback(uri.toString());
   }
@@ -215,6 +219,7 @@ class _CountingPlayback extends _PlainPlayback implements RepointablePlayback {
     Uri? audioUri,
     String? assetPath,
     Size? frameSize,
+    bool localTranscode = false,
   }) async {
     source = (uri ?? Uri.parse(assetPath ?? '')).toString();
     _engine.repoints.add(source);

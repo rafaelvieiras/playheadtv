@@ -1269,6 +1269,24 @@ behind ports (rationale: `ARCHITECTURE.md` "Client platform ports").
       rows, debug overlay says process metrics are unavailable on the web;
       Chrome tests in `web_parity_chrome_test.dart` and `web_video_engine_chrome_test.dart`.
 
+## Codec support and transcode fallback (2026-12-25)
+
+- [x] Client capability abstraction (`ClientCapabilities`) reported to the
+      backend (`PUT /client-capabilities`); backend stores it on the device and
+      annotates `GET /epg` entries/clips with `client_supports`, `source_type`
+      and the per-source transcode policy.
+- [x] Web local FFmpeg WASM fallback: pinned `@ffmpeg/core` 0.13.0 fetched by
+      `client/tool/fetch_web_ffmpeg.sh`, Matroska range-window extraction,
+      SharedArrayBuffer range bridge for cross-origin isolated pages, MSE
+      fragmented MP4 append and playback watchdog integration.
+- [x] Admin per-media-source transcode fallback (`transcode_fallback`,
+      `transcode_user_choice`) with validation and UI switches; per-device
+      Settings toggle shown when the source allows user choice.
+- [x] Source-agnostic playback resolver seam; Jellyfin implementation calls
+      `PlaybackInfo` with a DeviceProfile built from the reported capabilities
+      and resolves `TranscodingUrl` when fallback is selected.
+- [ ] Plex resolver implementation (future; the seam is in place).
+
 ## Releases and deployment
 
 Design: `ARCHITECTURE.md` "Releases and updates"; procedures: `RELEASING.md` and

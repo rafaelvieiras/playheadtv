@@ -1,0 +1,733 @@
+// Page-side bridge for the FFmpeg WASM worker. Dart calls these globals through
+// dart:js_interop; each session owns one worker and executes jobs in order.
+//
+// A browser page served over HTTPS cannot let a worker read an HTTP media URL
+// (the worker request is blocked as mixed content even when the page itself can
+// read it). The page therefore fetches the Matroska byte ranges itself (HTTP
+// range requests), rebuilds a small self-contained MKV with the original
+// Info/Tracks plus the clusters of the requested time window, and hands those
+// bytes to the worker. Non-Matroska sources keep the worker's lazy-file path.
+(function () {
+  const script = document.currentScript;
+  const base = script && script.src
+    ? new URL('./', script.src).href
+    : new URL('ffmpeg/', document.baseURI).href;
+  const sessions = new Map();
+  let nextSession = 1;
+
+  function safeError(error) {
+    return String((error && (error.message || error)) || error)
+      .replace(/(ApiKey=)[^&\s"']+/gi, '$1<redacted>')
+      .replace(/(token=)[^&\s"']+/gi, '$1<redacted>')
+      .slice(0, 1200);
+  }
+
+  const EBML_ID = 0x1a45dfa3;
+  const SEGMENT_ID = 0x18538067;
+  const SEEK_HEAD_ID = 0x114d9b74;
+  const INFO_ID = 0x1549a966;
+  const TRACKS_ID = 0x1654ae6b;
+  const CLUSTER_ID = 0x1f43b675;
+  const CUES_ID = 0x1c53bb6b;
+  const SEEK_ID = 0x53ab;
+  const SEEK_POSITION_ID = 0x53ac;
+  const CUE_POINT_ID = 0xbb;
+  const CUE_TIME_ID = 0xb3;
+  const CUE_TRACK_POSITIONS_ID = 0xb7;
+  const CUE_CLUSTER_POSITION_ID = 0xf1;
+  const TRACK_ENTRY_ID = 0xae;
+  const TRACK_NUMBER_ID = 0xd7;
+  const TRACK_TYPE_ID = 0x83;
+  const CODEC_ID = 0x86;
+  const SIMPLE_BLOCK_ID = 0xa3;
+  const BLOCK_GROUP_ID = 0xa0;
+  const BLOCK_ID = 0xa1;
+
+  function settle(session, message) {
+    for (const pending of session.pending.values()) pending.resolve(message);
+    session.pending.clear();
+  }
+
+  function makeSession() {
+    const bridge =
+      globalThis.crossOriginIsolated === true &&
+      typeof SharedArrayBuffer !== 'undefined' &&
+      typeof Atomics !== 'undefined';
+    const session = {
+      id: nextSession++,
+      worker: null,
+      pending: new Map(),
+      nextRequest: 1,
+      queue: Promise.resolve(),
+      disposed: false,
+      indexes: new Map(),
+      bridge,
+      shared: bridge ? new SharedArrayBuffer(2 * 1024 * 1024) : null,
+      control: null,
+      bytes: null,
+    };
+    if (session.shared) {
+      session.control = new Int32Array(session.shared, 0, 8);
+      session.bytes = new Uint8Array(session.shared);
+    }
+    sessions.set(session.id, session);
+    return session.id;
+  }
+
+  async function handleBridgeXhr(session, request) {
+    let state = -1;
+    let meta = { status: 0, headers: {}, error: 'bridge disposed' };
+    let body = new Uint8Array(0);
+    try {
+      if (!session.disposed) {
+        const method = request.method || 'GET';
+        const headers = request.headers || {};
+        const response = await fetch(request.url, {
+          method,
+          headers,
+          cache: 'no-store',
+        });
+        const responseHeaders = {};
+        for (const name of [
+          'content-length',
+          'accept-ranges',
+          'content-encoding',
+          'content-range',
+          'content-type',
+        ]) {
+          const value = response.headers.get(name);
+          if (value !== null) responseHeaders[name] = value;
+        }
+        const buffer =
+          method === 'HEAD' ? new ArrayBuffer(0) : await response.arrayBuffer();
+        meta = { status: response.status, headers: responseHeaders };
+        body = new Uint8Array(buffer);
+        state = 1;
+      }
+    } catch (error) {
+      meta = {
+        status: 0,
+        headers: {},
+        error: safeError(error)
+          .replace(request.url || '\u0000', '<media>'),
+      };
+    }
+    const metaBytes = new TextEncoder().encode(JSON.stringify(meta));
+    const maxMeta = 4096 - 32;
+    const capacity = session.bytes.length - 4096;
+    const metaLength = Math.min(metaBytes.length, maxMeta);
+    const bodyLength = Math.min(body.length, capacity);
+    session.bytes.set(metaBytes.subarray(0, metaLength), 32);
+    session.bytes.set(body.subarray(0, bodyLength), 4096);
+    Atomics.store(session.control, 1, metaLength);
+    Atomics.store(session.control, 2, bodyLength);
+    Atomics.store(session.control, 3, meta.status || 0);
+    Atomics.store(session.control, 0, state);
+    Atomics.notify(session.control, 0);
+  }
+
+  function ensureWorker(session) {
+    if (session.worker) return;
+    const worker = new Worker(new URL('ffmpeg-worker.js', base), { type: 'module' });
+    worker.onmessage = (event) => {
+      const data = event.data;
+      if (!data) return;
+      if (data.type === 'xhr') {
+        handleBridgeXhr(session, data);
+        return;
+      }
+      const pending = session.pending.get(data.id);
+      if (!pending) return;
+      session.pending.delete(data.id);
+      pending.resolve(data);
+    };
+    worker.onerror = (event) => {
+      const message = event && event.message ? event.message : 'ffmpeg worker failed';
+      session.worker = null;
+      settle(session, {
+        ok: false,
+        rc: -1,
+        ms: 0,
+        bytes: 0,
+        error: message,
+        data: null,
+      });
+    };
+    session.worker = worker;
+    if (session.bridge) {
+      worker.postMessage({ type: 'init', shared: session.shared });
+    }
+  }
+
+  function readVint(bytes, pos, keepMarker) {
+    if (pos >= bytes.length) throw new Error('truncated EBML variable integer');
+    const first = bytes[pos];
+    if (first === 0) throw new Error('invalid EBML variable integer');
+    let length = 1;
+    let mask = 0x80;
+    while (length <= 8 && (first & mask) === 0) {
+      mask >>= 1;
+      length++;
+    }
+    if (length > 8 || pos + length > bytes.length) {
+      throw new Error('invalid EBML variable integer length');
+    }
+    let value = keepMarker ? first : first & (mask - 1);
+    for (let i = 1; i < length; i++) {
+      value = value * 256 + bytes[pos + i];
+    }
+    return { value, length };
+  }
+
+  function readElement(bytes, pos) {
+    const id = readVint(bytes, pos, true);
+    const size = readVint(bytes, pos + id.length, false);
+    return {
+      id: id.value,
+      idLength: id.length,
+      size: size.value,
+      sizeLength: size.length,
+      start: pos,
+      dataStart: pos + id.length + size.length,
+      dataEnd: pos + id.length + size.length + size.value,
+    };
+  }
+
+  function readUint(bytes, start, end) {
+    let value = 0;
+    for (let i = start; i < end; i++) value = value * 256 + bytes[i];
+    return value;
+  }
+
+  function toHex(bytes, start, end) {
+    let out = '';
+    for (let i = start; i < end; i++) {
+      out += bytes[i].toString(16).padStart(2, '0');
+    }
+    return out;
+  }
+
+  function encodeEbmlSize(value) {
+    // Always use an 8-byte VINT so any payload size fits.
+    const out = new Uint8Array(8);
+    out[0] = 0x01;
+    let n = value;
+    for (let i = 7; i >= 1; i--) {
+      out[i] = n % 256;
+      n = Math.floor(n / 256);
+    }
+    return out;
+  }
+
+  function parseSeekHead(bytes, element) {
+    const positions = new Map();
+    let pos = element.dataStart;
+    while (pos < element.dataEnd && pos + 2 <= bytes.length) {
+      let child;
+      try {
+        child = readElement(bytes, pos);
+      } catch (_) {
+        break;
+      }
+      if (child.id === 0x4dbb) {
+        let seekId = '';
+        let seekPos = null;
+        let q = child.dataStart;
+        while (q < child.dataEnd && q + 2 <= bytes.length) {
+          let field;
+          try {
+            field = readElement(bytes, q);
+          } catch (_) {
+            break;
+          }
+          if (field.dataEnd > bytes.length) break;
+          if (field.id === SEEK_ID) {
+            seekId = toHex(bytes, field.dataStart, field.dataEnd);
+          } else if (field.id === SEEK_POSITION_ID) {
+            seekPos = readUint(bytes, field.dataStart, field.dataEnd);
+          }
+          q = field.dataEnd;
+        }
+        if (seekId && seekPos !== null) positions.set(seekId, seekPos);
+      }
+      if (child.size <= 0 || child.dataEnd > bytes.length) break;
+      pos = child.dataEnd;
+    }
+    return positions;
+  }
+
+  function parseCues(bytes, dataStart, dataEnd) {
+    const points = [];
+    let pos = dataStart;
+    while (pos < dataEnd && pos + 2 <= bytes.length) {
+      let cue;
+      try {
+        cue = readElement(bytes, pos);
+      } catch (_) {
+        break;
+      }
+      if (cue.id === CUE_POINT_ID) {
+        let time = null;
+        let clusterPos = null;
+        let q = cue.dataStart;
+        const end = Math.min(cue.dataEnd, bytes.length);
+        while (q < end && q + 2 <= bytes.length) {
+          let field;
+          try {
+            field = readElement(bytes, q);
+          } catch (_) {
+            break;
+          }
+          if (field.dataEnd > bytes.length) break;
+          if (field.id === CUE_TIME_ID) {
+            time = readUint(bytes, field.dataStart, field.dataEnd);
+          } else if (field.id === CUE_TRACK_POSITIONS_ID) {
+            let r = field.dataStart;
+            const rend = Math.min(field.dataEnd, bytes.length);
+            while (r < rend && r + 2 <= bytes.length) {
+              let tr;
+              try {
+                tr = readElement(bytes, r);
+              } catch (_) {
+                break;
+              }
+              if (tr.dataEnd > bytes.length) break;
+              if (tr.id === CUE_CLUSTER_POSITION_ID) {
+                clusterPos = readUint(bytes, tr.dataStart, tr.dataEnd);
+                break;
+              }
+              r = tr.dataEnd;
+            }
+          }
+          q = field.dataEnd;
+        }
+        if (time !== null && clusterPos !== null) points.push({ time, pos: clusterPos });
+      }
+      if (cue.size <= 0 || cue.dataEnd > bytes.length) break;
+      pos = cue.dataEnd;
+    }
+    points.sort((a, b) => a.time - b.time || a.pos - b.pos);
+    const deduped = [];
+    for (const point of points) {
+      if (deduped.length && deduped[deduped.length - 1].time === point.time) continue;
+      deduped.push(point);
+    }
+    return deduped;
+  }
+
+  function parseTracks(tracksRaw) {
+    const audioTracks = [];
+    let videoCodec = '';
+    try {
+      const element = readElement(tracksRaw, 0);
+      let pos = element.dataStart;
+      while (pos < element.dataEnd && pos + 2 <= tracksRaw.length) {
+        let entry;
+        try {
+          entry = readElement(tracksRaw, pos);
+        } catch (_) {
+          break;
+        }
+        if (entry.id === TRACK_ENTRY_ID) {
+          let number = null;
+          let type = null;
+          let codec = '';
+          let q = entry.dataStart;
+          const end = Math.min(entry.dataEnd, tracksRaw.length);
+          while (q < end && q + 2 <= tracksRaw.length) {
+            let field;
+            try {
+              field = readElement(tracksRaw, q);
+            } catch (_) {
+              break;
+            }
+            if (field.dataEnd > tracksRaw.length) break;
+            if (field.id === TRACK_NUMBER_ID) {
+              number = readUint(tracksRaw, field.dataStart, field.dataEnd);
+            } else if (field.id === TRACK_TYPE_ID) {
+              type = readUint(tracksRaw, field.dataStart, field.dataEnd);
+            } else if (field.id === CODEC_ID) {
+              codec = '';
+              for (let i = field.dataStart; i < field.dataEnd; i++) {
+                codec += String.fromCharCode(tracksRaw[i]);
+              }
+            }
+            q = field.dataEnd;
+          }
+          if (type === 2 && number !== null) audioTracks.push(number);
+          if (type === 1 && codec) videoCodec = codec;
+        }
+        if (entry.size <= 0 || entry.dataEnd > tracksRaw.length) break;
+        pos = entry.dataEnd;
+      }
+    } catch (_) {
+      // Leave empty: the worker maps the default audio stream.
+    }
+    return { audioTracks, videoCodec };
+  }
+
+  function scanClusterTracks(bytes) {
+    const counts = new Map();
+    const visitBlock = (element) => {
+      try {
+        const track = readVint(bytes, element.dataStart, false).value;
+        counts.set(track, (counts.get(track) || 0) + 1);
+      } catch (_) {}
+    };
+    const visitClusterChildren = (start, end, insideBlockGroup) => {
+      let pos = start;
+      const limit = Math.min(end, bytes.length);
+      while (pos < limit && pos + 2 <= bytes.length) {
+        let child;
+        try {
+          child = readElement(bytes, pos);
+        } catch (_) {
+          break;
+        }
+        if (child.dataEnd > bytes.length) break;
+        if (child.id === SIMPLE_BLOCK_ID || child.id === BLOCK_ID) {
+          visitBlock(child);
+        } else if (!insideBlockGroup && child.id === BLOCK_GROUP_ID) {
+          visitClusterChildren(child.dataStart, child.dataEnd, true);
+        }
+        if (child.size <= 0 && child.id !== SIMPLE_BLOCK_ID && child.id !== BLOCK_ID) {
+          pos = child.dataStart;
+        } else {
+          pos = child.dataEnd;
+        }
+      }
+    };
+    let pos = 0;
+    while (pos + 2 <= bytes.length) {
+      let top;
+      try {
+        top = readElement(bytes, pos);
+      } catch (_) {
+        break;
+      }
+      if (top.dataEnd > bytes.length) break;
+      if (top.id === CLUSTER_ID) {
+        visitClusterChildren(top.dataStart, top.dataEnd, false);
+      }
+      if (top.size <= 0) break;
+      pos = top.dataEnd;
+    }
+    return counts;
+  }
+
+  async function fetchRange(url, start, end) {
+    const headers = {};
+    if (start !== undefined) headers.Range = `bytes=${start}-${end !== undefined ? end : ''}`;
+    const response = await fetch(url, { headers, cache: 'no-store' });
+    if (response.status !== 200 && response.status !== 206) {
+      throw new Error(`range request failed (${response.status})`);
+    }
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    let total = null;
+    const contentRange = response.headers.get('Content-Range');
+    if (contentRange) {
+      const slash = contentRange.lastIndexOf('/');
+      if (slash >= 0) {
+        const parsed = Number(contentRange.slice(slash + 1));
+        if (Number.isFinite(parsed)) total = parsed;
+      }
+    }
+    return { bytes, total };
+  }
+
+  async function loadMkvIndex(session, url) {
+    const cached = session.indexes.get(url);
+    if (cached) return cached;
+    const head = await fetchRange(url, 0, 4 * 1024 * 1024 - 1);
+    const bytes = head.bytes;
+    if (bytes.length < 16 || readUint(bytes, 0, 4) !== EBML_ID) return null;
+    const total = head.total !== null ? head.total : bytes.length;
+    let ebml;
+    try {
+      ebml = readElement(bytes, 0);
+    } catch (_) {
+      return null;
+    }
+    if (ebml.id !== EBML_ID || ebml.dataEnd > bytes.length) return null;
+    const segmentStart = ebml.dataEnd;
+    if (segmentStart + 4 > bytes.length) return null;
+    let segment;
+    try {
+      segment = readElement(bytes, segmentStart);
+    } catch (_) {
+      return null;
+    }
+    if (segment.id !== SEGMENT_ID) return null;
+    const segmentDataStart = segment.dataStart;
+
+    let infoRaw = null;
+    let tracksRaw = null;
+    const seekPositions = new Map();
+    let pos = segmentDataStart;
+    while (pos + 2 <= bytes.length) {
+      let child;
+      try {
+        child = readElement(bytes, pos);
+      } catch (_) {
+        break;
+      }
+      if (child.id === CLUSTER_ID) break;
+      if (child.size <= 0 || child.dataEnd > bytes.length) break;
+      if (child.id === INFO_ID) infoRaw = bytes.slice(child.start, child.dataEnd);
+      if (child.id === TRACKS_ID) tracksRaw = bytes.slice(child.start, child.dataEnd);
+      if (child.id === SEEK_HEAD_ID) {
+        for (const [key, value] of parseSeekHead(bytes, child)) {
+          seekPositions.set(key, value);
+        }
+      }
+      pos = child.dataEnd;
+    }
+    if (!infoRaw || !tracksRaw) {
+      throw new Error('Matroska header does not contain Info and Tracks');
+    }
+
+    let cuesBytes = null;
+    let cuesStart = null;
+    const cuesKey = CUES_ID.toString(16);
+    if (seekPositions.has(cuesKey)) {
+      cuesStart = segmentDataStart + seekPositions.get(cuesKey);
+      const firstChunk = await fetchRange(url, cuesStart, Math.min(total, cuesStart + 1024 * 1024) - 1);
+      cuesBytes = firstChunk.bytes;
+      const cueElement = readElement(cuesBytes, 0);
+      if (cueElement.id !== CUES_ID) throw new Error('Matroska Cues not at its SeekHead position');
+      if (cueElement.dataEnd > cuesBytes.length && cuesStart + cueElement.dataEnd <= total) {
+        const full = await fetchRange(url, cuesStart, Math.min(total, cuesStart + cueElement.dataEnd) - 1);
+        cuesBytes = full.bytes;
+      }
+    } else if (total <= 16 * 1024 * 1024) {
+      const full = await fetchRange(url, 0, total - 1);
+      const index = full.bytes.lastIndexOf
+        ? full.bytes.lastIndexOf(0x1c)
+        : -1;
+      if (index >= 0) {
+        for (let i = full.bytes.length - 4; i >= 0; i--) {
+          if (
+            full.bytes[i] === 0x1c &&
+            full.bytes[i + 1] === 0x53 &&
+            full.bytes[i + 2] === 0xbb &&
+            full.bytes[i + 3] === 0x6b
+          ) {
+            const el = readElement(full.bytes, i);
+            if (el.id === CUES_ID && el.dataEnd <= full.bytes.length) {
+              cuesBytes = full.bytes;
+              cuesStart = i;
+              break;
+            }
+          }
+        }
+      }
+    }
+    if (!cuesBytes) throw new Error('Matroska Cues not found');
+    const cuesElement = readElement(cuesBytes, 0);
+    const cues = parseCues(cuesBytes, cuesElement.dataStart, Math.min(cuesElement.dataEnd, cuesBytes.length));
+    if (!cues.length) throw new Error('Matroska Cues are empty');
+
+    const parsedTracks = parseTracks(tracksRaw);
+    const index = {
+      total,
+      segmentId: bytes.slice(segmentStart, segmentStart + 4),
+      segmentDataStart,
+      ebmlHeader: bytes.slice(0, segmentStart),
+      infoRaw,
+      tracksRaw,
+      cues,
+      audioTracks: parsedTracks.audioTracks,
+      videoCodec: parsedTracks.videoCodec,
+    };
+    session.indexes.set(url, index);
+    return index;
+  }
+
+  function buildMkvWindow(index, startSeconds, durationSeconds) {
+    const targetMs = Math.max(0, startSeconds * 1000);
+    const endMs = targetMs + Math.max(0.5, durationSeconds) * 1000;
+    // Copying H.264 from Matroska was measured slower to start than it looks
+    // (one 1080p50 stream is rejected by the browser decoder once cut), so the
+    // worker always re-encodes to a known browser-safe H.264 profile.
+    const copyVideo = false;
+    let startCue = index.cues[0];
+    for (const cue of index.cues) {
+      if (cue.time <= targetMs) startCue = cue;
+      else break;
+    }
+    let endCue = null;
+    for (const cue of index.cues) {
+      if (cue.time >= endMs) {
+        endCue = cue;
+        break;
+      }
+    }
+    const startOffset = index.segmentDataStart + startCue.pos;
+    let endOffset = endCue ? index.segmentDataStart + endCue.pos : index.total;
+    if (endOffset <= startOffset) endOffset = index.total;
+    if (endOffset > index.total) endOffset = index.total;
+    const payloadSize = index.infoRaw.length + index.tracksRaw.length + (endOffset - startOffset);
+    const header = new Uint8Array(
+      index.ebmlHeader.length +
+        4 +
+        8 +
+        index.infoRaw.length +
+        index.tracksRaw.length,
+    );
+    let p = 0;
+    header.set(index.ebmlHeader, p);
+    p += index.ebmlHeader.length;
+    header.set(index.segmentId, p);
+    p += 4;
+    header.set(encodeEbmlSize(payloadSize), p);
+    p += 8;
+    header.set(index.infoRaw, p);
+    p += index.infoRaw.length;
+    header.set(index.tracksRaw, p);
+    const timelineStart = copyVideo ? startCue.time / 1000 : startSeconds;
+    const timelineEnd = copyVideo
+      ? endCue
+        ? endCue.time / 1000
+        : startCue.time / 1000 + Math.max(0.5, durationSeconds)
+      : startSeconds + Math.max(0.5, durationSeconds);
+    return {
+      header,
+      startOffset,
+      endOffset,
+      seek: copyVideo ? 0 : Math.max(0, startSeconds - startCue.time / 1000),
+      copyVideo,
+      timelineStart,
+      timelineEnd,
+    };
+  }
+
+  async function prepareJob(session, url, start, duration) {
+    const index = await loadMkvIndex(session, url);
+    if (!index) return null;
+    const windowInfo = buildMkvWindow(index, start, duration);
+    const range = await fetchRange(url, windowInfo.startOffset, windowInfo.endOffset - 1);
+    let audioIndex = null;
+    if (index.audioTracks.length > 0) {
+      const counts = scanClusterTracks(range.bytes);
+      for (let i = 0; i < index.audioTracks.length; i++) {
+        if ((counts.get(index.audioTracks[i]) || 0) > 0) {
+          audioIndex = i;
+          break;
+        }
+      }
+    }
+    return {
+      parts: [windowInfo.header, range.bytes],
+      seek: windowInfo.seek,
+      audioIndex,
+      copyVideo: windowInfo.copyVideo,
+      timelineStart: windowInfo.timelineStart,
+      timelineEnd: windowInfo.timelineEnd,
+    };
+  }
+
+  async function run(session, url, start, duration) {
+    if (session.disposed) {
+      return { ok: false, rc: -1, ms: 0, bytes: 0, error: 'disposed', data: null };
+    }
+    let prepared = null;
+    let prepareError = null;
+    try {
+      prepared = await prepareJob(session, url, start, duration);
+    } catch (error) {
+      prepareError = safeError(error);
+    }
+    if (session.disposed) {
+      return { ok: false, rc: -1, ms: 0, bytes: 0, error: 'disposed', data: null };
+    }
+    if (prepareError && !prepared && !session.bridge) {
+      return { ok: false, rc: -1, ms: 0, bytes: 0, error: prepareError, data: null };
+    }
+    ensureWorker(session);
+    const id = session.nextRequest++;
+    return await new Promise((resolve) => {
+      session.pending.set(id, {
+        resolve: (result) => {
+          if (result && !result.ok && result.error) {
+            result.error = safeError(result.error);
+          }
+          resolve(result);
+        },
+      });
+      try {
+        if (prepared) {
+          const parts = prepared.parts;
+          session.worker.postMessage(
+            {
+              id,
+              type: 'transcode',
+              parts,
+              seek: prepared.seek,
+              duration,
+              audioIndex: prepared.audioIndex,
+              copyVideo: prepared.copyVideo,
+              timelineStart: prepared.timelineStart,
+              timelineEnd: prepared.timelineEnd,
+            },
+            parts.map((part) => part.buffer),
+          );
+        } else {
+          session.worker.postMessage({
+            id,
+            type: 'transcode',
+            url,
+            start,
+            duration,
+          });
+        }
+      } catch (error) {
+        session.pending.delete(id);
+        resolve({ ok: false, rc: -1, ms: 0, bytes: 0, error: safeError(error), data: null });
+      }
+    });
+  }
+
+  window.playheadFfmpegCreate = function () {
+    return makeSession();
+  };
+
+  window.playheadFfmpegTranscode = function (id, url, start, duration) {
+    const session = sessions.get(id);
+    if (!session || session.disposed) {
+      return Promise.resolve({
+        ok: false,
+        rc: -1,
+        ms: 0,
+        bytes: 0,
+        error: 'disposed',
+        data: null,
+      });
+    }
+    const job = session.queue.then(() =>
+      run(session, url, Number(start) || 0, Number(duration) || 3),
+    );
+    session.queue = job.catch(() => {});
+    return job;
+  };
+
+  window.playheadFfmpegDispose = function (id) {
+    const session = sessions.get(id);
+    if (!session) return;
+    session.disposed = true;
+    sessions.delete(id);
+    if (session.worker) {
+      try { session.worker.terminate(); } catch (_) {}
+      session.worker = null;
+    }
+    settle(session, {
+      ok: false,
+      rc: -1,
+      ms: 0,
+      bytes: 0,
+      error: 'disposed',
+      data: null,
+    });
+  };
+
+  window.playheadFfmpegAvailable = true;
+})();

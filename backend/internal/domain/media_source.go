@@ -40,6 +40,13 @@ type MediaSource struct {
 	CredentialCipher []byte   `json:"-"`
 	SyncMode         SyncMode `json:"sync_mode"`
 
+	// Transcode fallback policy (migration 0042). When enabled, a playback
+	// client that cannot decode an item may request a transcoded stream from
+	// this source. TranscodeUserChoice lets the device turn that fallback off
+	// or on for itself; when false the admin's rule is final.
+	TranscodeFallback   bool `json:"transcode_fallback"`
+	TranscodeUserChoice bool `json:"transcode_user_choice"`
+
 	// Plugin fields, set only when Type is SourcePlugin (docs/PLUGINS.md).
 	// PluginConfigJSON is the plugin's own configuration, stored as opaque
 	// JSON text and handed back to the plugin verbatim as `config`; it is

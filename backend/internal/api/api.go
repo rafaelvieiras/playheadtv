@@ -47,6 +47,7 @@ func Register(mux Router, db storage.DB, mat *materializer.Materializer, sync *p
 	registerWatermarks(mux, db)
 	registerEPG(mux, db, mat)
 	registerStreamPreferences(mux, db)
+	registerClientCapabilities(mux, db)
 }
 
 // Router is the slice of *http.ServeMux the register functions use. Taking an

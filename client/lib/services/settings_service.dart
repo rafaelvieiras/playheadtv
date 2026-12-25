@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../channel_switch.dart';
@@ -50,6 +51,7 @@ class SettingsService implements UpdateNoticeStore {
   static const _legacyUiScaleKey = 'ui_scale_override';
   static const _preloadLeadKey = 'preload_lead_seconds';
   static const _dimLevelKey = 'dim_level_percent';
+  static const _transcodeUnsupportedKey = 'transcode_unsupported';
   static const _dimActiveKey = 'dim_active';
   static const _epgThumbnailKey = 'epg_thumbnail';
   static const _clockAlwaysVisibleKey = 'clock_always_visible';
@@ -306,6 +308,12 @@ class SettingsService implements UpdateNoticeStore {
 
   Future<void> setDimActive(bool active) => _prefs.setBool(_dimActiveKey, active);
 
+  /// Per-device choice for media-server transcode fallback, only honoured
+  /// when the source's admin enabled the user choice. Default on: an admin who
+  /// allows fallback expects it to work until the viewer opts out.
+  bool get transcodeUnsupported => _prefs.getBool(_transcodeUnsupportedKey) ?? true;
+  Future<void> setTranscodeUnsupported(bool enabled) => _prefs.setBool(_transcodeUnsupportedKey, enabled);
+
   /// The connection settings typed into the setup screen (empty until then).
   /// They rank below the config file and a build's --dart-define.
   ConnectionSettings get connection => ConnectionSettings.fromStored({
@@ -411,3 +419,7 @@ class SettingsService implements UpdateNoticeStore {
   Future<void> setSubtitleTrackOverride(String channelId, int trackIndex) =>
       _prefs.setInt('$_subtitleTrackOverridePrefix$channelId', trackIndex);
 }
+
+/// Whether any loaded source allows this device to choose transcode fallback.
+/// Updated from the guide; the Settings row is shown only when true.
+final ValueNotifier<bool> transcodeChoiceAvailable = ValueNotifier<bool>(false);

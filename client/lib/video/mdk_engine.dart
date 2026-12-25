@@ -33,8 +33,11 @@ class MdkEngine implements VideoEngine {
       FvpVideoEngine().register();
 
   @override
-  VideoPlayback createNetwork(Uri uri, {Uri? audioUri}) =>
-      MdkPlayback.network(uri, audioUri);
+  VideoPlayback createNetwork(
+    Uri uri, {
+    Uri? audioUri,
+    bool localTranscode = false,
+  }) => MdkPlayback.network(uri, audioUri);
 
   @override
   VideoPlayback createAsset(String assetPath) => MdkPlayback.asset(assetPath);

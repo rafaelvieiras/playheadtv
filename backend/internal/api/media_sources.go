@@ -28,7 +28,7 @@ func registerMediaSources(mux Router, db storage.DB, mat *materializer.Materiali
 	mux.HandleFunc("POST /media-sources/{id}/pull-sync", pullSyncHandler(db, sync))
 }
 
-const mediaSourceColumns = "id, tenant_id, type, name, base_url, credential_cipher, sync_mode, plugin_id, plugin_min_version, plugin_config_json, last_probe_at, last_probe_ok, last_synced_at, last_sync_started_at, last_sync_error, last_full_sync_at, created_at, updated_at"
+const mediaSourceColumns = "id, tenant_id, type, name, base_url, credential_cipher, sync_mode, transcode_fallback, transcode_user_choice, plugin_id, plugin_min_version, plugin_config_json, last_probe_at, last_probe_ok, last_synced_at, last_sync_started_at, last_sync_error, last_full_sync_at, created_at, updated_at"
 
 // probeClient is a short-timeout HTTP client for the real registration
 // probe; tests inject their own client/base URL instead of relying on it.
@@ -62,6 +62,11 @@ type mediaSourceRequest struct {
 	Name       string  `json:"name"`
 	BaseURL    *string `json:"base_url"`
 	Credential *string `json:"credential"`
+
+	// Transcode fallback policy (migration 0042). Pointers so an older client
+	// that omits them on PUT keeps the existing policy instead of clearing it.
+	TranscodeFallback   *bool `json:"transcode_fallback"`
+	TranscodeUserChoice *bool `json:"transcode_user_choice"`
 
 	// Plugin fields, valid only for type "plugin" (docs/PLUGINS.md). Config is
 	// opaque JSON the plugin itself interprets and receives back verbatim; it
@@ -103,6 +108,21 @@ func pluginColumns(req mediaSourceRequest) (id, minVersion, config *string, err 
 	return req.PluginID, minVersion, config, nil
 }
 
+func transcodePolicy(req mediaSourceRequest, current domain.MediaSource) (fallback, userChoice bool, err error) {
+	fallback = current.TranscodeFallback
+	userChoice = current.TranscodeUserChoice
+	if req.TranscodeFallback != nil {
+		fallback = *req.TranscodeFallback
+	}
+	if req.TranscodeUserChoice != nil {
+		userChoice = *req.TranscodeUserChoice
+	}
+	if userChoice && !fallback {
+		return false, false, errors.New("transcode_user_choice requires transcode_fallback")
+	}
+	return fallback, userChoice, nil
+}
+
 func fetchMediaSource(db storage.DB, r *http.Request, id string) (domain.MediaSource, error) {
 	var ms domain.MediaSource
 	err := db.Query(r.Context(), &ms,
@@ -140,20 +160,27 @@ func createMediaSource(db storage.DB, sync *pullsync.Syncer, encKey [32]byte) ht
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
+		transcodeFallback, transcodeUserChoice, err := transcodePolicy(req, domain.MediaSource{})
+		if err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
 
 		now := time.Now().UnixMilli()
 		ms := domain.MediaSource{
-			ID:               uuid.NewString(),
-			TenantID:         DefaultTenantID,
-			Type:             domain.SourceType(req.Type),
-			Name:             req.Name,
-			BaseURL:          req.BaseURL,
-			SyncMode:         domain.SyncPush,
-			PluginID:         pluginID,
-			PluginMinVersion: pluginMinVersion,
-			PluginConfigJSON: pluginConfig,
-			CreatedAt:        now,
-			UpdatedAt:        now,
+			ID:                  uuid.NewString(),
+			TenantID:            DefaultTenantID,
+			Type:                domain.SourceType(req.Type),
+			Name:                req.Name,
+			BaseURL:             req.BaseURL,
+			SyncMode:            domain.SyncPush,
+			TranscodeFallback:   transcodeFallback,
+			TranscodeUserChoice: transcodeUserChoice,
+			PluginID:            pluginID,
+			PluginMinVersion:    pluginMinVersion,
+			PluginConfigJSON:    pluginConfig,
+			CreatedAt:           now,
+			UpdatedAt:           now,
 		}
 		if req.Credential != nil {
 			sealed, err := crypto.Encrypt(encKey, []byte(*req.Credential))
@@ -184,9 +211,11 @@ func createMediaSource(db storage.DB, sync *pullsync.Syncer, encKey [32]byte) ht
 
 		err = db.Exec(r.Context(),
 			`INSERT INTO media_source (id, tenant_id, type, name, base_url, credential_cipher, sync_mode,
+			  transcode_fallback, transcode_user_choice,
 			  plugin_id, plugin_min_version, plugin_config_json, last_probe_at, last_probe_ok, last_synced_at, created_at, updated_at)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			ms.ID, ms.TenantID, string(ms.Type), ms.Name, ms.BaseURL, ms.CredentialCipher, string(ms.SyncMode),
+			ms.TranscodeFallback, ms.TranscodeUserChoice,
 			ms.PluginID, ms.PluginMinVersion, ms.PluginConfigJSON,
 			ms.LastProbeAt, ms.LastProbeOK, ms.LastSyncedAt, ms.CreatedAt, ms.UpdatedAt,
 		)
@@ -265,24 +294,31 @@ func updateMediaSource(db storage.DB, sync *pullsync.Syncer, encKey [32]byte) ht
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
+		transcodeFallback, transcodeUserChoice, err := transcodePolicy(req, existing)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
 
 		now := time.Now().UnixMilli()
 		ms := domain.MediaSource{
-			ID:               id,
-			TenantID:         DefaultTenantID,
-			Type:             domain.SourceType(req.Type),
-			Name:             req.Name,
-			BaseURL:          req.BaseURL,
-			CredentialCipher: existing.CredentialCipher,
-			SyncMode:         existing.SyncMode,
-			PluginID:         pluginID,
-			PluginMinVersion: pluginMinVersion,
-			PluginConfigJSON: pluginConfig,
-			LastProbeAt:      existing.LastProbeAt,
-			LastProbeOK:      existing.LastProbeOK,
-			LastSyncedAt:     existing.LastSyncedAt,
-			CreatedAt:        existing.CreatedAt,
-			UpdatedAt:        now,
+			ID:                  id,
+			TenantID:            DefaultTenantID,
+			Type:                domain.SourceType(req.Type),
+			Name:                req.Name,
+			BaseURL:             req.BaseURL,
+			CredentialCipher:    existing.CredentialCipher,
+			SyncMode:            existing.SyncMode,
+			TranscodeFallback:   transcodeFallback,
+			TranscodeUserChoice: transcodeUserChoice,
+			PluginID:            pluginID,
+			PluginMinVersion:    pluginMinVersion,
+			PluginConfigJSON:    pluginConfig,
+			LastProbeAt:         existing.LastProbeAt,
+			LastProbeOK:         existing.LastProbeOK,
+			LastSyncedAt:        existing.LastSyncedAt,
+			CreatedAt:           existing.CreatedAt,
+			UpdatedAt:           now,
 		}
 		if req.Credential != nil {
 			sealed, err := crypto.Encrypt(encKey, []byte(*req.Credential))
@@ -328,9 +364,11 @@ func updateMediaSource(db storage.DB, sync *pullsync.Syncer, encKey [32]byte) ht
 
 		err = db.Exec(r.Context(),
 			`UPDATE media_source SET type = ?, name = ?, base_url = ?, credential_cipher = ?, sync_mode = ?,
+			 transcode_fallback = ?, transcode_user_choice = ?,
 			 plugin_id = ?, plugin_min_version = ?, plugin_config_json = ?,
 			 last_probe_at = ?, last_probe_ok = ?, updated_at = ? WHERE tenant_id = ? AND id = ?`,
 			string(ms.Type), ms.Name, ms.BaseURL, ms.CredentialCipher, string(ms.SyncMode),
+			ms.TranscodeFallback, ms.TranscodeUserChoice,
 			ms.PluginID, ms.PluginMinVersion, ms.PluginConfigJSON,
 			ms.LastProbeAt, ms.LastProbeOK, ms.UpdatedAt, DefaultTenantID, id,
 		)

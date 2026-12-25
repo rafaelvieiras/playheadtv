@@ -18,7 +18,11 @@ class _FakeEngine implements VideoEngine {
   @override
   void register() {}
   @override
-  VideoPlayback createNetwork(Uri uri, {Uri? audioUri}) =>
+  VideoPlayback createNetwork(
+    Uri uri, {
+    Uri? audioUri,
+    bool localTranscode = false,
+  }) =>
       _FakePlayback(uri.toString(), audio: audioUri?.toString());
   @override
   VideoPlayback createAsset(String assetPath) => _FakePlayback(assetPath);

@@ -294,7 +294,11 @@ class _OtherEngine implements VideoEngine {
   @override
   void register() {}
   @override
-  VideoPlayback createNetwork(Uri uri, {Uri? audioUri}) => throw UnimplementedError();
+  VideoPlayback createNetwork(
+    Uri uri, {
+    Uri? audioUri,
+    bool localTranscode = false,
+  }) => throw UnimplementedError();
   @override
   VideoPlayback createAsset(String assetPath) => throw UnimplementedError();
 }

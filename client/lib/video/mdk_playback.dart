@@ -395,6 +395,7 @@ class MdkPlayback implements RepointablePlayback {
     Uri? audioUri,
     String? assetPath,
     Size? frameSize,
+    bool localTranscode = false,
   }) async {
     // The native player is kept; only where it reads from changes. `open` does
     // the work, so a repoint followed by an open is one native hand-over.

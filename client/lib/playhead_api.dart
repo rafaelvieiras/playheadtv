@@ -15,6 +15,7 @@ import 'log/log.dart';
 import 'platform/platform.dart';
 import 'plugin/plugin_manifest.dart';
 import 'watermark.dart';
+import 'video/client_capabilities.dart';
 
 /// The backend answered, with a status other than the one expected. 401/403
 /// is [isAuthRejection]: the token is missing, expired or revoked, which a
@@ -99,6 +100,10 @@ class EpgClip {
   final int? height;
   final String? audioCodec;
   final int? audioChannels;
+  final String? sourceType;
+  final bool transcodeFallback;
+  final bool transcodeUserChoice;
+  final bool? clientSupports;
 
   const EpgClip({
     required this.id,
@@ -114,6 +119,10 @@ class EpgClip {
     this.height,
     this.audioCodec,
     this.audioChannels,
+    this.sourceType,
+    this.transcodeFallback = false,
+    this.transcodeUserChoice = false,
+    this.clientSupports,
   });
 
   factory EpgClip.fromJson(Map<String, dynamic> json) => EpgClip(
@@ -130,6 +139,10 @@ class EpgClip {
         height: json['height'] as int?,
         audioCodec: json['audio_codec'] as String?,
         audioChannels: json['audio_channels'] as int?,
+        sourceType: json['source_type'] as String?,
+        transcodeFallback: json['transcode_fallback'] as bool? ?? false,
+        transcodeUserChoice: json['transcode_user_choice'] as bool? ?? false,
+        clientSupports: json['client_supports'] as bool?,
       );
 
   Map<String, dynamic> toJson() => {
@@ -146,6 +159,10 @@ class EpgClip {
         if (height != null) 'height': height,
         if (audioCodec != null) 'audio_codec': audioCodec,
         if (audioChannels != null) 'audio_channels': audioChannels,
+        if (sourceType != null) 'source_type': sourceType,
+        if (transcodeFallback) 'transcode_fallback': true,
+        if (transcodeUserChoice) 'transcode_user_choice': true,
+        if (clientSupports != null) 'client_supports': clientSupports,
       };
 
   EpgClip withCatalog(CatalogItemInfo info) => EpgClip(
@@ -162,6 +179,10 @@ class EpgClip {
         height: height,
         audioCodec: audioCodec,
         audioChannels: audioChannels,
+        sourceType: sourceType,
+        transcodeFallback: transcodeFallback,
+        transcodeUserChoice: transcodeUserChoice,
+        clientSupports: clientSupports,
       );
 }
 
@@ -305,6 +326,12 @@ class EpgEntry {
   /// clips, in playing order. [catalogItemId] is then the first clip's.
   final List<EpgClip> clips;
 
+  /// Source policy and the server's capability answer for this device.
+  final String? sourceType;
+  final bool transcodeFallback;
+  final bool transcodeUserChoice;
+  final bool? clientSupports;
+
   /// Plugins this entry needs in order to play (empty for a normal Jellyfin
   /// item). See [EpgRequirement].
   final List<EpgRequirement> requires;
@@ -345,6 +372,10 @@ class EpgEntry {
     this.watermark,
     this.clips = const [],
     this.requires = const [],
+    this.sourceType,
+    this.transcodeFallback = false,
+    this.transcodeUserChoice = false,
+    this.clientSupports,
   });
 
   factory EpgEntry.fromJson(Map<String, dynamic> json) {
@@ -387,6 +418,10 @@ class EpgEntry {
       watermark: EpgWatermark.tryParse(json['watermark']),
       clips: clips,
       requires: EpgRequirement.parseList(json['requires']),
+      sourceType: json['source_type'] as String?,
+      transcodeFallback: json['transcode_fallback'] as bool? ?? false,
+      transcodeUserChoice: json['transcode_user_choice'] as bool? ?? false,
+      clientSupports: json['client_supports'] as bool?,
     );
   }
 
@@ -428,6 +463,10 @@ class EpgEntry {
         if (watermark != null) 'watermark': watermark!.toJson(),
         if (isTailGroup) 'clips': [for (final c in clips) c.toJson()],
         if (requires.isNotEmpty) 'requires': [for (final r in requires) r.toJson()],
+        if (sourceType != null) 'source_type': sourceType,
+        if (transcodeFallback) 'transcode_fallback': true,
+        if (transcodeUserChoice) 'transcode_user_choice': true,
+        if (clientSupports != null) 'client_supports': clientSupports,
       };
 
   bool get isTailGroup => clips.isNotEmpty;
@@ -518,6 +557,11 @@ class EpgEntry {
         splitGroup: splitGroup,
         watermark: watermark,
         clips: clips ?? this.clips,
+        requires: requires,
+        sourceType: sourceType,
+        transcodeFallback: transcodeFallback,
+        transcodeUserChoice: transcodeUserChoice,
+        clientSupports: clientSupports,
       );
 
   /// A copy moved by [by] in time (its clips too) under a new id: how the
@@ -556,6 +600,11 @@ class EpgEntry {
         itemOffsetMs: itemOffsetMs,
         splitGroup: splitGroup == null ? null : '$idPrefix$splitGroup',
         watermark: watermark,
+        requires: requires,
+        sourceType: sourceType,
+        transcodeFallback: transcodeFallback,
+        transcodeUserChoice: transcodeUserChoice,
+        clientSupports: clientSupports,
         clips: [
           for (final c in clips)
             EpgClip(
@@ -572,6 +621,10 @@ class EpgEntry {
               height: c.height,
               audioCodec: c.audioCodec,
               audioChannels: c.audioChannels,
+              sourceType: c.sourceType,
+              transcodeFallback: c.transcodeFallback,
+              transcodeUserChoice: c.transcodeUserChoice,
+              clientSupports: c.clientSupports,
             ),
         ],
       );
@@ -844,6 +897,17 @@ class PlayheadApi {
 
   Future<void> deletePlugin(String id) async {
     await _sendWrite('DELETE', Uri.parse('$_normalizedBaseUrl/plugins/${Uri.encodeComponent(id)}'));
+  }
+
+  /// Reports this device's codec profile to the backend. The server stores it
+  /// on the device row so its guide can answer per-item support, and the media
+  /// source resolver uses the same profile for a transcoding request.
+  Future<void> reportCapabilities(ClientCapabilities capabilities) async {
+    await _sendWrite(
+      'PUT',
+      Uri.parse('$_normalizedBaseUrl/client-capabilities'),
+      body: capabilities.toJson(),
+    );
   }
 
   /// A write that only needs to know whether it worked. Installs and archive
