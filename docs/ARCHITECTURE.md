@@ -3032,15 +3032,20 @@ track or track-menu support.
   the source without replacing the element and `park` pauses, mutes and keeps
   it, so `PlaybackPool` reuses the same DOM element across channel changes (20
   repoints measured: `created=1, reused=20, overflow=0`, live elements 1 → 0
-  after dispose). `play` calls `HTMLMediaElement.play()`; if the browser's
-  autoplay policy refuses it the source stays loaded and the playback retries
-  on the next pointer or key gesture. The browser can pause a playing media
-  element itself when the Flutter platform view enters the document after
-  `play()` was called; the playback watches `pause` and resumes when
-  `_wantPlay` is still true and the element is connected (the app's own
-  `pause()`/`park()` clear `_wantPlay` first, so they never trigger it).
-  Without this the first programme after a channel open sat frozen on its
-  first frame until the next programme. `pause`, `seek`, `volume`, `loop` map
+  after dispose). `play` calls `HTMLMediaElement.play()`. A browser autoplay
+  policy refusal (`NotAllowedError`) keeps the source loaded and retries on the
+  next pointer or key gesture. Chrome can also reject a pending `play()` with
+  `AbortError` when the Flutter platform view leaves the document and is
+  reinserted during a channel switch; that case retries by itself once the
+  element is connected (only the autoplay refusal waits for a gesture). The
+  browser can pause a playing element when the platform view enters the
+  document or while it is detached; a `pause` listener resumes when
+  `_wantPlay` is still true, and a 500 ms watchdog checks `currentTime` so a
+  pause that never fires an event is still recovered. The watchdog also
+  reloads the source at the current position when the clock stops advancing for
+  2.5 s with the media ready, so a frozen frame is not mistaken for playing
+  (the app's own `pause()`/`park()` clear `_wantPlay` first and are never
+  resumed). `pause`, `seek`, `volume`, `loop` map
   to the element properties; `state` reads live `currentTime`, `duration`,
   `buffered`, `videoWidth/Height`, `ended`, `readyState` and
   `getVideoPlaybackQuality().droppedVideoFrames` (`audioUnderruns` is unknown).

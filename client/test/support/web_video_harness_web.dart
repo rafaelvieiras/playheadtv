@@ -19,3 +19,4 @@ bool debugSameElement(VideoPlayback a, VideoPlayback b) =>
 int debugLiveElementCount() => WebVideoPlayback.debugLiveElementCount;
 int debugDocumentVideoCount() => web.document.querySelectorAll('video').length;
 void debugPauseElement(VideoPlayback playback) => _element(playback).pause();
+void debugDetachElement(VideoPlayback playback) => _element(playback).remove();

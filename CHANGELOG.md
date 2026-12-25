@@ -160,6 +160,20 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ### Fixed
 
+- **Web playback: a channel no longer stays frozen on its first frame after an
+  element detach or a silent pause.** When Flutter detached the pooled
+  `<video>` during a channel switch, Chrome rejected the pending `play()` with
+  `AbortError` ("the media was removed from the document"); the old catch
+  treated it as an autoplay block and waited for a gesture, leaving the channel
+  paused until the next key/click or channel change. `WebVideoPlayback` now
+  retries an interrupted play once the element is connected, and only
+  `NotAllowedError` waits for a gesture. A 500 ms watchdog verifies that
+  `currentTime` is actually advancing while playback is wanted, resumes a
+  paused element even when its `pause` event never arrived, and reloads the
+  source at the current position if the clock is stuck with media ready.
+  Chrome tests: `test/web_video_engine_chrome_test.dart` ("playback recovers
+  when the element is detached while play() is pending", "playback resumes
+  when paused while detached and reattached").
 - **Web playback: the first programme after tuning no longer freezes.** The
   player called `play()` before Flutter mounted the platform view; when the
   `<video>` entered the document the browser paused it on its own, leaving the
