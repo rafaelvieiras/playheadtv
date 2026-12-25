@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 
-import 'client_capabilities_platform_io.dart'
-    if (dart.library.js_interop) 'client_capabilities_platform_web.dart'
+import 'client_capabilities_io.dart'
+    if (dart.library.js_interop) 'client_capabilities_web.dart'
     as platform;
 
 /// What this client can decode/play, abstractly of the media server behind it.
