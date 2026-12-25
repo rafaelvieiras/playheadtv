@@ -71,8 +71,14 @@ class FvpVideoEngine implements VideoEngine {
   }
 
   @override
-  VideoPlayback createNetwork(Uri uri, {Uri? audioUri}) =>
-      _FvpPlayback(VideoPlayerController.networkUrl(uri), audioUri: audioUri);
+  VideoPlayback createNetwork(
+    Uri uri, {
+    Uri? audioUri,
+    bool localTranscode = false,
+  }) => _FvpPlayback(
+    VideoPlayerController.networkUrl(uri),
+    audioUri: audioUri,
+  );
 
   @override
   VideoPlayback createAsset(String assetPath) =>

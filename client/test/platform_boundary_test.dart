@@ -44,6 +44,8 @@ const platformImplementationFiles = <String>{
   'lib/video/fvp_video_engine.dart',
   'lib/video/mdk_playback.dart',
   'lib/video/web_playback.dart',
+  'lib/video/client_capabilities_io.dart',
+  'lib/video/web_ffmpeg_transcoder.dart',
 };
 
 /// Imports of native packages or of the native platform implementation.

@@ -21,6 +21,8 @@ client/.pub-cache/
 client/.pub/
 client/build/
 client/dist/
+client/web/ffmpeg/ffmpeg-core.js
+client/web/ffmpeg/ffmpeg-core.wasm
 client/**/generated_plugin_registrant.dart
 *.g.dart
 *.freezed.dart

@@ -382,7 +382,14 @@ class _MosaicPageState extends State<MosaicPage> with WidgetsBindingObserver {
         if (previewAt > clipDuration) previewAt = clipDuration;
       }
 
-      final controller = trackController(videoEngine.createNetwork(source, audioUri: audioSource));
+      final localTranscode = support == CodecSupport.localTranscode;
+      final controller = trackController(
+        videoEngine.createNetwork(
+          source,
+          audioUri: audioSource,
+          localTranscode: localTranscode,
+        ),
+      );
       final clock = Stopwatch()..start();
       try {
         await _openPreview(controller, now, itemStart, itemEnd, alreadyPositioned: alreadyPositioned);

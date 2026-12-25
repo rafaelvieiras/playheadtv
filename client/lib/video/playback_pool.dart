@@ -73,7 +73,12 @@ class PlaybackPool {
   /// The playback to open [uri] in: an idle slot pointed at it, a new slot, or —
   /// when the engine cannot repoint or both slots are busy — a playback of its
   /// own that [release] will dispose.
-  Future<VideoPlayback> acquire(Uri uri, {Uri? audioUri, Size? frameSize}) async {
+  Future<VideoPlayback> acquire(
+    Uri uri, {
+    Uri? audioUri,
+    Size? frameSize,
+    bool localTranscode = false,
+  }) async {
     for (final slot in _slots) {
       if (_busy.contains(slot)) continue;
       if (slot is! RepointablePlayback) break;
@@ -82,14 +87,25 @@ class PlaybackPool {
       _busy.add(slot);
       await Diag.trackAsync(
         'pool.repoint',
-        () => slot.repoint(uri: uri, audioUri: audioUri, frameSize: frameSize),
+        () => slot.repoint(
+          uri: uri,
+          audioUri: audioUri,
+          frameSize: frameSize,
+          localTranscode: localTranscode,
+        ),
       );
       _reused++;
       Log.debug('pool', 'reused a player for ${_inline(uri)} ($stats)');
       return slot;
     }
     if (_slots.length < capacity) {
-      final slot = trackController(_engine.createNetwork(uri, audioUri: audioUri));
+      final slot = trackController(
+        _engine.createNetwork(
+          uri,
+          audioUri: audioUri,
+          localTranscode: localTranscode,
+        ),
+      );
       _slots.add(slot);
       _busy.add(slot);
       _created++;
@@ -102,7 +118,13 @@ class PlaybackPool {
       'both players are busy, so ${_inline(uri)} gets one of its own '
       '($stats)',
     );
-    return trackController(_engine.createNetwork(uri, audioUri: audioUri));
+    return trackController(
+      _engine.createNetwork(
+        uri,
+        audioUri: audioUri,
+        localTranscode: localTranscode,
+      ),
+    );
   }
 
   /// Gives [playback] back. A slot is parked (stopped, silent, native player

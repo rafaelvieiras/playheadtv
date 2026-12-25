@@ -3020,7 +3020,8 @@ factory returning that element, so opening happens before the first frame and
 the element survives rebuilds. The video fills its layout (`object-fit:
 contain`, pointer events off; Flutter overlays keep the taps). The native
 engine names stay as aliases so the selector, config and labels compile
-unchanged; `supportsPairedAudio` and `opensAtPosition` are false,
+unchanged; `supportsPairedAudio` is false, `opensAtPosition` is true (the
+engine sets the requested position itself, direct or transcoded),
 `maxConcurrentDecoders` comes from the probe, and there is no separate audio
 track or track-menu support.
 
@@ -3198,7 +3199,7 @@ capability rows, not in scattered `isWeb` checks in `main.dart`.
 - **Diagnostics and performance on the web.** `DiagnosticsPage` gained two
   non-interactive rows: **Video engine** (`browser <video> · browser media
   stack`) and **Player capabilities** (`players at once: 2 · paired audio: no ·
-  opens at position: no`, built by `engineCapabilitiesLabel` from the same
+  opens at position: yes`, built by `engineCapabilitiesLabel` from the same
   `videoEngine`/`playbackCapability` seams). The debug overlay shows the engine,
   decoder preference, players-at-once and paired-audio rows; `PerfStats` frame
   timing and `VideoStallTracker` still report (timers work in a tab), while
@@ -5073,3 +5074,75 @@ auth, Jellyfin pull sync, MCP server and admin web UI are implemented; see
 [`ROADMAP.md`](ROADMAP.md) for the current checklist and what is still open
 (D1 storage, Plex/local-folder sources, push-sync relay, Android/Android TV
 builds).
+
+
+## Codec support: client capabilities, local WASM and media-server fallback
+
+The client never assumes a file format is playable just because a source lists
+it. `ClientCapabilities` (`client/lib/video/client_capabilities.dart`) is the
+abstract profile: effective video/audio codecs and containers, the native
+direct-play lists (what a media server may direct-play), and `local_transcode`.
+Web reports the browser-native lists when the FFmpeg WASM fallback is not
+present and the FFmpeg decode lists plus `local_transcode=true` when it is; VM
+targets report their platform lists. A device sends it with `PUT
+/client-capabilities` (device token; handler requires the device context, not a
+session). The backend stores the JSON on the device row (migration 0042), and
+`GET /epg` annotates each item and tail clip with `source_type`,
+`transcode_fallback`, `transcode_user_choice` and `client_supports` (computed
+from the reporting device's profile; unknown metadata is attempted). This is
+media-source agnostic: future Plex support adds a source adapter and resolver
+rather than changing the guide shape.
+
+`ClientCapabilities` answers "can this item be played?" before a player is
+built. The decision order is:
+1. Native playback when the device's `PlaybackCapability` supports the item.
+2. If the source has `transcode_fallback` and either `transcode_user_choice`
+   is off or the device's per-user `transcode_unsupported` setting is on, ask
+   the source adapter for a transcoded stream (`JellyfinPlaybackResolver` builds
+   a DeviceProfile from the direct-play lists and calls `POST
+   /Items/{id}/PlaybackInfo` with `EnableDirectPlay=false`,
+   `EnableDirectStream=false`, `EnableTranscoding=true`, `StartTimeTicks`; it
+   resolves the returned `TranscodingUrl`). A server-transcoded stream already
+   begins at the requested position, so it travels as `startOffset` like a
+   plugin remux.
+3. Otherwise, on the web, the local FFmpeg WASM pipeline plays the item; with
+   neither route it shows the existing unplayable notice. Admin UI exposes
+   `transcode_fallback` and `transcode_user_choice` (the latter requires the
+   former); Settings shows the device toggle only when a loaded source allows
+   it.
+
+### Web FFmpeg WASM fallback
+
+`WebVideoPlayback` keeps its direct `<video>` path first; when
+`MediaCapabilityProbe` reports `CodecSupport.localTranscode`, it selects the
+local transcode path without trying to decode natively. `fetch_web_ffmpeg.sh`
+downloads the pinned `@ffmpeg/core` 0.13.0 ESM build (hash-checked) into
+`client/web/ffmpeg` during `package_web.sh`; the worker is
+`web/ffmpeg/ffmpeg-worker.js`, coordinated by `web/ffmpeg/playhead_transcoder.js`.
+The worker returns fragmented MP4 (`-movflags frag_keyframe+empty_moov+
+default_base_moof`, H.264 ultrafast + AAC stereo) in short windows; the Dart
+playback appends them to a `MediaSource` with `timestampOffset` and keeps a
+look-ahead pump.
+
+Two transport paths exist:
+- **Matroska range windows (works without COOP/COEP).** The page parses the
+  MKV EBML head/cues on the main thread, fetches only the clusters for the
+  requested time range by HTTP Range, rebuilds a synthetic MKV from the original
+  EBML/Info/Tracks plus those clusters, selects an audio track that actually has
+  blocks in the range, and hands the parts to the worker. The `-ss` offset maps
+  the requested position; each window returns its real timeline start.
+- **Cross-origin isolated bridge (all containers, including AVI/MP4).** With
+  `Cross-Origin-Opener-Policy: same-origin` and
+  `Cross-Origin-Embedder-Policy: credentialless` the page is
+  `crossOriginIsolated`; the worker's synchronous Emscripten `XMLHttpRequest`
+  is replaced by a SharedArrayBuffer/Atomics bridge to main-thread `fetch`
+  range requests (`HEAD` + 1 MiB ranges). This avoids the browser blocking
+  HTTP media range requests from a worker on an HTTPS page (and still works
+  when Jellyfin is HTTPS). The worker uses an ordinary `FS.createLazyFile`
+  path; non-Matroska files are handled this way. The static route must serve
+  `/ffmpeg/*`; secrets never enter the bundle (the core is public).
+
+The FFmpeg worker re-encodes locally (no server cost); 1080p50 sources may be
+slower than real time in WASM, which is why the admin can opt into the
+media-server transcode path above. Audio is downmixed to 2 channels because
+MSE rejects multichannel AAC in this fragmented-MP4 pipeline.

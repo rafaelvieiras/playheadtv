@@ -18,6 +18,7 @@ import 'package:web/web.dart' as web;
 import '../log/log.dart';
 import 'playback_capability.dart';
 import 'video_engine.dart';
+import 'web_ffmpeg_transcoder.dart';
 
 int _viewCounter = 0;
 
@@ -26,6 +27,14 @@ int _viewCounter = 0;
 /// reloaded. A frame on screen is not proof of playback.
 const Duration _playbackWatchInterval = Duration(milliseconds: 500);
 const Duration _playbackAdvanceBound = Duration(milliseconds: 2500);
+
+// Local FFmpeg WASM fallback: one fragmented MP4 window per worker request,
+// appended to a MediaSource. The first window is small so picture can start
+// quickly; later windows adapt to the measured transcoding speed.
+const double _firstTranscodeWindowSeconds = 3.0;
+const double _minTranscodeWindowSeconds = 2.0;
+const double _maxTranscodeWindowSeconds = 8.0;
+const double _transcodeAheadHighSeconds = 24.0;
 
 /// The playbacks waiting for the browser's next pointer/key gesture after the
 /// autoplay policy held them back. One listener pair serves every playback.
@@ -54,7 +63,12 @@ void _retryBlockedPlaybacks() {
 }
 
 class WebVideoPlayback implements RepointablePlayback {
-  WebVideoPlayback.network(this._uri, {Uri? audioUri}) : _assetPath = null {
+  WebVideoPlayback.network(
+    this._uri, {
+    Uri? audioUri,
+    bool localTranscode = false,
+  }) : _assetPath = null,
+       _preferLocalTranscode = localTranscode {
     _init();
     if (audioUri != null) {
       Log.debug('web', 'the browser player ignores a separate audio track');
@@ -63,12 +77,14 @@ class WebVideoPlayback implements RepointablePlayback {
 
   WebVideoPlayback.asset(String assetPath)
     : _uri = Uri.parse(assetPath),
-      _assetPath = assetPath {
+      _assetPath = assetPath,
+      _preferLocalTranscode = false {
     _init();
   }
 
   Uri _uri;
   String? _assetPath;
+  bool _preferLocalTranscode;
 
   static int _liveElements = 0;
 
@@ -106,6 +122,15 @@ class WebVideoPlayback implements RepointablePlayback {
   String? _activeError;
   String? _reportedError;
 
+  bool _transcoded = false;
+  WebFfmpegTranscoder? _transcoder;
+  web.SourceBuffer? _sourceBuffer;
+  String? _mediaObjectUrl;
+  int _transcodeEpoch = 0;
+  double _transcodeNextStart = 0;
+  double? _transcodeSpeed;
+  bool _transcodePumping = false;
+
   void _init() {
     _liveElements++;
     _element
@@ -129,6 +154,314 @@ class WebVideoPlayback implements RepointablePlayback {
   }
 
   void _onError(web.Event _) => _recordError();
+
+  Future<void> _seekElement(double target) async {
+    if (!target.isFinite || target <= 0) return;
+    if (!_element.seeking) {
+      _element.currentTime = target;
+      if (!_element.seeking) return;
+    }
+    final done = Completer<void>();
+    final sub = web.EventStreamProvider<web.Event>('seeked')
+        .forTarget(_element)
+        .listen((_) {
+          if (!done.isCompleted) done.complete();
+        });
+    try {
+      await done.future.timeout(const Duration(seconds: 5));
+    } catch (_) {
+      // A source slow to seek still plays from the requested point when the
+      // element processes it; do not fail the open because a ready event is late.
+    } finally {
+      await sub.cancel();
+    }
+  }
+
+  Future<void> _openTranscoded(
+    String url,
+    String label,
+    Duration startAt,
+  ) async {
+    final start = math.max(0, startAt.inMicroseconds) / 1000000.0;
+    _transcoded = true;
+    _ready = false;
+    _transcodeEpoch++;
+    _transcodePumping = false;
+    final epoch = _transcodeEpoch;
+    _disposeTranscoder();
+    _clearMediaSource(detachElement: true);
+    _transcoder = WebFfmpegTranscoder();
+    final watch = Stopwatch()..start();
+    await _setupTranscodeMedia(url, start, label, epoch);
+    if (epoch != _transcodeEpoch || _disposed) return;
+    Log.debug(
+      'web',
+      '$label: local FFmpeg opened ${_size.width.toInt()}x${_size.height.toInt()} '
+          'at ${start.toStringAsFixed(1)}s in ${watch.elapsedMilliseconds}ms',
+    );
+  }
+
+  Future<void> _restartTranscodeAt(double target, String label) async {
+    final epoch = ++_transcodeEpoch;
+    _transcodePumping = false;
+    _ready = false;
+    _disposeTranscoder();
+    _clearMediaSource(detachElement: true);
+    _transcoder = WebFfmpegTranscoder();
+    final url = _sourceUrl();
+    final watch = Stopwatch()..start();
+    await _setupTranscodeMedia(url, target, label, epoch);
+    if (epoch != _transcodeEpoch || _disposed) return;
+    Log.debug(
+      'web',
+      '$label: local FFmpeg repositioned at '
+          '${target.toStringAsFixed(1)}s in ${watch.elapsedMilliseconds}ms',
+    );
+    if (_wantPlay && !_parked) {
+      _startTranscodePump();
+      unawaited(_ensurePlaying('the local transcode was repositioned'));
+    }
+  }
+
+  Future<void> _setupTranscodeMedia(
+    String url,
+    double startSeconds,
+    String label,
+    int epoch,
+  ) async {
+    final transcoder = _transcoder;
+    if (transcoder == null) {
+      throw StateError('the local FFmpeg transcoder is missing');
+    }
+    final mediaSource = web.MediaSource();
+    final opened = Completer<void>();
+    final openSub = web.EventStreamProvider<web.Event>('sourceopen')
+        .forTarget(mediaSource)
+        .listen((_) {
+          if (!opened.isCompleted) opened.complete();
+        });
+    final metadata = Completer<void>();
+    final metaSub = web.EventStreamProvider<web.Event>('loadedmetadata')
+        .forTarget(_element)
+        .listen((_) {
+          if (!metadata.isCompleted) metadata.complete();
+        });
+    final errorSub = web.EventStreamProvider<web.Event>('error')
+        .forTarget(_element)
+        .listen((_) {
+          if (!metadata.isCompleted) {
+            metadata.completeError(
+              StateError('the browser rejected the local FFmpeg stream'),
+            );
+          }
+        });
+    try {
+      final objectUrl = web.URL.createObjectURL(mediaSource);
+      _mediaObjectUrl = objectUrl;
+      _element.pause();
+      _element.volume = _volume.clamp(0.0, 1.0);
+      _element.src = objectUrl;
+      _element.load();
+      await opened.future.timeout(const Duration(seconds: 10));
+      if (epoch != _transcodeEpoch || _disposed) return;
+      final sourceBuffer = mediaSource.addSourceBuffer(webFfmpegMseMime);
+      _sourceBuffer = sourceBuffer;
+      final firstSeconds = _firstTranscodeWindowSeconds;
+      final chunk = await transcoder.transcode(
+        url: Uri.parse(url),
+        start: _secondsDuration(startSeconds),
+        duration: _secondsDuration(firstSeconds),
+      );
+      if (epoch != _transcodeEpoch || _disposed) return;
+      final firstTimelineStart = chunk.timelineStart ?? startSeconds;
+      final firstTimelineEnd =
+          chunk.timelineEnd ?? startSeconds + firstSeconds;
+      _recordTranscodeSpeed(
+        firstTimelineEnd - firstTimelineStart,
+        chunk.milliseconds,
+      );
+      await _appendTranscodeChunk(
+        sourceBuffer,
+        chunk.data,
+        firstTimelineStart,
+        epoch,
+      );
+      if (epoch != _transcodeEpoch || _disposed) return;
+      _transcodeNextStart = firstTimelineEnd;
+      await metadata.future.timeout(const Duration(seconds: 15));
+      if (epoch != _transcodeEpoch || _disposed) return;
+      _element.currentTime = startSeconds;
+      _size = Size(
+        _element.videoWidth.toDouble(),
+        _element.videoHeight.toDouble(),
+      );
+      _ready = true;
+      _activeError = null;
+      _reportedError = null;
+      Log.debug(
+        'web',
+        '$label: local FFmpeg first window ${chunk.bytes}B at '
+            '${startSeconds.toStringAsFixed(1)}s in ${chunk.milliseconds}ms',
+      );
+    } finally {
+      await openSub.cancel();
+      await metaSub.cancel();
+      await errorSub.cancel();
+    }
+  }
+
+  Future<void> _appendTranscodeChunk(
+    web.SourceBuffer sourceBuffer,
+    JSUint8Array data,
+    double startSeconds,
+    int epoch,
+  ) async {
+    if (epoch != _transcodeEpoch || _disposed) return;
+    final done = Completer<void>();
+    final endSub = web.EventStreamProvider<web.Event>('updateend')
+        .forTarget(sourceBuffer)
+        .listen((_) {
+          if (!done.isCompleted) done.complete();
+        });
+    final errorSub = web.EventStreamProvider<web.Event>('error')
+        .forTarget(sourceBuffer)
+        .listen((_) {
+          if (!done.isCompleted) {
+            done.completeError(
+              StateError('the browser rejected a transcoded MP4 window'),
+            );
+          }
+        });
+    try {
+      sourceBuffer.timestampOffset = startSeconds;
+      sourceBuffer.appendBuffer(data);
+      await done.future.timeout(const Duration(seconds: 15));
+    } finally {
+      await endSub.cancel();
+      await errorSub.cancel();
+    }
+  }
+
+  void _startTranscodePump() {
+    if (!_transcoded || _transcodePumping) return;
+    final epoch = _transcodeEpoch;
+    _transcodePumping = true;
+    unawaited(_pumpTranscode(epoch));
+  }
+
+  Future<void> _pumpTranscode(int epoch) async {
+    try {
+      while (!_disposed && !_parked && epoch == _transcodeEpoch) {
+        final transcoder = _transcoder;
+        final sourceBuffer = _sourceBuffer;
+        if (transcoder == null || sourceBuffer == null) break;
+        if (!_wantPlay) {
+          await Future<void>.delayed(const Duration(milliseconds: 200));
+          continue;
+        }
+        final bufferedEnd = _transcodeBufferedEnd();
+        final position = _element.currentTime.isFinite
+            ? _element.currentTime
+            : 0.0;
+        if (bufferedEnd - position >= _transcodeAheadHighSeconds) {
+          await Future<void>.delayed(const Duration(milliseconds: 200));
+          continue;
+        }
+        final start = _transcodeNextStart;
+        final nextSeconds = _nextTranscodeWindowSeconds(position, bufferedEnd);
+        final chunk = await transcoder.transcode(
+          url: Uri.parse(_sourceUrl()),
+          start: _secondsDuration(start),
+          duration: _secondsDuration(nextSeconds),
+        );
+        if (_disposed || _parked || epoch != _transcodeEpoch) return;
+        final timelineStart = chunk.timelineStart ?? start;
+        final timelineEnd = chunk.timelineEnd ?? start + nextSeconds;
+        _recordTranscodeSpeed(
+          timelineEnd - timelineStart,
+          chunk.milliseconds,
+        );
+        await _appendTranscodeChunk(
+          sourceBuffer,
+          chunk.data,
+          timelineStart,
+          epoch,
+        );
+        if (epoch != _transcodeEpoch) return;
+        _transcodeNextStart = timelineEnd;
+      }
+    } catch (e) {
+      if (!_disposed && !_parked && epoch == _transcodeEpoch) {
+        Log.warn('web', 'the local FFmpeg transcode failed: $e');
+        _activeError = 'local transcode failed: $e';
+      }
+    } finally {
+      if (epoch == _transcodeEpoch) _transcodePumping = false;
+    }
+  }
+
+  double _nextTranscodeWindowSeconds(double position, double bufferedEnd) {
+    final ahead = math.max(0.0, bufferedEnd - position);
+    final speed = _transcodeSpeed ?? 1.0;
+    final target = (ahead * speed * 0.6).clamp(
+      _minTranscodeWindowSeconds,
+      _maxTranscodeWindowSeconds,
+    );
+    return target.toDouble();
+  }
+
+  void _recordTranscodeSpeed(double durationSeconds, int milliseconds) {
+    if (durationSeconds <= 0 || milliseconds <= 0) return;
+    _transcodeSpeed = durationSeconds * 1000.0 / milliseconds;
+  }
+
+  double _transcodeBufferedEnd() {
+    try {
+      final ranges = _element.buffered;
+      if (ranges.length <= 0) return 0;
+      final end = ranges.end(ranges.length - 1);
+      return end.isFinite ? end : 0;
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  Duration _secondsDuration(double seconds) =>
+      Duration(microseconds: (seconds * 1000000).round());
+
+  void _disposeTranscoder() {
+    final transcoder = _transcoder;
+    _transcoder = null;
+    transcoder?.dispose();
+  }
+
+  void _clearMediaSource({required bool detachElement}) {
+    _sourceBuffer = null;
+    final objectUrl = _mediaObjectUrl;
+    _mediaObjectUrl = null;
+    if (detachElement) {
+      try {
+        _element.pause();
+        _element.removeAttribute('src');
+        _element.load();
+      } catch (_) {}
+    }
+    if (objectUrl != null) {
+      try {
+        web.URL.revokeObjectURL(objectUrl);
+      } catch (_) {}
+    }
+  }
+
+  void _teardownTranscode() {
+    _transcodeEpoch++;
+    _transcodePumping = false;
+    _transcoded = false;
+    _transcodeNextStart = 0;
+    _transcodeSpeed = null;
+    _disposeTranscoder();
+    _clearMediaSource(detachElement: true);
+  }
 
   // The browser can pause a playing media element on its own when the Flutter
   // platform view enters the document, and a detached element can lose its
@@ -301,6 +634,17 @@ class WebVideoPlayback implements RepointablePlayback {
           '${position.toStringAsFixed(1)}s; reloading the source '
           '(attempt $_stallRecoveries)',
     );
+    if (_transcoded) {
+      try {
+        await _restartTranscodeAt(position, 'recover');
+      } catch (e) {
+        Log.warn('web', 'could not restart the local transcode: $e');
+        _activeError = 'local transcode failed: $e';
+      } finally {
+        _recovering = false;
+      }
+      return;
+    }
     try {
       await _loadSource(_sourceUrl(), 'recover');
       if (epoch != _epoch || _disposed || _parked || !_wantPlay) return;
@@ -448,17 +792,67 @@ class WebVideoPlayback implements RepointablePlayback {
     _ready = false;
     _activeError = null;
     _reportedError = null;
+    _teardownTranscode();
     final url = _sourceUrl();
     if (url.isEmpty) throw StateError('the browser playback has no source');
+    final start = startAt ?? Duration.zero;
     _loadingSource = true;
     try {
-      await _loadSource(url, label);
+      if (_preferLocalTranscode && _canUseTranscode()) {
+        Log.info(
+          'web',
+          '$label: the capability probe asked for the local FFmpeg WASM '
+              'transcode',
+        );
+        _transcoded = true;
+        await _openTranscodedOrThrow(url, label, start);
+      } else {
+        try {
+          await _loadSource(url, label, startAt: start);
+        } on UnsupportedMediaException {
+          if (!_canUseTranscode()) rethrow;
+          Log.info(
+            'web',
+            '$label: the browser cannot decode this format; using the local '
+                'FFmpeg WASM transcode',
+          );
+          _activeError = null;
+          _reportedError = null;
+          _transcoded = true;
+          await _openTranscodedOrThrow(url, label, start);
+        }
+      }
     } finally {
       _loadingSource = false;
     }
   }
 
-  Future<void> _loadSource(String url, String label) async {
+  Future<void> _openTranscodedOrThrow(
+    String url,
+    String label,
+    Duration start,
+  ) async {
+    try {
+      await _openTranscoded(url, label, start);
+    } catch (e) {
+      _teardownTranscode();
+      throw UnsupportedMediaException(
+        'local FFmpeg could not transcode this format ($e)',
+      );
+    }
+  }
+
+  bool _canUseTranscode() {
+    if (_assetPath != null) return false;
+    final scheme = _uri.scheme.toLowerCase();
+    return (scheme == 'http' || scheme == 'https') && webFfmpegSupported();
+  }
+
+  Future<void> _loadSource(
+    String url,
+    String label, {
+    Duration startAt = Duration.zero,
+  }) async {
     final settled = Completer<bool>(); // true = metadata, false = error
     final subscriptions = <StreamSubscription<web.Event>>[
       _element.onLoadedMetadata.listen((_) {
@@ -495,6 +889,10 @@ class WebVideoPlayback implements RepointablePlayback {
         _element.videoHeight.toDouble(),
       );
       _ready = true;
+      final target = math.max(0, startAt.inMicroseconds) / 1000000.0;
+      if (target > 0) {
+        await _seekElement(target);
+      }
       Log.debug(
         'web',
         '$label: loaded ${_size.width.toInt()}x${_size.height.toInt()} '
@@ -516,6 +914,7 @@ class WebVideoPlayback implements RepointablePlayback {
     _heldByGestureLogged = false;
     _blockedByGesture.remove(this);
     _startPlaybackWatch();
+    if (_transcoded) _startTranscodePump();
     await _requestPlay('play', throwOnMediaError: true);
   }
 
@@ -538,6 +937,12 @@ class WebVideoPlayback implements RepointablePlayback {
   Future<void> seekTo(Duration position) async {
     if (_disposed || !_ready) return;
     final target = math.max(0, position.inMicroseconds) / 1000000.0;
+    if (_transcoded) {
+      await _restartTranscodeAt(target, 'seek');
+      _lastProgressTime = target;
+      _lastProgressAt = DateTime.now();
+      return;
+    }
     _element.currentTime = target;
     _lastProgressTime = target;
     _lastProgressAt = DateTime.now();
@@ -588,6 +993,7 @@ class WebVideoPlayback implements RepointablePlayback {
     Uri? audioUri,
     String? assetPath,
     Size? frameSize,
+    bool localTranscode = false,
   }) async {
     if (uri != null) {
       _uri = uri;
@@ -596,6 +1002,7 @@ class WebVideoPlayback implements RepointablePlayback {
       _assetPath = assetPath;
       _uri = Uri.parse(assetPath);
     }
+    _preferLocalTranscode = localTranscode;
     if (audioUri != null) {
       Log.debug('web', 'the browser player ignores a separate audio track');
     }
@@ -615,6 +1022,7 @@ class WebVideoPlayback implements RepointablePlayback {
     } catch (e) {
       Log.debug('web', 'could not park the browser player: $e');
     }
+    _teardownTranscode();
   }
 
   @override
@@ -627,6 +1035,7 @@ class WebVideoPlayback implements RepointablePlayback {
     _liveElements--;
     _stopPlaybackWatch();
     _blockedByGesture.remove(this);
+    _teardownTranscode();
     await _errorWatch?.cancel();
     _errorWatch = null;
     await _pauseWatch?.cancel();

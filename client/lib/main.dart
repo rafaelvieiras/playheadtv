@@ -29,6 +29,8 @@ import 'package:flutter/services.dart';
 
 import 'video/playback_capability.dart';
 import 'video/video_engine.dart';
+import 'video/client_capabilities.dart';
+import 'media_source/playback_resolver.dart';
 
 import 'cache/offline_runtime.dart';
 import 'cache/schedule_cache.dart';
@@ -504,6 +506,9 @@ class ChannelEntry {
   final int? height;
   final String? audioCodec;
   final int? audioChannels;
+  final String? sourceType;
+  final bool transcodeFallback;
+  final bool transcodeUserChoice;
   // Where in the media item this unit starts playing (epg_entry
   // item_offset_ms: nonzero only for the later segments of a split item).
   // The unit plays from here for `clipDuration`, so every seek into it (a
@@ -522,6 +527,9 @@ class ChannelEntry {
     this.height,
     this.audioCodec,
     this.audioChannels,
+    this.sourceType,
+    this.transcodeFallback = false,
+    this.transcodeUserChoice = false,
     this.itemOffset = Duration.zero,
   });
 
@@ -560,6 +568,9 @@ List<ChannelEntry> unitsOfProgram(
         height: program.height,
         audioCodec: program.audioCodec,
         audioChannels: program.audioChannels,
+        sourceType: program.sourceType,
+        transcodeFallback: program.transcodeFallback,
+        transcodeUserChoice: program.transcodeUserChoice,
         itemOffset: Duration(milliseconds: program.itemOffsetMs),
       ),
     ];
@@ -582,6 +593,9 @@ List<ChannelEntry> unitsOfProgram(
           height: clip.height,
           audioCodec: clip.audioCodec,
           audioChannels: clip.audioChannels,
+          sourceType: clip.sourceType ?? program.sourceType,
+          transcodeFallback: clip.transcodeFallback || program.transcodeFallback,
+          transcodeUserChoice: clip.transcodeUserChoice || program.transcodeUserChoice,
         ),
   ];
 }
@@ -626,6 +640,19 @@ List<ChannelEntry> unitsOfProgram(
 /// never awaited or retried — anything that fails just loads the old way a
 /// moment later. The usual mode order is used, so `pair` is asked for first and
 /// a prefetch does not open a remux process on the host for nothing.
+/// Tells the backend what codecs this client can play (and whether it can
+/// transcode locally). Fire-and-forget: a failure only leaves the server
+/// without a profile, never blocks playback.
+Future<void> reportClientCapabilities() async {
+  try {
+    final runtime = await OfflineRuntime.ensure();
+    await runtime.api.reportCapabilities(ClientCapabilities.current());
+    Log.debug('codec', 'client capabilities reported to the backend');
+  } catch (e) {
+    Log.debug('codec', 'could not report client capabilities: $e');
+  }
+}
+
 Future<void> prefetchFirstChannel() async {
   final started = Stopwatch()..start();
   try {
@@ -926,7 +953,10 @@ Future<void> main() async {
   Log.info('video', 'decoders: ${videoEngine.decoderSummary}');
   // The channel's own resolve rides along with the start instead of after it
   // (see prefetchFirstChannel): the answer is reused by playback, not wasted.
-  if (AppConfig.isConnectionConfigured) unawaited(prefetchFirstChannel());
+  if (AppConfig.isConnectionConfigured) {
+    unawaited(reportClientCapabilities());
+    unawaited(prefetchFirstChannel());
+  }
   BootTrace.mark('main:prefetch_started');
   runApp(const PlayheadSpikeApp());
   BootTrace.mark('main:runapp');
@@ -2056,10 +2086,21 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
   // slips through would churn real controller create/dispose cycles until the
   // process runs out of file descriptors — reproduced 2026-09-30, see
   // AGENTS.md).
-  List<EpgEntry> _upcomingFromCache(String channelId, DateTime now) => _cache
-      .entries(channelId, now, _cache.horizonEnd)
-      .where((e) => e.endAt.isAfter(now) && e.endAt.isAfter(e.startAt))
-      .toList();
+  List<EpgEntry> _upcomingFromCache(String channelId, DateTime now) {
+    final entries = _cache
+        .entries(channelId, now, _cache.horizonEnd)
+        .where((e) => e.endAt.isAfter(now) && e.endAt.isAfter(e.startAt))
+        .toList();
+    for (final entry in entries) {
+      if (entry.transcodeFallback && entry.transcodeUserChoice) {
+        transcodeChoiceAvailable.value = true;
+      }
+      if (entry.clips.any((c) => c.transcodeFallback && c.transcodeUserChoice)) {
+        transcodeChoiceAvailable.value = true;
+      }
+    }
+    return entries;
+  }
 
   // One last refresh attempt when the cache has nothing ahead, to tell "the
   // backend really has nothing" (it answered) from "the cache ran out while
@@ -2473,7 +2514,18 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
       height: entry.height,
     );
     BootTrace.mark('open:capability');
-    if (support == CodecSupport.unsupported) {
+    final needsLocalFallback =
+        support == CodecSupport.localTranscode ||
+        support == CodecSupport.unsupported;
+    final sourceAllowsTranscode =
+        entry.transcodeFallback &&
+        (!entry.transcodeUserChoice || _settings.transcodeUnsupported) &&
+        (entry.sourceType == null ||
+            entry.sourceType!.isEmpty ||
+            entry.sourceType == 'jellyfin');
+    final transcodeServer = needsLocalFallback && sourceAllowsTranscode;
+    final localTranscode = support == CodecSupport.localTranscode && !transcodeServer;
+    if (support == CodecSupport.unsupported && !transcodeServer) {
       // Remembered on the way out: the transition, the preload and the hard cut
       // all read this set to know a player must not be built for it, and to show
       // the "waiting for the next program" card instead of skipping silently.
@@ -2492,7 +2544,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     // Where this unit plays from, and whether that source already starts at the
     // requested position (a plugin asked for a start offset produces a stream
     // that begins there, so seeking again would skip twice).
-    final source = await _entrySource(entry, seekTo: seekTo);
+    final source = await _entrySource(entry, seekTo: seekTo, transcodeServer: transcodeServer);
     BootTrace.mark('open:source');
     // From the pool: an idle player pointed at this source, or a new slot. The
     // native hand-over happens in `open` below, never here. The frame size goes
@@ -2502,6 +2554,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     final controller = await _pool.acquire(
       source.uri,
       audioUri: source.audioUri,
+      localTranscode: localTranscode,
       frameSize: (entry.width ?? 0) > 0 && (entry.height ?? 0) > 0
           ? Size(entry.width!.toDouble(), entry.height!.toDouble())
           : null,
@@ -2587,12 +2640,31 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
   Future<({Uri uri, Uri? audioUri, Duration startOffset})> _entrySource(
     ChannelEntry entry, {
     Duration? seekTo,
+    bool transcodeServer = false,
   }) async {
     final program = entry.program;
     final requires = program?.requires ?? const <EpgRequirement>[];
     if (requires.isEmpty) {
+      final resolver = resolverForMediaSource(
+        sourceType: entry.sourceType,
+        jellyfinUrl: AppConfig.jellyfinUrl,
+        jellyfinApiKey: AppConfig.jellyfinApiKey,
+      );
+      if (transcodeServer && resolver != null) {
+        final position = entry.itemOffset + (seekTo ?? Duration.zero);
+        final uri = await resolver.transcodedStreamUri(
+          externalId: entry.id,
+          startAt: position,
+          capabilities: ClientCapabilities.current(),
+        );
+        Log.debug(
+          'player',
+          'server transcode requested for item ${entry.id} (start=${position.inSeconds}s)',
+        );
+        return (uri: uri, audioUri: null, startOffset: position);
+      }
       return (
-        uri: Uri.parse(streamUrl(entry.id)),
+        uri: resolver?.directStreamUri(entry.id) ?? Uri.parse(streamUrl(entry.id)),
         audioUri: null,
         startOffset: Duration.zero,
       );

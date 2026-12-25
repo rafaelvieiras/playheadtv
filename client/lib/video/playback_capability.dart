@@ -29,9 +29,14 @@ import 'playback_capability_native.dart'
 
 /// What the platform says about one media shape.
 enum CodecSupport {
-  /// A decoder exists for it. Not a promise that it will open: a box whose
-  /// decoders are all busy answers the same.
+  /// The native decoder exists for it. Not a promise that it will open: a box
+  /// whose decoders are all busy answers the same.
   supported,
+
+  /// No native decoder handles it, but the client's own fallback can: currently
+  /// the web client's local FFmpeg WASM transcode. Playback must use that
+  /// route instead of opening the source natively.
+  localTranscode,
 
   /// No decoder on this device handles it, so opening it can only fail.
   unsupported,

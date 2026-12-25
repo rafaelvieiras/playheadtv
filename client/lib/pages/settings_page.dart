@@ -205,6 +205,15 @@ class _SettingsPageState extends State<SettingsPage> {
     }));
   }
 
+  void _toggleTranscodeUnsupported() {
+    final settings = _settings;
+    if (settings == null) return;
+    final next = !settings.transcodeUnsupported;
+    unawaited(settings.setTranscodeUnsupported(next).then((_) {
+      if (mounted) setState(() {});
+    }));
+  }
+
   // Select flips whether an announced channel change commits on Select. The
   // player reads the setting when it reloads its policy, so the row only has to
   // store the choice (a channel change is not live while Settings is open).
@@ -380,6 +389,17 @@ class _SettingsPageState extends State<SettingsPage> {
                     Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PluginsPage()));
                   },
                 ),
+                if (_settings != null && transcodeChoiceAvailable.value)
+                  ListTile(
+                    key: const Key('settings-transcode-tile'),
+                    leading: const Icon(Icons.swap_horiz),
+                    title: const Text('Transcode unsupported formats'),
+                    subtitle: Text(
+                      _settings!.transcodeUnsupported ? 'On' : 'Off',
+                      key: const Key('settings-transcode-value'),
+                    ),
+                    onTap: _toggleTranscodeUnsupported,
+                  ),
                 // The window is not the app's to resize on Android (always full
                 // screen): no row there.
                 if (_settings != null && FullScreenController.shared.supported)

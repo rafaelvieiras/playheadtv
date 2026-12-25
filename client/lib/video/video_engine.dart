@@ -225,6 +225,7 @@ abstract interface class RepointablePlayback implements VideoPlayback {
     Uri? audioUri,
     String? assetPath,
     Size? frameSize,
+    bool localTranscode = false,
   });
 
   /// Stops the playback and silences it, keeping the native player alive for a
@@ -260,7 +261,11 @@ abstract class VideoEngine {
 
   /// [audioUri] is a second source carrying only audio, played in step with
   /// [uri]; null is the ordinary case of one source with both tracks inside.
-  VideoPlayback createNetwork(Uri uri, {Uri? audioUri});
+  VideoPlayback createNetwork(
+    Uri uri, {
+    Uri? audioUri,
+    bool localTranscode = false,
+  });
   VideoPlayback createAsset(String assetPath);
 }
 

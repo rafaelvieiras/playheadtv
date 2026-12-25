@@ -11,8 +11,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
+import { Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
+import { Switch } from '@/components/ui/switch'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { api } from '@/lib/http'
 import type { MediaSource, MediaSourceInput, SourceType } from '@/lib/types'
@@ -41,15 +42,31 @@ interface FormState {
   name: string
   base_url: string
   credential: string
+  transcode_fallback: boolean
+  transcode_user_choice: boolean
 }
 
-const emptyForm: FormState = { type: 'jellyfin', name: '', base_url: '', credential: '' }
+const emptyForm: FormState = {
+  type: 'jellyfin',
+  name: '',
+  base_url: '',
+  credential: '',
+  transcode_fallback: false,
+  transcode_user_choice: false,
+}
 
 // credential is deliberately never pre-filled from an existing source — the
 // API never returns it (see MediaSource's comment in lib/types.ts), so there
 // is nothing to show, and leaving it blank means "don't change it" on save.
 function sourceToForm(source: MediaSource): FormState {
-  return { type: source.type, name: source.name, base_url: source.base_url ?? '', credential: '' }
+  return {
+    type: source.type,
+    name: source.name,
+    base_url: source.base_url ?? '',
+    credential: '',
+    transcode_fallback: source.transcode_fallback ?? false,
+    transcode_user_choice: source.transcode_user_choice ?? false,
+  }
 }
 
 // Each type reaches the backend differently, so one Jellyfin-only sentence
@@ -123,6 +140,8 @@ export function MediaSourceDialog({ open, onOpenChange, source }: MediaSourceDia
       base_url: form.type === 'local_folder' ? null : form.base_url,
       // Omit the key entirely when blank — see MediaSourceInput's comment.
       ...(form.credential ? { credential: form.credential } : {}),
+      transcode_fallback: form.transcode_fallback,
+      transcode_user_choice: form.transcode_fallback && form.transcode_user_choice,
     }
     mutation.mutate(payload)
   }
@@ -190,6 +209,46 @@ export function MediaSourceDialog({ open, onOpenChange, source }: MediaSourceDia
                 />
                 <FieldError id="source-base-url-error">{errors.base_url}</FieldError>
               </Field>
+            )}
+            {form.type !== 'local_folder' && form.type !== 'plugin' && (
+              <>
+                <Field orientation="horizontal">
+                  <FieldContent>
+                    <FieldLabel htmlFor="source-transcode-fallback">Transcode unsupported items</FieldLabel>
+                    <FieldDescription>
+                      When a client cannot decode an item's codecs or container, allow it to ask this
+                      media server for a transcoded stream. Direct play is unchanged for supported items.
+                    </FieldDescription>
+                  </FieldContent>
+                  <Switch
+                    id="source-transcode-fallback"
+                    checked={form.transcode_fallback}
+                    onCheckedChange={(checked) =>
+                      setForm((current) => ({
+                        ...current,
+                        transcode_fallback: checked,
+                        transcode_user_choice: checked ? current.transcode_user_choice : false,
+                      }))
+                    }
+                  />
+                </Field>
+                {form.transcode_fallback && (
+                  <Field orientation="horizontal">
+                    <FieldContent>
+                      <FieldLabel htmlFor="source-transcode-user-choice">Let each device choose</FieldLabel>
+                      <FieldDescription>
+                        On: each client can turn the fallback on or off for itself. Off: the server rule
+                        above applies to every device (on requests transcoding, off never does).
+                      </FieldDescription>
+                    </FieldContent>
+                    <Switch
+                      id="source-transcode-user-choice"
+                      checked={form.transcode_user_choice}
+                      onCheckedChange={(checked) => set('transcode_user_choice', checked)}
+                    />
+                  </Field>
+                )}
+              </>
             )}
             {form.type !== 'local_folder' && (
               <Field>

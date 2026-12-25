@@ -37,7 +37,7 @@ void main() {
   test('opens a direct-play H.264/AAC MP4 and reports size and duration', () async {
     final engine = harness.createBrowserVideoEngine()!;
     expect(engine.supportsPairedAudio, isFalse);
-    expect(engine.opensAtPosition, isFalse);
+    expect(engine.opensAtPosition, isTrue);
     final playback = engine.createNetwork(Uri.parse(webVideoFixtureDataUri));
     await playback.open();
     final state = playback.state;

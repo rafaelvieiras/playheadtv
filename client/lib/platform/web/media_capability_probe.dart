@@ -11,6 +11,7 @@ import 'package:web/web.dart' as web;
 
 import '../../log/log.dart';
 import '../../video/playback_capability.dart';
+import '../../video/web_ffmpeg_transcoder.dart';
 import 'media_capability_format.dart';
 
 /// How many `<video>` elements the browser is known to play at once. Started
@@ -66,6 +67,14 @@ class MediaCapabilityProbe implements PlaybackCapability {
     );
     if (format.decision != BrowserFormatDecision.probe) {
       if (format.decision == BrowserFormatDecision.unsupported) {
+        if (webFfmpegSupported()) {
+          Log.info(
+            'codec',
+            'browser cannot play ${format.reason}; local FFmpeg WASM will '
+                'transcode it',
+          );
+          return CodecSupport.localTranscode;
+        }
         Log.info('codec', 'browser cannot play ${format.reason}');
       }
       return formatSupportWithoutBrowser(format);
@@ -88,6 +97,8 @@ class MediaCapabilityProbe implements PlaybackCapability {
         if (supported != null) {
           answer = supported
               ? CodecSupport.supported
+              : webFfmpegSupported()
+              ? CodecSupport.localTranscode
               : CodecSupport.unsupported;
         }
       } catch (e) {
@@ -99,6 +110,7 @@ class MediaCapabilityProbe implements PlaybackCapability {
         final result = _canPlayType(format.canPlayTypeString);
         answer = switch (result) {
           'probably' || 'maybe' => CodecSupport.supported,
+          _ when webFfmpegSupported() => CodecSupport.localTranscode,
           _ => CodecSupport.unsupported,
         };
       } catch (e) {

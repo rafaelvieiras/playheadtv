@@ -500,6 +500,11 @@ func isDeviceOrSessionPath(r *http.Request) bool {
 		// about the source.
 		return true
 	}
+	if r.Method == http.MethodPut && r.URL.Path == "/client-capabilities" {
+		// A playback client reports the codec profile of the device holding
+		// the token; the handler requires the device identity from it.
+		return true
+	}
 	if isPluginTogglePath(r) {
 		return true
 	}

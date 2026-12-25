@@ -17,14 +17,21 @@ class WebVideoEngine implements VideoEngine {
   bool get supportsPairedAudio => false;
 
   @override
-  bool get opensAtPosition => false;
+  bool get opensAtPosition => true;
 
   @override
   void register() {}
 
   @override
-  VideoPlayback createNetwork(Uri uri, {Uri? audioUri}) =>
-      WebVideoPlayback.network(uri, audioUri: audioUri);
+  VideoPlayback createNetwork(
+    Uri uri, {
+    Uri? audioUri,
+    bool localTranscode = false,
+  }) => WebVideoPlayback.network(
+    uri,
+    audioUri: audioUri,
+    localTranscode: localTranscode,
+  );
 
   @override
   VideoPlayback createAsset(String assetPath) =>

@@ -597,6 +597,8 @@ export interface MediaSource {
   name: string
   base_url: string | null
   sync_mode: SyncMode
+  transcode_fallback: boolean
+  transcode_user_choice: boolean
   last_probe_at: number | null
   last_probe_ok: boolean | null
   last_synced_at: number | null
@@ -641,6 +643,8 @@ export interface MediaSourceInput {
   name: string
   base_url: string | null
   credential?: string
+  transcode_fallback?: boolean
+  transcode_user_choice?: boolean
 }
 
 // Mirrors backend/internal/domain.Platform.

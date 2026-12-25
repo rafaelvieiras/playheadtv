@@ -47,7 +47,7 @@ void main() {
     final capabilities = tester.widget<Text>(find.byKey(const Key('diagnostics-capabilities-value'))).data!;
     expect(capabilities, contains('players at once: 2'));
     expect(capabilities, contains('paired audio: no'));
-    expect(capabilities, contains('opens at position: no'));
+    expect(capabilities, contains('opens at position: yes'));
     expect(find.byKey(const Key('diagnostics-ring-tile')), findsOneWidget);
     final lines = (Log.ring as MemoryLogSink).lines;
     expect(lines.where((l) => l.contains('MissingPluginException')), isEmpty);

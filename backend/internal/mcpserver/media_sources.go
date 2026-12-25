@@ -18,7 +18,7 @@ import (
 // mediaSourceColumns mirrors internal/api/media_sources.go's
 // mediaSourceColumns constant — duplicated rather than imported, see
 // mcpserver.go's package comment.
-const mediaSourceColumns = "id, tenant_id, type, name, base_url, credential_cipher, sync_mode, plugin_id, plugin_min_version, plugin_config_json, last_probe_at, last_probe_ok, last_synced_at, last_sync_started_at, last_sync_error, last_full_sync_at, created_at, updated_at"
+const mediaSourceColumns = "id, tenant_id, type, name, base_url, credential_cipher, sync_mode, transcode_fallback, transcode_user_choice, plugin_id, plugin_min_version, plugin_config_json, last_probe_at, last_probe_ok, last_synced_at, last_sync_started_at, last_sync_error, last_full_sync_at, created_at, updated_at"
 
 // probeClient is a short-timeout HTTP client for the registration probe,
 // mirroring internal/api/media_sources.go's probeClient.
@@ -47,13 +47,15 @@ func registerMediaSourceTools(s *mcp.Server, db storage.DB, encKey [32]byte) {
 }
 
 type registerMediaSourceInput struct {
-	Type             string         `json:"type" jsonschema:"one of: jellyfin, plex, local_folder, plugin"`
-	Name             string         `json:"name" jsonschema:"media source display name"`
-	BaseURL          *string        `json:"base_url,omitempty" jsonschema:"base URL of the server; required unless type is local_folder or plugin"`
-	Credential       *string        `json:"credential,omitempty" jsonschema:"optional API key/token, encrypted at rest before storage"`
-	PluginID         *string        `json:"plugin_id,omitempty" jsonschema:"only for type plugin: which installed plugin lists this source (see list_plugins)"`
-	PluginMinVersion *string        `json:"plugin_min_version,omitempty" jsonschema:"only for type plugin: oldest plugin version that can read plugin_config"`
-	PluginConfig     map[string]any `json:"plugin_config,omitempty" jsonschema:"only for type plugin: the plugin's own configuration, handed back to it verbatim. Plain text: never a secret"`
+	Type                string         `json:"type" jsonschema:"one of: jellyfin, plex, local_folder, plugin"`
+	Name                string         `json:"name" jsonschema:"media source display name"`
+	BaseURL             *string        `json:"base_url,omitempty" jsonschema:"base URL of the server; required unless type is local_folder or plugin"`
+	Credential          *string        `json:"credential,omitempty" jsonschema:"optional API key/token, encrypted at rest before storage"`
+	PluginID            *string        `json:"plugin_id,omitempty" jsonschema:"only for type plugin: which installed plugin lists this source (see list_plugins)"`
+	PluginMinVersion    *string        `json:"plugin_min_version,omitempty" jsonschema:"only for type plugin: oldest plugin version that can read plugin_config"`
+	PluginConfig        map[string]any `json:"plugin_config,omitempty" jsonschema:"only for type plugin: the plugin's own configuration, handed back to it verbatim. Plain text: never a secret"`
+	TranscodeFallback   bool           `json:"transcode_fallback,omitempty" jsonschema:"allow clients to request a transcoded stream from this source when they cannot decode an item"`
+	TranscodeUserChoice bool           `json:"transcode_user_choice,omitempty" jsonschema:"let each device choose whether to use the transcode fallback; requires transcode_fallback"`
 }
 
 // pluginColumns mirrors internal/api's helper: a plugin source names its plugin
@@ -104,20 +106,25 @@ func registerMediaSourceHandler(db storage.DB, encKey [32]byte) mcp.ToolHandlerF
 		if err != nil {
 			return nil, domain.MediaSource{}, err
 		}
+		if in.TranscodeUserChoice && !in.TranscodeFallback {
+			return nil, domain.MediaSource{}, errors.New("transcode_user_choice requires transcode_fallback")
+		}
 
 		now := nowMillis()
 		ms := domain.MediaSource{
-			ID:               uuid.NewString(),
-			TenantID:         defaultTenantID,
-			Type:             domain.SourceType(in.Type),
-			Name:             in.Name,
-			BaseURL:          in.BaseURL,
-			SyncMode:         domain.SyncPush,
-			PluginID:         pluginID,
-			PluginMinVersion: pluginMinVersion,
-			PluginConfigJSON: pluginConfig,
-			CreatedAt:        now,
-			UpdatedAt:        now,
+			ID:                  uuid.NewString(),
+			TenantID:            defaultTenantID,
+			Type:                domain.SourceType(in.Type),
+			Name:                in.Name,
+			BaseURL:             in.BaseURL,
+			SyncMode:            domain.SyncPush,
+			TranscodeFallback:   in.TranscodeFallback,
+			TranscodeUserChoice: in.TranscodeUserChoice,
+			PluginID:            pluginID,
+			PluginMinVersion:    pluginMinVersion,
+			PluginConfigJSON:    pluginConfig,
+			CreatedAt:           now,
+			UpdatedAt:           now,
 		}
 		if in.Credential != nil {
 			sealed, err := crypto.Encrypt(encKey, []byte(*in.Credential))
@@ -142,9 +149,11 @@ func registerMediaSourceHandler(db storage.DB, encKey [32]byte) mcp.ToolHandlerF
 
 		err = db.Exec(ctx,
 			`INSERT INTO media_source (id, tenant_id, type, name, base_url, credential_cipher, sync_mode,
+			  transcode_fallback, transcode_user_choice,
 			  plugin_id, plugin_min_version, plugin_config_json, last_probe_at, last_probe_ok, last_synced_at, created_at, updated_at)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			ms.ID, ms.TenantID, string(ms.Type), ms.Name, ms.BaseURL, ms.CredentialCipher, string(ms.SyncMode),
+			ms.TranscodeFallback, ms.TranscodeUserChoice,
 			ms.PluginID, ms.PluginMinVersion, ms.PluginConfigJSON,
 			ms.LastProbeAt, ms.LastProbeOK, ms.LastSyncedAt, ms.CreatedAt, ms.UpdatedAt,
 		)

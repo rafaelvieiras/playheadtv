@@ -135,6 +135,7 @@ class Media3Playback implements RepointablePlayback {
     Uri? audioUri,
     String? assetPath,
     Size? frameSize,
+    bool localTranscode = false,
   }) async {
     // The host surface is resized by the player itself (`SurfaceProducer`), so a
     // frame size is nothing this engine has to act on.
