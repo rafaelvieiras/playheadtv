@@ -239,7 +239,7 @@ class WebVideoPlayback implements RepointablePlayback {
     _transcoder = WebFfmpegTranscoder();
     final watch = Stopwatch()..start();
     await _setupTranscodeMedia(url, start, label, epoch);
-    if (epoch != _transcodeEpoch || _disposed) return;
+    if (epoch != _transcodeEpoch || _disposed || _parked) return;
     Log.debug(
       'web',
       '$label: local FFmpeg ${copyVideo ? 'remux' : 'transcode'} opened '
@@ -258,7 +258,7 @@ class WebVideoPlayback implements RepointablePlayback {
     final url = _sourceUrl();
     final watch = Stopwatch()..start();
     await _setupTranscodeMedia(url, target, label, epoch);
-    if (epoch != _transcodeEpoch || _disposed) return;
+    if (epoch != _transcodeEpoch || _disposed || _parked) return;
     Log.debug(
       'web',
       '$label: local FFmpeg repositioned at '
@@ -310,7 +310,8 @@ class WebVideoPlayback implements RepointablePlayback {
       _element.src = objectUrl;
       _element.load();
       await opened.future.timeout(const Duration(seconds: 10));
-      if (epoch != _transcodeEpoch || _disposed) return;
+      bool cancelled() => epoch != _transcodeEpoch || _disposed || _parked;
+      if (cancelled()) return;
       final sourceBuffer = mediaSource.addSourceBuffer(webFfmpegMseMime);
       _sourceBuffer = sourceBuffer;
       final firstSeconds = _firstTranscodeWindowSeconds;
@@ -320,7 +321,7 @@ class WebVideoPlayback implements RepointablePlayback {
         duration: _secondsDuration(firstSeconds),
         copyVideo: _copyVideo,
       );
-      if (epoch != _transcodeEpoch || _disposed) return;
+      if (cancelled()) return;
       final firstTimelineStart = chunk.timelineStart ?? startSeconds;
       final firstTimelineEnd =
           chunk.timelineEnd ?? startSeconds + firstSeconds;
@@ -334,10 +335,10 @@ class WebVideoPlayback implements RepointablePlayback {
         firstTimelineStart,
         epoch,
       );
-      if (epoch != _transcodeEpoch || _disposed) return;
+      if (cancelled()) return;
       _transcodeNextStart = firstTimelineEnd;
       await metadata.future.timeout(const Duration(seconds: 15));
-      if (epoch != _transcodeEpoch || _disposed) return;
+      if (cancelled()) return;
       _element.currentTime = startSeconds;
       _size = Size(
         _element.videoWidth.toDouble(),
@@ -851,7 +852,8 @@ class WebVideoPlayback implements RepointablePlayback {
   @override
   Future<void> open({String label = 'initialize', Duration? startAt}) async {
     if (_disposed) throw StateError('the browser playback is disposed');
-    _epoch++;
+    final openEpoch = ++_epoch;
+    bool cancelled() => !_openIsCurrent(openEpoch);
     _stopPlaybackWatch();
     _blockedByGesture.remove(this);
     _heldByGestureLogged = false;
@@ -875,8 +877,16 @@ class WebVideoPlayback implements RepointablePlayback {
         );
         _transcoded = true;
         try {
-          await _openTranscodedOrThrow(url, label, start, copyVideo: true);
+          await _openTranscodedOrThrow(
+            url,
+            label,
+            start,
+            openEpoch: openEpoch,
+            copyVideo: true,
+          );
+          if (cancelled()) return;
         } on UnsupportedMediaException catch (e) {
+          if (cancelled()) return;
           Log.warn(
             'web',
             '$label: the local MKV remux failed; retrying as a local '
@@ -885,7 +895,13 @@ class WebVideoPlayback implements RepointablePlayback {
           _activeError = null;
           _reportedError = null;
           _transcoded = true;
-          await _openTranscodedOrThrow(url, label, start);
+          await _openTranscodedOrThrow(
+            url,
+            label,
+            start,
+            openEpoch: openEpoch,
+          );
+          if (cancelled()) return;
         }
       } else if (_preferLocalTranscode && _canUseTranscode()) {
         Log.info(
@@ -894,11 +910,19 @@ class WebVideoPlayback implements RepointablePlayback {
               'transcode',
         );
         _transcoded = true;
-        await _openTranscodedOrThrow(url, label, start);
+        await _openTranscodedOrThrow(
+          url,
+          label,
+          start,
+          openEpoch: openEpoch,
+        );
+        if (cancelled()) return;
       } else {
         try {
           await _loadSource(url, label, startAt: start);
+          if (cancelled()) return;
         } on UnsupportedMediaException {
+          if (cancelled()) return;
           if (!_canUseTranscode()) rethrow;
           Log.info(
             'web',
@@ -908,23 +932,43 @@ class WebVideoPlayback implements RepointablePlayback {
           _activeError = null;
           _reportedError = null;
           _transcoded = true;
-          await _openTranscodedOrThrow(url, label, start);
+          await _openTranscodedOrThrow(
+            url,
+            label,
+            start,
+            openEpoch: openEpoch,
+          );
+          if (cancelled()) return;
         }
       }
+    } on UnsupportedMediaException {
+      if (cancelled()) return;
+      rethrow;
+    } on StateError {
+      if (cancelled()) return;
+      rethrow;
     } finally {
-      _loadingSource = false;
+      if (openEpoch == _epoch) _loadingSource = false;
     }
   }
+
+  bool _openIsCurrent(int openEpoch) =>
+      !_disposed && !_parked && openEpoch == _epoch;
 
   Future<void> _openTranscodedOrThrow(
     String url,
     String label,
     Duration start, {
+    required int openEpoch,
     bool copyVideo = false,
   }) async {
     try {
       await _openTranscoded(url, label, start, copyVideo: copyVideo);
     } catch (e) {
+      // A newer open, park or dispose already tore this attempt down. Do not
+      // tear down again (the newer open may own the transcoder now) and do
+      // not report a format failure that is only the cancellation.
+      if (!_openIsCurrent(openEpoch)) return;
       _teardownTranscode();
       throw UnsupportedMediaException(
         'local FFmpeg could not transcode this format ($e)',

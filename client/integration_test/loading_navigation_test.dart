@@ -6,6 +6,7 @@
 //
 // Timings are shrunk (a 1s stall bound, a 2s GL queue valve); nothing waits
 // real minutes. Two real app boots.
+import 'package:client/log/log.dart';
 import 'package:client/main.dart';
 import 'package:client/util/gl_serial.dart';
 import 'package:flutter/material.dart';
@@ -28,8 +29,13 @@ void main() {
     late String deviceToken;
     late String fastA;
     late String stalledB;
+    final logLines = <String>[];
 
     setUpAll(() async {
+      Log.configure(
+        level: LogLevel.debug,
+        extraSink: (line) => logLines.add(line),
+      );
       backend = BackendFixture();
       video = VideoFixture();
       await video.start();
@@ -48,8 +54,13 @@ void main() {
     });
 
     setUp(() async {
+      logLines.clear();
       final prefs = await SharedPreferences.getInstance();
       await prefs.clear();
+    });
+
+    tearDown(() {
+      video.slowOpen('STALLB', Duration.zero);
     });
 
     bool spinnerShown() => find.byKey(const Key('loading-indicator')).evaluate().isNotEmpty;
@@ -107,6 +118,50 @@ void main() {
       await tester.pump(const Duration(seconds: 16));
       expect(osdTitle(tester), 'FASTC 0');
       video.slowOpen('STALLB', Duration.zero);
+    });
+
+    // Regression: a switch requested while a slow load is still in flight is
+    // deferred until the stall bound releases it. Releasing it must invalidate
+    // the stalled load's generation; reusing the same generation let both loads
+    // run together, take both pool slots and let the slow one overwrite the
+    // channel the viewer asked for when it finally opened.
+    testWidgets('a deferred switch released at the stall bound abandons the stalled load', (tester) async {
+      video.slowOpen('STALLB', const Duration(seconds: 4));
+      await boot(tester, fastA);
+      await pumpUntil(tester, () => osdTitle(tester) == 'FASTA 0', failMessage: 'never landed on FASTA 0');
+      await pressKey(tester, LogicalKeyboardKey.arrowUp); // next channel: STALLB (slow)
+      await tester.pump(const Duration(milliseconds: 100));
+      await pressKey(tester, LogicalKeyboardKey.arrowUp); // next channel: FASTC, deferred behind STALLB
+      await pumpUntil(
+        tester,
+        () => osdTitle(tester) == 'FASTC 0',
+        timeout: const Duration(seconds: 12),
+        failMessage: 'the released deferred switch never reached FASTC',
+      );
+      // Let the stalled STALLB open finish late: it must be abandoned, not
+      // installed over FASTC.
+      await tester.pump(const Duration(seconds: 5));
+      expect(
+        osdTitle(tester),
+        'FASTC 0',
+        reason: 'the stale STALLB load must not overwrite the channel on air',
+      );
+      expect(find.byKey(const Key('error-banner')), findsNothing);
+      expect(
+        logLines.where((line) => line.contains('released stalled switch')),
+        isNotEmpty,
+        reason: 'the deferred switch must be released at the stall bound',
+      );
+      expect(
+        logLines.where((line) => line.contains('both players are busy')),
+        isEmpty,
+        reason: 'the stale and the released load must not hold both pool slots at once',
+      );
+      expect(
+        logLines.where((line) => line.contains('channel start abandoned after the controller opened')),
+        isNotEmpty,
+        reason: 'the stale load controller must be abandoned and released',
+      );
     });
   });
 }

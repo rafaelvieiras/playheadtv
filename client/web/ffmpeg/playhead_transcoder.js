@@ -15,6 +15,35 @@
   const sessions = new Map();
   let nextSession = 1;
 
+  // MKV headers and Cues are immutable for a given stream URL. Rebuilding them
+  // costs two range requests plus a Cues parse on every channel revisit (4-7 s
+  // measured); keep a small LRU across sessions with a short TTL so a changed
+  // file behind the same URL cannot stay cached indefinitely.
+  const INDEX_CACHE_LIMIT = 8;
+  const INDEX_CACHE_TTL_MS = 5 * 60 * 1000;
+  const indexCache = new Map();
+
+  function getCachedIndex(url) {
+    const entry = indexCache.get(url);
+    if (!entry) return null;
+    if (Date.now() - entry.at > INDEX_CACHE_TTL_MS) {
+      indexCache.delete(url);
+      return null;
+    }
+    indexCache.delete(url);
+    indexCache.set(url, entry);
+    return entry.index;
+  }
+
+  function storeCachedIndex(url, index) {
+    indexCache.delete(url);
+    indexCache.set(url, { index, at: Date.now() });
+    while (indexCache.size > INDEX_CACHE_LIMIT) {
+      const oldest = indexCache.keys().next().value;
+      indexCache.delete(oldest);
+    }
+  }
+
   function safeError(error) {
     return String((error && (error.message || error)) || error)
       .replace(/(ApiKey=)[^&\s"']+/gi, '$1<redacted>')
@@ -61,7 +90,7 @@
       nextRequest: 1,
       queue: Promise.resolve(),
       disposed: false,
-      indexes: new Map(),
+      abort: new AbortController(),
       bridge,
       shared: bridge ? new SharedArrayBuffer(2 * 1024 * 1024) : null,
       control: null,
@@ -87,6 +116,7 @@
           method,
           headers,
           cache: 'no-store',
+          signal: session.abort.signal,
         });
         const responseHeaders = {};
         for (const name of [
@@ -101,6 +131,7 @@
         }
         const buffer =
           method === 'HEAD' ? new ArrayBuffer(0) : await response.arrayBuffer();
+        if (session.disposed) throw new Error('disposed');
         meta = { status: response.status, headers: responseHeaders };
         body = new Uint8Array(buffer);
         state = 1;
@@ -382,18 +413,25 @@
     return { audioTracks, videoCodec, videoTrack };
   }
 
-  function scanClusterTracks(bytes) {
-    const counts = new Map();
+  // Returns the first audio track that actually appears in the copied range,
+  // or null. Stops at that block instead of walking the whole window: a
+  // full-window walk is synchronous on the page's main thread and was measured
+  // as a UI-isolate stall during a channel change.
+  function scanClusterTracks(bytes, audioTracks) {
+    const wanted = new Set(audioTracks || []);
+    if (wanted.size === 0) return null;
+    let found = null;
     const visitBlock = (element) => {
+      if (found !== null) return;
       try {
         const track = readVint(bytes, element.dataStart, false).value;
-        counts.set(track, (counts.get(track) || 0) + 1);
+        if (wanted.has(track)) found = track;
       } catch (_) {}
     };
     const visitClusterChildren = (start, end, insideBlockGroup) => {
       let pos = start;
       const limit = Math.min(end, bytes.length);
-      while (pos < limit && pos + 2 <= bytes.length) {
+      while (found === null && pos < limit && pos + 2 <= bytes.length) {
         let child;
         try {
           child = readElement(bytes, pos);
@@ -414,7 +452,7 @@
       }
     };
     let pos = 0;
-    while (pos + 2 <= bytes.length) {
+    while (found === null && pos + 2 <= bytes.length) {
       let top;
       try {
         top = readElement(bytes, pos);
@@ -428,17 +466,18 @@
       if (top.size <= 0) break;
       pos = top.dataEnd;
     }
-    return counts;
+    return found;
   }
 
-  async function fetchRange(url, start, end) {
+  async function fetchRange(url, start, end, signal) {
     const headers = {};
     if (start !== undefined) headers.Range = `bytes=${start}-${end !== undefined ? end : ''}`;
-    const response = await fetch(url, { headers, cache: 'no-store' });
+    const response = await fetch(url, { headers, cache: 'no-store', signal });
     if (response.status !== 200 && response.status !== 206) {
       throw new Error(`range request failed (${response.status})`);
     }
     let bytes = new Uint8Array(await response.arrayBuffer());
+    if (signal && signal.aborted) throw new Error('disposed');
     let total = null;
     const contentRange = response.headers.get('Content-Range');
     if (contentRange) {
@@ -459,9 +498,12 @@
   }
 
   async function loadMkvIndex(session, url) {
-    const cached = session.indexes.get(url);
+    if (session.disposed) throw new Error('disposed');
+    const cached = getCachedIndex(url);
     if (cached) return cached;
-    const head = await fetchRange(url, 0, 4 * 1024 * 1024 - 1);
+    const signal = session.abort.signal;
+    const head = await fetchRange(url, 0, 4 * 1024 * 1024 - 1, signal);
+    if (session.disposed) throw new Error('disposed');
     const bytes = head.bytes;
     if (bytes.length < 16 || readUint(bytes, 0, 4) !== EBML_ID) return null;
     const total = head.total !== null ? head.total : bytes.length;
@@ -514,16 +556,19 @@
     const cuesKey = CUES_ID.toString(16);
     if (seekPositions.has(cuesKey)) {
       cuesStart = segmentDataStart + seekPositions.get(cuesKey);
-      const firstChunk = await fetchRange(url, cuesStart, Math.min(total, cuesStart + 1024 * 1024) - 1);
+      const firstChunk = await fetchRange(url, cuesStart, Math.min(total, cuesStart + 1024 * 1024) - 1, signal);
+      if (session.disposed) throw new Error('disposed');
       cuesBytes = firstChunk.bytes;
       const cueElement = readElement(cuesBytes, 0);
       if (cueElement.id !== CUES_ID) throw new Error('Matroska Cues not at its SeekHead position');
       if (cueElement.dataEnd > cuesBytes.length && cuesStart + cueElement.dataEnd <= total) {
-        const full = await fetchRange(url, cuesStart, Math.min(total, cuesStart + cueElement.dataEnd) - 1);
+        const full = await fetchRange(url, cuesStart, Math.min(total, cuesStart + cueElement.dataEnd) - 1, signal);
+        if (session.disposed) throw new Error('disposed');
         cuesBytes = full.bytes;
       }
     } else if (total <= 16 * 1024 * 1024) {
-      const full = await fetchRange(url, 0, total - 1);
+      const full = await fetchRange(url, 0, total - 1, signal);
+      if (session.disposed) throw new Error('disposed');
       const index = full.bytes.lastIndexOf
         ? full.bytes.lastIndexOf(0x1c)
         : -1;
@@ -546,6 +591,7 @@
       }
     }
     if (!cuesBytes) throw new Error('Matroska Cues not found');
+    if (session.disposed) throw new Error('disposed');
     const parsedTracks = parseTracks(tracksRaw);
     const cuesElement = readElement(cuesBytes, 0);
     const allCues = parseCues(cuesBytes, cuesElement.dataStart, Math.min(cuesElement.dataEnd, cuesBytes.length));
@@ -569,7 +615,8 @@
       audioTracks: parsedTracks.audioTracks,
       videoCodec: parsedTracks.videoCodec,
     };
-    session.indexes.set(url, index);
+    if (session.disposed) throw new Error('disposed');
+    storeCachedIndex(url, index);
     return index;
   }
 
@@ -632,19 +679,22 @@
   }
 
   async function prepareJob(session, url, start, duration, preferCopy) {
+    if (session.disposed) throw new Error('disposed');
     const index = await loadMkvIndex(session, url);
     if (!index) return null;
+    if (session.disposed) throw new Error('disposed');
     const windowInfo = buildMkvWindow(index, start, duration, preferCopy);
-    const range = await fetchRange(url, windowInfo.startOffset, windowInfo.endOffset - 1);
+    const range = await fetchRange(
+      url,
+      windowInfo.startOffset,
+      windowInfo.endOffset - 1,
+      session.abort.signal,
+    );
+    if (session.disposed) throw new Error('disposed');
     let audioIndex = null;
     if (index.audioTracks.length > 0) {
-      const counts = scanClusterTracks(range.bytes);
-      for (let i = 0; i < index.audioTracks.length; i++) {
-        if ((counts.get(index.audioTracks[i]) || 0) > 0) {
-          audioIndex = i;
-          break;
-        }
-      }
+      const track = scanClusterTracks(range.bytes, index.audioTracks);
+      if (track !== null) audioIndex = index.audioTracks.indexOf(track);
     }
     return {
       parts: [windowInfo.header, range.bytes],
@@ -745,6 +795,7 @@
     if (!session) return;
     session.disposed = true;
     sessions.delete(id);
+    try { session.abort.abort(); } catch (_) {}
     if (session.worker) {
       try { session.worker.terminate(); } catch (_) {}
       session.worker = null;

@@ -1000,14 +1000,26 @@ class PlayheadApi {
     return {'Authorization': 'Bearer $token'};
   }
 
-  Future<void> _acquire() async {
+  Future<void> _acquire({Duration? timeout}) async {
     if (_inFlight < maxConcurrentRequests) {
       _inFlight++;
       return;
     }
     final slot = Completer<void>();
     _waiting.add(slot);
-    await slot.future;
+    if (timeout == null) {
+      await slot.future;
+      return;
+    }
+    try {
+      await slot.future.timeout(timeout);
+    } catch (_) {
+      // Timed out while waiting. If the slot was handed over concurrently, pass
+      // it on instead of leaking it; otherwise remove ourselves from the queue.
+      if (_waiting.remove(slot)) rethrow;
+      _release();
+      rethrow;
+    }
   }
 
   void _release() {
@@ -1020,20 +1032,30 @@ class PlayheadApi {
   }
 
   Future<http.Response> _send(Uri uri, {Map<String, String> extraHeaders = const {}, Duration? timeout}) async {
-    await _acquire();
-    // Every request is one line in the log at debug: the backend is where a
-    // schedule, a guide window and a channel list come from, so a "channel did
-    // not open" is often a request that answered late or with a status nobody
-    // expected. The path and the query keys only — an id or a token in a query
-    // value never reaches the log.
+    // The timeout covers waiting for a request slot as well as the HTTP read:
+    // an outer Future.timeout used to return while this request still held a
+    // slot and a socket for the full default 10 s.
+    final limit = timeout ?? this.timeout;
     final watch = Stopwatch()..start();
-    final inFlight = _inFlight;
+    var acquired = false;
     try {
-      final response = await _client.get(uri, headers: {..._headers, ...extraHeaders}).timeout(timeout ?? this.timeout);
+      await _acquire(timeout: limit);
+      acquired = true;
+      final remaining = limit - watch.elapsed;
+      if (remaining <= Duration.zero) {
+        throw TimeoutException('Future not completed', limit);
+      }
+      final inFlight = _inFlight;
+      // Every request is one line in the log at debug: the backend is where a
+      // schedule, a guide window and a channel list come from, so a "channel did
+      // not open" is often a request that answered late or with a status nobody
+      // expected. The path and the query keys only — an id or a token in a query
+      // value never reaches the log.
+      final response = await _client.get(uri, headers: {..._headers, ...extraHeaders}).timeout(remaining);
       Log.debug(
         'net',
         () => 'GET ${uri.path}${_queryKeys(uri)} -> ${response.statusCode} in ${watch.elapsedMilliseconds}ms '
-            '(${response.body.length}B, ${inFlight + 1} in flight)',
+            '(${response.body.length}B, $inFlight in flight)',
       );
       return response;
     } catch (e) {
@@ -1043,7 +1065,7 @@ class PlayheadApi {
       );
       throw PlayheadConnectionException(uri, e);
     } finally {
-      _release();
+      if (acquired) _release();
     }
   }
 
@@ -1221,21 +1243,26 @@ class PlayheadApi {
   }
 
   /// scopeType is "global" or "channel"; scopeId is required (and only
-  /// meaningful) for "channel".
-  Future<StreamRuleCascade> getStreamPreferenceConfig({required String scopeType, String? scopeId}) async {
+  /// meaningful) for "channel". [timeout] bounds both the request-slot wait and
+  /// the HTTP read, so a caller's short budget releases the slot too.
+  Future<StreamRuleCascade> getStreamPreferenceConfig({
+    required String scopeType,
+    String? scopeId,
+    Duration? timeout,
+  }) async {
     final uri = Uri.parse('$_normalizedBaseUrl/stream-preferences/config').replace(queryParameters: {
       'scope_type': scopeType,
       'scope_id': ?scopeId,
     });
-    final data = await _getJson(uri);
+    final data = await _getJson(uri, timeout: timeout);
     if (data is! Map<String, dynamic>) {
       throw Exception('GET /stream-preferences/config: expected an object, got ${data.runtimeType}');
     }
     return StreamRuleCascade.fromJson(data['rules'] as Map<String, dynamic>? ?? const {});
   }
 
-  Future<StreamPreferencesMeta> getStreamPreferencesMeta() async {
-    final data = await _getJson(Uri.parse('$_normalizedBaseUrl/stream-preferences/meta'));
+  Future<StreamPreferencesMeta> getStreamPreferencesMeta({Duration? timeout}) async {
+    final data = await _getJson(Uri.parse('$_normalizedBaseUrl/stream-preferences/meta'), timeout: timeout);
     if (data is! Map<String, dynamic>) {
       throw Exception('GET /stream-preferences/meta: expected an object, got ${data.runtimeType}');
     }

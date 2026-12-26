@@ -14,3 +14,7 @@ void debugDetachElement(VideoPlayback playback) {}
 int debugViewFactoryRegistrations() => 0;
 int debugRegisteredViewElements() => 0;
 void debugBuildView(VideoPlayback playback) {}
+void debugInstallFfmpegStub() {}
+int debugFfmpegSessions() => 0;
+int debugFfmpegActiveSessions() => 0;
+int debugFfmpegTranscodes() => 0;

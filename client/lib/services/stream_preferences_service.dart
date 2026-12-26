@@ -45,11 +45,25 @@ class StreamPreferencesService {
   // up (offline first — see AGENTS.md "Offline cache").
   static const requestBudget = Duration(seconds: 3);
 
+  // A channel whose rules could not be fetched is not asked again for this
+  // window: rapid zapping through channels must not turn an unreachable
+  // backend into one timed-out request per keypress.
+  static const failureRetryDelay = Duration(seconds: 10);
+
   final SharedPreferences _prefs;
   final PlayheadApi _api;
+  final Duration budget;
+  final Duration failureWindow;
   Timer? _pollTimer;
+  final Map<String, Future<StreamRuleCascade>> _channelRequests = {};
+  final Map<String, DateTime> _channelFailedAt = {};
 
-  StreamPreferencesService(this._prefs, this._api);
+  StreamPreferencesService(
+    this._prefs,
+    this._api, {
+    this.budget = requestBudget,
+    this.failureWindow = failureRetryDelay,
+  });
 
   static Future<StreamPreferencesService> create(PlayheadApi api) async =>
       StreamPreferencesService(await SharedPreferences.getInstance(), api);
@@ -78,9 +92,9 @@ class StreamPreferencesService {
   Future<void> refreshAll() async {
     try {
       final results = await Future.wait([
-        _api.getStreamPreferenceConfig(scopeType: 'global'),
-        _api.getStreamPreferencesMeta(),
-      ]).timeout(requestBudget);
+        _api.getStreamPreferenceConfig(scopeType: 'global', timeout: budget),
+        _api.getStreamPreferencesMeta(timeout: budget),
+      ]);
       final globalRules = results[0] as StreamRuleCascade;
       final meta = results[1] as StreamPreferencesMeta;
       await _prefs.setString(_globalRulesKey, _encode(globalRules));
@@ -100,11 +114,13 @@ class StreamPreferencesService {
 
   void dispose() {
     _pollTimer?.cancel();
+    _channelRequests.clear();
+    _channelFailedAt.clear();
   }
 
   Future<void> _pollIfStale() async {
     try {
-      final meta = await _api.getStreamPreferencesMeta();
+      final meta = await _api.getStreamPreferencesMeta(timeout: budget);
       if (meta.revision == cachedRevision) return; // nothing changed since the last fetch
       await refreshAll();
       // The tenant-wide revision covers every tier-3/4 row, not just the
@@ -129,6 +145,26 @@ class StreamPreferencesService {
   Future<StreamRuleCascade> ensureChannelRules(String channelId) async {
     final cached = cachedChannelRules(channelId);
     if (cached != null) return cached;
+    // One request per channel at a time: rapid zapping and preload can ask for
+    // the same channel's rules while the first request is still in flight.
+    final inFlight = _channelRequests[channelId];
+    if (inFlight != null) return inFlight;
+    final failedAt = _channelFailedAt[channelId];
+    if (failedAt != null && DateTime.now().difference(failedAt) < failureWindow) {
+      return StreamRuleCascade.empty;
+    }
+    final request = _fetchChannelRules(channelId);
+    _channelRequests[channelId] = request;
+    try {
+      return await request;
+    } finally {
+      if (identical(_channelRequests[channelId], request)) {
+        _channelRequests.remove(channelId);
+      }
+    }
+  }
+
+  Future<StreamRuleCascade> _fetchChannelRules(String channelId) async {
     // A failed fetch (e.g. this deployment's configured bearer token is a
     // device token, not a session token — see the doc comment on
     // PlayheadApi's stream-preference methods) is cached as an empty
@@ -141,15 +177,21 @@ class StreamPreferencesService {
     // answer from the backend is cached this way, never an unreachable one.
     StreamRuleCascade result;
     try {
-      result = await _api.getStreamPreferenceConfig(scopeType: 'channel', scopeId: channelId).timeout(requestBudget);
+      result = await _api.getStreamPreferenceConfig(
+        scopeType: 'channel',
+        scopeId: channelId,
+        timeout: budget,
+      );
     } on PlayheadHttpException {
       result = StreamRuleCascade.empty;
     } catch (_) {
-      // The backend could not be reached (offline): play with no tier 3 rules
-      // for now but do NOT cache that as the channel's answer — it would
-      // outlive the outage. The next load of this channel asks again.
+      // The backend could not be reached (offline/timeout): play with no tier 3
+      // rules for now, do NOT cache that in shared preferences, and skip
+      // retrying this channel for a short window.
+      _channelFailedAt[channelId] = DateTime.now();
       return StreamRuleCascade.empty;
     }
+    _channelFailedAt.remove(channelId);
     await _prefs.setString('$_channelRulesPrefix$channelId', _encode(result));
     final index = _prefs.getStringList(_channelRulesIndexKey) ?? const [];
     if (!index.contains(channelId)) {
@@ -159,6 +201,7 @@ class StreamPreferencesService {
   }
 
   Future<void> _clearChannelRulesCache() async {
+    _channelFailedAt.clear();
     final index = _prefs.getStringList(_channelRulesIndexKey) ?? const [];
     for (final channelId in index) {
       await _prefs.remove('$_channelRulesPrefix$channelId');
