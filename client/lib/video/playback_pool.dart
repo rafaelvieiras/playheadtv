@@ -126,6 +126,7 @@ class PlaybackPool {
         uri,
         audioUri: audioUri,
         localTranscode: localTranscode,
+        localRemux: localRemux,
       ),
     );
   }

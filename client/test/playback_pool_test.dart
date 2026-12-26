@@ -73,6 +73,22 @@ void main() {
     expect(pool.size, 2);
   });
 
+  test('an overflow playback keeps the local route flags', () async {
+    final engine = _CountingEngine(repointable: true);
+    final pool = PlaybackPool(engine);
+    await pool.acquire(Uri.parse('http://host/a.ts'));
+    await pool.acquire(Uri.parse('http://host/b.ts'));
+    final overflow = await pool.acquire(
+      Uri.parse('http://host/c.ts'),
+      localTranscode: false,
+      localRemux: true,
+    );
+    expect(pool.overflow, 1);
+    expect(engine.createdRoutes.last,
+        {'localTranscode': false, 'localRemux': true},
+        reason: 'the overflow path must keep the remux route decided before it');
+    await pool.release(overflow);
+  });
   test('an engine that cannot repoint keeps the old behaviour', () async {
     final engine = _CountingEngine(repointable: false);
     final pool = PlaybackPool(engine);
@@ -120,6 +136,7 @@ class _CountingEngine implements VideoEngine {
   int created = 0;
   final List<String> disposed = [];
   final List<String> repoints = [];
+  final List<Map<String, bool>> createdRoutes = [];
 
   @override
   String get name => 'counting';
@@ -144,6 +161,7 @@ class _CountingEngine implements VideoEngine {
     bool localRemux = false,
   }) {
     created++;
+    createdRoutes.add({'localTranscode': localTranscode, 'localRemux': localRemux});
     return _playback(uri.toString());
   }
 

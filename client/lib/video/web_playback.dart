@@ -22,6 +22,35 @@ import 'web_ffmpeg_transcoder.dart';
 
 int _viewCounter = 0;
 
+// Every playback renders its <video> through one shared platform view type.
+//
+// Registering a fresh view type per playback used to leak the element: the
+// Flutter web PlatformViewManager keeps its factory map forever, and the
+// closure for each type captured the playback's <video>. A rapid channel
+// change (the pool overflow path) then left one detached video per discarded
+// player in the heap. The shared factory receives the element id through
+// HtmlElementView.creationParams and looks the element up in this map, which
+// dispose() clears.
+const String _videoViewType = 'playheadtv-video-surface';
+int _viewFactoryRegistrations = 0;
+final Map<int, web.HTMLVideoElement> _viewElements = <int, web.HTMLVideoElement>{};
+bool _viewFactoryRegistered = false;
+
+Object _createSharedVideoView(int viewId, {Object? params}) {
+  final element = params is int ? _viewElements[params] : null;
+  return element ?? web.HTMLVideoElement();
+}
+
+void _ensureSharedVideoViewFactory() {
+  if (_viewFactoryRegistered) return;
+  _viewFactoryRegistered = true;
+  _viewFactoryRegistrations++;
+  ui_web.platformViewRegistry.registerViewFactory(
+    _videoViewType,
+    _createSharedVideoView,
+  );
+}
+
 /// How often a wanted browser element is checked for real progress, and how
 /// long its clock may stand still with data available before the source is
 /// reloaded. A frame on screen is not proof of playback.
@@ -97,12 +126,22 @@ class WebVideoPlayback implements RepointablePlayback {
   @visibleForTesting
   static int get debugLiveElementCount => _liveElements;
 
+  /// Platform-view factories registered so far. Should become 1 once any
+  /// playback builds a view and never grow again; one per playback was the
+  /// retention leak.
+  @visibleForTesting
+  static int get debugViewFactoryRegistrations => _viewFactoryRegistrations;
+
+  /// Elements currently mapped for platform view creation/cleanup.
+  @visibleForTesting
+  static int get debugRegisteredViewElements => _viewElements.length;
+
   /// The DOM element, exposed to the Chrome tests and the browser harness.
   @visibleForTesting
   web.HTMLVideoElement get debugElement => _element;
 
   final web.HTMLVideoElement _element = web.HTMLVideoElement();
-  final String _viewType = 'playheadtv-video-${_viewCounter++}';
+  final int _elementId = _viewCounter++;
   Widget? _view;
   StreamSubscription<web.Event>? _errorWatch;
   StreamSubscription<web.Event>? _pauseWatch;
@@ -151,7 +190,7 @@ class WebVideoPlayback implements RepointablePlayback {
       ..objectFit = 'contain'
       ..backgroundColor = 'black'
       ..pointerEvents = 'none';
-    _element.setAttribute('data-playheadtv-video', _viewType);
+    _element.setAttribute('data-playheadtv-video', '$_videoViewType-$_elementId');
     _errorWatch = _element.onError.listen(_onError);
     _pauseWatch = web.EventStreamProvider<web.Event>('pause')
         .forTarget(_element)
@@ -1026,13 +1065,12 @@ class WebVideoPlayback implements RepointablePlayback {
   @override
   Widget buildView() {
     if (_view == null) {
-      ui_web.platformViewRegistry.registerViewFactory(
-        _viewType,
-        (int viewId) => _element,
-      );
+      _ensureSharedVideoViewFactory();
+      _viewElements[_elementId] = _element;
       _view = HtmlElementView(
-        key: ValueKey<String>(_viewType),
-        viewType: _viewType,
+        key: ValueKey<int>(_elementId),
+        viewType: _videoViewType,
+        creationParams: _elementId,
       );
     }
     return _view!;
@@ -1085,6 +1123,7 @@ class WebVideoPlayback implements RepointablePlayback {
     _parked = true;
     _wantPlay = false;
     _epoch++;
+    _viewElements.remove(_elementId);
     _liveElements--;
     _stopPlaybackWatch();
     _blockedByGesture.remove(this);

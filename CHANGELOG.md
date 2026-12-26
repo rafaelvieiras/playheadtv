@@ -11,6 +11,8 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+## [0.11.2] - 2026-12-26 (client)
+
 ### Added
 
 - **Web local route ladder and MKV remux (codec support phase 0/1).**
@@ -272,6 +274,25 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
   use an `AutofillGroup` plus `finishAutofillContext(shouldSave: true)`.
   Chrome test: `test/web_credentials_form_chrome_test.dart`; DOM verified in
   the deployed bundle.
+
+### Fixed
+
+- **Rapid web channel changes no longer retain discarded `<video>` elements.**
+  `WebVideoPlayback.buildView` registered a unique platform-view factory per
+  playback, and the closure captured the playback's `<video>`. Flutter Web's
+  `PlatformViewManager` keeps its factory map for the lifetime of the page and
+  has no unregister, so every player built beyond the two pool slots (rapid
+  zapping overflow) left one detached video element in the DOM: a production
+  run of 88 human-paced switches (mean 0.76 s) after GC kept 21 of 22 created
+  videos, growing CDP DOM nodes from 234 to 976 while the JS heap itself stayed
+  near 43 MB. The page now registers one shared factory and passes the element
+  id through `HtmlElementView.creationParams`; `dispose` removes the id from the
+  element map. The Chrome test creates and disposes 12 playbacks and asserts one
+  registration and an empty map afterwards.
+- **A playback pool overflow keeps the `localRemux` route.** The overflow branch
+  of `PlaybackPool.acquire` omitted `localRemux`, so a rapid channel change that
+  overflowed the two slots on an MKV H.264 item fell back to the slower full
+  local transcode. `playback_pool_test.dart` covers the flags on overflow.
 
 ## [0.10.1] - 2026-12-26
 
