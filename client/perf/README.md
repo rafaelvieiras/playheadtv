@@ -281,3 +281,29 @@ python3 tool/check_perf_budget.py --env web --baseline perf/baseline-web.json
 The complete memory profile (200 ms samples) is in the three JSON files; the
 native phase details are also in the `*.log` file written beside `--out` by
 `bench_journey.sh`.
+
+## Zap residual benchmark (26/dez/2026, web 0.11.2)
+
+`client/tool/bench_web_zap_residuals.py` drives real rapid zapping (delay 0
+only in browser localStorage) against the deployed web client, logs every
+residual class and records DOM, video-element and JS-heap state after GC.
+Result: `zap-residuals-2026-12-26-web.json` (3 blocks x 64 switches, seed
+20261226, switch interval mean **0.825 s**, min 0.574, max 1.120 s).
+
+| Residual point | Measured (3 blocks, 192 keyed zaps) |
+|---|---|
+| Channel on air | 65; 116 load starts, 106 deferred switches |
+| Load stalled past 2000 ms | **43** |
+| Pool overflow (`both players are busy`) | **14** |
+| Open retry / 20 s video-open timeout | **2 / 4** (2 engine did not open) |
+| Local remux failed -> local transcode on disposed player | **1** |
+| `GET /stream-preferences/config` timeouts | **19** (all block 0; 20 OK median 1.19 s, p95 8.0 s) |
+| Remux open / first window | n=7 median **8.4 s** p95 19.6 s / n=15 median **12.6 s** |
+| Media clock off / nothing drawn / UI isolate stopped | 4 (drift -58 s..+97 s) / 2 / 0 |
+| CDP DOM nodes (baseline -> final GC) | **234 -> 250** |
+| CDP JS heap (baseline -> final GC) | **40.97 -> 45.36 MB** (+10.7%) |
+| `<video>` created / controllers live at end | **2 -> 25** / **8** |
+
+The table is the baseline to compare against after the fixes for the four
+residual causes; the JSON keeps per-block counts, checkpoint snapshots and
+`topWarnSignatures` (no logs, URLs with tokens or credentials are stored).
