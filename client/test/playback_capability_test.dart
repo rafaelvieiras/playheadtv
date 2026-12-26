@@ -59,6 +59,22 @@ void main() {
     expect(calls, <String>['h264|1920x1080', 'h264|640x480']);
   });
 
+  test('offer maps supported to direct and local-only support to a local fallback', () async {
+    answer('supported');
+    final supported = PlatformPlaybackCapability();
+    final direct = await supported.offer(codec: 'h264', width: 320, height: 240);
+    expect(direct.direct, isTrue);
+    expect(direct.localRemux, isFalse);
+    expect(direct.localTranscode, isFalse);
+
+    answer('unsupported');
+    final refused = PlatformPlaybackCapability();
+    final none = await refused.offer(codec: 'mpeg4', width: 320, height: 240);
+    expect(none.direct, isFalse);
+    expect(none.localRemux, isFalse);
+    expect(none.localTranscode, isFalse);
+  });
+
   test('a platform that cannot answer degrades to unknown', () async {
     // No handler installed at all: what a desktop build looks like.
     final capability = PlatformPlaybackCapability();

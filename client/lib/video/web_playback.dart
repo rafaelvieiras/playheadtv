@@ -67,8 +67,10 @@ class WebVideoPlayback implements RepointablePlayback {
     this._uri, {
     Uri? audioUri,
     bool localTranscode = false,
+    bool localRemux = false,
   }) : _assetPath = null,
-       _preferLocalTranscode = localTranscode {
+       _preferLocalTranscode = localTranscode,
+       _preferLocalRemux = localRemux {
     _init();
     if (audioUri != null) {
       Log.debug('web', 'the browser player ignores a separate audio track');
@@ -78,13 +80,15 @@ class WebVideoPlayback implements RepointablePlayback {
   WebVideoPlayback.asset(String assetPath)
     : _uri = Uri.parse(assetPath),
       _assetPath = assetPath,
-      _preferLocalTranscode = false {
+      _preferLocalTranscode = false,
+      _preferLocalRemux = false {
     _init();
   }
 
   Uri _uri;
   String? _assetPath;
   bool _preferLocalTranscode;
+  bool _preferLocalRemux;
 
   static int _liveElements = 0;
 
@@ -130,6 +134,7 @@ class WebVideoPlayback implements RepointablePlayback {
   double _transcodeNextStart = 0;
   double? _transcodeSpeed;
   bool _transcodePumping = false;
+  bool _copyVideo = false;
 
   void _init() {
     _liveElements++;
@@ -180,10 +185,12 @@ class WebVideoPlayback implements RepointablePlayback {
   Future<void> _openTranscoded(
     String url,
     String label,
-    Duration startAt,
-  ) async {
+    Duration startAt, {
+    bool copyVideo = false,
+  }) async {
     final start = math.max(0, startAt.inMicroseconds) / 1000000.0;
     _transcoded = true;
+    _copyVideo = copyVideo;
     _ready = false;
     _transcodeEpoch++;
     _transcodePumping = false;
@@ -196,7 +203,8 @@ class WebVideoPlayback implements RepointablePlayback {
     if (epoch != _transcodeEpoch || _disposed) return;
     Log.debug(
       'web',
-      '$label: local FFmpeg opened ${_size.width.toInt()}x${_size.height.toInt()} '
+      '$label: local FFmpeg ${copyVideo ? 'remux' : 'transcode'} opened '
+          '${_size.width.toInt()}x${_size.height.toInt()} '
           'at ${start.toStringAsFixed(1)}s in ${watch.elapsedMilliseconds}ms',
     );
   }
@@ -271,6 +279,7 @@ class WebVideoPlayback implements RepointablePlayback {
         url: Uri.parse(url),
         start: _secondsDuration(startSeconds),
         duration: _secondsDuration(firstSeconds),
+        copyVideo: _copyVideo,
       );
       if (epoch != _transcodeEpoch || _disposed) return;
       final firstTimelineStart = chunk.timelineStart ?? startSeconds;
@@ -373,6 +382,7 @@ class WebVideoPlayback implements RepointablePlayback {
           url: Uri.parse(_sourceUrl()),
           start: _secondsDuration(start),
           duration: _secondsDuration(nextSeconds),
+          copyVideo: _copyVideo,
         );
         if (_disposed || _parked || epoch != _transcodeEpoch) return;
         final timelineStart = chunk.timelineStart ?? start;
@@ -391,6 +401,27 @@ class WebVideoPlayback implements RepointablePlayback {
         _transcodeNextStart = timelineEnd;
       }
     } catch (e) {
+      if (_copyVideo && !_disposed && !_parked && epoch == _transcodeEpoch) {
+        final target = _element.currentTime.isFinite && _element.currentTime > 0
+            ? _element.currentTime
+            : _transcodeNextStart;
+        Log.warn(
+          'web',
+          'the local MKV remux failed at ${target.toStringAsFixed(1)}s; '
+              'retrying as a local transcode: $e',
+        );
+        _copyVideo = false;
+        try {
+          await _restartTranscodeAt(target, 'local remux fallback');
+          if (!_disposed && !_parked && epoch != _transcodeEpoch) {
+            _startTranscodePump();
+            unawaited(_ensurePlaying('the local remux fell back to a transcode'));
+          }
+          return;
+        } catch (fallbackError) {
+          Log.warn('web', 'the local transcode fallback failed: $fallbackError');
+        }
+      }
       if (!_disposed && !_parked && epoch == _transcodeEpoch) {
         Log.warn('web', 'the local FFmpeg transcode failed: $e');
         _activeError = 'local transcode failed: $e';
@@ -798,7 +829,26 @@ class WebVideoPlayback implements RepointablePlayback {
     final start = startAt ?? Duration.zero;
     _loadingSource = true;
     try {
-      if (_preferLocalTranscode && _canUseTranscode()) {
+      if (_preferLocalRemux && _canUseTranscode()) {
+        Log.info(
+          'web',
+          '$label: the capability probe asked for the local MKV remux',
+        );
+        _transcoded = true;
+        try {
+          await _openTranscodedOrThrow(url, label, start, copyVideo: true);
+        } on UnsupportedMediaException catch (e) {
+          Log.warn(
+            'web',
+            '$label: the local MKV remux failed; retrying as a local '
+                'transcode: $e',
+          );
+          _activeError = null;
+          _reportedError = null;
+          _transcoded = true;
+          await _openTranscodedOrThrow(url, label, start);
+        }
+      } else if (_preferLocalTranscode && _canUseTranscode()) {
         Log.info(
           'web',
           '$label: the capability probe asked for the local FFmpeg WASM '
@@ -830,10 +880,11 @@ class WebVideoPlayback implements RepointablePlayback {
   Future<void> _openTranscodedOrThrow(
     String url,
     String label,
-    Duration start,
-  ) async {
+    Duration start, {
+    bool copyVideo = false,
+  }) async {
     try {
-      await _openTranscoded(url, label, start);
+      await _openTranscoded(url, label, start, copyVideo: copyVideo);
     } catch (e) {
       _teardownTranscode();
       throw UnsupportedMediaException(
@@ -994,6 +1045,7 @@ class WebVideoPlayback implements RepointablePlayback {
     String? assetPath,
     Size? frameSize,
     bool localTranscode = false,
+    bool localRemux = false,
   }) async {
     if (uri != null) {
       _uri = uri;
@@ -1003,6 +1055,7 @@ class WebVideoPlayback implements RepointablePlayback {
       _uri = Uri.parse(assetPath);
     }
     _preferLocalTranscode = localTranscode;
+    _preferLocalRemux = localRemux;
     if (audioUri != null) {
       Log.debug('web', 'the browser player ignores a separate audio track');
     }

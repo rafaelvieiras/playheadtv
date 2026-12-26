@@ -34,6 +34,7 @@ class Media3Engine implements VideoEngine {
     Uri uri, {
     Uri? audioUri,
     bool localTranscode = false,
+    bool localRemux = false,
   }) => Media3Playback(video: uri, audio: audioUri);
 
   @override

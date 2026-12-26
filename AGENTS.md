@@ -764,13 +764,25 @@ issue #188. What to keep in mind when touching `client/`:
   player skips the preload timer and `_resumeAt` parks the old element before
   opening the next (hard cut at the programme boundary); with 2 the pool
   preloads and cross-fades. The mosaic preview asks the same probe before
-  creating its decorative player. Chrome tests:
-  `test/web_media_capability_chrome_test.dart` and
+  creating its decorative player. The route ladder
+  (`lib/video/playback_plan.dart`) is local-first: direct, local MKV remux
+  (`PlaybackCapability.offer`; web probe offers it when the FFmpeg bridge is
+  present and the item is MKV with H.264 video; the worker copies the video and
+  converts only audio, falling back to full local transcode if MSE rejects it),
+  local FFmpeg transcode, server transcode only if the source allows it, then
+  the unplayable notice. The runtime WebCodecs probe
+  (`web/webcodecs/playhead_webcodecs_probe.js`,
+  `lib/platform/web/webcodecs_probe.dart`) measures decode/encode support at
+  boot and the web bundle's static route must include `/webcodecs/*`. Chrome
+  tests: `test/web_media_capability_chrome_test.dart`,
+  `test/web_webcodecs_probe_chrome_test.dart` and
   `test/web_video_engine_chrome_test.dart` (CI browser step; real MP4 fixture
   in `test/support/web_video_fixture.dart`), VM tests in
-  `test/media_capability_format_test.dart`; `lib/video/web_playback.dart`,
-  `lib/video/engines_web.dart` (via `web_playback.dart`) and
-  `lib/platform/web/media_capability_probe.dart` are in the platform allowlist
+  `test/media_capability_format_test.dart`, `test/playback_plan_test.dart` and
+  `test/webcodecs_capability_test.dart`; `lib/video/web_playback.dart`,
+  `lib/video/engines_web.dart` (via `web_playback.dart`),
+  `lib/platform/web/media_capability_probe.dart` and
+  `lib/platform/web/webcodecs_probe.dart` are in the platform allowlist
   (`dart:ui_web` added to the banned import regex).
 
 ## Client offline cache (offline first, excluding the video flow)

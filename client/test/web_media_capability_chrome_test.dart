@@ -49,6 +49,51 @@ void main() {
     expect(ac3, CodecSupport.unsupported, reason: 'AC3 is not decoded by <video>');
   });
 
+  test('a MKV with H.264 offers the local remux instead of a full transcode', () async {
+    final probe = probe_impl.createTestMediaProbe(ffmpegSupported: true)!;
+    final offer = await probe.offer(
+      codec: 'h264',
+      container: 'mkv',
+      audioCodec: 'ac3',
+      audioChannels: 6,
+      width: 1280,
+      height: 720,
+    );
+    expect(offer.direct, isFalse);
+    expect(offer.localRemux, isTrue);
+    expect(offer.localTranscode, isTrue);
+  });
+
+  test('a MKV with HEVC does not offer the copy remux', () async {
+    final probe = probe_impl.createTestMediaProbe(ffmpegSupported: true)!;
+    final offer = await probe.offer(
+      codec: 'hevc',
+      container: 'mkv',
+      audioCodec: 'aac',
+      audioChannels: 2,
+      width: 1280,
+      height: 720,
+    );
+    expect(offer.direct, isFalse);
+    expect(offer.localRemux, isFalse);
+    expect(offer.localTranscode, isTrue);
+  });
+
+  test('with no local FFmpeg the offer has no local route', () async {
+    final probe = probe_impl.createTestMediaProbe(ffmpegSupported: false)!;
+    final offer = await probe.offer(
+      codec: 'h264',
+      container: 'mkv',
+      audioCodec: 'ac3',
+      audioChannels: 6,
+      width: 1280,
+      height: 720,
+    );
+    expect(offer.direct, isFalse);
+    expect(offer.localRemux, isFalse);
+    expect(offer.localTranscode, isFalse);
+  });
+
   test('missing metadata is unknown so playback is attempted', () async {
     final probe = probe_impl.createBrowserMediaProbe()!;
     expect(await probe.check(), CodecSupport.unknown);

@@ -298,6 +298,7 @@ class _OtherEngine implements VideoEngine {
     Uri uri, {
     Uri? audioUri,
     bool localTranscode = false,
+    bool localRemux = false,
   }) => throw UnimplementedError();
   @override
   VideoPlayback createAsset(String assetPath) => throw UnimplementedError();

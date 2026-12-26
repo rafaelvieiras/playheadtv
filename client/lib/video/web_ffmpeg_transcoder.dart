@@ -24,6 +24,7 @@ external JSPromise<_FfmpegResult> _jsTranscode(
   String url,
   double startSeconds,
   double durationSeconds,
+  bool copyVideo,
 );
 
 @JS('playheadFfmpegDispose')
@@ -81,6 +82,7 @@ class WebFfmpegTranscoder {
     required Uri url,
     required Duration start,
     required Duration duration,
+    bool copyVideo = false,
   }) async {
     if (_disposed) throw StateError('the FFmpeg transcoder is disposed');
     final session = _session ??= _jsCreate();
@@ -89,6 +91,7 @@ class WebFfmpegTranscoder {
       url.toString(),
       start.inMicroseconds / 1000000.0,
       duration.inMicroseconds / 1000000.0,
+      copyVideo,
     ).toDart;
     if (!result.ok) {
       throw StateError(result.error);

@@ -78,6 +78,7 @@ class PlaybackPool {
     Uri? audioUri,
     Size? frameSize,
     bool localTranscode = false,
+    bool localRemux = false,
   }) async {
     for (final slot in _slots) {
       if (_busy.contains(slot)) continue;
@@ -92,6 +93,7 @@ class PlaybackPool {
           audioUri: audioUri,
           frameSize: frameSize,
           localTranscode: localTranscode,
+          localRemux: localRemux,
         ),
       );
       _reused++;
@@ -104,6 +106,7 @@ class PlaybackPool {
           uri,
           audioUri: audioUri,
           localTranscode: localTranscode,
+          localRemux: localRemux,
         ),
       );
       _slots.add(slot);

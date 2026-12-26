@@ -13,11 +13,14 @@ import (
 // through its own local fallback), and may attach per-item results. The device
 // token identifies the reporting row; no other identity is needed.
 type clientCapabilities struct {
-	VideoCodecs    []string        `json:"video_codecs"`
-	AudioCodecs    []string        `json:"audio_codecs"`
-	Containers     []string        `json:"containers"`
-	LocalTranscode bool            `json:"local_transcode"`
-	ItemSupport    map[string]bool `json:"item_support,omitempty"`
+	VideoCodecs          []string        `json:"video_codecs"`
+	AudioCodecs          []string        `json:"audio_codecs"`
+	Containers           []string        `json:"containers"`
+	LocalTranscode       bool            `json:"local_transcode"`
+	LocalRemux           bool            `json:"local_remux"`
+	WebCodecsVideoDecode []string        `json:"webcodecs_video_decode"`
+	WebCodecsAudioDecode []string        `json:"webcodecs_audio_decode"`
+	ItemSupport          map[string]bool `json:"item_support,omitempty"`
 }
 
 func registerClientCapabilities(mux Router, db storageDB) {
@@ -64,15 +67,19 @@ func putClientCapabilities(db storageDB) http.HandlerFunc {
 			writeError(w, http.StatusBadRequest, "invalid capabilities body")
 			return
 		}
-		if len(req.VideoCodecs) > 128 || len(req.AudioCodecs) > 128 || len(req.Containers) > 64 || len(req.ItemSupport) > 5000 {
+		if len(req.VideoCodecs) > 128 || len(req.AudioCodecs) > 128 || len(req.Containers) > 64 ||
+			len(req.WebCodecsVideoDecode) > 128 || len(req.WebCodecsAudioDecode) > 128 || len(req.ItemSupport) > 5000 {
 			writeError(w, http.StatusBadRequest, "capabilities body is too large")
 			return
 		}
 		normalized := clientCapabilities{
-			VideoCodecs:    normalizeCapabilityList(req.VideoCodecs, 64),
-			AudioCodecs:    normalizeCapabilityList(req.AudioCodecs, 64),
-			Containers:     normalizeCapabilityList(req.Containers, 32),
-			LocalTranscode: req.LocalTranscode,
+			VideoCodecs:          normalizeCapabilityList(req.VideoCodecs, 64),
+			AudioCodecs:          normalizeCapabilityList(req.AudioCodecs, 64),
+			Containers:           normalizeCapabilityList(req.Containers, 32),
+			LocalTranscode:       req.LocalTranscode,
+			LocalRemux:           req.LocalRemux,
+			WebCodecsVideoDecode: normalizeCapabilityList(req.WebCodecsVideoDecode, 64),
+			WebCodecsAudioDecode: normalizeCapabilityList(req.WebCodecsAudioDecode, 64),
 		}
 		if len(req.ItemSupport) > 0 {
 			normalized.ItemSupport = make(map[string]bool, len(req.ItemSupport))

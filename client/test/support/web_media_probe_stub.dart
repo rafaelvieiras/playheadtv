@@ -12,4 +12,5 @@ PlaybackCapability? createTestMediaProbe({
   )? decodingInfo,
   String Function(String type)? canPlayType,
   int maxConcurrentDecoders = 2,
+  bool ffmpegSupported = false,
 }) => null;

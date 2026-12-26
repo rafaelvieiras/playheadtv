@@ -75,6 +75,7 @@ class FvpVideoEngine implements VideoEngine {
     Uri uri, {
     Uri? audioUri,
     bool localTranscode = false,
+    bool localRemux = false,
   }) => _FvpPlayback(
     VideoPlayerController.networkUrl(uri),
     audioUri: audioUri,

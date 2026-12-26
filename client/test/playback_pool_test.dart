@@ -141,6 +141,7 @@ class _CountingEngine implements VideoEngine {
     Uri uri, {
     Uri? audioUri,
     bool localTranscode = false,
+    bool localRemux = false,
   }) {
     created++;
     return _playback(uri.toString());
@@ -220,6 +221,7 @@ class _CountingPlayback extends _PlainPlayback implements RepointablePlayback {
     String? assetPath,
     Size? frameSize,
     bool localTranscode = false,
+    bool localRemux = false,
   }) async {
     source = (uri ?? Uri.parse(assetPath ?? '')).toString();
     _engine.repoints.add(source);
