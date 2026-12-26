@@ -5,6 +5,7 @@
 //   flutter test --platform chrome test/web_video_engine_chrome_test.dart
 import 'package:client/video/playback_capability.dart';
 import 'package:client/video/playback_pool.dart';
+import 'package:client/video/video_engine.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart' show Size;
 import 'package:flutter_test/flutter_test.dart';
@@ -232,6 +233,31 @@ void main() {
     await playback.dispose();
   });
 
+  test('many playbacks share one platform view factory and release their elements', () async {
+    final beforeRegistrations = harness.debugViewFactoryRegistrations();
+    final beforeLive = harness.debugLiveElementCount();
+    final beforeViews = harness.debugRegisteredViewElements();
+    final engine = harness.createBrowserVideoEngine()!;
+    final playbacks = <VideoPlayback>[];
+    for (var i = 0; i < 12; i++) {
+      final playback = engine.createNetwork(Uri.parse(webVideoFixtureDataUri));
+      playbacks.add(playback);
+      harness.debugBuildView(playback);
+    }
+    expect(
+      harness.debugViewFactoryRegistrations() - beforeRegistrations,
+      lessThanOrEqualTo(1),
+      reason: 'each playback registered its own platform view type; the '
+          'registry keeps factories forever, so each video element is retained',
+    );
+    expect(harness.debugRegisteredViewElements(), beforeViews + 12);
+    for (final playback in playbacks) {
+      await playback.dispose();
+    }
+    expect(harness.debugLiveElementCount(), beforeLive);
+    expect(harness.debugRegisteredViewElements(), beforeViews,
+        reason: 'disposing a playback must drop its element from the shared view map');
+  });
   test('destroying a playback with no open keeps the live count clean', () async {
     final before = harness.debugLiveElementCount();
     final engine = harness.createBrowserVideoEngine()!;

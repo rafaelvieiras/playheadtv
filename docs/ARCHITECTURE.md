@@ -3015,9 +3015,16 @@ does not:
 `WebVideoEngine` (`lib/video/engines_web.dart`, selected by the conditional
 import in `lib/video/video_engine.dart`) creates `WebVideoPlayback`
 (`lib/video/web_playback.dart`) playbacks. Each owns one `HTMLVideoElement`
-created before the widget exists; `buildView` registers a unique platform-view
-factory returning that element, so opening happens before the first frame and
-the element survives rebuilds. The video fills its layout (`object-fit:
+created before the widget exists, and one shared platform-view factory serves
+every playback: `buildView` registers the factory once (idempotent) and passes
+the element id through `HtmlElementView.creationParams`, while a live map in
+`web_playback.dart` holds the element until `dispose()` removes it. Opening
+happens before the first frame and the element survives rebuilds. Do not
+register a unique view type per playback: Flutter Web's
+`PlatformViewManager._factories` map never unregisters a factory, and a closure
+that captures the element retains a detached `<video>` forever (measured on 88
+rapid channel changes: 22 videos created, 1 connected, CDP DOM nodes 234 -> 976
+after GC). The video fills its layout (`object-fit:
 contain`, pointer events off; Flutter overlays keep the taps). The native
 engine names stay as aliases so the selector, config and labels compile
 unchanged; `supportsPairedAudio` is false, `opensAtPosition` is true (the
@@ -3052,7 +3059,8 @@ track or track-menu support.
   `getVideoPlaybackQuality().droppedVideoFrames` (`audioUnderruns` is unknown).
   `tracks` is empty, which is what hides the OSD track buttons instead of
   offering dead controls; `dispose` cancels the error watcher, removes `src`,
-  calls `load()` and removes the element.
+  calls `load()`, removes the element and drops its id from the shared view
+  map.
 - **Capability probe.** `MediaCapabilityProbe`
   (`lib/platform/web/media_capability_probe.dart`) implements the
   `PlaybackCapability` seam used by the player and the mosaic preview. The pure

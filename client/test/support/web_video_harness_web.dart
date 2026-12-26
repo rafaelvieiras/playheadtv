@@ -20,3 +20,8 @@ int debugLiveElementCount() => WebVideoPlayback.debugLiveElementCount;
 int debugDocumentVideoCount() => web.document.querySelectorAll('video').length;
 void debugPauseElement(VideoPlayback playback) => _element(playback).pause();
 void debugDetachElement(VideoPlayback playback) => _element(playback).remove();
+int debugViewFactoryRegistrations() => WebVideoPlayback.debugViewFactoryRegistrations;
+int debugRegisteredViewElements() => WebVideoPlayback.debugRegisteredViewElements;
+void debugBuildView(VideoPlayback playback) {
+  playback.buildView();
+}

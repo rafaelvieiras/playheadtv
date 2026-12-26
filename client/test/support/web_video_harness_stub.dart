@@ -11,3 +11,6 @@ int debugLiveElementCount() => 0;
 int debugDocumentVideoCount() => 0;
 void debugPauseElement(VideoPlayback playback) {}
 void debugDetachElement(VideoPlayback playback) {}
+int debugViewFactoryRegistrations() => 0;
+int debugRegisteredViewElements() => 0;
+void debugBuildView(VideoPlayback playback) {}
