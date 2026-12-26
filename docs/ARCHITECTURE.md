@@ -225,8 +225,11 @@ carry `Referrer-Policy: no-referrer`, and it links to sign-in afterwards.
 the file named by `PLAYHEADTV_DB_PATH`, not an admin channel of the running
 server. The database is in WAL mode, so a second process can write beside the
 server; `storage.Open` sets `busy_timeout` (5 s) so either side waits for the
-other's short write instead of failing. The server's pool stays at one
-connection (`SetMaxOpenConns(1)`). This needs no extra listener or credential
+other's short write instead of failing. The server keeps one writer connection
+(`SetMaxOpenConns(1)`) and a separate four-connection read-only pool: reads do
+not queue behind the materializer's or pullsync's multi-row write transactions
+(the split fixed multi-second `GET /stream-preferences/config` latency and 10 s
+client timeouts measured while those workers ran). This needs no extra listener or credential
 (having the data directory is the authority), works with the server running or
 stopped, and works from outside the container. The command never creates a
 database (a missing file is an error) and applies migrations only when the
@@ -4986,6 +4989,13 @@ device token, and `/meta` for a device reports the revision of the shared
 client reads only the global/channel tiers with its device token, so it no
 longer calls `/me` and gets no 401 during startup. Tests:
 `internal/api/auth_test.go` and `test/stream_preferences_service_test.dart`.
+The service shares one in-flight fetch per channel, remembers an unreachable
+failure for 10 s instead of retrying it on every zap, and passes its 3 s budget
+into the HTTP request (including the request-slot wait) so a timed-out request
+does not keep holding a connection slot. A channel load waits at most 250 ms
+for tier-3 rules and starts with what it has; a late answer is cached for the
+next load. The six-request gate in `PlayheadApi` and the per-channel cache are
+what keep rapid zapping from turning optional rules into playback stalls.
 
 ## Device pairing
 
@@ -5157,7 +5167,14 @@ Two transport paths exist:
   requested time range by HTTP Range, rebuilds a synthetic MKV from the original
   EBML/Info/Tracks plus those clusters, selects an audio track that actually has
   blocks in the range, and hands the parts to the worker. The `-ss` offset maps
-  the requested position; each window returns its real timeline start.
+  the requested position; each window returns its real timeline start. The
+  parsed MKV index (head, tracks, cues) is kept in an 8-entry LRU for 5 minutes
+  across playback sessions, so revisiting a channel skips the 4-7 s head/cues
+  refetch measured before the cache. Each session has an `AbortController`:
+  disposing it aborts in-flight range requests and the scan checks
+  `session.disposed` after every await, so an abandoned zap does not keep
+  fetching or parsing. The cluster scan stops at the first audio track present
+  instead of walking the whole window synchronously on the page thread.
 - **Cross-origin isolated bridge (all containers, including AVI/MP4).** With
   `Cross-Origin-Opener-Policy: same-origin` and
   `Cross-Origin-Embedder-Policy: credentialless` the page is
@@ -5194,4 +5211,7 @@ playback tears it down and retries the same item with the full local transcode,
 so a browser-specific profile restriction degrades instead of failing. On a
 small H.264/AC3 MKV fixture with 25-frame GOPs and 25 fps, the copied window took
 143-386 ms against 540 ms for the full re-encode, and the copied stream advanced
-`currentTime` with a bounded buffer.
+`currentTime` with a bounded buffer. `open()` carries an epoch and checks
+disposed/parked/epoch after every await and before every fallback: a remux open
+whose playback was disposed cannot start a local transcode fallback, log
+"retrying as a local transcode", or create a second worker session.

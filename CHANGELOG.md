@@ -11,6 +11,53 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+## [0.11.3] - 2026-12-26 (client)
+
+### Fixed
+
+- **Rapid zapping no longer leaves stale loads competing with the switch that
+  replaces them.** Releasing a deferred switch at the channel-load stall bound
+  now starts a fresh load generation, so the stalled load is abandoned at its
+  next generation check and a controller it creates late is disposed instead of
+  overwriting the channel on air (`_armStallRelease` in `main.dart`). The
+  integration test covers the deferred release, the late open and the absence
+  of pool overflow (`integration_test/loading_navigation_test.dart`).
+- **A browser playback disposed during `open()` no longer starts a local
+  transcode fallback.** The open now keeps its own epoch and checks
+  disposed/parked/epoch after every `await` and before every fallback; a
+  cancelled remux can no longer log "retrying as a local transcode", create a
+  second FFmpeg session or disturb the newer open (`WebVideoPlayback`,
+  `test/web_video_engine_chrome_test.dart`).
+- **Abandoned web transcoding work stops, and MKV headers are cached.** Each
+  `playhead_transcoder.js` session owns an `AbortController`; dispose aborts
+  in-flight range fetches and checks `session.disposed` after every await.
+  MKV index parsing is cached across sessions in an 8-entry LRU with a 5-minute
+  TTL, and the cluster scan stops at the first audio track present instead of
+  walking the whole copied window synchronously on the page thread. This
+  removes the 4-7 s head/cues refetch on a channel revisit and the main-thread
+  stall measured during rapid channel changes.
+- **Optional stream rules no longer add 3 s to every channel load or keep a
+  request slot after a timeout.** The request budget is passed into the HTTP
+  request (covering the request-slot wait as well as the read), a per-channel
+  single-flight shares one request between concurrent loads, and an unreachable
+  result is remembered for a short failure window instead of retrying on every
+  zap. The channel load waits at most 250 ms for tier-3 rules and continues on
+  what it has; a late response still fills the cache for the next load
+  (`PlayheadApi`, `StreamPreferencesService`, `_loadAndPlayChannel`).
+
+## [0.10.2] - 2026-12-26
+
+### Fixed
+
+- **SQLite reads no longer wait behind long write transactions.** The storage
+  layer now keeps one dedicated writer connection (writes stay serialized) and
+  a separate four-connection read pool (`query_only`, `busy_timeout`), so WAL
+  readers proceed while the materializer or pullsync holds a multi-row
+  transaction. Before the split, `GET /stream-preferences/config` measured
+  median 416 ms / p95 2.37 s / a 12 s timeout on a live instance while those
+  workers ran; the new test holds an open write transaction and requires an
+  outer read to finish within 2 s.
+
 ## [0.11.2] - 2026-12-26 (client)
 
 ### Added

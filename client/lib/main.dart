@@ -455,6 +455,12 @@ const defaultWorkingSetSize = 5;
 // succession are still coalesced into one load (see _switchToChannelIndex).
 const defaultChannelLoadStallBound = Duration(seconds: 2);
 
+// How long a channel load waits for optional tier-3 stream rules before
+// starting playback with what it has. The request still completes in the
+// background and is cached for the next load; playback must not wait the full
+// 3 s stream-preference budget for rules that are usually empty.
+const channelRulesWaitBound = Duration(milliseconds: 250);
+
 // The default refresh period of the offline cache (minutes), see
 // AppConfig.cacheSyncInterval.
 const defaultCacheSyncMinutes = 15;
@@ -2044,9 +2050,17 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
         'player',
         'channel load stalled past ${AppConfig.channelLoadStallBound.inMilliseconds}ms; releasing the deferred switch',
       );
-      // The stalled load aborts on its next generation check, and a
-      // controller it creates late is disposed by _startChannel.
-      unawaited(_runChannelLoad(_channels[pending], _loadGeneration));
+      // The released load starts under its own generation: the stalled load
+      // aborts on its next generation check, a controller it creates late is
+      // disposed by _startChannel, and this load's bookkeeping can never be
+      // mistaken for the stalled one's.
+      final generation = ++_loadGeneration;
+      Log.info(
+        'player',
+        'released stalled switch to channel ${_channels[pending].number} '
+            '(generation $generation)',
+      );
+      unawaited(_runChannelLoad(_channels[pending], generation));
     });
   }
 
@@ -2368,7 +2382,10 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
       }
 
       BootTrace.mark('load:rules_awaited');
-      _currentChannelRules = await channelRulesFuture;
+      _currentChannelRules = await channelRulesFuture.timeout(
+        channelRulesWaitBound,
+        onTimeout: () => StreamRuleCascade.empty,
+      );
       BootTrace.mark('load:rules');
       if (generation != _loadGeneration) return;
 

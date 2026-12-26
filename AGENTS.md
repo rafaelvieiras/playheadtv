@@ -777,7 +777,11 @@ issue #188. What to keep in mind when touching `client/`:
   tests: `test/web_media_capability_chrome_test.dart`,
   `test/web_webcodecs_probe_chrome_test.dart` and
   `test/web_video_engine_chrome_test.dart` (CI browser step; real MP4 fixture
-  in `test/support/web_video_fixture.dart`), VM tests in
+  in `test/support/web_video_fixture.dart`). The page-side transcoder
+  (`client/web/ffmpeg/playhead_transcoder.js`) aborts pending range fetches on
+  session dispose, caches the parsed MKV index across sessions (8-entry LRU,
+  5 min TTL), and stops its cluster scan at the first audio track present; keep
+  that cancellation on every new await. VM tests in
   `test/media_capability_format_test.dart`, `test/playback_plan_test.dart` and
   `test/webcodecs_capability_test.dart`; `lib/video/web_playback.dart`,
   `lib/video/engines_web.dart` (via `web_playback.dart`),
@@ -1176,9 +1180,12 @@ device, driven by scripts that end in a file an agent or a human can read.
 
 ## Gotchas already hit once
 
-- SQLite (`modernc.org/sqlite`, pure Go, no CGO) is single-writer:
-  `sqlite.go` already caps the pool at `SetMaxOpenConns(1)` — don't remove
-  that thinking it's a forgotten optimization.
+- SQLite (`modernc.org/sqlite`, pure Go, no CGO) is single-writer: `sqlite.go`
+  keeps the writer pool at `SetMaxOpenConns(1)` and a separate read pool
+  (four `query_only` connections) so WAL readers do not queue behind the
+  materializer/pullsync write transactions. Don't merge the read pool back into
+  the writer connection; that measured multi-second `/stream-preferences/config`
+  latency and 10 s client timeouts.
 - The migration runner does a naive split of statements on `;`. A `--` line
   comment can itself contain a semicolon (e.g. "-- IANA name; resolves ..."
   in `0001_init.sql`), so `splitStatements` strips line comments before
@@ -1352,8 +1359,9 @@ device, driven by scripts that end in a file an agent or a human can read.
   that trade-off. Loading never blocks navigation: a load in flight longer
   than `AppConfig.channelLoadStallBound` (2s) is stalled, and the deferred
   switch is released then (`_armStallRelease`) instead of waiting for a source
-  that may never open; the stalled load's late controller is disposed by the
-  generation check in `_startChannel`. Over the spinner the OSD is a
+  that may never open; the release bumps `_loadGeneration` for its own load, so
+  the stalled load is abandoned at its generation checks and a controller it
+  creates late is disposed by `_startChannel`. Over the spinner the OSD is a
   channel-name banner (`loading-osd`) and Select, Select opens the EPG; a new
   stall path must keep all three working (`loading_navigation_test.dart`). The
   GL queue valve (`glOpQueueTimeout`, 20s) still bounds how long a switch can

@@ -3,6 +3,7 @@
 // style repoints, error mapping and the no-tracks capability surface.
 //
 //   flutter test --platform chrome test/web_video_engine_chrome_test.dart
+import 'package:client/log/log.dart';
 import 'package:client/video/playback_capability.dart';
 import 'package:client/video/playback_pool.dart';
 import 'package:client/video/video_engine.dart';
@@ -268,4 +269,43 @@ void main() {
     await b.dispose();
     expect(harness.debugLiveElementCount(), before);
   });
+  test('disposing during a remux open never starts a local transcode fallback', () async {
+    final before = harness.debugLiveElementCount();
+    final lines = <String>[];
+    Log.configure(level: LogLevel.debug, extraSink: lines.add);
+    harness.debugInstallFfmpegStub();
+    final engine = harness.createBrowserVideoEngine()!;
+    final playback = engine.createNetwork(
+      Uri.parse('http://127.0.0.1:9/video.mkv'),
+      localRemux: true,
+    );
+    final opening = playback.open(label: 'initialize');
+    await waitFor(
+      () => harness.debugFfmpegTranscodes() >= 1,
+      label: 'the remux transcode to reach the browser worker stub',
+    );
+    await playback.dispose();
+    await opening.timeout(
+      const Duration(seconds: 5),
+      onTimeout: () => fail('open did not settle after dispose'),
+    );
+    expect(
+      harness.debugFfmpegSessions(),
+      1,
+      reason: 'a disposed open must not create a second transcoder session',
+    );
+    expect(
+      harness.debugFfmpegTranscodes(),
+      1,
+      reason: 'a disposed open must not start a local transcode fallback',
+    );
+    expect(harness.debugFfmpegActiveSessions(), 0);
+    expect(harness.debugLiveElementCount(), before);
+    expect(
+      lines.where((line) => line.contains('retrying as a local transcode')),
+      isEmpty,
+      reason: 'the disposed remux must not log or start a transcode fallback',
+    );
+  });
+
 }
