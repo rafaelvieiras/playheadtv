@@ -28,6 +28,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'video/playback_capability.dart';
+import 'video/playback_plan.dart';
 import 'video/video_engine.dart';
 import 'video/client_capabilities.dart';
 import 'media_source/playback_resolver.dart';
@@ -646,8 +647,15 @@ List<ChannelEntry> unitsOfProgram(
 Future<void> reportClientCapabilities() async {
   try {
     final runtime = await OfflineRuntime.ensure();
-    await runtime.api.reportCapabilities(ClientCapabilities.current());
-    Log.debug('codec', 'client capabilities reported to the backend');
+    final base = ClientCapabilities.current();
+    final webcodecs = await playbackCapability.probeWebCodecs();
+    final capabilities = base.withWebCodecs(webcodecs);
+    await runtime.api.reportCapabilities(capabilities);
+    Log.info(
+      'codec',
+      'client capabilities reported to the backend'
+          '${webcodecs.isEmpty ? '' : '; WebCodecs: $webcodecs'}',
+    );
   } catch (e) {
     Log.debug('codec', 'could not report client capabilities: $e');
   }
@@ -2505,7 +2513,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     // whose format this box has no decoder for is never opened, so the channel
     // shows the reason instead of spending minutes failing to start it
     // (main.dart `_enterUnplayableWait`). An unknown answer plays as before.
-    final support = await playbackCapability.check(
+    final offer = await playbackCapability.offer(
       codec: entry.videoCodec,
       container: entry.container,
       audioCodec: entry.audioCodec,
@@ -2514,18 +2522,20 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
       height: entry.height,
     );
     BootTrace.mark('open:capability');
-    final needsLocalFallback =
-        support == CodecSupport.localTranscode ||
-        support == CodecSupport.unsupported;
     final sourceAllowsTranscode =
         entry.transcodeFallback &&
         (!entry.transcodeUserChoice || _settings.transcodeUnsupported) &&
         (entry.sourceType == null ||
             entry.sourceType!.isEmpty ||
             entry.sourceType == 'jellyfin');
-    final transcodeServer = needsLocalFallback && sourceAllowsTranscode;
-    final localTranscode = support == CodecSupport.localTranscode && !transcodeServer;
-    if (support == CodecSupport.unsupported && !transcodeServer) {
+    final route = decidePlaybackRoute(
+      offer: offer,
+      serverTranscodeAllowed: sourceAllowsTranscode,
+    );
+    final transcodeServer = route == PlaybackRoute.serverTranscode;
+    final localRemux = route == PlaybackRoute.localRemux;
+    final localTranscode = route == PlaybackRoute.localTranscode;
+    if (route == PlaybackRoute.unplayable) {
       // Remembered on the way out: the transition, the preload and the hard cut
       // all read this set to know a player must not be built for it, and to show
       // the "waiting for the next program" card instead of skipping silently.
@@ -2555,6 +2565,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
       source.uri,
       audioUri: source.audioUri,
       localTranscode: localTranscode,
+      localRemux: localRemux,
       frameSize: (entry.width ?? 0) > 0 && (entry.height ?? 0) > 0
           ? Size(entry.width!.toDouble(), entry.height!.toDouble())
           : null,

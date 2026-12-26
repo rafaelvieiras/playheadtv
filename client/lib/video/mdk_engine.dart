@@ -37,6 +37,7 @@ class MdkEngine implements VideoEngine {
     Uri uri, {
     Uri? audioUri,
     bool localTranscode = false,
+    bool localRemux = false,
   }) => MdkPlayback.network(uri, audioUri);
 
   @override

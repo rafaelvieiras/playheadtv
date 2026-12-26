@@ -22,6 +22,7 @@ class _FakeEngine implements VideoEngine {
     Uri uri, {
     Uri? audioUri,
     bool localTranscode = false,
+    bool localRemux = false,
   }) =>
       _FakePlayback(uri.toString(), audio: audioUri?.toString());
   @override

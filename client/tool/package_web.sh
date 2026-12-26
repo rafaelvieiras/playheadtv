@@ -74,6 +74,7 @@ fi
 rm -f "$BUNDLE/flutter_service_worker.js" "$BUNDLE/flutter_service_worker.js.map"
 [ -f "$BUNDLE/index.html" ] || { echo "package_web.sh: $BUNDLE/index.html not found" >&2; exit 1; }
 [ -f "$BUNDLE/main.dart.js" ] || { echo "package_web.sh: $BUNDLE/main.dart.js not found" >&2; exit 1; }
+[ -f "$BUNDLE/webcodecs/playhead_webcodecs_probe.js" ] || { echo "package_web.sh: WebCodecs probe script not found in the web bundle" >&2; exit 1; }
 if [ -e "$BUNDLE/flutter_service_worker.js" ]; then
     echo "package_web.sh: the bundle carries flutter_service_worker.js; the build must use --pwa-strategy=none" >&2
     exit 1

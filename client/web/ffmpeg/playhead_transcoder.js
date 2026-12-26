@@ -34,6 +34,7 @@
   const CUE_POINT_ID = 0xbb;
   const CUE_TIME_ID = 0xb3;
   const CUE_TRACK_POSITIONS_ID = 0xb7;
+  const CUE_TRACK_ID = 0xf7;
   const CUE_CLUSTER_POSITION_ID = 0xf1;
   const TRACK_ENTRY_ID = 0xae;
   const TRACK_NUMBER_ID = 0xd7;
@@ -268,7 +269,7 @@
       }
       if (cue.id === CUE_POINT_ID) {
         let time = null;
-        let clusterPos = null;
+        const positions = [];
         let q = cue.dataStart;
         const end = Math.min(cue.dataEnd, bytes.length);
         while (q < end && q + 2 <= bytes.length) {
@@ -284,6 +285,8 @@
           } else if (field.id === CUE_TRACK_POSITIONS_ID) {
             let r = field.dataStart;
             const rend = Math.min(field.dataEnd, bytes.length);
+            let track = null;
+            let clusterPos = null;
             while (r < rend && r + 2 <= bytes.length) {
               let tr;
               try {
@@ -292,16 +295,22 @@
                 break;
               }
               if (tr.dataEnd > bytes.length) break;
-              if (tr.id === CUE_CLUSTER_POSITION_ID) {
+              if (tr.id === CUE_TRACK_ID) {
+                track = readUint(bytes, tr.dataStart, tr.dataEnd);
+              } else if (tr.id === CUE_CLUSTER_POSITION_ID) {
                 clusterPos = readUint(bytes, tr.dataStart, tr.dataEnd);
-                break;
               }
               r = tr.dataEnd;
             }
+            if (clusterPos !== null) positions.push({ track, clusterPos });
           }
           q = field.dataEnd;
         }
-        if (time !== null && clusterPos !== null) points.push({ time, pos: clusterPos });
+        if (time !== null) {
+          for (const position of positions) {
+            points.push({ time, pos: position.clusterPos, track: position.track });
+          }
+        }
       }
       if (cue.size <= 0 || cue.dataEnd > bytes.length) break;
       pos = cue.dataEnd;
@@ -309,7 +318,10 @@
     points.sort((a, b) => a.time - b.time || a.pos - b.pos);
     const deduped = [];
     for (const point of points) {
-      if (deduped.length && deduped[deduped.length - 1].time === point.time) continue;
+      const last = deduped[deduped.length - 1];
+      if (last && last.time === point.time && last.track === point.track && last.pos === point.pos) {
+        continue;
+      }
       deduped.push(point);
     }
     return deduped;
@@ -318,6 +330,7 @@
   function parseTracks(tracksRaw) {
     const audioTracks = [];
     let videoCodec = '';
+    let videoTrack = null;
     try {
       const element = readElement(tracksRaw, 0);
       let pos = element.dataStart;
@@ -355,7 +368,10 @@
             q = field.dataEnd;
           }
           if (type === 2 && number !== null) audioTracks.push(number);
-          if (type === 1 && codec) videoCodec = codec;
+          if (type === 1 && codec) {
+            videoCodec = codec;
+            if (videoTrack === null) videoTrack = number;
+          }
         }
         if (entry.size <= 0 || entry.dataEnd > tracksRaw.length) break;
         pos = entry.dataEnd;
@@ -363,7 +379,7 @@
     } catch (_) {
       // Leave empty: the worker maps the default audio stream.
     }
-    return { audioTracks, videoCodec };
+    return { audioTracks, videoCodec, videoTrack };
   }
 
   function scanClusterTracks(bytes) {
@@ -422,7 +438,7 @@
     if (response.status !== 200 && response.status !== 206) {
       throw new Error(`range request failed (${response.status})`);
     }
-    const bytes = new Uint8Array(await response.arrayBuffer());
+    let bytes = new Uint8Array(await response.arrayBuffer());
     let total = null;
     const contentRange = response.headers.get('Content-Range');
     if (contentRange) {
@@ -431,6 +447,13 @@
         const parsed = Number(contentRange.slice(slash + 1));
         if (Number.isFinite(parsed)) total = parsed;
       }
+    }
+    if (response.status === 200 && start !== undefined && end !== undefined) {
+      const fullLength = bytes.length;
+      if (total === null) total = fullLength;
+      const from = Math.max(0, Number(start) || 0);
+      const to = Math.min(fullLength, (Number(end) || fullLength - 1) + 1);
+      bytes = bytes.slice(from, to);
     }
     return { bytes, total };
   }
@@ -523,11 +546,18 @@
       }
     }
     if (!cuesBytes) throw new Error('Matroska Cues not found');
+    const parsedTracks = parseTracks(tracksRaw);
     const cuesElement = readElement(cuesBytes, 0);
-    const cues = parseCues(cuesBytes, cuesElement.dataStart, Math.min(cuesElement.dataEnd, cuesBytes.length));
+    const allCues = parseCues(cuesBytes, cuesElement.dataStart, Math.min(cuesElement.dataEnd, cuesBytes.length));
+    // A Matroska Cues element normally carries a point per track (video and
+    // audio keyframes). Windows must follow the video keyframes: an audio cue
+    // points at a cluster whose video keyframe can be seconds later, which
+    // leaves a hole in the copied timeline.
+    const videoTrack = parsedTracks.videoTrack;
+    let cues = videoTrack === null ? [] : allCues.filter((cue) => cue.track === videoTrack);
+    if (!cues.length) cues = allCues;
     if (!cues.length) throw new Error('Matroska Cues are empty');
 
-    const parsedTracks = parseTracks(tracksRaw);
     const index = {
       total,
       segmentId: bytes.slice(segmentStart, segmentStart + 4),
@@ -543,13 +573,13 @@
     return index;
   }
 
-  function buildMkvWindow(index, startSeconds, durationSeconds) {
+  function buildMkvWindow(index, startSeconds, durationSeconds, preferCopy) {
     const targetMs = Math.max(0, startSeconds * 1000);
     const endMs = targetMs + Math.max(0.5, durationSeconds) * 1000;
-    // Copying H.264 from Matroska was measured slower to start than it looks
-    // (one 1080p50 stream is rejected by the browser decoder once cut), so the
-    // worker always re-encodes to a known browser-safe H.264 profile.
-    const copyVideo = false;
+    // Copy is the fast path for H.264 because the browser already decodes it;
+    // a cut H.264 stream was rejected once on a 1080p50 file, so the caller
+    // falls back to a full local transcode when MSE rejects a copied window.
+    const copyVideo = Boolean(preferCopy) && index.videoCodec === 'V_MPEG4/ISO/AVC';
     let startCue = index.cues[0];
     for (const cue of index.cues) {
       if (cue.time <= targetMs) startCue = cue;
@@ -601,10 +631,10 @@
     };
   }
 
-  async function prepareJob(session, url, start, duration) {
+  async function prepareJob(session, url, start, duration, preferCopy) {
     const index = await loadMkvIndex(session, url);
     if (!index) return null;
-    const windowInfo = buildMkvWindow(index, start, duration);
+    const windowInfo = buildMkvWindow(index, start, duration, preferCopy);
     const range = await fetchRange(url, windowInfo.startOffset, windowInfo.endOffset - 1);
     let audioIndex = null;
     if (index.audioTracks.length > 0) {
@@ -626,14 +656,14 @@
     };
   }
 
-  async function run(session, url, start, duration) {
+  async function run(session, url, start, duration, copyVideo) {
     if (session.disposed) {
       return { ok: false, rc: -1, ms: 0, bytes: 0, error: 'disposed', data: null };
     }
     let prepared = null;
     let prepareError = null;
     try {
-      prepared = await prepareJob(session, url, start, duration);
+      prepared = await prepareJob(session, url, start, duration, copyVideo);
     } catch (error) {
       prepareError = safeError(error);
     }
@@ -691,7 +721,7 @@
     return makeSession();
   };
 
-  window.playheadFfmpegTranscode = function (id, url, start, duration) {
+  window.playheadFfmpegTranscode = function (id, url, start, duration, copyVideo) {
     const session = sessions.get(id);
     if (!session || session.disposed) {
       return Promise.resolve({
@@ -704,7 +734,7 @@
       });
     }
     const job = session.queue.then(() =>
-      run(session, url, Number(start) || 0, Number(duration) || 3),
+      run(session, url, Number(start) || 0, Number(duration) || 3, Boolean(copyVideo)),
     );
     session.queue = job.catch(() => {});
     return job;

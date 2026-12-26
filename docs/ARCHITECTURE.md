@@ -5094,22 +5094,41 @@ media-source agnostic: future Plex support adds a source adapter and resolver
 rather than changing the guide shape.
 
 `ClientCapabilities` answers "can this item be played?" before a player is
-built. The decision order is:
-1. Native playback when the device's `PlaybackCapability` supports the item.
-2. If the source has `transcode_fallback` and either `transcode_user_choice`
-   is off or the device's per-user `transcode_unsupported` setting is on, ask
-   the source adapter for a transcoded stream (`JellyfinPlaybackResolver` builds
-   a DeviceProfile from the direct-play lists and calls `POST
-   /Items/{id}/PlaybackInfo` with `EnableDirectPlay=false`,
-   `EnableDirectStream=false`, `EnableTranscoding=true`, `StartTimeTicks`; it
-   resolves the returned `TranscodingUrl`). A server-transcoded stream already
-   begins at the requested position, so it travels as `startOffset` like a
-   plugin remux.
-3. Otherwise, on the web, the local FFmpeg WASM pipeline plays the item; with
-   neither route it shows the existing unplayable notice. Admin UI exposes
+built. The route ladder (`decidePlaybackRoute`, `lib/video/playback_plan.dart`)
+is local-first:
+1. Native/direct playback when the device's `PlaybackCapability` supports the
+   item (unknown metadata is attempted as direct too).
+2. Local remux when the web probe offers it: the item's container is MKV and
+   its video codec is browser-decodable H.264, so the client copies the video
+   and converts only audio.
+3. Local FFmpeg WASM re-encode when the client has the fallback.
+4. Server transcode only if the client offered no local route, the source has
+   `transcode_fallback`, and either `transcode_user_choice` is off or the
+   device's per-user `transcode_unsupported` setting is on. The source adapter
+   (`JellyfinPlaybackResolver`) builds a DeviceProfile from the direct-play
+   lists and calls `POST /Items/{id}/PlaybackInfo` with
+   `EnableDirectPlay=false`, `EnableDirectStream=false`, `EnableTranscoding=true`,
+   `StartTimeTicks`; it resolves the returned `TranscodingUrl`. A
+   server-transcoded stream already begins at the requested position, so it
+   travels as `startOffset` like a plugin remux.
+5. Otherwise the existing unplayable notice is shown. Admin UI exposes
    `transcode_fallback` and `transcode_user_choice` (the latter requires the
    former); Settings shows the device toggle only when a loaded source allows
    it.
+
+`PlaybackCapability.offer` is the seam for the ladder: the native platform
+answers direct (or no local fallback), the web probe adds `localRemux` when the
+FFmpeg bridge is present. `ClientCapabilities` reports `local_transcode`,
+`local_remux`, and the runtime WebCodecs decode lists (`webcodecs_video_decode`,
+`webcodecs_audio_decode`); `PUT /client-capabilities` stores them on the device
+row without a migration (the JSON column is extended). `web/webcodecs/
+playhead_webcodecs_probe.js` and `WebCodecsProbe` ask
+`VideoDecoder`/`VideoEncoder`/`AudioDecoder`/`AudioEncoder.isConfigSupported`
+for the catalog codecs at boot and log the result; phase 2 will use it to select
+a WebCodecs playback route. A measured Chromium build answers H.264/VP9/AV1
+decode and software H.264 (Main profile)/VP9/AV1 encode, while HEVC and
+AC3/EAC3 decode and AAC encode are absent; platforms with HEVC hardware report
+it at runtime instead of being assumed.
 
 ### Web FFmpeg WASM fallback
 
@@ -5140,9 +5159,31 @@ Two transport paths exist:
   HTTP media range requests from a worker on an HTTPS page (and still works
   when Jellyfin is HTTPS). The worker uses an ordinary `FS.createLazyFile`
   path; non-Matroska files are handled this way. The static route must serve
-  `/ffmpeg/*`; secrets never enter the bundle (the core is public).
+  `/ffmpeg/*` and `/webcodecs/*`; secrets never enter the bundle (the core and
+  probe are public).
 
 The FFmpeg worker re-encodes locally (no server cost); 1080p50 sources may be
-slower than real time in WASM, which is why the admin can opt into the
-media-server transcode path above. Audio is downmixed to 2 channels because
-MSE rejects multichannel AAC in this fragmented-MP4 pipeline.
+slower than real time in WASM. Audio is downmixed to 2 channels because MSE
+rejects multichannel AAC in this fragmented-MP4 pipeline.
+
+### Local MKV remux (phase 1)
+
+When the route is `localRemux`, `WebVideoPlayback` asks the same worker for a
+window with `copyVideo=true`. `playhead_transcoder.js` builds the synthetic
+Matroska window from the nearest cue, keeps only the requested clusters, and
+passes `copyVideo` to the worker (only when the Matroska video codec is
+`V_MPEG4/ISO/AVC`): the worker emits fragmented MP4 with `-c:v copy -tag:v
+avc1` and still encodes only the selected audio track to stereo AAC (`-ac 2
+-b:a 64k`). Matroska Cues are filtered to the video track before selecting
+windows: a Cues element carries one point per track, and an audio cue can point
+at a cluster whose video keyframe is seconds later (using every cue left holes
+in the copied timeline on a 1920x1080 MKV). The copied window starts at its
+video cue keyframe (`timelineStart` is the cue time, not the requested
+position) so the Dart playback appends it with that timestamp offset and sets
+`currentTime` to the requested position; the next window continues from the
+cue end and the buffered range stays contiguous. If MSE rejects a copied window, the
+playback tears it down and retries the same item with the full local transcode,
+so a browser-specific profile restriction degrades instead of failing. On a
+small H.264/AC3 MKV fixture with 25-frame GOPs and 25 fps, the copied window took
+143-386 ms against 540 ms for the full re-encode, and the copied stream advanced
+`currentTime` with a bounded buffer.

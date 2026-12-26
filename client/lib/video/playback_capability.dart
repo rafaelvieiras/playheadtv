@@ -26,6 +26,8 @@ import '../log/log.dart';
 import 'playback_capability_native.dart'
     if (dart.library.js_interop) 'playback_capability_web.dart'
     as platform_capability;
+import 'playback_plan.dart';
+import 'webcodecs_capability.dart';
 
 /// What the platform says about one media shape.
 enum CodecSupport {
@@ -64,6 +66,36 @@ abstract class PlaybackCapability {
     int? height,
   });
 
+  /// The local routes this device can offer for the same shape. Native engines
+  /// only know direct play and (on Android) no local fallback; the web probe
+  /// adds the MKV remux route when its FFmpeg worker is present. Unknown
+  /// metadata stays a direct attempt, as [CodecSupport.unknown] always did.
+  Future<PlaybackOffer> offer({
+    String? codec,
+    String? container,
+    String? audioCodec,
+    int? audioChannels,
+    int? width,
+    int? height,
+  }) async {
+    final support = await check(
+      codec: codec,
+      container: container,
+      audioCodec: audioCodec,
+      audioChannels: audioChannels,
+      width: width,
+      height: height,
+    );
+    return PlaybackOffer(
+      direct: support == CodecSupport.supported || support == CodecSupport.unknown,
+      localTranscode: support == CodecSupport.localTranscode,
+    );
+  }
+
+  /// The browser's WebCodecs registry. Native platforms keep the empty answer;
+  /// the web probe measures it at boot (see [WebCodecsSupport]).
+  Future<WebCodecsSupport> probeWebCodecs() async => WebCodecsSupport.none;
+
   /// How many players this device can play at the same time. Native two-player
   /// engines keep their default of 2; the web probe answers 1 unless the
   /// browser was measured playing two elements at once.
@@ -90,6 +122,32 @@ class PlatformPlaybackCapability implements PlaybackCapability {
     : _channel = channel ?? const MethodChannel('playheadtv/codec');
 
   final MethodChannel _channel;
+
+  @override
+  Future<PlaybackOffer> offer({
+    String? codec,
+    String? container,
+    String? audioCodec,
+    int? audioChannels,
+    int? width,
+    int? height,
+  }) async {
+    final support = await check(
+      codec: codec,
+      container: container,
+      audioCodec: audioCodec,
+      audioChannels: audioChannels,
+      width: width,
+      height: height,
+    );
+    return PlaybackOffer(
+      direct: support == CodecSupport.supported || support == CodecSupport.unknown,
+      localTranscode: support == CodecSupport.localTranscode,
+    );
+  }
+
+  @override
+  Future<WebCodecsSupport> probeWebCodecs() async => WebCodecsSupport.none;
 
   @override
   int get maxConcurrentDecoders => 2;

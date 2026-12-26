@@ -13,8 +13,10 @@ PlaybackCapability? createTestMediaProbe({
   )? decodingInfo,
   String Function(String type)? canPlayType,
   int maxConcurrentDecoders = 2,
+  bool ffmpegSupported = false,
 }) => MediaCapabilityProbe(
   maxConcurrentDecoders: maxConcurrentDecoders,
+  ffmpegSupported: () => ffmpegSupported,
   decodingInfo: decodingInfo == null
       ? null
       : ({

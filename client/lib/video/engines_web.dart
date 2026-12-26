@@ -27,10 +27,12 @@ class WebVideoEngine implements VideoEngine {
     Uri uri, {
     Uri? audioUri,
     bool localTranscode = false,
+    bool localRemux = false,
   }) => WebVideoPlayback.network(
     uri,
     audioUri: audioUri,
     localTranscode: localTranscode,
+    localRemux: localRemux,
   );
 
   @override

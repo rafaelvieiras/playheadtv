@@ -13,6 +13,30 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ### Added
 
+- **Web local route ladder and MKV remux (codec support phase 0/1).**
+  `decidePlaybackRoute` (`lib/video/playback_plan.dart`) picks direct play,
+  then local remux, then local FFmpeg WASM, then the media server (only when
+  allowed), then the unplayable notice; a local route is never skipped because
+  the server happens to allow transcoding. `PlaybackCapability.offer` exposes
+  the routes per item shape, and the web probe offers `localRemux` for MKV
+  whose video is H.264 while the FFmpeg bridge is present. The FFmpeg worker
+  can now copy H.264 (`-c:v copy -tag:v avc1`) from the synthetic Matroska
+  window while converting only audio to stereo AAC; if MSE rejects a copied
+  stream the playback retries the item with the full local transcode. On a
+  small H.264/AC3 MKV fixture a 3 s copied window took 143-386 ms against 540 ms
+  for the full re-encode. Matroska Cues are filtered to the video track before
+  selecting windows: a Cues element normally carries a point per track, and an
+  audio cue can point at a cluster whose video keyframe is seconds later, which
+  left holes in the copied timeline (measured on a 1920x1080 MKV: video cues
+  kept the buffered range contiguous and playback advancing past 35 s). If a
+  copied window fails during setup or playback, the player restarts as a full
+  local transcode at the current position. The runtime WebCodecs probe
+  (`web/webcodecs/playhead_webcodecs_probe.js`, `WebCodecsProbe`) reports
+  decode/encode support at boot (a measured Chromium answers video
+  H.264/VP9/AV1 decode and software Main-profile H.264/VP9/AV1 encode, but no
+  HEVC or AC3/EAC3 decode and no AAC encode); the client reports
+  `local_remux`, `webcodecs_video_decode` and `webcodecs_audio_decode` with
+  `PUT /client-capabilities`. WebCodecs route playback remains phase 2.
 - **Web codec support: local FFmpeg WASM transcoding fallback.** The web
   client now ships a pinned `@ffmpeg/core` 0.13.0 (`tool/fetch_web_ffmpeg.sh`,
   `web/ffmpeg/`) and falls back to transcoding items the browser cannot play
@@ -248,6 +272,17 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
   use an `AutofillGroup` plus `finishAutofillContext(shouldSave: true)`.
   Chrome test: `test/web_credentials_form_chrome_test.dart`; DOM verified in
   the deployed bundle.
+
+## [0.10.1] - 2026-12-26
+
+### Added
+
+- **Backend: client capabilities carry local-remux and WebCodecs probe
+  fields.** `PUT /client-capabilities` accepts, normalizes and stores
+  `local_remux`, `webcodecs_video_decode` and `webcodecs_audio_decode` on the
+  device row (the existing JSON column, no migration); older clients that omit
+  them keep the same response shape. Tests:
+  `internal/api/client_capabilities_test.go`.
 
 ## [0.10.0] - 2026-12-25
 

@@ -226,6 +226,7 @@ abstract interface class RepointablePlayback implements VideoPlayback {
     String? assetPath,
     Size? frameSize,
     bool localTranscode = false,
+    bool localRemux = false,
   });
 
   /// Stops the playback and silences it, keeping the native player alive for a
@@ -265,6 +266,7 @@ abstract class VideoEngine {
     Uri uri, {
     Uri? audioUri,
     bool localTranscode = false,
+    bool localRemux = false,
   });
   VideoPlayback createAsset(String assetPath);
 }

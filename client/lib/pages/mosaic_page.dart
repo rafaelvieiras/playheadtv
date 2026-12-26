@@ -24,6 +24,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../video/playback_capability.dart';
+import '../video/playback_plan.dart';
 import '../video/video_engine.dart';
 import '../util/controller_lifecycle.dart';
 
@@ -321,7 +322,7 @@ class _MosaicPageState extends State<MosaicPage> with WidgetsBindingObserver {
       if (!mounted) return;
       // Decorative or not, never build a player for a source this device cannot
       // play: the featured tile stays on its placeholder instead.
-      final support = await playbackCapability.check(
+      final offer = await playbackCapability.offer(
         codec: videoCodec,
         container: container,
         audioCodec: audioCodec,
@@ -329,7 +330,11 @@ class _MosaicPageState extends State<MosaicPage> with WidgetsBindingObserver {
         width: width,
         height: height,
       );
-      if (support == CodecSupport.unsupported) {
+      final route = decidePlaybackRoute(
+        offer: offer,
+        serverTranscodeAllowed: false,
+      );
+      if (route == PlaybackRoute.unplayable) {
         Log.debug('mosaic', 'preview skipped: ${entry.displayTitle} cannot be played here');
         return;
       }
@@ -382,12 +387,14 @@ class _MosaicPageState extends State<MosaicPage> with WidgetsBindingObserver {
         if (previewAt > clipDuration) previewAt = clipDuration;
       }
 
-      final localTranscode = support == CodecSupport.localTranscode;
+      final localRemux = route == PlaybackRoute.localRemux;
+      final localTranscode = route == PlaybackRoute.localTranscode;
       final controller = trackController(
         videoEngine.createNetwork(
           source,
           audioUri: audioSource,
           localTranscode: localTranscode,
+          localRemux: localRemux,
         ),
       );
       final clock = Stopwatch()..start();

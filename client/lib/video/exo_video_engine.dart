@@ -88,6 +88,7 @@ class ExoVideoEngine implements VideoEngine {
     Uri uri, {
     Uri? audioUri,
     bool localTranscode = false,
+    bool localRemux = false,
   }) {
     if (audioUri != null) {
       // Two addresses, one timeline: MergingMediaSource on the host side, which

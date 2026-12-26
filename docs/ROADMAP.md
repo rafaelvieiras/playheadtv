@@ -1285,6 +1285,19 @@ behind ports (rationale: `ARCHITECTURE.md` "Client platform ports").
 - [x] Source-agnostic playback resolver seam; Jellyfin implementation calls
       `PlaybackInfo` with a DeviceProfile built from the reported capabilities
       and resolves `TranscodingUrl` when fallback is selected.
+- [x] Web route planner and runtime WebCodecs probe (phase 0):
+      `PlaybackCapability.offer`, `decidePlaybackRoute` (local-first ladder),
+      browser probe for WebCodecs decode/encode, capability payload fields
+      `local_remux`, `webcodecs_video_decode`, `webcodecs_audio_decode`.
+- [x] Local MKV remux (phase 1): copy H.264 video (`-c:v copy`) from the
+      Matroska window, audio-only AAC conversion, MSE append with cue
+      timestamp offset, fallback to full local transcode when MSE rejects the
+      copied stream.
+- [ ] WebCodecs playback route (phase 2): demux + VideoDecoder/AudioDecoder
+      render path for codecs the browser exposes in WebCodecs (HEVC hardware
+      platforms first).
+- [ ] WASM decode-only + direct render (phase 3) for browsers without an HEVC
+      decoder; avoids the local H.264 re-encode.
 - [ ] Plex resolver implementation (future; the seam is in place).
 
 ## Releases and deployment

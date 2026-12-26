@@ -16,6 +16,7 @@ const platformImplementationFiles = <String>{
   'lib/platform/web/indexeddb_art_store.dart',
   'lib/platform/web/indexeddb_schedule_cache.dart',
   'lib/platform/web/media_capability_probe.dart',
+  'lib/platform/web/webcodecs_probe.dart',
   'lib/platform/web/web_services.dart',
   'lib/platform/web/web_credentials_form.dart',
   'lib/platform/io/config_file_io.dart',

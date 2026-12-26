@@ -11,8 +11,11 @@ import 'package:web/web.dart' as web;
 
 import '../../log/log.dart';
 import '../../video/playback_capability.dart';
+import '../../video/playback_plan.dart';
 import '../../video/web_ffmpeg_transcoder.dart';
+import '../../video/webcodecs_capability.dart';
 import 'media_capability_format.dart';
+import 'webcodecs_probe.dart';
 
 /// How many `<video>` elements the browser is known to play at once. Started
 /// at 1 until two simultaneous elements were measured in desktop Chrome
@@ -39,11 +42,17 @@ class MediaCapabilityProbe implements PlaybackCapability {
     BrowserDecodingInfo? decodingInfo,
     BrowserCanPlayType? canPlayType,
     this.maxConcurrentDecoders = webMaxConcurrentDecoders,
+    bool Function()? ffmpegSupported,
+    WebCodecsProbe? webCodecsProbe,
   }) : _decodingInfo = decodingInfo ?? _defaultDecodingInfo,
-       _canPlayType = canPlayType ?? _defaultCanPlayType;
+       _canPlayType = canPlayType ?? _defaultCanPlayType,
+       _ffmpegSupported = ffmpegSupported ?? webFfmpegSupported,
+       _webCodecsProbe = webCodecsProbe ?? WebCodecsProbe();
 
   final BrowserDecodingInfo _decodingInfo;
   final BrowserCanPlayType _canPlayType;
+  final bool Function() _ffmpegSupported;
+  final WebCodecsProbe _webCodecsProbe;
 
   @override
   final int maxConcurrentDecoders;
@@ -59,6 +68,87 @@ class MediaCapabilityProbe implements PlaybackCapability {
     int? width,
     int? height,
   }) async {
+    final direct = await _directSupport(
+      codec: codec,
+      container: container,
+      audioCodec: audioCodec,
+      audioChannels: audioChannels,
+      width: width,
+      height: height,
+    );
+    if (direct == CodecSupport.unsupported) {
+      if (_ffmpegSupported()) {
+        Log.info(
+          'codec',
+          'browser cannot play ${codec ?? 'this format'} '
+              '${container == null ? '' : 'in $container'}; local FFmpeg WASM '
+              'will transcode it',
+        );
+        return CodecSupport.localTranscode;
+      }
+      Log.info('codec', 'browser cannot play ${codec ?? 'this format'}');
+    }
+    return direct;
+  }
+
+  /// Phase 0/1 route offer: direct play, the MKV remux (copy H.264 video and
+  /// convert audio) when the FFmpeg worker is present, then the full local
+  /// re-encode. WebCodecs route selection comes in phase 2; its runtime probe
+  /// is already measured by [probeWebCodecs].
+  @override
+  Future<PlaybackOffer> offer({
+    String? codec,
+    String? container,
+    String? audioCodec,
+    int? audioChannels,
+    int? width,
+    int? height,
+  }) async {
+    final directSupport = await _directSupport(
+      codec: codec,
+      container: container,
+      audioCodec: audioCodec,
+      audioChannels: audioChannels,
+      width: width,
+      height: height,
+    );
+    final direct =
+        directSupport == CodecSupport.supported ||
+        directSupport == CodecSupport.unknown;
+    final canUseLocal = _ffmpegSupported();
+    final remux = !direct && canUseLocal && _canRemuxMkv(codec, container);
+    if (remux) {
+      Log.info(
+        'codec',
+        'browser cannot play ${codec ?? 'this format'} in $container; '
+            'local MKV remux will copy the H.264 video and convert audio',
+      );
+    }
+    return PlaybackOffer(
+      direct: direct,
+      localRemux: remux,
+      localTranscode: !direct && canUseLocal,
+    );
+  }
+
+  @override
+  Future<WebCodecsSupport> probeWebCodecs() => _webCodecsProbe.probe();
+
+  bool _canRemuxMkv(String? codec, String? container) {
+    final video = (codec ?? '').trim().toLowerCase();
+    final box = (container ?? '').trim().toLowerCase();
+    if (!(box.contains('matroska') || box.contains('mkv'))) return false;
+    return video == 'h264' || video == 'avc' || video == 'avc1';
+  }
+
+  Future<CodecSupport> _directSupport({
+    String? codec,
+    String? container,
+    String? audioCodec,
+    int? audioChannels,
+    int? width,
+    int? height,
+  }) async {
     final format = browserMediaFormat(
       videoCodec: codec,
       container: container,
@@ -67,15 +157,7 @@ class MediaCapabilityProbe implements PlaybackCapability {
     );
     if (format.decision != BrowserFormatDecision.probe) {
       if (format.decision == BrowserFormatDecision.unsupported) {
-        if (webFfmpegSupported()) {
-          Log.info(
-            'codec',
-            'browser cannot play ${format.reason}; local FFmpeg WASM will '
-                'transcode it',
-          );
-          return CodecSupport.localTranscode;
-        }
-        Log.info('codec', 'browser cannot play ${format.reason}');
+        return CodecSupport.unsupported;
       }
       return formatSupportWithoutBrowser(format);
     }
@@ -95,11 +177,7 @@ class MediaCapabilityProbe implements PlaybackCapability {
           audioChannels: audioChannels,
         );
         if (supported != null) {
-          answer = supported
-              ? CodecSupport.supported
-              : webFfmpegSupported()
-              ? CodecSupport.localTranscode
-              : CodecSupport.unsupported;
+          answer = supported ? CodecSupport.supported : CodecSupport.unsupported;
         }
       } catch (e) {
         Log.debug('codec', 'decodingInfo could not answer for $codec: $e');
@@ -110,7 +188,6 @@ class MediaCapabilityProbe implements PlaybackCapability {
         final result = _canPlayType(format.canPlayTypeString);
         answer = switch (result) {
           'probably' || 'maybe' => CodecSupport.supported,
-          _ when webFfmpegSupported() => CodecSupport.localTranscode,
           _ => CodecSupport.unsupported,
         };
       } catch (e) {
@@ -119,13 +196,6 @@ class MediaCapabilityProbe implements PlaybackCapability {
       }
     }
     _cache[key] = answer;
-    if (answer == CodecSupport.unsupported) {
-      Log.info(
-        'codec',
-        'this browser has no decoder for $codec'
-            '${audioCodec == null ? '' : ' + $audioCodec'} in $container',
-      );
-    }
     return answer;
   }
 }

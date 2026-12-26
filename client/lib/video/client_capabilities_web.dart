@@ -62,6 +62,7 @@ ClientCapabilities currentClientCapabilities() {
       directAudioCodecs: _nativeAudio,
       directContainers: _nativeContainers,
       localTranscode: true,
+      localRemux: true,
     );
   }
   return const ClientCapabilities(

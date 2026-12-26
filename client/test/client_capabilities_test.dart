@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:client/media_source/playback_resolver.dart';
 import 'package:client/playhead_api.dart';
 import 'package:client/video/client_capabilities.dart';
+import 'package:client/video/webcodecs_capability.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -16,6 +17,7 @@ void main() {
     directAudioCodecs: ['aac'],
     directContainers: ['mp4'],
     localTranscode: true,
+    localRemux: true,
   );
 
   test('capability payload names codecs, containers and local transcode', () {
@@ -24,6 +26,22 @@ void main() {
     expect(json['audio_codecs'], ['aac', 'ac3']);
     expect(json['containers'], ['mp4', 'mkv', 'avi']);
     expect(json['local_transcode'], isTrue);
+    expect(json['local_remux'], isTrue);
+    expect(json['webcodecs_video_decode'], isEmpty);
+    expect(json['webcodecs_audio_decode'], isEmpty);
+  });
+
+  test('withWebCodecs attaches the runtime probe without changing the static profile', () {
+    final probed = caps.withWebCodecs(
+      const WebCodecsSupport(
+        videoDecode: ['h264'],
+        audioDecode: ['aac'],
+      ),
+    );
+    expect(probed.toJson()['webcodecs_video_decode'], ['h264']);
+    expect(probed.toJson()['webcodecs_audio_decode'], ['aac']);
+    expect(probed.videoCodecs, caps.videoCodecs);
+    expect(probed.localRemux, isTrue);
   });
 
   test('current capabilities on the VM report the platform decoder set', () {

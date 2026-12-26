@@ -149,3 +149,42 @@ func TestClientCapabilitiesReportedByDeviceAnnotateEPG(t *testing.T) {
 		t.Errorf("client_supports = %v, want true for mpeg4/avi/aac", entries[0]["client_supports"])
 	}
 }
+
+func TestClientCapabilitiesStoresWebCodecsAndRemuxFields(t *testing.T) {
+	db, mux := newTestDB(t)
+	create := doRequest(t, mux, "POST", "/devices", `{"name":"Browser","platform":"web"}`)
+	if create.Code != http.StatusCreated {
+		t.Fatalf("create device: %d %s", create.Code, create.Body.String())
+	}
+	var dev struct {
+		Token string `json:"token"`
+	}
+	json.Unmarshal(create.Body.Bytes(), &dev)
+	body := `{"video_codecs":["h264","hevc"],"audio_codecs":["aac"],"containers":["mkv"],"local_transcode":true,"local_remux":true,"webcodecs_video_decode":["H264","VP9"],"webcodecs_audio_decode":["AAC"]}`
+	req := httptest.NewRequest("PUT", "/client-capabilities", strings.NewReader(body))
+	req.Header.Set("Authorization", "Bearer "+dev.Token)
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("PUT /client-capabilities = %d, want 204: %s", rec.Code, rec.Body.String())
+	}
+	var rows []struct {
+		CapabilitiesJSON *string `db:"capabilities_json"`
+	}
+	if err := db.Query(context.Background(), &rows, "SELECT capabilities_json FROM device WHERE capabilities_json IS NOT NULL"); err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 1 || rows[0].CapabilitiesJSON == nil {
+		t.Fatalf("stored capability rows = %d", len(rows))
+	}
+	var stored clientCapabilities
+	if err := json.Unmarshal([]byte(*rows[0].CapabilitiesJSON), &stored); err != nil {
+		t.Fatal(err)
+	}
+	if !stored.LocalRemux || !stored.LocalTranscode {
+		t.Fatalf("local flags = remux:%v transcode:%v", stored.LocalRemux, stored.LocalTranscode)
+	}
+	if len(stored.WebCodecsVideoDecode) != 2 || stored.WebCodecsVideoDecode[0] != "h264" || stored.WebCodecsAudioDecode[0] != "aac" {
+		t.Fatalf("webcodecs lists = %v / %v", stored.WebCodecsVideoDecode, stored.WebCodecsAudioDecode)
+	}
+}
