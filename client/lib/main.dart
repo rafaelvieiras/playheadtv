@@ -1273,6 +1273,41 @@ class _LogPeekState extends State<_LogPeek> {
   }
 }
 
+/// Why an open stopped: the generation that asked for it was superseded.
+class _LoadCancelled implements Exception {
+  const _LoadCancelled();
+}
+
+/// Cancellation signal shared by every open started for one load generation.
+class _LoadCancelToken {
+  bool _cancelled = false;
+  final List<void Function()> _listeners = [];
+
+  bool get cancelled => _cancelled;
+
+  void addListener(void Function() listener) {
+    if (_cancelled) {
+      listener();
+      return;
+    }
+    _listeners.add(listener);
+  }
+
+  void removeListener(void Function() listener) => _listeners.remove(listener);
+
+  void cancel() {
+    if (_cancelled) return;
+    _cancelled = true;
+    final copy = List<void Function()>.of(_listeners);
+    _listeners.clear();
+    for (final listener in copy) {
+      try {
+        listener();
+      } catch (_) {}
+    }
+  }
+}
+
 class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     with WidgetsBindingObserver {
   // Each slot holds the VideoPlayback of the item that is playing
@@ -1561,6 +1596,17 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
   // that already left the scene — abort instead of applying the result on top
   // of the new channel's state.
   int _loadGeneration = 0;
+
+  // Every open started for the current generation listens to this token; a
+  // newer switch cancels the old open immediately (pool slot freed, browser
+  // worker terminated) instead of letting it run until its 20 s open timeout.
+  _LoadCancelToken _loadToken = _LoadCancelToken();
+
+  int _bumpLoadGeneration() {
+    _loadToken.cancel();
+    _loadToken = _LoadCancelToken();
+    return ++_loadGeneration;
+  }
   // Times the current channel load for the log only (never read by logic).
   final Stopwatch _loadClock = Stopwatch();
   // Whether _loadAndPlayChannel is currently doing real work (network fetch
@@ -1915,7 +1961,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     _pendingSwitchIndex = null;
     if (load) unawaited(_settings.recordWatched(target.id));
 
-    final generation = ++_loadGeneration;
+    final generation = _bumpLoadGeneration();
     Log.info(
       'player',
       'switch to channel ${target.number} (generation $generation)',
@@ -2054,7 +2100,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
       // aborts on its next generation check, a controller it creates late is
       // disposed by _startChannel, and this load's bookkeeping can never be
       // mistaken for the stalled one's.
-      final generation = ++_loadGeneration;
+      final generation = _bumpLoadGeneration();
       Log.info(
         'player',
         'released stalled switch to channel ${_channels[pending].number} '
@@ -2498,9 +2544,14 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     Duration? seekTo,
   }) async {
     final watch = Stopwatch()..start();
+    final cancelToken = _loadToken;
     try {
       return await retryOpen<({VideoPlayback playback, Duration startOffset})>(
-        attempt: (_) => _createControllerOnce(entry, seekTo: seekTo),
+        attempt: (_) => _createControllerOnce(
+          entry,
+          seekTo: seekTo,
+          cancelToken: cancelToken,
+        ),
         onRetry: (n, e) => Log.warn(
           'player',
           'item ${entry.id} failed to open (attempt $n), retrying',
@@ -2509,7 +2560,8 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
         // A decoder that does not exist, or refuses to start, will not answer
         // differently 600ms later: retrying only builds and tears down another
         // player (and another MediaCodec) for the same refusal.
-        shouldRetry: (e) => e is! UnsupportedMediaException,
+        shouldRetry: (e) =>
+            e is! UnsupportedMediaException && e is! _LoadCancelled,
       );
     } finally {
       // Opening a source: capability probe, HTTP, and the native initialize that
@@ -2519,7 +2571,12 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
   }
 
   Future<({VideoPlayback playback, Duration startOffset})>
-  _createControllerOnce(ChannelEntry entry, {Duration? seekTo}) async {
+  _createControllerOnce(
+    ChannelEntry entry, {
+    Duration? seekTo,
+    _LoadCancelToken? cancelToken,
+  }) async {
+    if (cancelToken?.cancelled ?? false) throw const _LoadCancelled();
     if (_unplayable.contains(entry.id)) {
       throw UnsupportedMediaException(
         'this unit already failed on this device',
@@ -2573,6 +2630,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     // that begins there, so seeking again would skip twice).
     final source = await _entrySource(entry, seekTo: seekTo, transcodeServer: transcodeServer);
     BootTrace.mark('open:source');
+    if (cancelToken?.cancelled ?? false) throw const _LoadCancelled();
     // From the pool: an idle player pointed at this source, or a new slot. The
     // native hand-over happens in `open` below, never here. The frame size goes
     // with it because a picture surface cannot change shape once made: an engine
@@ -2588,6 +2646,15 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
           : null,
     );
     final clock = Stopwatch()..start();
+    var openCancelled = false;
+    void onCancel() {
+      if (openCancelled) return;
+      if (controller is! OpenCancellable) return;
+      openCancelled = true;
+      unawaited(_letGoBroken(controller));
+    }
+
+    cancelToken?.addListener(onCancel);
     Log.debug(
       'player',
       'opening item ${entry.id} (seek=${seekTo?.inSeconds ?? 0}s, offset=${entry.itemOffset.inSeconds}s)',
@@ -2599,6 +2666,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
         seekTo,
         alreadyPositioned: source.startOffset > Duration.zero,
       );
+      if (openCancelled) throw const _LoadCancelled();
       BootTrace.mark('open:prepared');
       Log.debug(
         'player',
@@ -2606,6 +2674,8 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
       );
       return (playback: prepared, startOffset: source.startOffset);
     } catch (e) {
+      if (e is _LoadCancelled) rethrow;
+      if (openCancelled) throw const _LoadCancelled();
       if (isUnsupportedMediaError(e)) {
         // The decoder exists on paper but refused this file (Media3 reports a
         // MediaCodecVideoRenderer error, e.g. OMX error -12 when the box has no
@@ -2643,6 +2713,8 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
       }
       unawaited(_letGoBroken(controller));
       rethrow;
+    } finally {
+      cancelToken?.removeListener(onCancel);
     }
   }
 
@@ -2876,6 +2948,12 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     try {
       opened = await _createController(entry, seekTo: initialSeek);
       BootTrace.mark('load:opened');
+    } on _LoadCancelled {
+      Log.debug(
+        'player',
+        'channel start cancelled while opening (generation $generation)',
+      );
+      return;
     } on UnsupportedMediaException catch (e) {
       // The program on air right now cannot be played here. Nothing is left
       // half-open and nothing plays: the card says why, and the channel returns
@@ -3331,6 +3409,8 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
       try {
         controller = (await _createController(nextEntry)).playback;
         await controller.setVolume(0);
+      } on _LoadCancelled {
+        return;
       } catch (e) {
         clock.stop();
         _preloadTracker.record(clock.elapsed);
@@ -3816,6 +3896,8 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
       created = (await _createController(entry)).playback;
       await created.setVolume(0);
       if (seek > Duration.zero) await created.seekTo(entry.itemOffset + seek);
+    } on _LoadCancelled {
+      return null;
     } catch (e) {
       if (created != null) unawaited(_letGoBroken(created));
       Log.warn('crossfade', 'reopening ${entry.label} failed', error: e);
@@ -4505,6 +4587,8 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     final VideoPlayback controller;
     try {
       controller = (await _createController(entry)).playback;
+    } on _LoadCancelled {
+      return;
     } on UnsupportedMediaException catch (e) {
       // The hard cut is the last resort for an item that failed to fade in. If
       // the reason is the media itself, there is nothing to cut to.
@@ -5530,6 +5614,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     // awaits, so a controller that finishes opening after this point is
     // discarded (silenced, then disposed through the GL queue) instead of
     // being attached to a page that no longer exists.
+    _loadToken.cancel();
     _loadGeneration++;
     // The sampler outlives this page: without this it would keep reading a
     // controller that is being torn down.

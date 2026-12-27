@@ -1361,7 +1361,10 @@ device, driven by scripts that end in a file an agent or a human can read.
   switch is released then (`_armStallRelease`) instead of waiting for a source
   that may never open; the release bumps `_loadGeneration` for its own load, so
   the stalled load is abandoned at its generation checks and a controller it
-  creates late is disposed by `_startChannel`. Over the spinner the OSD is a
+  creates late is disposed by `_startChannel`. Each generation also has a
+  cancellation token; a newer switch disposes a pending `OpenCancellable`
+  playback (the web player) immediately so its pool slot and browser worker do
+  not stay busy until the 20 s open timeout. Over the spinner the OSD is a
   channel-name banner (`loading-osd`) and Select, Select opens the EPG; a new
   stall path must keep all three working (`loading_navigation_test.dart`). The
   GL queue valve (`glOpQueueTimeout`, 20s) still bounds how long a switch can

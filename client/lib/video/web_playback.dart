@@ -91,7 +91,7 @@ void _retryBlockedPlaybacks() {
   }
 }
 
-class WebVideoPlayback implements RepointablePlayback {
+class WebVideoPlayback implements RepointablePlayback, OpenCancellable {
   WebVideoPlayback.network(
     this._uri, {
     Uri? audioUri,
