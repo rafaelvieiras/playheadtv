@@ -2,16 +2,16 @@
    Pure DOM/CSS placeholders: no playback, network or backend calls. */
 
 const VARIANTS = {
-  a: { letter: 'A', name: 'Night', blurb: 'Streaming-app home: 16:9 picture on top, cards below, solid tab bar, rose accent.' },
-  b: { letter: 'B', name: 'Cabin', blurb: 'Remote-first: picture on top, channel dial right underneath, acid-lime accent.' },
-  c: { letter: 'C', name: 'Paper', blurb: 'Light editorial: rounded video card, overlapping program card, card-grid channels, warm orange.' },
-  d: { letter: 'D', name: 'Cinema', blurb: 'Immersive: edge-to-edge picture, glass sheet and dock, 90-minute timeline guide, yellow accent.' },
-  e: { letter: 'E', name: 'Guide first', blurb: 'Agenda under the player: channel and schedule lead the page, plum and teal.' },
+  a: { letter: 'A', name: 'Stream', blurb: 'Picture-first home: 16:9 video card, actions and up-next below, channel strip, solid tabs.' },
+  b: { letter: 'B', name: 'Dial', blurb: 'Remote-first: picture on top and the channel dial right underneath, floating dock, mono numbers.' },
+  c: { letter: 'C', name: 'Panel', blurb: 'Crisp outlined cards: overlapping program card, two-column channel grid, per-channel agenda guide.' },
+  d: { letter: 'D', name: 'Cinema', blurb: 'Edge-to-edge picture, glass sheet and floating dock, with a 90-minute timeline guide and CRT rings.' },
+  e: { letter: 'E', name: 'Guide first', blurb: 'Schedule under the player: compact picture with quiet OSD, agenda below and channel cards.' },
 };
 
 const CHANNELS = [
   {
-    num: 200, logo: '200', name: 'Action 24', short: 'A24', c1: '#3b4a6b', c2: '#101827',
+    num: 200, logo: '200', name: 'Action 24', short: 'A24', c1: '#1b3348', c2: '#08131f',
     now: 'Skyline Protocol', start: '09:40', ends: '11:43', progress: 38,
     next: 'Night Chase', nextTime: '11:43', after: 'Cold Signal', afterTime: '13:33',
     year: 2026, genre: 'Action', runtime: '2h 03m',
@@ -25,7 +25,7 @@ const CHANNELS = [
     slots: [[0, 90, 'Skyline Protocol'], [90, 120, 'Night Chase']],
   },
   {
-    num: 4, logo: '04', name: 'Broadcast', short: '04', c1: '#3a6659', c2: '#0f1f1a',
+    num: 4, logo: '04', name: 'Broadcast', short: '04', c1: '#1d3a44', c2: '#08161a',
     now: 'Morning Briefing', start: '10:00', ends: '10:55', progress: 49,
     next: 'The Exchange', nextTime: '10:55', after: 'Market Watch', afterTime: '11:30',
     year: 2026, genre: 'News', runtime: '55 min',
@@ -38,7 +38,7 @@ const CHANNELS = [
     slots: [[0, 55, 'Morning Briefing'], [55, 90, 'The Exchange']],
   },
   {
-    num: 55, logo: '55', name: 'Docs', short: 'DOC', c1: '#3d5a80', c2: '#0e1b2a',
+    num: 55, logo: '55', name: 'Docs', short: 'DOC', c1: '#1b2b3f', c2: '#08101a',
     now: 'Deep Ocean', start: '10:00', ends: '10:50', progress: 54,
     next: 'Built to Last', nextTime: '10:50', after: 'Wild Frontiers', afterTime: '11:35',
     year: 2025, genre: 'Documentary', runtime: '50 min',
@@ -51,7 +51,7 @@ const CHANNELS = [
     slots: [[0, 50, 'Deep Ocean'], [50, 90, 'Built to Last']],
   },
   {
-    num: 103, logo: 'KIDS', name: 'Kids', short: 'KIDS', c1: '#8a5a2b', c2: '#2a160c',
+    num: 103, logo: 'KIDS', name: 'Kids', short: 'KIDS', c1: '#2b3d52', c2: '#0a131f',
     now: 'Rocket Club', start: '10:00', ends: '10:35', progress: 77,
     next: 'Moon Friends', nextTime: '10:35', after: 'Pixel Pals', afterTime: '11:05',
     year: 2025, genre: 'Animation', runtime: '35 min',
@@ -64,7 +64,7 @@ const CHANNELS = [
     slots: [[0, 35, 'Rocket Club'], [35, 65, 'Moon Friends'], [65, 90, 'Pixel Pals']],
   },
   {
-    num: 209, logo: '209', name: 'Comedy', short: '209', c1: '#5b3d7a', c2: '#1c1228',
+    num: 209, logo: '209', name: 'Comedy', short: '209', c1: '#22334a', c2: '#090f18',
     now: 'The Late Bunch', start: '09:55', ends: '10:40', progress: 80,
     next: 'Corner Store', nextTime: '10:40', after: 'Roommates', afterTime: '11:10',
     year: 2024, genre: 'Sitcom', runtime: '45 min',
@@ -77,7 +77,7 @@ const CHANNELS = [
     slots: [[0, 40, 'The Late Bunch'], [40, 68, 'Corner Store'], [68, 90, 'Roommates']],
   },
   {
-    num: 304, logo: '304', name: 'Sci-Fi', short: 'SF', c1: '#315a72', c2: '#0c1b24',
+    num: 304, logo: '304', name: 'Sci-Fi', short: 'SF', c1: '#16364b', c2: '#07131b',
     now: 'Orbit Nine', start: '10:15', ends: '11:05', progress: 24,
     next: 'Signal Lost', nextTime: '11:05', after: 'Deep Space', afterTime: '11:40',
     year: 2025, genre: 'Sci-Fi', runtime: '50 min',
@@ -90,7 +90,7 @@ const CHANNELS = [
     slots: [[0, 15, 'Countdown'], [15, 65, 'Orbit Nine'], [65, 90, 'Signal Lost']],
   },
   {
-    num: 990, logo: '990', name: 'Music', short: 'MIX', c1: '#7a3154', c2: '#24101b',
+    num: 990, logo: '990', name: 'Music', short: 'MIX', c1: '#283348', c2: '#090e18',
     now: 'Hall of Hits', start: '10:00', ends: '10:45', progress: 60,
     next: 'After Hours', nextTime: '10:45', after: 'Slow Jams', afterTime: '11:15',
     year: 2026, genre: 'Music', runtime: '45 min',
@@ -103,7 +103,7 @@ const CHANNELS = [
     slots: [[0, 45, 'Hall of Hits'], [45, 75, 'After Hours'], [75, 90, 'Slow Jams']],
   },
   {
-    num: 351, logo: '351', name: 'Western', short: '351', c1: '#7a5631', c2: '#26190d',
+    num: 351, logo: '351', name: 'Western', short: '351', c1: '#2d3a49', c2: '#0a1017',
     now: 'Dust & Iron', start: '09:55', ends: '10:58', progress: 51,
     next: 'The Long Ride', nextTime: '10:58', after: 'Frontier Law', afterTime: '11:50',
     year: 2024, genre: 'Western', runtime: '63 min',
@@ -146,13 +146,12 @@ const $ = (sel, root = document) => root.querySelector(sel);
 const currentChannel = () => CHANNELS.find((c) => c.num === state.selected) || CHANNELS[0];
 const icon = (name) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] || ''}</svg>`;
 
-function logoSrc(variant) {
-  return variant === 'c' ? 'assets/logo.svg' : 'assets/logo-dark.svg';
-}
-
 function topbar(variant) {
   return `<header class="topbar">
-    <img class="brand" src="${logoSrc(variant)}" alt="Playhead TV">
+    <span class="brand-lockup">
+      <img class="brand-mark" src="assets/logo-mark.png" alt="">
+      <span class="brand-copy"><span class="brand-name">Playhead TV</span><span class="brand-sub">Web</span></span>
+    </span>
     <div class="top-right">
       <span class="clock">10:27</span>
       <button class="icon-btn" data-action="nav" data-screen="settings" aria-label="Settings">${icon('settings')}</button>
