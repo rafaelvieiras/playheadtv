@@ -71,6 +71,39 @@ const double _transcodeAheadHighSeconds = 24.0;
 final Set<WebVideoPlayback> _blockedByGesture = <WebVideoPlayback>{};
 bool _gestureListenerInstalled = false;
 
+// Chrome 134+ can enter Picture-in-Picture automatically when the user switches
+// tabs, but only when the page registered a Media Session
+// `enterpictureinpicture` handler. One handler serves every playback: it walks
+// the candidates from the most recently played to the oldest, so the channel on
+// screen wins over a preloaded or decorative player. Registering the handler
+// also takes precedence over Chrome 142+'s browser-initiated Auto PiP, which is
+// why it stays registered even while the setting is off (the handler then does
+// nothing and the browser does not open a PiP window on its own).
+bool _mediaSessionPipHandlerInstalled = false;
+final List<WebVideoPlayback> _pipCandidates = <WebVideoPlayback>[];
+
+void _installMediaSessionPipHandler() {
+  if (_mediaSessionPipHandlerInstalled) return;
+  try {
+    web.window.navigator.mediaSession.setActionHandler(
+      'enterpictureinpicture',
+      _handleMediaSessionEnterPictureInPicture.toJS,
+    );
+    _mediaSessionPipHandlerInstalled = true;
+  } catch (e) {
+    Log.debug('web', 'the browser does not accept the enterpictureinpicture action: $e');
+  }
+}
+
+void _handleMediaSessionEnterPictureInPicture(JSAny? _) {
+  for (final playback in _pipCandidates.reversed) {
+    if (playback._canEnterPictureInPicture) {
+      unawaited(playback._enterPictureInPicture(reason: 'the browser media session'));
+      return;
+    }
+  }
+}
+
 void _installGestureRetry() {
   if (_gestureListenerInstalled) return;
   _gestureListenerInstalled = true;
@@ -92,7 +125,7 @@ void _retryBlockedPlaybacks() {
   }
 }
 
-class WebVideoPlayback implements RepointablePlayback, OpenCancellable {
+class WebVideoPlayback implements RepointablePlayback, OpenCancellable, PictureInPicturePlayback {
   WebVideoPlayback.network(
     this._uri, {
     Uri? audioUri,
@@ -146,6 +179,10 @@ class WebVideoPlayback implements RepointablePlayback, OpenCancellable {
   Widget? _view;
   StreamSubscription<web.Event>? _errorWatch;
   StreamSubscription<web.Event>? _pauseWatch;
+  StreamSubscription<web.Event>? _pipEnterWatch;
+  StreamSubscription<web.Event>? _pipLeaveWatch;
+  bool _pictureInPictureAllowed = true;
+  bool _pictureInPictureActive = false;
 
   bool _ready = false;
   bool _parked = false;
@@ -184,8 +221,7 @@ class WebVideoPlayback implements RepointablePlayback, OpenCancellable {
       ..autoplay = false
       ..controls = false
       ..muted = false
-      ..playsInline = true
-      ..disablePictureInPicture = true;
+      ..playsInline = true;
     _element.style
       ..width = '100%'
       ..height = '100%'
@@ -197,6 +233,96 @@ class WebVideoPlayback implements RepointablePlayback, OpenCancellable {
     _pauseWatch = web.EventStreamProvider<web.Event>('pause')
         .forTarget(_element)
         .listen(_onBrowserPause);
+    _pipEnterWatch = web.EventStreamProvider<web.Event>('enterpictureinpicture')
+        .forTarget(_element)
+        .listen((_) {
+          _pictureInPictureActive = true;
+          Log.debug('web', 'entered picture-in-picture');
+        });
+    _pipLeaveWatch = web.EventStreamProvider<web.Event>('leavepictureinpicture')
+        .forTarget(_element)
+        .listen((_) {
+          _pictureInPictureActive = false;
+          Log.debug('web', 'left picture-in-picture');
+        });
+    _installMediaSessionPipHandler();
+    _applyPictureInPicturePolicy();
+  }
+
+  void _applyPictureInPicturePolicy() {
+    try {
+      _element.disablePictureInPicture =
+          !(_pictureInPictureAllowed && pictureInPictureSupported);
+    } catch (_) {}
+    if (!_pictureInPictureAllowed && _pictureInPictureActive) {
+      unawaited(_exitPictureInPicture(reason: 'disabled in Settings'));
+    }
+  }
+
+  @override
+  bool get pictureInPictureSupported {
+    try {
+      return web.document.pictureInPictureEnabled;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
+  bool get pictureInPictureActive => _pictureInPictureActive;
+
+  bool get _canEnterPictureInPicture =>
+      !_disposed &&
+      !_parked &&
+      _wantPlay &&
+      _ready &&
+      _pictureInPictureAllowed &&
+      pictureInPictureSupported &&
+      !_pictureInPictureActive &&
+      _element.isConnected &&
+      _element.videoWidth > 0;
+
+  Future<bool> _enterPictureInPicture({required String reason}) async {
+    if (!_canEnterPictureInPicture) return false;
+    try {
+      await _element.requestPictureInPicture().toDart;
+      _pictureInPictureActive = true;
+      Log.info('web', 'entered picture-in-picture ($reason)');
+      return true;
+    } catch (e) {
+      // NotAllowedError is normal on a page without a fresh user gesture or a
+      // browser/site that denies PiP; leave playback exactly as it was.
+      Log.debug('web', 'picture-in-picture request failed ($reason): $e');
+      return false;
+    }
+  }
+
+  Future<void> _exitPictureInPicture({required String reason}) async {
+    if (!_pictureInPictureActive) return;
+    try {
+      await web.document.exitPictureInPicture().toDart;
+      _pictureInPictureActive = false;
+      Log.debug('web', 'left picture-in-picture ($reason)');
+    } catch (e) {
+      _pictureInPictureActive = false;
+      Log.debug('web', 'could not leave picture-in-picture ($reason): $e');
+    }
+  }
+
+  @override
+  Future<bool> enterPictureInPicture() =>
+      _enterPictureInPicture(reason: 'requested by the app');
+
+  @override
+  Future<void> exitPictureInPicture() =>
+      _exitPictureInPicture(reason: 'requested by the app');
+
+  @override
+  void setPictureInPictureEnabled(bool enabled) {
+    if (_disposed) return;
+    _pictureInPictureAllowed = enabled;
+    if (!enabled) _pipCandidates.remove(this);
+    _applyPictureInPicturePolicy();
   }
 
   void _onError(web.Event _) => _recordError();
@@ -899,6 +1025,10 @@ class WebVideoPlayback implements RepointablePlayback, OpenCancellable {
     final openEpoch = ++_epoch;
     bool cancelled() => !_openIsCurrent(openEpoch);
     _stopPlaybackWatch();
+    _pipCandidates.remove(this);
+    if (_pictureInPictureActive) {
+      unawaited(_exitPictureInPicture(reason: 'source changed'));
+    }
     _blockedByGesture.remove(this);
     _heldByGestureLogged = false;
     _stallRecoveries = 0;
@@ -1087,6 +1217,8 @@ class WebVideoPlayback implements RepointablePlayback, OpenCancellable {
   Future<void> play() async {
     if (_disposed || _parked) return;
     _wantPlay = true;
+    _pipCandidates.remove(this);
+    _pipCandidates.add(this);
     _epoch++;
     _stallRecoveries = 0;
     _heldByGestureLogged = false;
@@ -1104,6 +1236,10 @@ class WebVideoPlayback implements RepointablePlayback, OpenCancellable {
   @override
   Future<void> pause() async {
     _wantPlay = false;
+    _pipCandidates.remove(this);
+    if (_pictureInPictureActive) {
+      unawaited(_exitPictureInPicture(reason: 'paused'));
+    }
     _epoch++;
     _stopPlaybackWatch();
     _blockedByGesture.remove(this);
@@ -1191,6 +1327,10 @@ class WebVideoPlayback implements RepointablePlayback, OpenCancellable {
   Future<void> park() async {
     if (_disposed) return;
     _wantPlay = false;
+    _pipCandidates.remove(this);
+    if (_pictureInPictureActive) {
+      unawaited(_exitPictureInPicture(reason: 'parked'));
+    }
     _epoch++;
     _parked = true;
     _stopPlaybackWatch();
@@ -1210,16 +1350,24 @@ class WebVideoPlayback implements RepointablePlayback, OpenCancellable {
     _disposed = true;
     _parked = true;
     _wantPlay = false;
+    _pipCandidates.remove(this);
     _epoch++;
     _viewElements.remove(_elementId);
     _liveElements--;
     _stopPlaybackWatch();
     _blockedByGesture.remove(this);
+    if (_pictureInPictureActive) {
+      await _exitPictureInPicture(reason: 'disposed');
+    }
     _teardownTranscode();
     await _errorWatch?.cancel();
     _errorWatch = null;
     await _pauseWatch?.cancel();
     _pauseWatch = null;
+    await _pipEnterWatch?.cancel();
+    _pipEnterWatch = null;
+    await _pipLeaveWatch?.cancel();
+    _pipLeaveWatch = null;
     try {
       _element.pause();
       _element.removeAttribute('src');

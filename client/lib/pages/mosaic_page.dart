@@ -397,6 +397,13 @@ class _MosaicPageState extends State<MosaicPage> with WidgetsBindingObserver {
           localRemux: localRemux,
         ),
       );
+      // The mosaic preview is decorative: it must never become the browser's
+      // Picture-in-Picture candidate while the user browses the home screen.
+      if (controller is PictureInPicturePlayback) {
+        (controller as PictureInPicturePlayback).setPictureInPictureEnabled(
+          false,
+        );
+      }
       final clock = Stopwatch()..start();
       try {
         await _openPreview(controller, now, itemStart, itemEnd, alreadyPositioned: alreadyPositioned);

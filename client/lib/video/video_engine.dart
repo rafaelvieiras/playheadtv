@@ -218,6 +218,26 @@ abstract class VideoPlayback {
 /// that aborts the FFmpeg range fetch and terminates the worker).
 abstract interface class OpenCancellable {}
 
+/// A playback whose platform can show the video in an always-on-top window
+/// (the web `<video>` element). Platforms without PiP simply do not implement
+/// it, so the player can ask without branching on the engine name.
+abstract interface class PictureInPicturePlayback {
+  bool get pictureInPictureSupported;
+  bool get pictureInPictureActive;
+
+  /// Enters Picture-in-Picture when the browser allows it. Returns whether the
+  /// request succeeded; a rejected request (no user gesture, no metadata yet)
+  /// is false, never an exception.
+  Future<bool> enterPictureInPicture();
+
+  /// Leaves Picture-in-Picture if this playback is in it.
+  Future<void> exitPictureInPicture();
+
+  /// Allows or forbids both the explicit request and the browser's automatic
+  /// PiP for this playback (Settings -> Playback -> Picture-in-picture).
+  void setPictureInPictureEnabled(bool enabled);
+}
+
 abstract interface class RepointablePlayback implements VideoPlayback {
   /// Points this playback at another source. The native player is kept; [open]
   /// does the hand-over.

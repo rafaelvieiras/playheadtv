@@ -543,8 +543,7 @@ void main() {
 
       // 15. Settings -> Connection (manual setup screen) and back.
       await probe.begin('setup_open');
-      await tapKey(tester, LogicalKeyboardKey.arrowUp);
-      await tapKey(tester, LogicalKeyboardKey.arrowUp);
+      // The Settings root opens with Connection focused.
       await pumpUntil(
         tester,
         () => focusIsInside(const Key('settings-connection-tile')),
@@ -694,11 +693,19 @@ void main() {
       await probe.end();
       await backToSettings(tester, 'plugins-page');
 
-      // 20. Settings -> Diagnostics (open, navigate to bundle/recent log action, back).
+      // 20. Settings -> System -> Diagnostics (open, navigate to bundle/recent
+      // log action, back).
       await pumpUntil(
         tester,
-        () => has('settings-diagnostics-tile'),
-        failMessage: 'diagnostics tile missing',
+        () => has('settings-system-tile'),
+        failMessage: 'system tile missing',
+      );
+      await moveFocusTo(tester, const Key('settings-system-tile'));
+      await tapKey(tester, LogicalKeyboardKey.enter);
+      await pumpUntil(
+        tester,
+        () => has('settings-system-page') && has('settings-diagnostics-tile'),
+        failMessage: 'System page did not open',
       );
       await probe.begin('settings_scroll');
       await moveFocusTo(
@@ -739,17 +746,37 @@ void main() {
         await tester.pump(const Duration(milliseconds: 800));
       }
       await probe.end();
-      await backToSettings(tester, 'diagnostics-page');
-
-      // 21. A real settings action: toggle Animations off and back on.
-      await tester.pump(const Duration(milliseconds: 150));
-      await probe.begin('settings_toggle');
+      // Diagnostics -> System -> Settings root.
+      await tester.binding.handlePopRoute();
       await pumpUntil(
         tester,
-        () => focusIsInside(const Key('settings-diagnostics-tile')),
-        failMessage: 'Settings focus did not return to Diagnostics',
+        () => !has('diagnostics-page') && has('settings-system-page'),
+        failMessage: 'Back from diagnostics did not return to System',
       );
-      await moveFocusUpTo(
+      await tester.pump(const Duration(milliseconds: 150));
+      await tapKey(tester, LogicalKeyboardKey.escape);
+      await pumpUntil(
+        tester,
+        () => has('settings-page') && !has('settings-system-page'),
+        failMessage: 'Back from System did not return to Settings',
+      );
+      await tester.pump(const Duration(milliseconds: 150));
+
+      // 21. A real settings action: toggle Animations off and back on.
+      await probe.begin('settings_toggle');
+      await moveFocusTo(tester, const Key('settings-picture-tile'));
+      await tapKey(tester, LogicalKeyboardKey.enter);
+      await pumpUntil(
+        tester,
+        () => has('settings-picture-page') && has('settings-animations-tile'),
+        failMessage: 'Picture & overlays did not open',
+      );
+      await pumpUntil(
+        tester,
+        () => focusIsInside(const Key('settings-ui-scale-tile')),
+        failMessage: 'Picture & overlays did not take focus',
+      );
+      await moveFocusTo(
         tester,
         const Key('settings-animations-tile'),
         max: 40,
@@ -779,6 +806,13 @@ void main() {
         failMessage: 'Animations did not toggle back on',
       );
       await probe.end();
+      await tapKey(tester, LogicalKeyboardKey.escape);
+      await pumpUntil(
+        tester,
+        () => has('settings-page') && !has('settings-picture-page'),
+        failMessage: 'Back from Picture & overlays did not return to Settings',
+      );
+      await tester.pump(const Duration(milliseconds: 150));
 
       // 22. Back from Settings to the mosaic, then the exit dialog (Cancel).
       await probe.begin('settings_close');

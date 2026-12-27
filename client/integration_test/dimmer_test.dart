@@ -217,7 +217,17 @@ void main() {
         return found;
       }
 
-      for (var i = 0; i < 10 && !tileFocused('settings-dim-level-tile'); i++) {
+      for (var i = 0; i < 10 && !tileFocused('settings-picture-tile'); i++) {
+        await press(tester, LogicalKeyboardKey.arrowDown);
+      }
+      expect(tileFocused('settings-picture-tile'), isTrue, reason: 'Down never reached the Picture & overlays row');
+      await press(tester, LogicalKeyboardKey.enter);
+      await pumpUntil(
+        tester,
+        () => find.byKey(const Key('settings-picture-page')).evaluate().isNotEmpty,
+        failMessage: 'Picture & overlays did not open',
+      );
+      for (var i = 0; i < 12 && !tileFocused('settings-dim-level-tile'); i++) {
         await press(tester, LogicalKeyboardKey.arrowDown);
       }
       expect(tileFocused('settings-dim-level-tile'), isTrue, reason: 'Down never reached the Dim level row');
@@ -233,6 +243,12 @@ void main() {
       await pumpUntil(tester, () => value() == '50%', failMessage: 'the row did not show 50%: ${value()}');
       expect((await SettingsService.create()).dimLevelPercent, 50);
 
+      await press(tester, LogicalKeyboardKey.escape);
+      await pumpUntil(
+        tester,
+        () => find.byKey(const Key('settings-picture-page')).evaluate().isEmpty && find.byKey(const Key('settings-page')).evaluate().isNotEmpty,
+        failMessage: 'Back did not return to Settings',
+      );
       await press(tester, LogicalKeyboardKey.escape);
       await pumpUntil(tester, () => find.byKey(const Key('settings-page')).evaluate().isEmpty, failMessage: 'Back did not leave Settings');
     });

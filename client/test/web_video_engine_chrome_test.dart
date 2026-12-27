@@ -259,6 +259,28 @@ void main() {
     expect(harness.debugRegisteredViewElements(), beforeViews,
         reason: 'disposing a playback must drop its element from the shared view map');
   });
+  test('web playback exposes Picture-in-Picture and obeys the setting', () async {
+    final engine = harness.createBrowserVideoEngine()!;
+    final playback = engine.createNetwork(Uri.parse(webVideoFixtureDataUri));
+    expect(playback, isA<PictureInPicturePlayback>());
+    final pip = playback as PictureInPicturePlayback;
+    expect(pip.pictureInPictureActive, isFalse);
+    expect(
+      harness.debugDisablePictureInPicture(playback),
+      pip.pictureInPictureSupported ? isFalse : isTrue,
+      reason: 'the element allows PiP exactly when the browser supports it and the setting is on',
+    );
+    pip.setPictureInPictureEnabled(false);
+    expect(harness.debugDisablePictureInPicture(playback), isTrue);
+    expect(await pip.enterPictureInPicture(), isFalse);
+    pip.setPictureInPictureEnabled(true);
+    expect(
+      harness.debugDisablePictureInPicture(playback),
+      pip.pictureInPictureSupported ? isFalse : isTrue,
+    );
+    await playback.dispose();
+  });
+
   test('destroying a playback with no open keeps the live count clean', () async {
     final before = harness.debugLiveElementCount();
     final engine = harness.createBrowserVideoEngine()!;

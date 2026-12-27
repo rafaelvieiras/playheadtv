@@ -30,11 +30,15 @@ transcoding. See the [root README](../README.md) and
   position, and the next item.
 - **Full-screen EPG**: a schedule grid for all channels, with the live video shrunk
   into a corner thumbnail. Holding Enter on a program expands its details.
-- **Settings**: **Remap controls** to rebind every key, and **Offline cache**: what a
-  channel does when the cached schedule has run out (loop the last known programming,
-  the default, or hold the local slate), the cache window limit, sync now and clear
-  cache. On desktop, **Start in full screen** (on by default) opens the client in full
-  screen before the first frame and toggling it applies immediately. All of them are
+- **Settings**: grouped into Connection, Player and Device sections, with
+  **Playback**, **Picture & overlays**, **Sound** and **System** subpages.
+  **Remap controls** rebinds every key, and **Offline cache** controls what a
+  channel does when the cached schedule has run out (loop the last known
+  programming, the default, or hold the local slate), the cache window limit,
+  sync now and clear cache. On desktop, **System > Start in full screen** (on by
+  default) opens the client in full screen before the first frame and toggling
+  it applies immediately. On the web, **Playback** also offers **Continue in the
+  background** and **Picture-in-picture** (both on by default). All rows stay
   operable with the six baseline buttons.
 - **Debug overlay** (`D`): decoder, FPS/jank, CPU/memory, buffer state and detected
   video freezes.
@@ -199,10 +203,11 @@ its PIN on `<server>/pin`; either way it reaches the channel list and keeps the
 device token in browser storage. Without the define it first asks for the
 backend address. The client uses `Authorization: Bearer` with the device token
 (no cookie session). Settings hides controls the browser lacks: no full-screen
-or Android-only video-player row, Diagnostics shows the in-memory log ring
-instead of a file bundle, no update banner/changelog or exit dialog appears;
-Plugins remains available because it operates on the backend with the device
-token (installing is admin-only). A narrow browser viewport (shortest side under
+or Android-only video-player row, while Playback adds Continue in the background
+and Picture-in-picture (both on by default); Diagnostics shows the in-memory log
+ring instead of a file bundle, no update banner/changelog or exit dialog
+appears; Plugins remains available because it operates on the backend with the
+device token (installing is admin-only). A narrow browser viewport (shortest side under
 500 dp) uses the same phone layout as Android/iOS; desktop widths use the TV
 layout. Keys work like a remote: arrow keys move/switch channels, Enter
 selects, digits jump to a channel, Escape or Backspace goes back (Backspace
@@ -226,7 +231,12 @@ and capabilities and marks process CPU/RSS "not available here" instead of
 drawing zeroes (frame timing and stall detection still work in a tab). The
 browser checks live in `test/web_parity_chrome_test.dart`,
 `test/web_media_capability_chrome_test.dart` and
-`test/web_video_engine_chrome_test.dart`.
+`test/web_video_engine_chrome_test.dart`. A hidden tab keeps playing when
+Continue in the background is on; Picture-in-picture removes the element's
+disable hint and registers the Media Session `enterpictureinpicture` handler so
+Chrome can enter automatic PiP on tab switch (Chrome 134+ desktop, subject to
+its permission/engagement rules) and explicit PiP is available on supporting
+browsers.
 
 ## Packaged install and auto-update
 
