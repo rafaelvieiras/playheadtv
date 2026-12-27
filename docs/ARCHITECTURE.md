@@ -4545,6 +4545,72 @@ seam, deliberately with no visual change.
   key today (the track picker, the dimmer level dialog, the update banner and the
   guide cells).
 
+## Phone-web layout (variant E)
+
+The mobile web redesign is deliberately scoped to `Platforms.current.isWeb &&
+context.isPhone` (`isPhoneWebUi` in `lib/ui/phone_theme.dart`). The television
+layout, its goldens and the native Android phone screens are untouched; the old
+phone mosaic list remains the native first-run screen. On the browser phone:
+
+- **Theme.** The `MaterialApp` builder wraps the body in `buildPhoneTheme()`
+  only for `isPhoneWebUi`: ink `#03080f` background, surface `#0a1421`, line
+  `#1c2b3d`, text `#eef1f3`, muted `#90a4b8`, ice accent `#9fd0e6`, primary
+  `#d9e8ef`, danger `#ff5b52`, Geist type (`assets/fonts/GeistVariable.ttf`,
+  OFL) and the CRT ring backdrop (`PhoneBackdrop`). Settings subpages, dialogs
+  and the track picker inherit it. The logo mark is `assets/phone/brand-mark.png`.
+- **Shell and tabs.** `PhoneShellLayer` (`lib/phone/phone_shell.dart`) sits in
+  the player Stack behind the video layer. A `ValueNotifier<int> _phoneTab` in
+  `_ChannelPlayerPageState` drives TV -> Guide -> Channels -> Settings without
+  rebuilding the player page or the video surface. `_setPhoneTab` quiets the
+  OSD and banner on leaving TV; Back on a tab returns to TV; Back on TV keeps
+  the old home/mosaic route. `_tuneFromPhoneList` jumps to TV and tunes a
+  channel with the guide-pick policy. A fresh phone-web boot goes straight to
+  `ChannelPlayerPage` instead of the old mosaic.
+- **Geometry.** `PhoneGeometry` (`lib/ui/phone_layout.dart`) is pure: a centred
+  column capped at 480 dp, safe-area offsets, top bar / tab bar heights, the
+  16:9 `videoRect`, and a landscape height cap that shrinks the column so the
+  action row and tabs always fit a 360 dp-tall phone. The television path never
+  builds it.
+- **TV tab.** The home tab draws the top bar (brand, clock pill, Settings
+  button), leaves a placeholder for the video layer, draws the action row
+  (Guide primary, Channels, CC, Audio, Dimmer with long-press level), the
+  tuned channel's on-air agenda card (time, title, meta, NOW tag and progress
+  bar) and a horizontal channel strip whose cards start at the tuned channel.
+  The video layer itself is `Positioned.fromRect` in `videoRect`, clipped to
+  14 dp, with `PlayerGestureLayer` inside it (tap toggles the quiet OSD,
+  horizontal fling changes channel, swipe up opens Guide) and `PhoneVideoOsd`
+  (Live pill, frame-based quality pill such as `HD · 1080p`, channel badge and
+  name, Controls hint when hidden). The existing full-screen gesture layer, OSD
+  and always-on clock are skipped for phone-web; the spinner is centred in the
+  video rect. While another tab or the open guide covers the picture the video
+  surface stays mounted in `videoRect` at opacity zero with pointers ignored
+  (the gesture layer and quiet OSD are omitted): removing the widget from the
+  tree detached the browser `<video>` element and froze `currentTime` in the
+  Guide/Settings tabs (measured 2026-12-27), while the mounted hidden surface
+  kept advancing 2.59 s in 2.5 s with the Guide open. The full-width channel
+  banner is skipped on phone-web; `_armPendingSwitch` shows the quiet OSD for
+  the target instead, and the background/PiP policy still applies.
+- **Guide and Channels.** `lib/phone/phone_schedule.dart` reads the same
+  offline `ScheduleCache` and `buildGuideCells` attribution as the television
+  guide, returning current/next rows with progress and metadata. The Guide tab
+  lists all channels (number, current programme, channel name and next
+  programme at its time, progress, end time) plus a Timeline chip that opens
+  the existing `EpgOverlay`; the Channels tab is the touch-first full list with
+  the tuned channel marked `ON AIR`. Both subscribe to the cache change stream
+  and refresh on a 30 s timer, so a sync that arrives after boot fills the rows.
+- **Settings tab.** `PhoneSettingsTab` draws grouped Connection, Player and
+  Device cards on the admin palette; each row pushes the existing Settings
+  subpage (Playback, Picture & overlays, Sound, System and the rest), which
+  keeps every `settings-*` key and behavior from `SettingsRoot`. The bottom
+  bar remains visible on the root.
+- **Tests.** `test/phone_web_layout_test.dart` pins the geometry and quality
+  label; `test/phone_web_schedule_test.dart` pins the cache rows; and
+  `test/phone_web_shell_test.dart` pins the shell tabs, agenda/strip order,
+  channel tuning callbacks, Timeline/action hooks, settings navigation, touch
+  targets and landscape/360 dp overflow. The preview used to review the variant
+  ran against the production backend through a same-origin local proxy;
+  production validation uses the normal web bundle probe.
+
 ## Guide performance and start-up
 
 Measured on an Android TV box (a low-end quad-core), where the frame budget is

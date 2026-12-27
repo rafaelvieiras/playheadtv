@@ -208,8 +208,12 @@ and Picture-in-picture (both on by default); Diagnostics shows the in-memory log
 ring instead of a file bundle, no update banner/changelog or exit dialog
 appears; Plugins remains available because it operates on the backend with the
 device token (installing is admin-only). A narrow browser viewport (shortest side under
-500 dp) uses the same phone layout as Android/iOS; desktop widths use the TV
-layout. Keys work like a remote: arrow keys move/switch channels, Enter
+500 dp) gets the phone-web redesign (variant E, Guide first): bottom tabs TV,
+Guide, Channels and Settings, a compact video card with a quiet OSD, the tuned
+channel's agenda as the main card, a channel strip and touch-first lists, on the
+admin palette and Geist type. Desktop widths (and native TV/phone layouts) keep
+the layout they had; `docs/ARCHITECTURE.md` "Phone-web layout (variant E)"
+describes it. Keys work like a remote: arrow keys move/switch channels, Enter
 selects, digits jump to a channel, Escape or Backspace goes back (Backspace
 edits text while a field has focus); a browser tab has no system Back or
 process exit. In Chromium 151 and Firefox 162 the bundle paired against a

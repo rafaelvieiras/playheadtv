@@ -41,4 +41,11 @@ abstract final class AppIcons {
   static const IconData guidePick = Symbols.event_available;
   static const IconData animations = Symbols.animation;
   static const IconData guideScroll = Symbols.swipe;
+  static const IconData tv = Symbols.tv;
+  static const IconData guide = Symbols.calendar_view_day;
+  static const IconData chevronLeft = Symbols.chevron_left;
+  static const IconData chevronRight = Symbols.chevron_right;
+  static const IconData connection = Symbols.lan;
+  static const IconData server = Symbols.dns;
+  static const IconData sliders = Symbols.tune;
 }
