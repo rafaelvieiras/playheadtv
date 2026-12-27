@@ -51,7 +51,11 @@ import 'widgets/unplayable_notice.dart';
 import 'widgets/update_overlay.dart';
 import 'mosaic_layout.dart' show defaultMosaicSafeMargin;
 import 'ui/form_factor.dart';
+import 'ui/phone_layout.dart';
+import 'ui/phone_theme.dart';
 import 'ui/ui_scale.dart';
+import 'phone/phone_player_osd.dart';
+import 'phone/phone_shell.dart';
 import 'playhead_api.dart';
 import 'services/perf_trace.dart';
 import 'services/screen_awake.dart';
@@ -1071,10 +1075,18 @@ class PlayheadSpikeApp extends StatelessWidget {
       // The form-factor host is ABOVE the UI scale host because the scale
       // depends on the form factor.
       builder: (context, child) => ClientFormFactorHost(
-        child: UiScaleHost(
-          child: BackKeyGuard(
-            child: UpdateOverlayHost(child: child ?? const SizedBox.shrink()),
-          ),
+        child: Builder(
+          builder: (context) {
+            final body = UiScaleHost(
+              child: BackKeyGuard(
+                child: UpdateOverlayHost(
+                  child: child ?? const SizedBox.shrink(),
+                ),
+              ),
+            );
+            if (!isPhoneWebUi(context)) return body;
+            return Theme(data: buildPhoneTheme(), child: body);
+          },
         ),
       ),
       theme: ThemeData.dark(),
@@ -1108,6 +1120,12 @@ class _InitialRouteResolverState extends State<_InitialRouteResolver> {
   // channel when there is one, else the mosaic.
   static Widget _homePage(SettingsService settings) {
     final lastWatched = settings.lastWatchedChannelId;
+    final phoneWeb =
+        Platforms.current.isWeb &&
+        ClientFormFactorState.notifier.value == ClientFormFactor.phone;
+    if (phoneWeb) {
+      return ChannelPlayerPage(initialChannelId: lastWatched);
+    }
     return lastWatched != null
         ? ChannelPlayerPage(initialChannelId: lastWatched)
         : const MosaicPage();
@@ -1687,6 +1705,13 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
   // --dart-define config): _streamPrefs is only ever assigned inside
   // _bootstrapChannels, which that path never reaches.
   bool _streamPrefsReady = false;
+  // Set once the offline runtime is open; the phone-web shell can be built
+  // before that (the loading frame) and must not touch the late `_runtime`.
+  bool _runtimeReady = false;
+  // Phone-web bottom-tab index: 0 TV, 1 Guide, 2 Channels, 3 Settings. A
+  // notifier so switching tabs never rebuilds the player page or its video
+  // surface (the GL-texture rule in AGENTS.md).
+  final ValueNotifier<int> _phoneTab = ValueNotifier<int>(0);
   // Tier 3 (channel admin) rules for the currently loaded channel, resolved
   // by _loadAndPlayChannel (already async / already doing network I/O)
   // ahead of _createController, which only ever reads this field
@@ -1795,6 +1820,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
       _debugLogVisibleNotifier.value =
           _settings.debugLogVisible ?? logPeekEnabled;
       _runtime = await OfflineRuntime.ensure();
+      _runtimeReady = true;
       BootTrace.mark('runtime_open');
       _streamPrefs = await StreamPreferencesService.create(_runtime.api);
       BootTrace.mark('stream_prefs:created');
@@ -2293,8 +2319,11 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     _pendingSubject = subject;
     _showBanner(_bannerData(target, subject));
     // The OSD describes the target from here on (it is what Select shows over
-    // the spinner), and nothing else in the page rebuilds it.
+    // the spinner), and nothing else in the page rebuilds it. The phone-web
+    // shell has no full-width channel banner, so its quiet OSD is shown for
+    // this announcement (and then auto-hides as usual).
     _announceNotifier.value++;
+    if (mounted && isPhoneWebUi(context)) _showOsd();
     final at = channelSwitchLoadAt(_switchDelay);
     Log.info(
       'player',
@@ -5399,6 +5428,45 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     _epgOpenNotifier.value = true;
   }
 
+  /// The channel the phone-web shell describes: the announced target while a
+  /// switch is pending, otherwise the loaded channel.
+  PlayheadChannel? get _phoneDisplayChannel =>
+      _pendingChannel ??
+      ((_channelIndex >= 0 && _channelIndex < _channels.length)
+          ? _channels[_channelIndex]
+          : null);
+
+  /// Switches the phone-web tab. Leaving TV quiets the picture overlay and the
+  /// channel-change banner; the stream keeps playing.
+  void _setPhoneTab(int index) {
+    if (_phoneTab.value == index) return;
+    _phoneTab.value = index;
+    if (index != 0) {
+      _osdHideTimer?.cancel();
+      _hideBanner();
+      _osdVisibleNotifier.value = false;
+      _osdFocusNotifier.value = false;
+      _osdArmed = false;
+    }
+  }
+
+  /// A channel picked from the phone guide, channels list or channel strip:
+  /// jump to the picture tab and tune it at once when the guide-pick setting
+  /// says so, exactly like the OSD's recent-channel cards.
+  void _tuneFromPhoneList(int index) {
+    if (index < 0 || index >= _channels.length) return;
+    if (_phoneTab.value != 0) _setPhoneTab(0);
+    _osdHideTimer?.cancel();
+    _hideBanner();
+    _osdVisibleNotifier.value = false;
+    _osdFocusNotifier.value = false;
+    _osdArmed = false;
+    if (index == (_pendingSwitchIndex ?? _channelIndex)) return;
+    unawaited(
+      _switchToChannelIndex(index, immediate: _guidePickSkipsDelay),
+    );
+  }
+
   // InputAction.cycleAudioTrack/cycleSubtitleTrack (Path 2, power-user
   // accelerators — no default binding, see input/input_action.dart):
   // advances to the next track in the REAL current track list (wrapping
@@ -5666,6 +5734,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     _debugOverlayVisibleNotifier.dispose();
     _debugLogVisibleNotifier.dispose();
     _trackPickerOpenNotifier.dispose();
+    _phoneTab.dispose();
     _watermarkNotifier.dispose();
     _gapRetryTimer?.cancel();
     _gapHoldTimer?.cancel();
@@ -5744,6 +5813,14 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     final osd = hasContent ? _osdSubjectAt(_currentIndex) : _pendingSubject;
     final hasSubject = hasContent || osd != null;
     final showErrorBanner = hasContent && _status.startsWith('ERROR');
+    final phoneWeb = isPhoneWebUi(context);
+    final phoneGeo = phoneWeb
+        ? PhoneGeometry.of(
+            screen: MediaQuery.sizeOf(context),
+            safe: MediaQuery.paddingOf(context),
+            uiScale: UiScale.of(context),
+          )
+        : null;
     return KeyboardListener(
       focusNode: _focusNode,
       autofocus: true,
@@ -5836,6 +5913,11 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
               event.logicalKey == LogicalKeyboardKey.arrowRight) {
             _trackSelectorKey.currentState?.switchPanel();
           }
+          return;
+        }
+
+        if (phoneWeb && action == InputAction.back && _phoneTab.value != 0) {
+          if (event is KeyDownEvent) _setPhoneTab(0);
           return;
         }
 
@@ -5997,9 +6079,36 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
         }
       },
       child: Scaffold(
-        backgroundColor: playerBackgroundColor,
+        backgroundColor: phoneWeb ? PhoneColors.bg : playerBackgroundColor,
         body: Stack(
           children: [
+            if (phoneWeb)
+              Positioned.fill(
+                child: PhoneShellLayer(
+                  geometry: phoneGeo!,
+                  tab: _phoneTab,
+                  onSelectTab: _setPhoneTab,
+                  channels: _channels,
+                  cache: _runtimeReady ? _cache : null,
+                  currentChannelId:
+                      (_channelIndex >= 0 && _channelIndex < _channels.length)
+                      ? _channels[_channelIndex].id
+                      : null,
+                  displayChannel: _phoneDisplayChannel,
+                  onOpenTimeline: _openEpgFromTouch,
+                  onOpenSubtitles: () => _openTrackPicker(
+                    TrackSelectorPanel.subtitle,
+                    singlePanel: true,
+                  ),
+                  onOpenAudio: () => _openTrackPicker(
+                    TrackSelectorPanel.audio,
+                    singlePanel: true,
+                  ),
+                  onToggleDimmer: _toggleDimmer,
+                  onOpenDimmerLevel: () => unawaited(_openDimmerLevel()),
+                  onTuneIndex: _tuneFromPhoneList,
+                ),
+              ),
             // Video: ALWAYS the first child of the Stack, never removed/reordered
             // conditionally — only the position/size (via AnimatedPositioned) reacts
             // to `_epgOpenNotifier`, same as the pattern already used by the OSD
@@ -6012,6 +6121,73 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
               builder: (context, epgOpen, child) => ValueListenableBuilder<Rect?>(
                 valueListenable: _epgPreviewRect,
                 builder: (context, previewRect, _) {
+                  if (phoneWeb) {
+                    final geo = phoneGeo!;
+                    return ValueListenableBuilder<int>(
+                      valueListenable: _phoneTab,
+                      builder: (context, tab, _) {
+                        final visible = tab == 0 && !epgOpen;
+                        // Keep the video surface mounted (opacity 0, no
+                        // pointers) while another phone tab or the open guide
+                        // covers it: detaching the browser element paused the
+                        // stream in the guide/settings tabs, cutting the live
+                        // audio. Only the surface hides; the controller plays.
+                        return Positioned.fromRect(
+                          rect: geo.videoRect,
+                          child: IgnorePointer(
+                            ignoring: !visible,
+                            child: Opacity(
+                              opacity: visible ? 1 : 0,
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(
+                                  geo.videoRadius,
+                                ),
+                                child: ColoredBox(
+                                  color: Colors.black,
+                                  child: Stack(
+                                    fit: StackFit.expand,
+                                    children: [
+                                      Positioned.fill(child: child!),
+                                      if (visible)
+                                        Positioned.fill(
+                                          child: PlayerGestureLayer(
+                                            key: const Key(
+                                              'phone-player-gestures',
+                                            ),
+                                            enabled:
+                                                !_trackPickerOpenNotifier.value,
+                                            onTapPicture: _toggleOsdFromTouch,
+                                            onHorizontalFling: (direction) =>
+                                                unawaited(
+                                                  _switchChannel(direction),
+                                                ),
+                                            onSwipeUp: () => _setPhoneTab(1),
+                                          ),
+                                        ),
+                                      if (visible)
+                                        Positioned.fill(
+                                          child: ValueListenableBuilder<int>(
+                                            valueListenable: _announceNotifier,
+                                            builder: (context, _, _) =>
+                                                PhoneVideoOsd(
+                                                  channel: _phoneDisplayChannel,
+                                                  controller: _aIsActive
+                                                      ? _controllerA
+                                                      : _controllerB,
+                                                  visible: _osdVisibleNotifier,
+                                                ),
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    );
+                  }
                   // The guide owns the geometry: it measures the slot it reserved
                   // in its details panel, and the video shrinks into exactly that
                   // rectangle. Full screen whenever there is nothing to shrink
@@ -6064,8 +6240,10 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
             // The touch surface: above the video, below the OSD, the spinner,
             // the error banner and the guide, so every one of those keeps the
             // taps it already had. An extra pointer path for a television with
-            // a mouse; the only way in on a phone.
-            Positioned.fill(
+            // a mouse; the only way in on a phone. On phone-web the same
+            // gesture layer lives inside the compact video card instead.
+            if (!phoneWeb)
+              Positioned.fill(
               child: ValueListenableBuilder<bool>(
                 valueListenable: _epgOpenNotifier,
                 builder: (context, epgOpen, _) => PlayerGestureLayer(
@@ -6084,19 +6262,35 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
             if (!hasContent &&
                 !_status.startsWith('ERROR') &&
                 !_status.startsWith('HOLD'))
-              const Positioned.fill(
-                child: Center(
-                  child: SizedBox(
-                    width: 56,
-                    height: 56,
-                    child: CircularProgressIndicator(
-                      key: Key('loading-indicator'),
-                      color: Colors.white,
-                      strokeWidth: 4,
+              if (phoneWeb)
+                Positioned.fromRect(
+                  rect: phoneGeo!.videoRect,
+                  child: const Center(
+                    child: SizedBox(
+                      width: 56,
+                      height: 56,
+                      child: CircularProgressIndicator(
+                        key: Key('loading-indicator'),
+                        color: Colors.white,
+                        strokeWidth: 4,
+                      ),
+                    ),
+                  ),
+                )
+              else
+                const Positioned.fill(
+                  child: Center(
+                    child: SizedBox(
+                      width: 56,
+                      height: 56,
+                      child: CircularProgressIndicator(
+                        key: Key('loading-indicator'),
+                        color: Colors.white,
+                        strokeWidth: 4,
+                      ),
                     ),
                   ),
                 ),
-              ),
             if (!hasContent &&
                 (_status.startsWith('ERROR') || _status.startsWith('HOLD')))
               Positioned(
@@ -6122,7 +6316,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
                   ),
                 ),
               ),
-            if (hasSubject)
+            if (!phoneWeb && hasSubject)
               // Full-screen so the clock (top-right) and the bar (bottom) share
               // one fade. ValueListenableBuilder (not an AnimatedOpacity
               // reading a State bool directly): showing/hiding the OSD must
@@ -6231,8 +6425,11 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
             // (and of a channel whose stream is still opening), in a corner, in
             // place of the full-width OSD. Pointer-transparent and never
             // focusable; shown/hidden through its own notifier, never setState.
-            Positioned.fill(
-              child: ValueListenableBuilder<ChannelBannerData?>(
+            // The phone-web shell announces the pending channel in its quiet
+            // OSD, so the full-width banner would cover the compact picture.
+            if (!phoneWeb)
+              Positioned.fill(
+                child: ValueListenableBuilder<ChannelBannerData?>(
                 valueListenable: _bannerNotifier,
                 builder: (context, data, _) => data == null
                     ? const SizedBox.shrink()
@@ -6450,10 +6647,11 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
             // The always-on clock sits above the dimmer (a dimmed picture is
             // exactly when you want the time) and steps aside while the OSD is
             // open, since the OSD draws it in the same corner.
-            ClockOverlay(
-              osdVisible: _osdVisibleNotifier,
-              guideOpen: _epgOpenNotifier,
-            ),
+            if (!phoneWeb)
+              ClockOverlay(
+                osdVisible: _osdVisibleNotifier,
+                guideOpen: _epgOpenNotifier,
+              ),
           ],
         ),
       ),

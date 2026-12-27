@@ -11,6 +11,37 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+## [0.11.8] - 2026-12-27 (client)
+
+### Changed
+
+- **The mobile web client uses the Guide-first redesign (variant E).** On a
+  browser whose viewport is in the phone form factor, the player page now draws
+  the redesign instead of the television overlay: a persistent bottom bar with
+  **TV, Guide, Channels and Settings** tabs, a compact 16:9 video card with a
+  quiet Live/quality/channel OSD (tap the picture to toggle it), an action row
+  (Guide, Channels, CC, Audio, Dimmer), the tuned channel's on-air agenda as
+  the main card, and a horizontal channel strip that starts at the tuned
+  channel. The Guide tab lists every channel with its current programme,
+  progress and next programme, plus a Timeline chip that still opens the full
+  guide grid; the Channels tab is the touch-first full list; the Settings tab
+  shows the Connection, Player and Device groups on the admin palette and
+  Geist type, and the existing settings subpages and dialogs follow the same
+  theme. The shell reuses the offline schedule cache through
+  `lib/phone/phone_schedule.dart`, keeps the video surface mounted (opacity
+  zero, pointers off) while another tab or the guide covers it so browser
+  playback and audio continue without detaching the element, and leaves the
+  television and native phone layouts untouched (`isPhoneWebUi` gates it to
+  the browser in the phone layout). The full-width channel banner is skipped
+  on phone-web; a pending switch is announced by the quiet OSD. A fresh
+  phone-web boot goes straight to the player.
+  Geometry lives in `lib/ui/phone_layout.dart` (safe insets, centred column,
+  landscape height cap); the admin palette and font are in
+  `lib/ui/phone_theme.dart` and `assets/fonts/GeistVariable.ttf`. Covered by
+  `test/phone_web_layout_test.dart`, `test/phone_web_schedule_test.dart` and
+  `test/phone_web_shell_test.dart`; `ARCHITECTURE.md` "Phone-web layout
+  (variant E)".
+
 ## [0.11.7] - 2026-12-27 (client)
 
 ### Added

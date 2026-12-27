@@ -70,6 +70,7 @@ client/lib/mosaic_layout.dart client/lib/mosaic_nav.dart client/lib/mosaic_tiles
 
 # --- the two layout families --------------------------------------------------
 client/lib/ui/*	BOOT phone_layout_test phone_touch_test osd_test mosaic_test epg_layout_test
+client/lib/phone/* client/lib/ui/phone_theme.dart client/lib/ui/phone_layout.dart	BOOT phone_layout_test phone_touch_test
 client/lib/widgets/player_gestures.dart	phone_touch_test osd_test
 client/lib/services/system_bars.dart	fullscreen_test focus_lifecycle_test phone_layout_test
 client/lib/widgets/dimmer_level_dialog.dart	dimmer_test phone_touch_test

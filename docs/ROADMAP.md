@@ -1283,6 +1283,16 @@ behind ports (rationale: `ARCHITECTURE.md` "Client platform ports").
       and System pages preserving every existing row key and value. Web-only
       background/PiP rows live in Playback; `ARCHITECTURE.md` "Settings screen
       structure" and `settings_sections_test.dart`.
+- [x] Mobile web redesign, variant E (2026-12-27): on a browser in the phone
+      form factor, bottom tabs TV/Guide/Channels/Settings, a compact video card
+      with quiet OSD, an action row, the tuned channel's on-air agenda and a
+      channel strip starting at the tuned channel; guide now/next list with a
+      Timeline chip to the full grid; channels list; grouped Settings tab on
+      the admin palette and Geist type. Own geometry and schedule helpers,
+      cache-driven refresh, video controller kept across tabs; television and
+      native phone layouts unchanged. Tests: `phone_web_layout_test.dart`,
+      `phone_web_schedule_test.dart`, `phone_web_shell_test.dart`;
+      `ARCHITECTURE.md` "Phone-web layout (variant E)".
 
 ## Codec support and transcode fallback (2026-12-25)
 
