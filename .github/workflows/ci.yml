@@ -88,6 +88,12 @@ jobs:
         # tool/test.sh caps the worker count: one isolate per core is what puts a
         # developer's desktop into swap, and the suite does not get faster.
         run: tool/test.sh
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22
+      - name: Transcoder window planner (Node)
+        working-directory: client
+        run: node test/transcoder_window_test.cjs
       - name: Web schedule store and platform (Chrome IndexedDB)
         working-directory: client
         # The shared store contract against the browser's real IndexedDB (the

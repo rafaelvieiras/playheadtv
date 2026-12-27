@@ -781,7 +781,12 @@ issue #188. What to keep in mind when touching `client/`:
   (`client/web/ffmpeg/playhead_transcoder.js`) aborts pending range fetches on
   session dispose, caches the parsed MKV index across sessions (8-entry LRU,
   5 min TTL), and stops its cluster scan at the first audio track present; keep
-  that cancellation on every new await. VM tests in
+  that cancellation on every new await. A window with no later keyframe is
+  marked `eof`; the Dart pump (`web_playback.dart` `_pumpTranscode`) must stop
+  after appending it (and when a window does not advance the timeline) or a
+  short clip loops fetching the tail forever. The pure planner runs in CI with
+  `node client/test/transcoder_window_test.cjs`; keep `buildMkvWindow` free of
+  DOM globals beyond the guarded `window`/`document` shims. VM tests in
   `test/media_capability_format_test.dart`, `test/playback_plan_test.dart` and
   `test/webcodecs_capability_test.dart`; `lib/video/web_playback.dart`,
   `lib/video/engines_web.dart` (via `web_playback.dart`),
@@ -1185,7 +1190,10 @@ device, driven by scripts that end in a file an agent or a human can read.
   (four `query_only` connections) so WAL readers do not queue behind the
   materializer/pullsync write transactions. Don't merge the read pool back into
   the writer connection; that measured multi-second `/stream-preferences/config`
-  latency and 10 s client timeouts.
+  latency and 10 s client timeouts. The database directory must be on a local
+  filesystem: on a FUSE share (`shfs`) SQLite WAL's shared-memory mmap hit SIGBUS in
+  `walIndexAppend` and corrupted the DB twice (26/dez/2026); mount the
+  container `/data` from a local cache-only path, not the FUSE mount.
 - The migration runner does a naive split of statements on `;`. A `--` line
   comment can itself contain a semicolon (e.g. "-- IANA name; resolves ..."
   in `0001_init.sql`), so `splitStatements` strips line comments before

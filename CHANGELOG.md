@@ -11,6 +11,26 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+## [0.11.5] - 2026-12-26 (client)
+
+### Fixed
+
+- **A short H.264/MKV clip no longer fetches its last cluster forever while
+  channel loading.** The Matroska window planner now marks the window that has
+  no later keyframe (or already reaches the end of the file) as `eof`, and the
+  Dart look-ahead pump stops after appending it instead of asking for the same
+  tail with a timeline end that kept moving past the source. A 29 s Fox Kids
+  bumper left the channel on its spinner and produced thousands of range
+  requests and Mixed Content warnings (an injected `fetch` wrapper attributes
+  them to its own script); with the EOF flag the pump ends at the tail and the channel advances normally.
+  Also stops the pump if a window does not advance the timeline. The pure JS
+  planner test runs in CI (`client/test/transcoder_window_test.cjs`).
+- **Diagnostics name the selected channel, not the unit index.** `_diagPlayback`
+  read `_channels[_currentIndex]` (the schedule-unit index) instead of
+  `_channels[_channelIndex]`, so a Fox Kids bumper on channel 103 was reported
+  as channel 30 Séries Retro. It now reads the selected channel and guards the
+  index.
+
 ## [0.11.4] - 2026-12-26 (client)
 
 ### Fixed
