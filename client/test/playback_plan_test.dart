@@ -46,6 +46,32 @@ void main() {
     );
   });
 
+  test('buffered data behind HAVE_FUTURE_DATA counts as a stall, not buffering', () {
+    expect(
+      webStallBehindBufferedData(
+        hasFutureData: false,
+        bufferedAheadSeconds: 29.35,
+      ),
+      isTrue,
+      reason: 'a MediaSource gap with data ahead must reach the stall watchdog',
+    );
+    expect(
+      webStallBehindBufferedData(
+        hasFutureData: false,
+        bufferedAheadSeconds: 0.0,
+      ),
+      isFalse,
+      reason: 'no data ahead is ordinary buffering',
+    );
+    expect(
+      webStallBehindBufferedData(
+        hasFutureData: true,
+        bufferedAheadSeconds: 29.0,
+      ),
+      isFalse,
+    );
+  });
+
   test('the server is used only when no local route exists', () {
     expect(
       decidePlaybackRoute(

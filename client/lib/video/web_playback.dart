@@ -17,6 +17,7 @@ import 'package:web/web.dart' as web;
 
 import '../log/log.dart';
 import 'playback_capability.dart';
+import 'playback_plan.dart';
 import 'video_engine.dart';
 import 'web_ffmpeg_transcoder.dart';
 
@@ -525,6 +526,11 @@ class WebVideoPlayback implements RepointablePlayback, OpenCancellable {
     }
   }
 
+  double _bufferedAheadSeconds(double position) {
+    final end = _transcodeBufferedEnd();
+    return end > position ? end - position : 0;
+  }
+
   Duration _secondsDuration(double seconds) =>
       Duration(microseconds: (seconds * 1000000).round());
 
@@ -699,8 +705,17 @@ class WebVideoPlayback implements RepointablePlayback, OpenCancellable {
     }
     final position = _element.currentTime;
     if (!position.isFinite) return;
-    if (_element.readyState < web.HTMLMediaElement.HAVE_FUTURE_DATA) {
-      // Buffering, not a stuck decoder: give the buffer a fresh window.
+    final hasFutureData =
+        _element.readyState >= web.HTMLMediaElement.HAVE_FUTURE_DATA;
+    if (webStallBehindBufferedData(
+      hasFutureData: hasFutureData,
+      bufferedAheadSeconds: _bufferedAheadSeconds(position),
+    )) {
+      // Below HAVE_FUTURE_DATA but with data buffered past the clock: a
+      // MediaSource gap or stuck decoder. Keep the progress timer so the
+      // normal recovery below runs instead of waiting forever.
+    } else if (!hasFutureData) {
+      // Genuine buffering: the next transcode window has not arrived yet.
       _lastProgressTime = position;
       _lastProgressAt = now;
       return;

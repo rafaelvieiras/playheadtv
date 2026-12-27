@@ -269,6 +269,38 @@ void main() {
     await b.dispose();
     expect(harness.debugLiveElementCount(), before);
   });
+  // Regression: a MediaSource gap left the element below HAVE_FUTURE_DATA
+  // while data was buffered ahead; the pump waited at its ahead high-water
+  // mark and the watchdog reset its timer every tick, so the channel stayed
+  // frozen forever (channel 200 movie remux, 2026-12-27).
+  test('a stalled element below HAVE_FUTURE_DATA with data ahead recovers', () async {
+    final lines = <String>[];
+    Log.configure(level: LogLevel.debug, extraSink: lines.add);
+    final engine = harness.createBrowserVideoEngine()!;
+    final playback = engine.createNetwork(Uri.parse(webVideoFixtureDataUri));
+    await playback.open();
+    harness.debugMutePlayback(playback);
+    harness.debugAttachPlayback(playback);
+    await playback.play();
+    await waitFor(
+      () => playback.state.position > const Duration(milliseconds: 120),
+      label: 'playback to start',
+    );
+    final at = playback.state.position.inMicroseconds / 1000000.0;
+    harness.debugFreezeElement(playback, at);
+    await waitFor(
+      () => lines.any((line) => line.contains('stopped advancing at')),
+      timeout: const Duration(seconds: 8),
+      label: 'the stall watchdog to reload the source',
+    );
+    expect(
+      lines.any((line) => line.contains('stopped advancing at')),
+      isTrue,
+      reason: 'buffered data ahead of the clock must not mask a stall forever',
+    );
+    await playback.dispose();
+  });
+
   test('disposing during a remux open never starts a local transcode fallback', () async {
     final before = harness.debugLiveElementCount();
     final lines = <String>[];
