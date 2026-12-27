@@ -307,3 +307,33 @@ Result: `zap-residuals-2026-12-26-web.json` (3 blocks x 64 switches, seed
 The table is the baseline to compare against after the fixes for the four
 residual causes; the JSON keeps per-block counts, checkpoint snapshots and
 `topWarnSignatures` (no logs, URLs with tokens or credentials are stored).
+
+## Residual fixes result (26/dez/2026, web 0.11.4)
+
+`zap-residuals-2026-12-26-web-0.11.4.json` is the same 3 x 64 rapid-zap run
+against the deployed backend 0.10.2 and web 0.11.4 (mean interval 0.844 s,
+0.620-1.153 s). `zap-residuals-2026-12-26-web-0.11.3.json` is the intermediate
+run before superseded opens were cancelled: it exposed the slot pile-up that
+0.11.4 fixes.
+
+| Residual point | 0.11.2 pre-fix | 0.11.3 | 0.11.4 post-fix |
+|---|---:|---:|---:|
+| Load stalled past 2000 ms | 43 | 38 | **0** |
+| Pool overflow (`both players are busy`) | 14 | 46 | **0** |
+| Open retries / 20 s video-open timeouts | 2 / 4 | 20 / 53 | **0 / 0** |
+| Disposed remux fallback (`Bad state: disposed`) | 1 | 0 | **0** |
+| Config 10 s / 3 s timeouts | 19 | 7 | **0** |
+| Config OK median / p95 | 1190 ms / 7997 ms | 323 ms / 1604 ms | **51 ms / 945 ms** |
+| Remux open median / p95 | 8398 / 19624 ms | 17241 / 19462 ms | n=0 (cancelled before warm-up) |
+| First window median | 12628 ms | 13933 ms | n=0 (cancelled before warm-up) |
+| Media clock off / nothing drawn / UI isolate stopped | 4 / 2 / 0 | 7 / 3 / 0 | 5 / 3 / 0 |
+| CDP DOM nodes after GC | 234 -> 250 | 234 -> 252 | **237 -> 234** |
+| CDP JS heap after GC | 40.97 -> 45.36 MB | 37.53 -> 43.46 MB | 40.92 -> 46.40 MB |
+| `<video>` connected at settle | 1 | 1 | 1 |
+
+In a rapid zap every remux open is now cancelled before it finishes warm-up
+(no remux-open samples in the table), which is the intended behavior: the load
+starts 191 times instead of piling up 53 timing-out opens. A separate slow
+probe on a 1920x800 H.264 MKV item opened the local remux in 4246 ms on the
+first visit and 3963 ms on the revisit, reached air in 4718/4215 ms and left
+`<video>` advancing (`currentTime` 7837.7 -> 7846.6 s) with no errors.
