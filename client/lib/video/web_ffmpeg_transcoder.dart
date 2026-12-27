@@ -39,6 +39,7 @@ extension type _FfmpegResult._(JSObject _) implements JSObject {
   external JSUint8Array? get data;
   external double? get timelineStart;
   external double? get timelineEnd;
+  external bool? get eof;
 }
 
 /// Whether the page has the FFmpeg bridge and MSE can play what it produces.
@@ -60,6 +61,7 @@ class WebFfmpegChunk {
     required this.milliseconds,
     this.timelineStart,
     this.timelineEnd,
+    this.eof = false,
   });
 
   final JSUint8Array data;
@@ -71,6 +73,10 @@ class WebFfmpegChunk {
   /// the requested position).
   final double? timelineStart;
   final double? timelineEnd;
+
+  /// True when the window already reached the end of the source. The pump
+  /// must stop instead of asking for the same tail cluster again.
+  final bool eof;
 }
 
 /// A worker session; [transcode] calls on one session run in order.
@@ -106,6 +112,7 @@ class WebFfmpegTranscoder {
       milliseconds: result.ms,
       timelineStart: result.timelineStart,
       timelineEnd: result.timelineEnd,
+      eof: result.eof ?? false,
     );
   }
 

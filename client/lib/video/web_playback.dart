@@ -173,6 +173,7 @@ class WebVideoPlayback implements RepointablePlayback, OpenCancellable {
   double _transcodeNextStart = 0;
   double? _transcodeSpeed;
   bool _transcodePumping = false;
+  bool _transcodeAtEnd = false;
   bool _copyVideo = false;
 
   void _init() {
@@ -233,6 +234,7 @@ class WebVideoPlayback implements RepointablePlayback, OpenCancellable {
     _ready = false;
     _transcodeEpoch++;
     _transcodePumping = false;
+    _transcodeAtEnd = false;
     final epoch = _transcodeEpoch;
     _disposeTranscoder();
     _clearMediaSource(detachElement: true);
@@ -251,6 +253,7 @@ class WebVideoPlayback implements RepointablePlayback, OpenCancellable {
   Future<void> _restartTranscodeAt(double target, String label) async {
     final epoch = ++_transcodeEpoch;
     _transcodePumping = false;
+    _transcodeAtEnd = false;
     _ready = false;
     _disposeTranscoder();
     _clearMediaSource(detachElement: true);
@@ -337,9 +340,18 @@ class WebVideoPlayback implements RepointablePlayback, OpenCancellable {
       );
       if (cancelled()) return;
       _transcodeNextStart = firstTimelineEnd;
+      _transcodeAtEnd = chunk.eof;
       await metadata.future.timeout(const Duration(seconds: 15));
       if (cancelled()) return;
-      _element.currentTime = startSeconds;
+      // Joining at the very end of an item can put currentTime past the
+      // buffered tail (a window that stops at EOF). Keep the target inside
+      // the range we actually appended, or play() waits for data that will
+      // never arrive while the channel stays on its spinner.
+      final bufferedEnd = _transcodeBufferedEnd();
+      final target = bufferedEnd > 0 && startSeconds >= bufferedEnd
+          ? math.max(firstTimelineStart, bufferedEnd - 0.05)
+          : startSeconds;
+      _element.currentTime = target;
       _size = Size(
         _element.videoWidth.toDouble(),
         _element.videoHeight.toDouble(),
@@ -392,7 +404,7 @@ class WebVideoPlayback implements RepointablePlayback, OpenCancellable {
   }
 
   void _startTranscodePump() {
-    if (!_transcoded || _transcodePumping) return;
+    if (!_transcoded || _transcodePumping || _transcodeAtEnd) return;
     final epoch = _transcodeEpoch;
     _transcodePumping = true;
     unawaited(_pumpTranscode(epoch));
@@ -400,7 +412,10 @@ class WebVideoPlayback implements RepointablePlayback, OpenCancellable {
 
   Future<void> _pumpTranscode(int epoch) async {
     try {
-      while (!_disposed && !_parked && epoch == _transcodeEpoch) {
+      while (!_disposed &&
+          !_parked &&
+          !_transcodeAtEnd &&
+          epoch == _transcodeEpoch) {
         final transcoder = _transcoder;
         final sourceBuffer = _sourceBuffer;
         if (transcoder == null || sourceBuffer == null) break;
@@ -439,6 +454,19 @@ class WebVideoPlayback implements RepointablePlayback, OpenCancellable {
         );
         if (epoch != _transcodeEpoch) return;
         _transcodeNextStart = timelineEnd;
+        if (chunk.eof) {
+          _transcodeAtEnd = true;
+          break;
+        }
+        if (timelineEnd <= start) {
+          Log.warn(
+            'web',
+            'the local FFmpeg window at ${start.toStringAsFixed(1)}s did not '
+                'advance the timeline; stopping the pump',
+          );
+          _transcodeAtEnd = true;
+          break;
+        }
       }
     } catch (e) {
       if (_copyVideo && !_disposed && !_parked && epoch == _transcodeEpoch) {
@@ -528,6 +556,7 @@ class WebVideoPlayback implements RepointablePlayback, OpenCancellable {
     _transcodeEpoch++;
     _transcodePumping = false;
     _transcoded = false;
+    _transcodeAtEnd = false;
     _transcodeNextStart = 0;
     _transcodeSpeed = null;
     _disposeTranscoder();

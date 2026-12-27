@@ -5547,10 +5547,16 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
           _currentIndex >= 0 &&
           _currentIndex < channel.length;
       if (!known) return null;
-      Diag.setContext(
-        'channel',
-        '${_channels[_currentIndex].number} ${_channels[_currentIndex].name}',
-      );
+      // _currentIndex is the unit in `channel`, not the channel in _channels:
+      // reading _channels[_currentIndex] labelled a program on item index 2 as
+      // channel 30, and returned null once the unit index passed the channel
+      // count. The selected channel is _channelIndex.
+      if (_channelIndex >= 0 && _channelIndex < _channels.length) {
+        Diag.setContext(
+          'channel',
+          '${_channels[_channelIndex].number} ${_channels[_channelIndex].name}',
+        );
+      }
       final onAir = channel[_currentIndex].program;
       if (onAir != null) {
         // The title is what makes a report reproducible ("it froze on this one");

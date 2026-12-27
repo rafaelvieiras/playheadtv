@@ -229,7 +229,12 @@ other's short write instead of failing. The server keeps one writer connection
 (`SetMaxOpenConns(1)`) and a separate four-connection read-only pool: reads do
 not queue behind the materializer's or pullsync's multi-row write transactions
 (the split fixed multi-second `GET /stream-preferences/config` latency and 10 s
-client timeouts measured while those workers ran). This needs no extra listener or credential
+client timeouts measured while those workers ran). Keep the database directory
+on a local filesystem: SQLite WAL maps its `-shm` index, and on a FUSE path
+(a FUSE `shfs` share on Unraid) that mmap hit SIGBUS inside `walIndexAppend`
+and corrupted the DB twice (26/dez/2026). The container mounts `/data` from a
+local cache-only path, never the FUSE share. This
+needs no extra listener or credential
 (having the data directory is the authority), works with the server running or
 stopped, and works from outside the container. The command never creates a
 database (a missing file is an error) and applies migrations only when the
@@ -5206,7 +5211,12 @@ in the copied timeline on a 1920x1080 MKV). The copied window starts at its
 video cue keyframe (`timelineStart` is the cue time, not the requested
 position) so the Dart playback appends it with that timestamp offset and sets
 `currentTime` to the requested position; the next window continues from the
-cue end and the buffered range stays contiguous. If MSE rejects a copied window, the
+cue end and the buffered range stays contiguous. The window with no later
+keyframe (or that already reaches the end of the file) is marked `eof`; the
+Dart pump stops after appending it (and also stops if a window does not advance
+the timeline). Without that flag a short MKV clip kept re-fetching the same
+tail cluster with a moving `timelineEnd`, filling the log with range requests
+and leaving the channel on its spinner. If MSE rejects a copied window, the
 playback tears it down and retries the same item with the full local transcode,
 so a browser-specific profile restriction degrades instead of failing. On a
 small H.264/AC3 MKV fixture with 25-frame GOPs and 25 fps, the copied window took

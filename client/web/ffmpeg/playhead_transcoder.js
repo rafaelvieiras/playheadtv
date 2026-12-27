@@ -8,10 +8,13 @@
 // Info/Tracks plus the clusters of the requested time window, and hands those
 // bytes to the worker. Non-Matroska sources keep the worker's lazy-file path.
 (function () {
-  const script = document.currentScript;
+  const script = typeof document !== 'undefined' ? document.currentScript : null;
   const base = script && script.src
     ? new URL('./', script.src).href
-    : new URL('ffmpeg/', document.baseURI).href;
+    : typeof document !== 'undefined'
+      ? new URL('ffmpeg/', document.baseURI).href
+      : '';
+  const host = typeof window !== 'undefined' ? window : {};
   const sessions = new Map();
   let nextSession = 1;
 
@@ -675,6 +678,11 @@
       copyVideo,
       timelineStart,
       timelineEnd,
+      // No later keyframe: this window already reaches the end of the file.
+      // The pump stops after it instead of asking for the same last cluster
+      // again with a timelineEnd that moves past the source, which kept a
+      // short clip fetching and appending its tail forever.
+      eof: endCue === null || endOffset >= index.total,
     };
   }
 
@@ -703,12 +711,13 @@
       copyVideo: windowInfo.copyVideo,
       timelineStart: windowInfo.timelineStart,
       timelineEnd: windowInfo.timelineEnd,
+      eof: windowInfo.eof,
     };
   }
 
   async function run(session, url, start, duration, copyVideo) {
     if (session.disposed) {
-      return { ok: false, rc: -1, ms: 0, bytes: 0, error: 'disposed', data: null };
+      return { ok: false, rc: -1, ms: 0, bytes: 0, error: 'disposed', data: null, eof: false };
     }
     let prepared = null;
     let prepareError = null;
@@ -718,14 +727,14 @@
       prepareError = safeError(error);
     }
     if (session.disposed) {
-      return { ok: false, rc: -1, ms: 0, bytes: 0, error: 'disposed', data: null };
+      return { ok: false, rc: -1, ms: 0, bytes: 0, error: 'disposed', data: null, eof: false };
     }
     if (prepareError && !prepared && !session.bridge) {
-      return { ok: false, rc: -1, ms: 0, bytes: 0, error: prepareError, data: null };
+      return { ok: false, rc: -1, ms: 0, bytes: 0, error: prepareError, data: null, eof: false };
     }
     ensureWorker(session);
     const id = session.nextRequest++;
-    return await new Promise((resolve) => {
+    const result = await new Promise((resolve) => {
       session.pending.set(id, {
         resolve: (result) => {
           if (result && !result.ok && result.error) {
@@ -762,16 +771,20 @@
         }
       } catch (error) {
         session.pending.delete(id);
-        resolve({ ok: false, rc: -1, ms: 0, bytes: 0, error: safeError(error), data: null });
+        resolve({ ok: false, rc: -1, ms: 0, bytes: 0, error: safeError(error), data: null, eof: false });
       }
     });
+    if (result && typeof result === 'object') {
+      result.eof = Boolean(prepared && prepared.eof);
+    }
+    return result;
   }
 
-  window.playheadFfmpegCreate = function () {
+  host.playheadFfmpegCreate = function () {
     return makeSession();
   };
 
-  window.playheadFfmpegTranscode = function (id, url, start, duration, copyVideo) {
+  host.playheadFfmpegTranscode = function (id, url, start, duration, copyVideo) {
     const session = sessions.get(id);
     if (!session || session.disposed) {
       return Promise.resolve({
@@ -781,6 +794,7 @@
         bytes: 0,
         error: 'disposed',
         data: null,
+        eof: false,
       });
     }
     const job = session.queue.then(() =>
@@ -790,7 +804,7 @@
     return job;
   };
 
-  window.playheadFfmpegDispose = function (id) {
+  host.playheadFfmpegDispose = function (id) {
     const session = sessions.get(id);
     if (!session) return;
     session.disposed = true;
@@ -807,8 +821,21 @@
       bytes: 0,
       error: 'disposed',
       data: null,
+      eof: false,
     });
   };
 
-  window.playheadFfmpegAvailable = true;
+  host.playheadFfmpegAvailable = true;
+
+  // Pure window planning is loadable by the Node test without a browser page.
+  // The browser bundle never defines `module`, so this branch is dead there.
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = {
+      buildMkvWindow,
+      encodeEbmlSize,
+      parseCues,
+      parseTracks,
+      scanClusterTracks,
+    };
+  }
 })();
