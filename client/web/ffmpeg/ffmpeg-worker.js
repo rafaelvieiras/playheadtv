@@ -5,6 +5,7 @@
 // worker itself reads the URL. Each request returns one fragmented MP4 window
 // the page appends to a MediaSource.
 import createFFmpegCore from './ffmpeg-core.js';
+import { buildTranscodeArgs } from './transcode_args.js';
 
 let corePromise = null;
 let lastLogs = [];
@@ -124,33 +125,19 @@ async function transcode(message) {
     lastLogs = [];
     input = `in_${id}.mkv`;
     output = `out_${id}.mp4`;
-    const seek = message.parts ? Number(message.seek) || 0 : Number(start) || 0;
-    const copyVideo = Boolean(message.copyVideo);
     if (message.parts) {
       core.FS.writeFile(`/${input}`, joinParts(message.parts));
     } else {
       core.FS.createLazyFile('/', input, url, true, false);
     }
-    const audioIndex =
-      message.audioIndex !== undefined ? message.audioIndex : 0;
-    const args = ['-hide_banner', '-loglevel', 'warning', '-nostdin'];
-    if (!copyVideo) args.push('-ss', String(seek));
-    args.push('-i', `/${input}`);
-    if (!copyVideo) args.push('-t', String(duration));
-    args.push('-map', '0:v:0');
-    if (audioIndex !== null) {
-      args.push('-map', `0:a:${audioIndex}?`, '-c:a', 'aac', '-ac', '2', '-b:a', '64k');
-    }
-    if (copyVideo) {
-      args.push('-c:v', 'copy', '-tag:v', 'avc1');
-    } else {
-      args.push('-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '28');
-    }
-    args.push(
-      '-movflags', 'frag_keyframe+empty_moov+default_base_moof',
-      '-f', 'mp4',
-      '-y', `/${output}`,
-    );
+    const args = buildTranscodeArgs({
+      ...message,
+      url,
+      start,
+      duration,
+      inputName: input,
+      outputName: output,
+    });
     const rc = await core.exec(...args);
     let data = null;
     if (rc === 0) {

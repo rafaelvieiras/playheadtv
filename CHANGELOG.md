@@ -11,6 +11,40 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+## [0.11.6] - 2026-12-27 (client)
+
+### Fixed
+
+- **Long copied-MKV channels no longer freeze forever on a Media Source gap.**
+  A 15-minute production watch of channel 200 (`007 24 Horas`, H.264/EAC3 MKV
+  local remux) froze at 02:25:06 UTC and stayed on the same frame for the rest
+  of the run: video frames stopped at 1495, `currentTime` stopped at 5330.074,
+  `readyState` dropped to 2 while 29.36 s were still buffered ahead, and no more
+  range requests were made because the pump had reached its 24 s ahead
+  high-water mark. Root cause: FFmpeg's fragmented MP4 output for a copied
+  window shifted the video track forward by the H.264 B-frame delay and AAC
+  encoder padding extended the audio track past the window (first chunk: video
+  start 0.083 s, audio end 6.089 s for a 6.006 s source window). Appending the
+  next window with the cue timestamp made the two windows overlap; Chrome's
+  MSE overlap processing trimmed the old range back and left a 0.125 s hole
+  (observed `6610.479 -> 6610.604`), which the element never crossed. The
+  worker now trims each copied window to the exact source cue span with `-t`
+  and muxes with `dash+negative_cts_offsets+delay_moov` (pure argument builder in
+  `client/web/ffmpeg/transcode_args.js`), so every appended range touches the
+  next one; a production replay after the change showed zero range gaps and
+  playback advanced normally. The Node planner test also covers the arguments.
+- **A stalled `<video>` below HAVE_FUTURE_DATA with data buffered ahead now
+  reaches the watchdog.** `_checkPlayback` used to reset its progress timer and
+  return whenever `readyState < HAVE_FUTURE_DATA`, treating every such state as
+  ordinary buffering. With the pump already waiting on its high-water mark this
+  made a gap/decoder stall unrecoverable forever. `webStallBehindBufferedData`
+  now distinguishes genuine buffering (nothing buffered ahead) from a stall
+  with data past the clock (> 0.25 s ahead), so the existing 2.5 s recovery
+  repositions the local playback. Regression covered by
+  `web_video_engine_chrome_test.dart` (fails on the old code) and
+  `playback_plan_test.dart`.
+
+
 ## [0.11.5] - 2026-12-26 (client)
 
 ### Fixed

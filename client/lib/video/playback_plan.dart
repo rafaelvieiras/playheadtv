@@ -43,6 +43,21 @@ class PlaybackOffer {
       'localTranscode: $localTranscode)';
 }
 
+/// Buffered media beyond the clock that counts as a gap/decoder stall even
+/// while the browser reports fewer than HAVE_FUTURE_DATA.
+const double webStallBufferedAheadSeconds = 0.25;
+
+/// A browser player below HAVE_FUTURE_DATA is normally waiting for the next
+/// chunk. When data is already buffered past the clock (a MediaSource gap or a
+/// stuck decoder), the transcode pump waits at its ahead high-water mark and
+/// the player must still run its stall recovery instead of resetting the
+/// progress timer forever.
+bool webStallBehindBufferedData({
+  required bool hasFutureData,
+  required double bufferedAheadSeconds,
+}) =>
+    !hasFutureData && bufferedAheadSeconds > webStallBufferedAheadSeconds;
+
 /// Chooses the first available local route; [serverTranscodeAllowed] is
 /// consulted only after every local route was refused.
 PlaybackRoute decidePlaybackRoute({

@@ -62,3 +62,63 @@ assert.equal(tail.eof, true, 'a window past the last cue is EOF');
 assert.equal(tail.timelineStart, 29);
 
 console.log('transcoder window tests passed');
+
+// The worker's FFmpeg arguments are pure JS too. The copied-window path must
+// trim to the exact source span and use fragmented-MP4 flags that keep B-frame
+// and AAC timestamps aligned; without them MSE leaves a gap at a window
+// boundary and playback freezes forever (channel 200, 2026-12-27).
+(async () => {
+  const { buildTranscodeArgs } = await import('../web/ffmpeg/transcode_args.js');
+  const args = buildTranscodeArgs({
+    parts: [new Uint8Array([1])],
+    inputName: 'in.mkv',
+    outputName: 'out.mp4',
+    start: 7200,
+    duration: 3,
+    seek: 0,
+    audioIndex: 0,
+    copyVideo: true,
+    timelineStart: 7200,
+    timelineEnd: 7206,
+  });
+  const tAt = args.indexOf('-t');
+  assert.ok(tAt >= 0, 'a copied window must be trimmed with -t');
+  assert.equal(
+    args[tAt + 1],
+    '6',
+    'the trim must cover the source cue window, not the requested 3s window',
+  );
+  const movAt = args.indexOf('-movflags');
+  assert.ok(movAt >= 0, 'the worker must pass MP4 mux flags');
+  const flags = args[movAt + 1];
+  for (const flag of ['dash', 'negative_cts_offsets', 'delay_moov']) {
+    assert.ok(
+      flags.indexOf(flag) >= 0,
+      `copied-window mux flags must include ${flag} (got ${flags})`,
+    );
+  }
+  const videoCopyAt = args.indexOf('-c:v');
+  assert.equal(args[videoCopyAt + 1], 'copy', 'the remux keeps H.264 copy');
+
+  // The full local transcode still seeks into the rebuilt window and trims to
+  // the requested duration.
+  const transcode = buildTranscodeArgs({
+    parts: [new Uint8Array([1])],
+    inputName: 'in.mkv',
+    outputName: 'out.mp4',
+    start: 7203.5,
+    duration: 4,
+    seek: 1.5,
+    audioIndex: 0,
+    copyVideo: false,
+    timelineStart: 7203.5,
+    timelineEnd: 7207.5,
+  });
+  assert.equal(transcode[transcode.indexOf('-ss') + 1], '1.5');
+  assert.equal(transcode[transcode.indexOf('-t') + 1], '4');
+  assert.equal(transcode[transcode.indexOf('-c:v') + 1], 'libx264');
+  console.log('transcoder argument tests passed');
+})().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});

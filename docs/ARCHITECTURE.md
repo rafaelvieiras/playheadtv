@@ -5162,9 +5162,11 @@ downloads the pinned `@ffmpeg/core` 0.13.0 ESM build (hash-checked) into
 `client/web/ffmpeg` during `package_web.sh`; the worker is
 `web/ffmpeg/ffmpeg-worker.js`, coordinated by `web/ffmpeg/playhead_transcoder.js`.
 The worker returns fragmented MP4 (`-movflags frag_keyframe+empty_moov+
-default_base_moof`, H.264 ultrafast + AAC stereo) in short windows; the Dart
-playback appends them to a `MediaSource` with `timestampOffset` and keeps a
-look-ahead pump.
+default_base_moof+dash+negative_cts_offsets+delay_moov`, H.264 ultrafast + AAC
+stereo) in short windows; the Dart playback appends them to a `MediaSource` with
+`timestampOffset` and keeps a look-ahead pump. The FFmpeg arguments live in
+`client/web/ffmpeg/transcode_args.js` so the Node test checks them without the
+WASM core.
 
 Two transport paths exist:
 - **Matroska range windows (works without COOP/COEP).** The page parses the
@@ -5211,7 +5213,16 @@ in the copied timeline on a 1920x1080 MKV). The copied window starts at its
 video cue keyframe (`timelineStart` is the cue time, not the requested
 position) so the Dart playback appends it with that timestamp offset and sets
 `currentTime` to the requested position; the next window continues from the
-cue end and the buffered range stays contiguous. The window with no later
+cue end and the buffered range stays contiguous. Each copied window is trimmed
+with `-t` to the exact source cue span and uses `dash+negative_cts_offsets+
+delay_moov`: without that, the MP4 muxer shifted the copied video track forward
+by the H.264 B-frame delay and AAC padding extended the audio track, so
+overlapping windows made Chrome trim the old range and leave a 0.125 s hole
+(a channel 200 watch froze at 5330.074 s for the rest of the run on 2026-12-27).
+The watchdog treats buffered data ahead of a paused-below-HAVE_FUTURE_DATA
+clock as a gap/decoder stall (`webStallBehindBufferedData`), not as ordinary
+buffering, so it reaches the 2.5 s reload path instead of resetting its timer
+forever. The window with no later
 keyframe (or that already reaches the end of the file) is marked `eof`; the
 Dart pump stops after appending it (and also stops if a window does not advance
 the timeline). Without that flag a short MKV clip kept re-fetching the same
