@@ -62,6 +62,7 @@ import 'services/loudness_service.dart';
 import 'services/audio_preamp.dart';
 import 'services/animation_settings.dart';
 import 'services/app_window.dart';
+import 'services/playback_lifecycle.dart';
 import 'services/stream_preferences_service.dart';
 import 'services/stream_selection_resolver.dart';
 import 'input/back_key_guard.dart';
@@ -1744,6 +1745,8 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     BootTrace.mark('player_init');
     try {
       _settings = await SettingsService.create();
+      _keepPlayingInBackground =
+          Platforms.current.isWeb && _settings.backgroundPlaybackEnabled;
       // Animations, read once when the player boots: a viewer changing them in
       // Settings gets the new choice on the next open, which is where the guide
       // and the overlays are built anyway.
@@ -2645,6 +2648,11 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
           ? Size(entry.width!.toDouble(), entry.height!.toDouble())
           : null,
     );
+    if (controller is PictureInPicturePlayback) {
+      (controller as PictureInPicturePlayback).setPictureInPictureEnabled(
+        _settings.pictureInPictureEnabled,
+      );
+    }
     final clock = Stopwatch()..start();
     var openCancelled = false;
     void onCancel() {
@@ -4400,6 +4408,11 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
 
   Future<VideoPlayback> _createSlateController() async {
     final controller = trackController(videoEngine.createAsset(slateAssetPath));
+    if (controller is PictureInPicturePlayback) {
+      (controller as PictureInPicturePlayback).setPictureInPictureEnabled(
+        false,
+      );
+    }
     try {
       await controller.open(label: 'initialize-slate');
       await controller.setLooping(true);
@@ -5439,6 +5452,13 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
   // background and the decoders, sockets and timers stayed alive.
   bool _suspended = false;
 
+  // The browser can keep the channel playing while its tab is hidden (the
+  // player's media element keeps the tab unthrottled while it is audible).
+  // Native platforms always suspend: a box that went to standby must stop
+  // decoding. Read once from the settings at player boot; Settings is opened
+  // from the mosaic, so the next player open picks up a change.
+  bool _keepPlayingInBackground = false;
+
   /// Whether a channel change cuts. The default, the viewer's choice, or a build
   /// that forces it to be checked on a device (see [cutChannelChangeForced]).
   bool get _cutChannelChange =>
@@ -5599,8 +5619,10 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     }
     _screenAwake.lifecycle(state);
     _systemBars.lifecycle(state);
-    if (state == AppLifecycleState.hidden ||
-        state == AppLifecycleState.paused) {
+    if (shouldSuspendForLifecycle(
+      state,
+      keepPlayingInBackground: _keepPlayingInBackground,
+    )) {
       _suspendPlayback();
     } else if (state == AppLifecycleState.resumed ||
         state == AppLifecycleState.inactive) {

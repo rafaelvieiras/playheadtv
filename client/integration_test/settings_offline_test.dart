@@ -70,8 +70,23 @@ void main() {
       await press(tester, LogicalKeyboardKey.enter);
       await pumpUntil(tester, () => find.byKey(const Key('settings-page')).evaluate().isNotEmpty, failMessage: 'Select on the Settings tile did not open Settings');
 
-      // Settings: the first row has focus; Down moves to "Offline cache".
-      await press(tester, LogicalKeyboardKey.arrowDown);
+      // Settings: the first row (Connection) has focus; Down moves to the
+      // "Offline cache" row in the Connection section.
+      bool tileFocused(String key) {
+        var found = false;
+        FocusManager.instance.primaryFocus?.context?.visitAncestorElements((a) {
+          if (a.widget.key == Key(key)) {
+            found = true;
+            return false;
+          }
+          return true;
+        });
+        return found;
+      }
+      for (var i = 0; i < 8 && !tileFocused('settings-offline-tile'); i++) {
+        await press(tester, LogicalKeyboardKey.arrowDown);
+      }
+      expect(tileFocused('settings-offline-tile'), isTrue, reason: 'Down never reached the Offline cache row');
       await press(tester, LogicalKeyboardKey.enter);
       await pumpUntil(tester, () => find.byKey(const Key('offline-cache-page')).evaluate().isNotEmpty, failMessage: 'Select on "Offline cache" did not open it');
       final runtime = OfflineRuntime.current!;

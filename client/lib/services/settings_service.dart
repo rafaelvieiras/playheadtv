@@ -52,6 +52,8 @@ class SettingsService implements UpdateNoticeStore {
   static const _preloadLeadKey = 'preload_lead_seconds';
   static const _dimLevelKey = 'dim_level_percent';
   static const _transcodeUnsupportedKey = 'transcode_unsupported';
+  static const _backgroundPlaybackKey = 'background_playback';
+  static const _pictureInPictureKey = 'picture_in_picture';
   static const _dimActiveKey = 'dim_active';
   static const _epgThumbnailKey = 'epg_thumbnail';
   static const _clockAlwaysVisibleKey = 'clock_always_visible';
@@ -313,6 +315,16 @@ class SettingsService implements UpdateNoticeStore {
   /// allows fallback expects it to work until the viewer opts out.
   bool get transcodeUnsupported => _prefs.getBool(_transcodeUnsupportedKey) ?? true;
   Future<void> setTranscodeUnsupported(bool enabled) => _prefs.setBool(_transcodeUnsupportedKey, enabled);
+  /// Whether the web player keeps playing while the browser tab is hidden.
+  /// On by default; only the browser reads it.
+  bool get backgroundPlaybackEnabled => _prefs.getBool(_backgroundPlaybackKey) ?? true;
+  Future<void> setBackgroundPlaybackEnabled(bool value) =>
+      _prefs.setBool(_backgroundPlaybackKey, value);
+  /// Whether the web player may enter Picture-in-Picture (including Chrome's
+  /// automatic PiP when the user switches tabs). On by default.
+  bool get pictureInPictureEnabled => _prefs.getBool(_pictureInPictureKey) ?? true;
+  Future<void> setPictureInPictureEnabled(bool value) =>
+      _prefs.setBool(_pictureInPictureKey, value);
 
   /// The connection settings typed into the setup screen (empty until then).
   /// They rank below the config file and a build's --dart-define.

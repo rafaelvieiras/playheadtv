@@ -74,12 +74,26 @@ void main() {
     Log.configure(level: LogLevel.error);
   });
 
-  testWidgets('Settings hides the full-screen and video-engine rows on a browser', (tester) async {
+  testWidgets('Settings hides native rows and shows the browser playback rows on a browser', (tester) async {
     Platforms.install(_WebLikePlatform());
     await _pump(tester, const SettingsPage());
     expect(find.byKey(const Key('settings-page')), findsOneWidget);
-    expect(find.byKey(const Key('settings-fullscreen-tile')), findsNothing);
+
+    await tester.tap(find.byKey(const Key('settings-playback-tile')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('settings-playback-page')), findsOneWidget);
     expect(find.byKey(const Key('settings-video-engine-tile')), findsNothing);
+    expect(find.byKey(const Key('settings-background-playback-tile')), findsOneWidget);
+    expect(find.byKey(const Key('settings-picture-in-picture-tile')), findsOneWidget);
+    expect(tester.widget<Text>(find.byKey(const Key('settings-background-playback-value'))).data, 'On');
+    expect(tester.widget<Text>(find.byKey(const Key('settings-picture-in-picture-value'))).data, 'On');
+
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('settings-system-tile')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('settings-system-page')), findsOneWidget);
+    expect(find.byKey(const Key('settings-fullscreen-tile')), findsNothing);
     expect(find.byKey(const Key('settings-diagnostics-tile')), findsOneWidget);
     expect(find.text('Recent log in memory and log level'), findsOneWidget);
   });

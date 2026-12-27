@@ -41,29 +41,29 @@ import 'support/video_fixture.dart';
 const _settingsRows = [
   'settings-connection-tile',
   'settings-server-tile',
-  'settings-controls-tile',
-  'settings-offline-tile',
   'settings-plugins-tile',
-  'settings-fullscreen-tile',
+  'settings-offline-tile',
+  'settings-playback-tile',
+  'settings-picture-tile',
+  'settings-sound-tile',
+  'settings-controls-tile',
+  'settings-system-tile',
+];
+
+const _pictureRows = [
   'settings-ui-scale-tile',
-  'settings-preload-lead-tile',
-  // Channel change: the delay before the picture moves, the banner's lifetime
-  // and its corner (all three are on by default, and this suite clears the
-  // preferences).
-  'settings-switch-delay-tile',
+  'settings-epg-thumbnail-tile',
+  'settings-animations-tile',
+  'settings-guide-scroll-tile',
+  'settings-fade-change-tile',
   'settings-banner-time-tile',
   'settings-banner-corner-tile',
   'settings-dim-level-tile',
-  // The always-on clock's own row is always there; its opacity and size rows
-  // only appear once the clock is on, and this suite clears the preferences.
   'settings-clock-tile',
-  'settings-epg-thumbnail-tile',
-  // Leveling is on by default and this suite clears the preferences, so its
-  // three rows are on the page: the toggle, and the target and pre-amp rows it
-  // reveals.
-  'settings-loudness-tile',
-  'settings-loudness-target-tile',
-  'settings-loudness-preamp-tile',
+];
+
+const _systemRows = [
+  'settings-fullscreen-tile',
   'settings-log-level-tile',
   'settings-diagnostics-tile',
 ];
@@ -262,7 +262,7 @@ void main() {
     Future<void> step(WidgetTester tester, String label, String pageKey, List<String> rows) async {
       final focus = checkFocus(tester, label, pageKey, rows);
       final pages = [
-        for (final k in ['mosaic-page', 'settings-page', 'diagnostics-page', 'offline-cache-page', 'controls-mapping-page'])
+        for (final k in ['mosaic-page', 'settings-page', 'settings-playback-page', 'settings-picture-page', 'settings-sound-page', 'settings-system-page', 'diagnostics-page', 'offline-cache-page', 'controls-mapping-page'])
           if (find.byKey(Key(k)).evaluate().isNotEmpty) k
       ];
       final lastRow = find.byKey(Key(rows.last));
@@ -477,10 +477,10 @@ void main() {
       await pumpUntil(tester, () => find.byKey(const Key('settings-page')).evaluate().isNotEmpty, failMessage: 'Settings did not open');
       await tester.pump(const Duration(seconds: 1));
       const sp = 'settings-page';
-      const first = 'settings-controls-tile';
-      const last = 'settings-diagnostics-tile';
+      const first = 'settings-connection-tile';
+      const last = 'settings-system-tile';
       await step(tester, 'settings_open_1920x1080', sp, _settingsRows);
-      // The first row holds focus at open (Connection and Server sit above it).
+      // The first row holds focus at open.
       for (var i = _settingsRows.indexOf(first) + 1; i < _settingsRows.length; i++) {
         await tap(tester, LogicalKeyboardKey.arrowDown);
         await step(tester, 'down_tap_${i}_1920x1080', sp, _settingsRows);
@@ -507,13 +507,22 @@ void main() {
 
       // ---- 1280x720 with Interface size 150%, set with the keys ------------
       await setWindow(tester, 1280, 720);
-      await recoverTo(tester, sp, _settingsRows, 'settings-ui-scale-tile');
-      await step(tester, 'resized_1280x720_auto', sp, _settingsRows);
+      const pp = 'settings-picture-page';
+      await goTo(tester, sp, _settingsRows, 'settings-picture-tile');
+      await tap(tester, LogicalKeyboardKey.enter);
+      await pumpUntil(tester, () => find.byKey(const Key('settings-picture-page')).evaluate().isNotEmpty, failMessage: 'Picture & overlays did not open');
+      await pumpUntil(tester, () => find.byKey(const Key('settings-ui-scale-tile')).evaluate().isNotEmpty, failMessage: 'Picture rows did not build');
+      await tester.pump(const Duration(milliseconds: 400));
+      await recoverTo(tester, pp, _pictureRows, 'settings-ui-scale-tile');
+      await step(tester, 'resized_1280x720_auto', pp, _pictureRows);
       for (var i = 0; i < 4; i++) {
         await tap(tester, LogicalKeyboardKey.enter); // 75, 100, 125, 150
       }
       out('interface size override = ${UiScaleOverride.notifier.value}');
-      await step(tester, 'interface_size_150_1280x720', sp, _settingsRows);
+      await step(tester, 'interface_size_150_1280x720', pp, _pictureRows);
+      await tap(tester, LogicalKeyboardKey.escape);
+      await pumpUntil(tester, () => find.byKey(const Key('settings-picture-page')).evaluate().isEmpty && find.byKey(const Key('settings-page')).evaluate().isNotEmpty, failMessage: 'Back did not return to Settings');
+      await tester.pump(const Duration(milliseconds: 400));
       await recoverTo(tester, sp, _settingsRows, first);
       await hold(tester, LogicalKeyboardKey.arrowDown);
       await step(tester, 'down_hold_from_top_1280x720_150', sp, _settingsRows);
@@ -526,10 +535,18 @@ void main() {
 
       // ---- 800x450 with Interface size 200% (capped to fit) ----------------
       await setWindow(tester, 800, 450);
-      await recoverTo(tester, sp, _settingsRows, 'settings-ui-scale-tile');
+      await goTo(tester, sp, _settingsRows, 'settings-picture-tile');
+      await tap(tester, LogicalKeyboardKey.enter);
+      await pumpUntil(tester, () => find.byKey(const Key('settings-picture-page')).evaluate().isNotEmpty, failMessage: 'Picture & overlays did not open');
+      await pumpUntil(tester, () => find.byKey(const Key('settings-ui-scale-tile')).evaluate().isNotEmpty, failMessage: 'Picture rows did not build');
+      await tester.pump(const Duration(milliseconds: 400));
+      await recoverTo(tester, pp, _pictureRows, 'settings-ui-scale-tile');
       await tap(tester, LogicalKeyboardKey.enter); // 150 -> 200
       out('interface size override = ${UiScaleOverride.notifier.value}');
-      await step(tester, 'interface_size_200_800x450', sp, _settingsRows);
+      await step(tester, 'interface_size_200_800x450', pp, _pictureRows);
+      await tap(tester, LogicalKeyboardKey.escape);
+      await pumpUntil(tester, () => find.byKey(const Key('settings-picture-page')).evaluate().isEmpty && find.byKey(const Key('settings-page')).evaluate().isNotEmpty, failMessage: 'Back did not return to Settings');
+      await tester.pump(const Duration(milliseconds: 400));
       await recoverTo(tester, sp, _settingsRows, first);
       await hold(tester, LogicalKeyboardKey.arrowDown);
       await step(tester, 'down_hold_from_top_800x450_200', sp, _settingsRows);
@@ -558,12 +575,26 @@ void main() {
 
       // ---- Interface size back to Automatic, Log level, Diagnostics ---------
       await setWindow(tester, 1280, 720);
-      await goTo(tester, sp, _settingsRows, 'settings-ui-scale-tile');
-      await step(tester, 'back_to_automatic_before_select', sp, _settingsRows);
+      await goTo(tester, sp, _settingsRows, 'settings-picture-tile');
+      await tap(tester, LogicalKeyboardKey.enter);
+      await pumpUntil(tester, () => find.byKey(const Key('settings-picture-page')).evaluate().isNotEmpty, failMessage: 'Picture & overlays did not open');
+      await pumpUntil(tester, () => find.byKey(const Key('settings-ui-scale-tile')).evaluate().isNotEmpty, failMessage: 'Picture rows did not build');
+      await tester.pump(const Duration(milliseconds: 400));
+      await recoverTo(tester, pp, _pictureRows, 'settings-ui-scale-tile');
+      await step(tester, 'back_to_automatic_before_select', pp, _pictureRows);
       await tap(tester, LogicalKeyboardKey.enter); // 200 -> Automatic
       out('interface size override reset = ${UiScaleOverride.notifier.value}');
-      await goTo(tester, sp, _settingsRows, 'settings-log-level-tile');
-      await step(tester, 'on_log_level_row', sp, _settingsRows);
+      await tap(tester, LogicalKeyboardKey.escape);
+      await pumpUntil(tester, () => find.byKey(const Key('settings-picture-page')).evaluate().isEmpty && find.byKey(const Key('settings-page')).evaluate().isNotEmpty, failMessage: 'Back did not return to Settings');
+      await tester.pump(const Duration(milliseconds: 400));
+      const ss = 'settings-system-page';
+      await goTo(tester, sp, _settingsRows, 'settings-system-tile');
+      await tap(tester, LogicalKeyboardKey.enter);
+      await pumpUntil(tester, () => find.byKey(const Key('settings-system-page')).evaluate().isNotEmpty, failMessage: 'System did not open');
+      await pumpUntil(tester, () => find.byKey(const Key('settings-log-level-tile')).evaluate().isNotEmpty, failMessage: 'System rows did not build');
+      await tester.pump(const Duration(milliseconds: 400));
+      await goTo(tester, ss, _systemRows, 'settings-log-level-tile');
+      await step(tester, 'on_log_level_row', ss, _systemRows);
       String settingsLevel() {
         final f = find.byKey(const Key('settings-log-level-value'));
         return f.evaluate().isEmpty ? '<row not in tree>' : tester.widget<Text>(f).data ?? '';
@@ -572,12 +603,12 @@ void main() {
       final settingsLevelBefore = settingsLevel();
       await tap(tester, LogicalKeyboardKey.enter);
       out('Settings log level: $settingsLevelBefore -> ${settingsLevel()}');
-      await step(tester, 'log_level_changed_in_settings', sp, _settingsRows);
+      await step(tester, 'log_level_changed_in_settings', ss, _systemRows);
       for (var i = 0; i < 3; i++) {
         await tap(tester, LogicalKeyboardKey.enter);
       }
       out('Settings log level after 4 Selects: ${settingsLevel()} (Log.level=${Log.level})');
-      await goTo(tester, sp, _settingsRows, last);
+      await goTo(tester, ss, _systemRows, 'settings-diagnostics-tile');
       await tap(tester, LogicalKeyboardKey.enter);
       await pumpUntil(tester, () => find.byKey(const Key('diagnostics-page')).evaluate().isNotEmpty, failMessage: 'Diagnostics did not open');
       await tester.pump(const Duration(seconds: 1));
@@ -620,9 +651,11 @@ void main() {
       out('Diagnostics toast shown after Select on bundle: ${find.byKey(const Key('diagnostics-toast')).evaluate().isNotEmpty}');
       await step(tester, 'diagnostics_bundle_selected', dp, _diagnosticsRows);
       await tap(tester, LogicalKeyboardKey.escape);
-      await pumpUntil(tester, () => find.byKey(const Key('diagnostics-page')).evaluate().isEmpty && find.byKey(const Key('settings-page')).evaluate().isNotEmpty, failMessage: 'Back did not return to Settings');
+      await pumpUntil(tester, () => find.byKey(const Key('diagnostics-page')).evaluate().isEmpty && find.byKey(const Key('settings-system-page')).evaluate().isNotEmpty, failMessage: 'Back did not return to System');
       await tester.pump(const Duration(milliseconds: 600));
-      await step(tester, 'back_in_settings', sp, _settingsRows);
+      await step(tester, 'back_in_settings', ss, _systemRows);
+      await tap(tester, LogicalKeyboardKey.escape);
+      await pumpUntil(tester, () => find.byKey(const Key('settings-page')).evaluate().isNotEmpty && find.byKey(const Key('settings-system-page')).evaluate().isEmpty, failMessage: 'Back did not return to Settings');
       await tap(tester, LogicalKeyboardKey.escape);
 
       out('violations: ${violations.length}');

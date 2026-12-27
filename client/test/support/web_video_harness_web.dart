@@ -21,6 +21,8 @@ bool debugSameElement(VideoPlayback a, VideoPlayback b) =>
 int debugLiveElementCount() => WebVideoPlayback.debugLiveElementCount;
 int debugDocumentVideoCount() => web.document.querySelectorAll('video').length;
 void debugPauseElement(VideoPlayback playback) => _element(playback).pause();
+bool debugDisablePictureInPicture(VideoPlayback playback) =>
+    _element(playback).disablePictureInPicture;
 
 void _ensureFreezeScript() {
   if (web.document.getElementById('ptv-freeze-helper') != null) return;

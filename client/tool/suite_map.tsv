@@ -75,7 +75,7 @@ client/lib/services/system_bars.dart	fullscreen_test focus_lifecycle_test phone_
 client/lib/widgets/dimmer_level_dialog.dart	dimmer_test phone_touch_test
 
 # --- settings, logs, updates, cache ------------------------------------------
-client/lib/pages/settings_page.dart client/lib/services/settings_service.dart	settings_navigation_visual_test settings_navigation_pages_visual_test settings_preload_lead_test
+client/lib/pages/settings_page.dart client/lib/pages/settings_*.dart client/lib/services/settings_service.dart	settings_navigation_visual_test settings_navigation_pages_visual_test settings_preload_lead_test
 client/lib/log/* client/lib/pages/diagnostics_page.dart	logging_test
 client/lib/update/* client/lib/widgets/update_overlay.dart	update_banner_test update_notice_test
 client/lib/cache/* client/lib/pages/offline_cache_page.dart	offline_coldstart_test offline_exhausted_test offline_playback_test offline_reconcile_test settings_offline_test

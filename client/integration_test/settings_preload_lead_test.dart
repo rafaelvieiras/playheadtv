@@ -76,8 +76,18 @@ void main() {
       await press(tester, LogicalKeyboardKey.enter);
       await pumpUntil(tester, () => find.byKey(const Key('settings-page')).evaluate().isNotEmpty, failMessage: 'Settings did not open');
 
-      // Down until the Preload lead row has focus (the rows before it depend
-      // on the platform).
+      // The Playback page is a submenu of Settings: reach its tile, open it,
+      // then the Preload lead row is the first row of that page.
+      for (var i = 0; i < 8 && !tileFocused('settings-playback-tile'); i++) {
+        await press(tester, LogicalKeyboardKey.arrowDown);
+      }
+      expect(tileFocused('settings-playback-tile'), isTrue, reason: 'Down never reached the Playback row');
+      await press(tester, LogicalKeyboardKey.enter);
+      await pumpUntil(
+        tester,
+        () => find.byKey(const Key('settings-playback-page')).evaluate().isNotEmpty,
+        failMessage: 'Playback did not open',
+      );
       for (var i = 0; i < 8 && !tileFocused('settings-preload-lead-tile'); i++) {
         await press(tester, LogicalKeyboardKey.arrowDown);
       }
@@ -97,7 +107,14 @@ void main() {
       }
       expect(text(tester, 'settings-preload-lead-value'), '30 seconds');
 
-      // Back leaves Settings; the choice survives.
+      // Back leaves Playback for Settings, then Settings for the mosaic; the
+      // choice survives.
+      await press(tester, LogicalKeyboardKey.escape);
+      await pumpUntil(
+        tester,
+        () => find.byKey(const Key('settings-playback-page')).evaluate().isEmpty && find.byKey(const Key('settings-page')).evaluate().isNotEmpty,
+        failMessage: 'Back did not return to Settings',
+      );
       await press(tester, LogicalKeyboardKey.escape);
       await pumpUntil(tester, () => find.byKey(const Key('settings-page')).evaluate().isEmpty, failMessage: 'Back did not leave Settings');
       expect((await SettingsService.create()).preloadLeadSeconds, 30);

@@ -3157,8 +3157,10 @@ in CI (`brand_icons.py --check`) covers them too.
   narrow browser viewport (shortest side <500 dp, e.g. a phone browser) gets the
   phone layout and a desktop viewport stays the TV layout, resolved once at
   boot like the other platforms. Native-only controls stay hidden or are
-  replaced on the web: Settings hides the full-screen and Android-only video
-  engine rows, its Diagnostics tile says "Recent log in memory", Diagnostics
+  replaced on the web: Settings hides the full-screen row (System) and the
+  Android-only video engine row (Playback), adds the browser background
+  playback and Picture-in-picture rows to Playback, and its Diagnostics tile
+  says "Recent log in memory"; Diagnostics
   shows the ring dialog instead of a file-bundle action, no update banner or
   changelog appears (`releaseSource`/`readState` null), the mosaic Back has no
   exit dialog, and the `video_engine`/fullscreen settings have no browser
@@ -3234,6 +3236,61 @@ capability rows, not in scattered `isWeb` checks in `main.dart`.
   here" process metrics). #192's same-origin mock-backend run already covered
   the full channel: supported MP4 aired, an unsupported MKV item made no stream
   request and showed the notice, and the next programme resumed.
+
+## Settings screen structure
+
+`SettingsPage` is a short root with three sections and a flat list of rows on
+each leaf page, so the remote model (Up/Down move focus, Select activates,
+Back pops) is unchanged:
+
+- **Connection**: Connection (`SetupPage`), Server (`ServerUrlPage`), Plugins,
+  Offline cache.
+- **Player**: Playback, Picture & overlays, Sound.
+- **Device**: Remap controls, System.
+
+`Playback` holds preload lead, channel switch delay, Select/guide shortcuts,
+the optional transcode choice, the Android video engine and — on the browser —
+Continue in the background and Picture-in-picture. `Picture & overlays` holds
+interface size, live picture in the guide, animations, channel-change fade,
+banner time/corner, dimmer level and the always-on clock with its opacity and
+size. `Sound` holds leveling, target and max boost. `System` holds start in
+full screen (desktop only), log level and Diagnostics. Every moved row keeps
+its `settings-*` key, value and conditional visibility; `SettingsScaffold` and
+the `SettingsPageState` mixin in `pages/settings_common.dart` provide the
+shared UiScaled/FocusReveal frame, Back handling and settings load, and
+`test/settings_sections_test.dart` pins the grouping and the browser rows.
+
+## Web background playback and Picture-in-Picture
+
+The browser player keeps two browser-only behaviors behind
+`SettingsService.backgroundPlaybackEnabled` and
+`SettingsService.pictureInPictureEnabled` (both `true` by default and only
+shown on the web in Settings -> Playback):
+
+- **Background playback.** `shouldSuspendForLifecycle`
+  (`lib/services/playback_lifecycle.dart`) keeps the existing teardown on
+  `hidden`/`paused` for native platforms, but the web player sets
+  `_keepPlayingInBackground` from the setting and skips `_suspendPlayback()`.
+  Returning to the tab therefore does not reload the channel. The `<video>`
+  element's audio keeps the tab in the foreground exemption of the Page
+  Visibility timer throttling while it is audible; a browser that throttles
+  must still keep the element clock advancing. The mosaic preview still stops
+  when the app hides.
+- **Picture-in-Picture.** `WebVideoPlayback` implements the optional
+  `PictureInPicturePlayback` seam (`lib/video/video_engine.dart`) and leaves
+  `HTMLVideoElement.disablePictureInPicture` false while the setting is on
+  (true when off). One Media Session `enterpictureinpicture` handler is
+  registered per page and picks the most recently played eligible playback;
+  it is installed even when the setting is off and then does nothing, which
+  also blocks Chrome 142+'s browser-initiated Auto PiP. Chrome 134+ desktop may
+  call the handler when the user switches tabs (eligibility: handler
+  registered, audible media, audio focus, top-frame media, Media Engagement
+  Index or a site permission; Chrome may show a permission prompt), and
+  Chrome Android 105+ exposes the standard `requestPictureInPicture` API.
+  The decorative mosaic preview and the gap slate call
+  `setPictureInPictureEnabled(false)` so they never become candidates. The
+  common Chrome PiP path is covered by `test/web_video_engine_chrome_test.dart`
+  and the settings/lifecycle policies by the VM tests.
 
 ## Client dimmer
 

@@ -11,6 +11,36 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+## [0.11.7] - 2026-12-27 (client)
+
+### Added
+
+- **Settings is grouped into sections and subpages.** The flat Settings list
+  became three root sections — Connection (Connection, Server, Plugins, Offline
+  cache), Player (Playback, Picture & overlays, Sound) and Device (Remap
+  controls, System) — with the former rows preserved on their group pages and
+  the same `settings-*` keys, values and six-button behavior. Playback holds
+  the preload lead, channel switch delay, Select/guide shortcuts, transcode
+  choice and Android video engine; Picture & overlays holds interface size,
+  guide picture, animations, channel-change fade, banner, dimmer and clock;
+  Sound holds leveling; System holds full screen, log level and Diagnostics.
+- **Web playback continues in the background and supports Picture-in-Picture.**
+  Settings -> Playback on a browser has two new choices, both on by default:
+  `Continue in the background` keeps the channel playing when the tab is hidden
+  (native platforms still tear down on hidden/paused), and `Picture-in-picture`
+  lifts the `<video>` element's `disablePictureInPicture` hint and registers a
+  Media Session `enterpictureinpicture` handler so Chrome can enter automatic
+  PiP when the viewer switches tabs (Chrome 134+ desktop, subject to Chrome's
+  eligibility and permission prompt), while also allowing explicit PiP on
+  Chrome Android 105+ and other supporting browsers. The decorative mosaic
+  preview and gap slate never become PiP candidates. With the setting off the
+  handler does nothing, which also blocks Chrome 142+'s browser-initiated Auto
+  PiP. Background playback is gated by a small pure lifecycle policy
+  (`lib/services/playback_lifecycle.dart`) and covered by
+  `test/playback_lifecycle_test.dart`; the Chrome video suite checks the PiP
+  capability and element policy. Settings tests cover the grouped pages and
+  the new defaults (`test/settings_sections_test.dart`).
+
 ## [0.11.6] - 2026-12-27 (client)
 
 ### Fixed

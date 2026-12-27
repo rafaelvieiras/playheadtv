@@ -157,6 +157,10 @@ void main() {
       await pumpUntil(tester, () => find.byKey(const Key('settings-page')).evaluate().isNotEmpty, failMessage: 'Settings did not open');
 
       // ---- Remap controls ----------------------------------------------------
+      // Settings root starts on Connection; walk down to Remap controls.
+      for (var i = 0; i < 12 && where('', {'settings-controls-tile'}) != 'settings-controls-tile'; i++) {
+        await tap(tester, LogicalKeyboardKey.arrowDown);
+      }
       await tap(tester, LogicalKeyboardKey.enter);
       await pumpUntil(tester, () => find.byKey(const Key('controls-mapping-page')).evaluate().isNotEmpty, failMessage: 'Remap controls did not open');
       await tester.pump(const Duration(seconds: 1));
@@ -186,7 +190,11 @@ void main() {
 
       // ---- Offline cache -----------------------------------------------------
       await tester.pump(const Duration(milliseconds: 600));
-      await tap(tester, LogicalKeyboardKey.arrowDown); // Remap controls -> Offline cache
+      // Remap controls is under Device; Offline cache is under Connection.
+      for (var i = 0; i < 12 && where('', {'settings-offline-tile'}) != 'settings-offline-tile'; i++) {
+        await tap(tester, LogicalKeyboardKey.arrowUp);
+      }
+      expectOn('offline tile focused', where('', {'settings-offline-tile'}), 'settings-offline-tile');
       await tap(tester, LogicalKeyboardKey.enter);
       await pumpUntil(tester, () => find.byKey(const Key('offline-cache-page')).evaluate().isNotEmpty, failMessage: 'Offline cache did not open');
       await tester.pump(const Duration(seconds: 1));

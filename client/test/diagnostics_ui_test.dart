@@ -36,6 +36,24 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  // Settings root -> System, using only the six baseline buttons.
+  Future<void> openSystem(WidgetTester tester) async {
+    await pumpSettings(tester);
+    for (var i = 0; i < 20; i++) {
+      final focused = FocusManager.instance.primaryFocus?.context;
+      final key = focused?.findAncestorWidgetOfExactType<ListTile>()?.key;
+      if (key == const Key('settings-system-tile')) break;
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pump();
+    }
+    final focused = FocusManager.instance.primaryFocus?.context;
+    final key = focused?.findAncestorWidgetOfExactType<ListTile>()?.key;
+    expect(key, const Key('settings-system-tile'), reason: 'Down never reached the System tile');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('settings-system-page')), findsOneWidget);
+  }
+
   String text(WidgetTester tester, String key) => tester.widget<Text>(find.byKey(Key(key))).data!;
 
   // Moves the focus with Down until [key]'s tile has it (at most [max] steps).
@@ -54,7 +72,7 @@ void main() {
 
   testWidgets('Log level is reachable and changeable with Down and Select only, until restart', (tester) async {
     Log.configure(level: LogLevel.error);
-    await pumpSettings(tester);
+    await openSystem(tester);
     expect(text(tester, 'settings-log-level-value'), 'Error');
 
     await downTo(tester, 'settings-log-level-tile');
@@ -80,7 +98,7 @@ void main() {
     Log.configure(level: LogLevel.info, sink: LogFile(dir));
     Log.info('test', 'a line for the bundle');
     await tester.runAsync(Log.flush);
-    await pumpSettings(tester);
+    await openSystem(tester);
 
     await downTo(tester, 'settings-diagnostics-tile');
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
@@ -108,12 +126,12 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('diagnostics-page')), findsNothing);
-    expect(find.byKey(const Key('settings-page')), findsOneWidget);
+    expect(find.byKey(const Key('settings-system-page')), findsOneWidget);
   });
 
   testWidgets('Diagnostics: Select on Log level cycles it like Settings, until restart', (tester) async {
     Log.configure(level: LogLevel.error);
-    await pumpSettings(tester);
+    await openSystem(tester);
     await downTo(tester, 'settings-diagnostics-tile');
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
@@ -135,7 +153,7 @@ void main() {
 
   testWidgets('Diagnostics says so when there is no log file', (tester) async {
     Log.configure(level: LogLevel.error);
-    await pumpSettings(tester);
+    await openSystem(tester);
     await downTo(tester, 'settings-diagnostics-tile');
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();

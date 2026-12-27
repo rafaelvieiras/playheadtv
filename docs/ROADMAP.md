@@ -1268,6 +1268,21 @@ behind ports (rationale: `ARCHITECTURE.md` "Client platform ports").
       element (`created=1`), OSD hides tracks, Diagnostics engine/capability
       rows, debug overlay says process metrics are unavailable on the web;
       Chrome tests in `web_parity_chrome_test.dart` and `web_video_engine_chrome_test.dart`.
+- [x] Web background playback and Picture-in-Picture (2026-12-27): Settings ->
+      Playback on a browser has Continue in the background and Picture-in-picture
+      (both on by default). The player keeps playing while the tab is hidden
+      when the setting is on (native hidden/paused teardown is unchanged), and
+      the `<video>` element drops `disablePictureInPicture` and registers the
+      Media Session `enterpictureinpicture` handler used by Chrome 134+ desktop
+      automatic PiP and explicit PiP on supporting browsers; the mosaic preview
+      and gap slate are never candidates. Chrome video suite plus VM policy and
+      settings tests; `ARCHITECTURE.md` "Web background playback and
+      Picture-in-Picture".
+- [x] Settings grouped into sections and subpages (2026-12-27): root sections
+      Connection, Player and Device, with Playback, Picture & overlays, Sound
+      and System pages preserving every existing row key and value. Web-only
+      background/PiP rows live in Playback; `ARCHITECTURE.md` "Settings screen
+      structure" and `settings_sections_test.dart`.
 
 ## Codec support and transcode fallback (2026-12-25)
 

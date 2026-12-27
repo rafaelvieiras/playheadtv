@@ -1,6 +1,5 @@
 import 'package:client/pages/settings_page.dart';
 import 'package:client/services/animation_settings.dart';
-import 'package:client/services/app_window.dart';
 import 'package:client/services/settings_service.dart';
 import 'package:client/ui/ui_scale.dart';
 import 'package:flutter/material.dart';
@@ -23,6 +22,8 @@ void main() {
       home: const SettingsPage(),
     ));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('settings-picture-tile')));
+    await tester.pumpAndSettle();
 
     String value() => tester.widget<Text>(find.byKey(const Key('settings-ui-scale-value'))).data!;
     expect(value(), 'Automatic');
@@ -34,7 +35,7 @@ void main() {
     expect((await SettingsService.create()).uiScaleOverride, 0.85);
 
     // The factor in force follows the choice: 85% of what 1080p asks for (1.0).
-    final context = tester.element(find.byType(SettingsPage));
+    final context = tester.element(find.byKey(const Key('settings-picture-page')));
     expect(UiScale.of(context), closeTo(0.85, 1e-9));
 
     for (var i = 0; i < uiScaleSteps.length; i++) {
@@ -52,13 +53,19 @@ void main() {
       home: const SettingsPage(),
     ));
     await tester.pumpAndSettle();
-    // Down until the Interface size row has the focus. The count is the rows
-    // between the autofocused one (Remap controls) and this row: adding a row
-    // there means changing it, which is the point of a reachability test.
-    final rows = FullScreenController.shared.supported ? 4 : 3;
-    for (var i = 0; i < rows; i++) {
+    // The Interface size row lives in Picture & overlays, the first row of the
+    // subpage; open it with the six-button navigation (Down to the group, Select).
+    for (var i = 0; i < 8; i++) {
+      final focused = FocusManager.instance.primaryFocus?.context;
+      final within = focused?.findAncestorWidgetOfExactType<ListTile>()?.key ==
+          const Key('settings-picture-tile');
+      if (within) break;
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pump();
     }
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('settings-picture-page')), findsOneWidget);
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
     expect(tester.widget<Text>(find.byKey(const Key('settings-ui-scale-value'))).data, '85%');
@@ -77,6 +84,8 @@ void main() {
       builder: (context, child) => UiScaleHost(child: child!),
       home: const SettingsPage(),
     ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('settings-picture-tile')));
     await tester.pumpAndSettle();
 
     String value(String key) => tester.widget<Text>(find.byKey(Key('settings-$key-value'))).data!;
