@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#080b12">
+  <title>Playhead TV — Mobile web UI mockups</title>
+  <style>
+    :root { --bg:#07090f; --surface:#111622; --line:rgba(255,255,255,.09); --text:#f8fafc; --muted:#98a3b6; --accent:#fb4d6d; --font:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif; }
+    * { box-sizing:border-box; }
+    html,body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font); -webkit-font-smoothing:antialiased; }
+    body { background: radial-gradient(100% 40% at 50% 0%, #191d2d 0%, var(--bg) 55%); min-height:100vh; }
+    a { color:inherit; text-decoration:none; }
+    .wrap { max-width:760px; margin:0 auto; padding:28px 18px 56px; }
+    header.hero { display:flex; flex-direction:column; gap:12px; margin-bottom:22px; }
+    .brand-row { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+    .brand-row img { height:24px; width:auto; }
+    .pill { display:inline-flex; align-items:center; gap:6px; padding:7px 11px; border:1px solid var(--line); border-radius:999px; background:rgba(255,255,255,.04); color:var(--muted); font-size:11px; font-weight:700; }
+    h1 { margin:0; font-size:clamp(28px, 8vw, 42px); line-height:1.02; letter-spacing:-.045em; font-weight:850; max-width:620px; }
+    .lede { margin:0; max-width:620px; color:var(--muted); font-size:14px; line-height:1.5; }
+    .hint { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin:4px 0 2px; }
+    .hint div { padding:10px 11px; border:1px solid var(--line); border-radius:14px; background:rgba(255,255,255,.035); font-size:11px; line-height:1.35; color:var(--muted); }
+    .hint b { display:block; color:var(--text); font-size:11.5px; margin-bottom:2px; }
+    .grid { display:grid; grid-template-columns:1fr; gap:14px; }
+    @media (min-width:660px) { .grid { grid-template-columns:1fr 1fr; } .hint { grid-template-columns:repeat(3,1fr); } }
+    .card { display:flex; flex-direction:column; background:var(--surface); border:1px solid var(--line); border-radius:22px; overflow:hidden; box-shadow:0 16px 40px rgba(0,0,0,.22); }
+    .shot-link { display:block; position:relative; background:#05060a; aspect-ratio:430/430; overflow:hidden; }
+    .shot-link img { width:100%; height:100%; object-fit:cover; object-position:top center; display:block; }
+    .shot-link::after { content:"Open mockup"; position:absolute; right:10px; bottom:10px; padding:6px 9px; border-radius:999px; background:rgba(7,9,15,.78); border:1px solid rgba(255,255,255,.18); color:#fff; font-size:10px; font-weight:750; backdrop-filter:blur(8px); }
+    .card-copy { padding:14px 14px 15px; display:flex; flex-direction:column; gap:7px; }
+    .card-kicker { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+    .letter { display:inline-grid; place-items:center; width:26px; height:26px; border-radius:9px; background:var(--accent); color:#19060d; font-size:11px; font-weight:900; }
+    .card h2 { margin:0; font-size:18px; letter-spacing:-.03em; font-weight:820; }
+    .card p { margin:0; color:var(--muted); font-size:12px; line-height:1.45; }
+    .tags { display:flex; flex-wrap:wrap; gap:5px; margin-top:2px; }
+    .tag { font-size:9.5px; font-weight:750; letter-spacing:.02em; color:var(--muted); border:1px solid var(--line); border-radius:6px; padding:4px 6px; }
+    .card-actions { display:flex; gap:8px; margin-top:4px; }
+    .btn { flex:1; display:inline-flex; align-items:center; justify-content:center; min-height:42px; padding:9px 12px; border-radius:12px; background:var(--accent); color:#19060d; font-size:11.5px; font-weight:800; }
+    .btn.ghost { flex:0 0 auto; background:rgba(255,255,255,.05); border:1px solid var(--line); color:var(--text); }
+    .card.v-a { --accent:#fb4d6d; --glow:rgba(251,77,109,.16); }
+    .card.v-b { --accent:#c7f000; --glow:rgba(199,240,0,.12); }
+    .card.v-c { --accent:#df532b; --glow:rgba(223,83,43,.12); background:#fffaf2; color:#1e1a15; border-color:#dfd2c0; }
+    .card.v-c p, .card.v-c .tag { color:#796d5f; }
+    .card.v-c .tag { border-color:#dfd2c0; }
+    .card.v-c .btn { color:#fffaf2; }
+    .card.v-c .btn.ghost { background:#f1e5d4; color:#1e1a15; border-color:#dfd2c0; }
+    .card.v-d { --accent:#f5d547; --glow:rgba(245,213,71,.12); }
+    .card.v-e { --accent:#2dd4bf; --glow:rgba(45,212,191,.12); }
+    .letter { background:var(--accent); }
+    .btn { background:var(--accent); }
+    .shot-link::after { display:none; }
+    footer { margin-top:26px; padding-top:16px; border-top:1px solid var(--line); color:var(--muted); font-size:11px; line-height:1.55; }
+    footer code { font-family:ui-monospace,monospace; color:#cbd5e1; font-size:10.5px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="hero">
+      <div class="brand-row">
+        <img src="assets/logo-dark.svg" alt="Playhead TV">
+        <span class="pill">Mobile web · 5 concepts</span>
+      </div>
+      <h1>One screen, five ways to hold it.</h1>
+      <p class="lede">Same placeholder content and the same screens in every concept: player with OSD, guide, channels and settings. Only hierarchy, sizes, positions and colors change. Open one on the phone, tap the picture to toggle the OSD, and walk the tab bar.</p>
+      <div class="hint">
+        <div><b>Tap the picture</b>shows and hides the OSD</div>
+        <div><b>Tab bar</b>TV · Guide · Channels · Settings</div>
+        <div><b>Letter tab</b>right edge switches mockups</div>
+      </div>
+    </header>
+
+    <main class="grid">
+      <article class="card v-a">
+        <a class="shot-link" href="variant-a.html"><img src="thumbs/a.png" alt="Variant A, Night: player home"></a>
+        <div class="card-copy">
+          <div class="card-kicker"><span class="letter">A</span><span class="tag">Dark · rose accent</span></div>
+          <h2>Night</h2>
+          <p>The familiar streaming shape: 16:9 picture at the top, actions and up-next cards below, a horizontal channel strip, and a solid four-tab bar. Closest to what the app does today, rebuilt for portrait.</p>
+          <div class="tags"><span class="tag">video top 16:9</span><span class="tag">card actions</span><span class="tag">list guide</span><span class="tag">solid tabs</span></div>
+          <div class="card-actions"><a class="btn" href="variant-a.html">Open A</a><a class="btn ghost" href="variant-a.html?screen=guide">Guide</a></div>
+        </div>
+      </article>
+
+      <article class="card v-b">
+        <a class="shot-link" href="variant-b.html"><img src="thumbs/b.png" alt="Variant B, Cabin: player home with channel dial"></a>
+        <div class="card-copy">
+          <div class="card-kicker"><span class="letter">B</span><span class="tag">Near-black · lime accent</span></div>
+          <h2>Cabin</h2>
+          <p>Remote-first. The picture stays at the top and the channel dial sits directly underneath it, so changing channels is one thumb tap. A floating pill dock replaces the full-width bar; numbers use a mono face.</p>
+          <div class="tags"><span class="tag">video top full-bleed</span><span class="tag">channel dial under video</span><span class="tag">floating dock</span><span class="tag">compact guide</span></div>
+          <div class="card-actions"><a class="btn" href="variant-b.html">Open B</a><a class="btn ghost" href="variant-b.html?screen=guide">Guide</a></div>
+        </div>
+      </article>
+
+      <article class="card v-c">
+        <a class="shot-link" href="variant-c.html"><img src="thumbs/c.png" alt="Variant C, Paper: light player home"></a>
+        <div class="card-copy">
+          <div class="card-kicker"><span class="letter">C</span><span class="tag">Light · warm orange</span></div>
+          <h2>Paper</h2>
+          <p>A light editorial take: rounded video card inside the page, a program card overlapping the picture edge, two-column channel cards, and an agenda guide for the selected channel.</p>
+          <div class="tags"><span class="tag">light theme</span><span class="tag">overlapping program card</span><span class="tag">card-grid channels</span><span class="tag">channel agenda guide</span></div>
+          <div class="card-actions"><a class="btn" href="variant-c.html">Open C</a><a class="btn ghost" href="variant-c.html?screen=guide">Guide</a></div>
+        </div>
+      </article>
+
+      <article class="card v-d">
+        <a class="shot-link" href="variant-d.html"><img src="thumbs/d.png" alt="Variant D, Cinema: immersive player home"></a>
+        <div class="card-copy">
+          <div class="card-kicker"><span class="letter">D</span><span class="tag">Indigo · yellow accent</span></div>
+          <h2>Cinema</h2>
+          <p>Immersive and edge-to-edge: the picture runs to the screen edges, a glass sheet rises under it, and a floating glass dock sits over the page. The guide is a real 90-minute timeline grid instead of a list.</p>
+          <div class="tags"><span class="tag">edge-to-edge video</span><span class="tag">glass sheet + dock</span><span class="tag">90-min timeline guide</span><span class="tag">tile channels</span></div>
+          <div class="card-actions"><a class="btn" href="variant-d.html">Open D</a><a class="btn ghost" href="variant-d.html?screen=guide">Guide</a></div>
+        </div>
+      </article>
+
+      <article class="card v-e">
+        <a class="shot-link" href="variant-e.html"><img src="thumbs/e.png" alt="Variant E, Guide first: player and agenda home"></a>
+        <div class="card-copy">
+          <div class="card-kicker"><span class="letter">E</span><span class="tag">Plum · teal accent</span></div>
+          <h2>Guide first</h2>
+          <p>What is on now leads the page. A compact picture sits on top with a quiet OSD, and the selected channel's schedule is the main card below it, followed by the channel switcher. Guide is the all-channels list.</p>
+          <div class="tags"><span class="tag">video top compact OSD</span><span class="tag">schedule under player</span><span class="tag">channel chips guide</span><span class="tag">rounded tabs</span></div>
+          <div class="card-actions"><a class="btn" href="variant-e.html">Open E</a><a class="btn ghost" href="variant-e.html?screen=guide">Guide</a></div>
+        </div>
+      </article>
+    </main>
+
+    <footer>
+      Mockups only: every video surface, channel, program and setting is a placeholder; there is no playback and no backend call. All five variants share the same content and same four screens so differences are layout and color, not missing features. Query links such as <code>?screen=guide</code>, <code>?screen=channels</code> and <code>?screen=settings</code> are supported for quick review.
+    </footer>
+  </div>
+</body>
+</html>
