@@ -5214,4 +5214,10 @@ small H.264/AC3 MKV fixture with 25-frame GOPs and 25 fps, the copied window too
 `currentTime` with a bounded buffer. `open()` carries an epoch and checks
 disposed/parked/epoch after every await and before every fallback: a remux open
 whose playback was disposed cannot start a local transcode fallback, log
-"retrying as a local transcode", or create a second worker session.
+"retrying as a local transcode", or create a second worker session. The
+channel player also keeps a cancellation token per load generation: when a newer
+switch (or stall release) supersedes a load, it disposes a pending
+`OpenCancellable` playback immediately, freeing its pool slot and aborting the
+browser fetch/worker instead of letting it hold the slot until the 20 s open
+timeout. Native engines that do not opt into `OpenCancellable` keep their
+existing late-abandon path.

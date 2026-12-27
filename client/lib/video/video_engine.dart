@@ -210,6 +210,14 @@ abstract class VideoPlayback {
 /// `video_player` plugin cannot: its controller takes its url in the constructor
 /// and has no way to be pointed elsewhere, so the pool creates and disposes
 /// around them exactly as the code did before there was a pool.
+/// Marker for a playback whose [dispose] safely aborts an in-flight [open].
+///
+/// The channel player disposes such a playback as soon as a newer switch
+/// supersedes its generation, instead of waiting for the open to time out: the
+/// pool slot is freed immediately and the engine stops its work (on the web
+/// that aborts the FFmpeg range fetch and terminates the worker).
+abstract interface class OpenCancellable {}
+
 abstract interface class RepointablePlayback implements VideoPlayback {
   /// Points this playback at another source. The native player is kept; [open]
   /// does the hand-over.

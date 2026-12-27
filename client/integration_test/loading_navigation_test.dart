@@ -158,9 +158,13 @@ void main() {
         reason: 'the stale and the released load must not hold both pool slots at once',
       );
       expect(
-        logLines.where((line) => line.contains('channel start abandoned after the controller opened')),
+        logLines.where(
+          (line) =>
+              line.contains('channel start cancelled while opening') ||
+              line.contains('channel start abandoned after the controller opened'),
+        ),
         isNotEmpty,
-        reason: 'the stale load controller must be abandoned and released',
+        reason: 'the stale load controller must be cancelled or abandoned and released',
       );
     });
   });

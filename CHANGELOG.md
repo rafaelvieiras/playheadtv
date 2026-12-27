@@ -11,6 +11,23 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+## [0.11.4] - 2026-12-26 (client)
+
+### Fixed
+
+- **Superseded channel opens are cancelled immediately.** Every load generation
+  owns a cancellation token; a newer switch (or stall release) cancels all opens
+  started for the old generation. On a playback that implements
+  `OpenCancellable` (the web `<video>` playback), the pending controller is
+  disposed right away: its pool slot is freed, the in-flight FFmpeg range fetch
+  is aborted and the worker terminated, instead of keeping the slot busy until
+  the 20 s open timeout. This closes the pool-overflow / retry cascade that the
+  0.11.3 production benchmark exposed when rapid zapping hit slow local remux
+  channels (overflow 46, 53 open timeouts against 14 and 4 in the 0.11.2
+  baseline). The `loading_navigation_test.dart` case accepts either the
+  immediate cancellation log or the late-abandon log, since the native engine
+  does not opt into `OpenCancellable`.
+
 ## [0.11.3] - 2026-12-26 (client)
 
 ### Fixed

@@ -1,0 +1,827 @@
+{
+  "meta": {
+    "url": "https://tv.pot2.top",
+    "browser": "/usr/bin/google-chrome",
+    "blocks": 3,
+    "switchesPerBlock": 64,
+    "seed": 20261226,
+    "settleMs": 4000,
+    "channelSwitchDelayStored": "0",
+    "startedAt": "2026-12-27T00:14:34Z",
+    "baselineLogCount": 441,
+    "finishedAt": "2026-12-27T00:17:58Z"
+  },
+  "blocks": [
+    {
+      "counts": {
+        "switches_logged": 80,
+        "load_started": 49,
+        "channel_on_air": 33,
+        "deferred_switches": 31,
+        "load_stalled": 12,
+        "pool_overflow": 11,
+        "open_retry_warn": 2,
+        "video_open_timeout": 4,
+        "engine_did_not_open": 2,
+        "remux_failed": 0,
+        "bad_state_disposed": 0,
+        "retrying_as_local_transcode": 0,
+        "local_transcode_failed": 0,
+        "nothing_drawn": 1,
+        "no_picture": 0,
+        "ui_isolate_stopped": 0,
+        "media_clock_off": 2,
+        "config_timeout": 7,
+        "warn_lines": 35,
+        "error_lines": 2,
+        "mixed_content_ignored": 297,
+        "warn_lines_mixed_ignored": 35
+      },
+      "allGetFailures": 7,
+      "uiIsolateStoppedMs": {
+        "values": [],
+        "sum": 0,
+        "max": 0
+      },
+      "configOkMs": {
+        "n": 12,
+        "median": 513.0,
+        "p95": 1604.0,
+        "max": 1952.0
+      },
+      "configFailMs": {
+        "n": 7,
+        "median": 3000.0,
+        "max": 3018.0
+      },
+      "remuxOpenMs": {
+        "n": 2,
+        "median": 14431.0,
+        "p95": 17241.0,
+        "max": 17241.0
+      },
+      "transcodeOpenMs": {
+        "n": 3,
+        "median": 12114.0,
+        "p95": 14405.0,
+        "max": 14405.0
+      },
+      "firstWindowMs": {
+        "n": 5,
+        "median": 13875.0,
+        "p95": 16731.0,
+        "max": 16731.0
+      },
+      "airMs": {
+        "n": 33,
+        "median": 213.0,
+        "p95": 479.0,
+        "max": 523.0
+      },
+      "clockDriftMs": {
+        "n": 2,
+        "min": -97081.0,
+        "max": 111652.0
+      },
+      "controllerCreated": 14,
+      "controllerDisposed": 7,
+      "controllerLiveLatest": 8,
+      "topWarnSignatures": [
+        [
+          "[player] channel load stalled past <n>ms; releasing the deferred switch",
+          12
+        ],
+        [
+          "[pool] both players are busy, so <n>.<n>/Videos/<id>/stream gets one of its own (players=<n> busy=<n> created=<n> reused=<n> overflow=<n> di",
+          11
+        ],
+        [
+          "[net] GET /stream-preferences/config?scope_type,scope_id failed after <n>ms: TimeoutException after <n>:<n>:<n>: Future not completed",
+          7
+        ],
+        [
+          "[player] item <id> failed to open (attempt <n>), retrying: TimeoutException: video open timed out after <n>s",
+          2
+        ],
+        [
+          "[diag] media clock off the wall clock: drift=-<n>ms windows=<n> {\"playing\":true,\"buffering\":false,\"pos_ms\":<n>,\"dur_ms\":<n>,\"ahead_ms\":<n>,\"",
+          1
+        ],
+        [
+          "[diag] media clock off the wall clock: drift=<n>ms windows=<n> {\"playing\":true,\"buffering\":false,\"pos_ms\":<n>,\"dur_ms\":<n>,\"ahead_ms\":<n>,\"v",
+          1
+        ],
+        [
+          "[diag] nothing was drawn for <n>s while the stream plays: {\"playing\":true,\"buffering\":false,\"pos_ms\":<n>,\"dur_ms\":<n>,\"ahead_ms\":<n>,\"video_",
+          1
+        ]
+      ],
+      "block": 0,
+      "switchLatencyS": {
+        "n": 63,
+        "mean": 0.834,
+        "min": 0.622,
+        "max": 1.175
+      },
+      "postSnapshot": {
+        "label": "b0-post",
+        "t_ms": 76069.3,
+        "cdpJsheapUsedMb": 42.21,
+        "cdpJsheapTotalMb": 45.31,
+        "cdpNodes": 248,
+        "cdpListeners": 93,
+        "cdpDocuments": 1,
+        "cdpFrames": 1,
+        "perfHeapUsedMb": 45.7,
+        "perfHeapTotalMb": 47.98,
+        "videoCreated": 13,
+        "videoAdded": 34,
+        "videoRemoved": 33,
+        "videosConnected": 1,
+        "mappedVideos": 1
+      },
+      "settledSnapshot": {
+        "label": "b0-settled",
+        "t_ms": 80271.8,
+        "cdpJsheapUsedMb": 42.12,
+        "cdpJsheapTotalMb": 43.81,
+        "cdpNodes": 248,
+        "cdpListeners": 93,
+        "cdpDocuments": 1,
+        "cdpFrames": 1,
+        "perfHeapUsedMb": 45.61,
+        "perfHeapTotalMb": 47.29,
+        "videoCreated": 15,
+        "videoAdded": 34,
+        "videoRemoved": 33,
+        "videosConnected": 1,
+        "mappedVideos": 1
+      },
+      "sequenceHead": [
+        991,
+        990,
+        993,
+        992,
+        993,
+        990,
+        991,
+        990
+      ],
+      "sequenceDirectCount": 33,
+      "sequenceRemuxCount": 31
+    },
+    {
+      "counts": {
+        "switches_logged": 77,
+        "load_started": 46,
+        "channel_on_air": 33,
+        "deferred_switches": 31,
+        "load_stalled": 13,
+        "pool_overflow": 17,
+        "open_retry_warn": 10,
+        "video_open_timeout": 25,
+        "engine_did_not_open": 15,
+        "remux_failed": 0,
+        "bad_state_disposed": 0,
+        "retrying_as_local_transcode": 0,
+        "local_transcode_failed": 0,
+        "nothing_drawn": 1,
+        "no_picture": 0,
+        "ui_isolate_stopped": 0,
+        "media_clock_off": 3,
+        "config_timeout": 0,
+        "warn_lines": 44,
+        "error_lines": 15,
+        "mixed_content_ignored": 281,
+        "warn_lines_mixed_ignored": 44
+      },
+      "allGetFailures": 0,
+      "uiIsolateStoppedMs": {
+        "values": [],
+        "sum": 0,
+        "max": 0
+      },
+      "configOkMs": {
+        "n": 3,
+        "median": 140.0,
+        "p95": 167.0,
+        "max": 167.0
+      },
+      "configFailMs": {
+        "n": 0,
+        "median": null,
+        "max": null
+      },
+      "remuxOpenMs": {
+        "n": 3,
+        "median": 9383.0,
+        "p95": 18936.0,
+        "max": 18936.0
+      },
+      "transcodeOpenMs": {
+        "n": 2,
+        "median": 15817.0,
+        "p95": 18999.0,
+        "max": 18999.0
+      },
+      "firstWindowMs": {
+        "n": 5,
+        "median": 15451.0,
+        "p95": 18667.0,
+        "max": 18667.0
+      },
+      "airMs": {
+        "n": 33,
+        "median": 250.0,
+        "p95": 452.0,
+        "max": 623.0
+      },
+      "clockDriftMs": {
+        "n": 3,
+        "min": -30166.0,
+        "max": 77707.0
+      },
+      "controllerCreated": 24,
+      "controllerDisposed": 22,
+      "controllerLiveLatest": 10,
+      "topWarnSignatures": [
+        [
+          "[pool] both players are busy, so <n>.<n>/Videos/<id>/stream gets one of its own (players=<n> busy=<n> created=<n> reused=<n> overflow=<n> di",
+          17
+        ],
+        [
+          "[player] channel load stalled past <n>ms; releasing the deferred switch",
+          13
+        ],
+        [
+          "[player] item <id> failed to open (attempt <n>), retrying: TimeoutException: video open timed out after <n>s",
+          10
+        ],
+        [
+          "[diag] media clock off the wall clock: drift=-<n>ms windows=<n> {\"playing\":true,\"buffering\":false,\"pos_ms\":<n>,\"dur_ms\":<n>,\"ahead_ms\":<n>,\"",
+          2
+        ],
+        [
+          "[diag] media clock off the wall clock: drift=<n>ms windows=<n> {\"playing\":true,\"buffering\":false,\"pos_ms\":<n>,\"dur_ms\":<n>,\"ahead_ms\":<n>,\"v",
+          1
+        ],
+        [
+          "[diag] nothing was drawn for <n>s while the stream plays: {\"playing\":true,\"buffering\":false,\"pos_ms\":<n>,\"dur_ms\":<n>,\"ahead_ms\":<n>,\"video_",
+          1
+        ]
+      ],
+      "block": 1,
+      "switchLatencyS": {
+        "n": 63,
+        "mean": 0.841,
+        "min": 0.649,
+        "max": 1.078
+      },
+      "postSnapshot": {
+        "label": "b1-post",
+        "t_ms": 137920.6,
+        "cdpJsheapUsedMb": 43.0,
+        "cdpJsheapTotalMb": 45.56,
+        "cdpNodes": 254,
+        "cdpListeners": 114,
+        "cdpDocuments": 1,
+        "cdpFrames": 1,
+        "perfHeapUsedMb": 46.5,
+        "perfHeapTotalMb": 48.32,
+        "videoCreated": 37,
+        "videoAdded": 67,
+        "videoRemoved": 66,
+        "videosConnected": 1,
+        "mappedVideos": 1
+      },
+      "settledSnapshot": {
+        "label": "b1-settled",
+        "t_ms": 142168.6,
+        "cdpJsheapUsedMb": 43.01,
+        "cdpJsheapTotalMb": 44.56,
+        "cdpNodes": 254,
+        "cdpListeners": 119,
+        "cdpDocuments": 1,
+        "cdpFrames": 1,
+        "perfHeapUsedMb": 46.5,
+        "perfHeapTotalMb": 47.71,
+        "videoCreated": 39,
+        "videoAdded": 67,
+        "videoRemoved": 66,
+        "videosConnected": 1,
+        "mappedVideos": 1
+      },
+      "sequenceHead": [
+        993,
+        991,
+        990,
+        992,
+        990,
+        992,
+        991,
+        992
+      ],
+      "sequenceDirectCount": 33,
+      "sequenceRemuxCount": 31
+    },
+    {
+      "counts": {
+        "switches_logged": 76,
+        "load_started": 45,
+        "channel_on_air": 32,
+        "deferred_switches": 31,
+        "load_stalled": 13,
+        "pool_overflow": 18,
+        "open_retry_warn": 8,
+        "video_open_timeout": 24,
+        "engine_did_not_open": 16,
+        "remux_failed": 0,
+        "bad_state_disposed": 0,
+        "retrying_as_local_transcode": 0,
+        "local_transcode_failed": 0,
+        "nothing_drawn": 1,
+        "no_picture": 0,
+        "ui_isolate_stopped": 0,
+        "media_clock_off": 2,
+        "config_timeout": 0,
+        "warn_lines": 42,
+        "error_lines": 16,
+        "mixed_content_ignored": 269,
+        "warn_lines_mixed_ignored": 42
+      },
+      "allGetFailures": 0,
+      "uiIsolateStoppedMs": {
+        "values": [],
+        "sum": 0,
+        "max": 0
+      },
+      "configOkMs": {
+        "n": 0,
+        "median": null,
+        "p95": null,
+        "max": null
+      },
+      "configFailMs": {
+        "n": 0,
+        "median": null,
+        "max": null
+      },
+      "remuxOpenMs": {
+        "n": 3,
+        "median": 17399.0,
+        "p95": 19462.0,
+        "max": 19462.0
+      },
+      "transcodeOpenMs": {
+        "n": 3,
+        "median": 14066.0,
+        "p95": 19867.0,
+        "max": 19867.0
+      },
+      "firstWindowMs": {
+        "n": 6,
+        "median": 13687.0,
+        "p95": 19520.0,
+        "max": 19520.0
+      },
+      "airMs": {
+        "n": 32,
+        "median": 246.0,
+        "p95": 494.0,
+        "max": 692.0
+      },
+      "clockDriftMs": {
+        "n": 2,
+        "min": 206009.0,
+        "max": 206075.0
+      },
+      "controllerCreated": 22,
+      "controllerDisposed": 22,
+      "controllerLiveLatest": 10,
+      "topWarnSignatures": [
+        [
+          "[pool] both players are busy, so <n>.<n>/Videos/<id>/stream gets one of its own (players=<n> busy=<n> created=<n> reused=<n> overflow=<n> di",
+          18
+        ],
+        [
+          "[player] channel load stalled past <n>ms; releasing the deferred switch",
+          13
+        ],
+        [
+          "[player] item <id> failed to open (attempt <n>), retrying: TimeoutException: video open timed out after <n>s",
+          8
+        ],
+        [
+          "[diag] media clock off the wall clock: drift=<n>ms windows=<n> {\"playing\":true,\"buffering\":false,\"pos_ms\":<n>,\"dur_ms\":<n>,\"ahead_ms\":<n>,\"v",
+          2
+        ],
+        [
+          "[diag] nothing was drawn for <n>s while the stream plays: {\"playing\":true,\"buffering\":false,\"pos_ms\":<n>,\"dur_ms\":<n>,\"ahead_ms\":<n>,\"video_",
+          1
+        ]
+      ],
+      "block": 2,
+      "switchLatencyS": {
+        "n": 63,
+        "mean": 0.841,
+        "min": 0.611,
+        "max": 1.061
+      },
+      "postSnapshot": {
+        "label": "b2-post",
+        "t_ms": 199659.3,
+        "cdpJsheapUsedMb": 43.52,
+        "cdpJsheapTotalMb": 45.81,
+        "cdpNodes": 252,
+        "cdpListeners": 107,
+        "cdpDocuments": 1,
+        "cdpFrames": 1,
+        "perfHeapUsedMb": 47.02,
+        "perfHeapTotalMb": 49.02,
+        "videoCreated": 59,
+        "videoAdded": 99,
+        "videoRemoved": 98,
+        "videosConnected": 1,
+        "mappedVideos": 1
+      },
+      "settledSnapshot": {
+        "label": "b2-settled",
+        "t_ms": 203865.2,
+        "cdpJsheapUsedMb": 43.46,
+        "cdpJsheapTotalMb": 45.06,
+        "cdpNodes": 252,
+        "cdpListeners": 107,
+        "cdpDocuments": 1,
+        "cdpFrames": 1,
+        "perfHeapUsedMb": 46.96,
+        "perfHeapTotalMb": 48.39,
+        "videoCreated": 61,
+        "videoAdded": 99,
+        "videoRemoved": 98,
+        "videosConnected": 1,
+        "mappedVideos": 1
+      },
+      "sequenceHead": [
+        990,
+        992,
+        993,
+        991,
+        993,
+        990,
+        993,
+        991
+      ],
+      "sequenceDirectCount": 33,
+      "sequenceRemuxCount": 31
+    }
+  ],
+  "baseline": {
+    "label": "baseline",
+    "t_ms": 18831.8,
+    "cdpJsheapUsedMb": 37.53,
+    "cdpJsheapTotalMb": 40.31,
+    "cdpNodes": 234,
+    "cdpListeners": 46,
+    "cdpDocuments": 1,
+    "cdpFrames": 1,
+    "perfHeapUsedMb": 41,
+    "perfHeapTotalMb": 43.6,
+    "videoCreated": 1,
+    "videoAdded": 1,
+    "videoRemoved": 0,
+    "videosConnected": 1,
+    "mappedVideos": 1
+  },
+  "midCheckpoints": [
+    {
+      "label": "b0-mid16",
+      "t_ms": 33055.4,
+      "cdpJsheapUsedMb": 40.77,
+      "cdpJsheapTotalMb": 58.81,
+      "cdpNodes": 242,
+      "cdpListeners": 46,
+      "cdpDocuments": 1,
+      "cdpFrames": 1,
+      "perfHeapUsedMb": 44.54,
+      "perfHeapTotalMb": 62.33,
+      "videoCreated": 2,
+      "videoAdded": 17,
+      "videoRemoved": 16,
+      "videosConnected": 1,
+      "mappedVideos": 1
+    },
+    {
+      "label": "b0-mid32",
+      "t_ms": 46461.7,
+      "cdpJsheapUsedMb": 51.7,
+      "cdpJsheapTotalMb": 66.81,
+      "cdpNodes": 288,
+      "cdpListeners": 64,
+      "cdpDocuments": 1,
+      "cdpFrames": 1,
+      "perfHeapUsedMb": 55.29,
+      "perfHeapTotalMb": 70.4,
+      "videoCreated": 2,
+      "videoAdded": 33,
+      "videoRemoved": 32,
+      "videosConnected": 1,
+      "mappedVideos": 1
+    },
+    {
+      "label": "b0-mid48",
+      "t_ms": 59820.3,
+      "cdpJsheapUsedMb": 50.88,
+      "cdpJsheapTotalMb": 81.81,
+      "cdpNodes": 245,
+      "cdpListeners": 91,
+      "cdpDocuments": 1,
+      "cdpFrames": 1,
+      "perfHeapUsedMb": 71.91,
+      "perfHeapTotalMb": 102.85,
+      "videoCreated": 7,
+      "videoAdded": 33,
+      "videoRemoved": 33,
+      "videosConnected": 0,
+      "mappedVideos": 0
+    },
+    {
+      "label": "b0-mid64",
+      "t_ms": 72335.9,
+      "cdpJsheapUsedMb": 44.59,
+      "cdpJsheapTotalMb": 78.56,
+      "cdpNodes": 401,
+      "cdpListeners": 111,
+      "cdpDocuments": 1,
+      "cdpFrames": 1,
+      "perfHeapUsedMb": 48.49,
+      "perfHeapTotalMb": 82.46,
+      "videoCreated": 13,
+      "videoAdded": 34,
+      "videoRemoved": 33,
+      "videosConnected": 1,
+      "mappedVideos": 1
+    },
+    {
+      "label": "b1-mid16",
+      "t_ms": 94350.4,
+      "cdpJsheapUsedMb": 46.62,
+      "cdpJsheapTotalMb": 56.81,
+      "cdpNodes": 279,
+      "cdpListeners": 99,
+      "cdpDocuments": 1,
+      "cdpFrames": 1,
+      "perfHeapUsedMb": 50.14,
+      "perfHeapTotalMb": 60.33,
+      "videoCreated": 22,
+      "videoAdded": 50,
+      "videoRemoved": 49,
+      "videosConnected": 1,
+      "mappedVideos": 1
+    },
+    {
+      "label": "b1-mid32",
+      "t_ms": 107531.1,
+      "cdpJsheapUsedMb": 43.49,
+      "cdpJsheapTotalMb": 64.06,
+      "cdpNodes": 239,
+      "cdpListeners": 57,
+      "cdpDocuments": 1,
+      "cdpFrames": 1,
+      "perfHeapUsedMb": 46.98,
+      "perfHeapTotalMb": 67.3,
+      "videoCreated": 23,
+      "videoAdded": 66,
+      "videoRemoved": 65,
+      "videosConnected": 1,
+      "mappedVideos": 1
+    },
+    {
+      "label": "b1-mid48",
+      "t_ms": 121151.2,
+      "cdpJsheapUsedMb": 55.18,
+      "cdpJsheapTotalMb": 73.56,
+      "cdpNodes": 257,
+      "cdpListeners": 125,
+      "cdpDocuments": 1,
+      "cdpFrames": 1,
+      "perfHeapUsedMb": 74.25,
+      "perfHeapTotalMb": 92.64,
+      "videoCreated": 28,
+      "videoAdded": 66,
+      "videoRemoved": 66,
+      "videosConnected": 0,
+      "mappedVideos": 0
+    },
+    {
+      "label": "b1-mid64",
+      "t_ms": 134204.3,
+      "cdpJsheapUsedMb": 54.82,
+      "cdpJsheapTotalMb": 74.56,
+      "cdpNodes": 254,
+      "cdpListeners": 125,
+      "cdpDocuments": 1,
+      "cdpFrames": 1,
+      "perfHeapUsedMb": 58.68,
+      "perfHeapTotalMb": 78.34,
+      "videoCreated": 35,
+      "videoAdded": 67,
+      "videoRemoved": 66,
+      "videosConnected": 1,
+      "mappedVideos": 1
+    },
+    {
+      "label": "b2-mid16",
+      "t_ms": 156001.9,
+      "cdpJsheapUsedMb": 48.92,
+      "cdpJsheapTotalMb": 64.06,
+      "cdpNodes": 639,
+      "cdpListeners": 245,
+      "cdpDocuments": 1,
+      "cdpFrames": 1,
+      "perfHeapUsedMb": 56.6,
+      "perfHeapTotalMb": 71.74,
+      "videoCreated": 45,
+      "videoAdded": 82,
+      "videoRemoved": 81,
+      "videosConnected": 1,
+      "mappedVideos": 1
+    },
+    {
+      "label": "b2-mid32",
+      "t_ms": 169976.3,
+      "cdpJsheapUsedMb": 48.28,
+      "cdpJsheapTotalMb": 60.56,
+      "cdpNodes": 267,
+      "cdpListeners": 73,
+      "cdpDocuments": 1,
+      "cdpFrames": 1,
+      "perfHeapUsedMb": 72.18,
+      "perfHeapTotalMb": 84.46,
+      "videoCreated": 45,
+      "videoAdded": 98,
+      "videoRemoved": 97,
+      "videosConnected": 1,
+      "mappedVideos": 1
+    },
+    {
+      "label": "b2-mid48",
+      "t_ms": 183084.9,
+      "cdpJsheapUsedMb": 46.12,
+      "cdpJsheapTotalMb": 53.56,
+      "cdpNodes": 244,
+      "cdpListeners": 86,
+      "cdpDocuments": 1,
+      "cdpFrames": 1,
+      "perfHeapUsedMb": 51.65,
+      "perfHeapTotalMb": 59.09,
+      "videoCreated": 51,
+      "videoAdded": 98,
+      "videoRemoved": 98,
+      "videosConnected": 0,
+      "mappedVideos": 0
+    },
+    {
+      "label": "b2-mid64",
+      "t_ms": 195947.2,
+      "cdpJsheapUsedMb": 47.69,
+      "cdpJsheapTotalMb": 63.81,
+      "cdpNodes": 251,
+      "cdpListeners": 112,
+      "cdpDocuments": 1,
+      "cdpFrames": 1,
+      "perfHeapUsedMb": 59.75,
+      "perfHeapTotalMb": 75.87,
+      "videoCreated": 57,
+      "videoAdded": 98,
+      "videoRemoved": 98,
+      "videosConnected": 0,
+      "mappedVideos": 0
+    }
+  ],
+  "heapSamples": {
+    "n": 808,
+    "perfHeapUsedMaxMb": 159.08,
+    "perfHeapUsedLastMb": 46.95,
+    "maxVideosConnected": 1,
+    "lastSample": {
+      "t": 203023,
+      "used": 46.95,
+      "total": 48.39,
+      "videos": 1,
+      "created": 61,
+      "added": 99,
+      "removed": 98
+    }
+  },
+  "switchLatencyS": {
+    "n": 189,
+    "mean": 0.839,
+    "min": 0.611,
+    "max": 1.175
+  },
+  "total": {
+    "counts": {
+      "switches_logged": 233,
+      "load_started": 140,
+      "channel_on_air": 98,
+      "deferred_switches": 93,
+      "load_stalled": 38,
+      "pool_overflow": 46,
+      "open_retry_warn": 20,
+      "video_open_timeout": 53,
+      "engine_did_not_open": 33,
+      "remux_failed": 0,
+      "bad_state_disposed": 0,
+      "retrying_as_local_transcode": 0,
+      "local_transcode_failed": 0,
+      "nothing_drawn": 3,
+      "no_picture": 0,
+      "ui_isolate_stopped": 0,
+      "media_clock_off": 7,
+      "config_timeout": 7,
+      "warn_lines": 121,
+      "error_lines": 33,
+      "mixed_content_ignored": 847,
+      "warn_lines_mixed_ignored": 121
+    },
+    "allGetFailures": 7,
+    "uiIsolateStoppedMs": {
+      "values": [],
+      "sum": 0,
+      "max": 0
+    },
+    "configOkMs": {
+      "n": 15,
+      "median": 323.0,
+      "p95": 1604.0,
+      "max": 1952.0
+    },
+    "configFailMs": {
+      "n": 7,
+      "median": 3000.0,
+      "max": 3018.0
+    },
+    "remuxOpenMs": {
+      "n": 8,
+      "median": 17241.0,
+      "p95": 19462.0,
+      "max": 19462.0
+    },
+    "transcodeOpenMs": {
+      "n": 8,
+      "median": 14405.0,
+      "p95": 19867.0,
+      "max": 19867.0
+    },
+    "firstWindowMs": {
+      "n": 16,
+      "median": 13933.0,
+      "p95": 18928.0,
+      "max": 19520.0
+    },
+    "airMs": {
+      "n": 98,
+      "median": 242.0,
+      "p95": 494.0,
+      "max": 692.0
+    },
+    "clockDriftMs": {
+      "n": 7,
+      "min": -97081.0,
+      "max": 206075.0
+    },
+    "controllerCreated": 60,
+    "controllerDisposed": 51,
+    "controllerLiveLatest": 10,
+    "topWarnSignatures": [
+      [
+        "[pool] both players are busy, so <n>.<n>/Videos/<id>/stream gets one of its own (players=<n> busy=<n> created=<n> reused=<n> overflow=<n> di",
+        46
+      ],
+      [
+        "[player] channel load stalled past <n>ms; releasing the deferred switch",
+        38
+      ],
+      [
+        "[player] item <id> failed to open (attempt <n>), retrying: TimeoutException: video open timed out after <n>s",
+        20
+      ],
+      [
+        "[net] GET /stream-preferences/config?scope_type,scope_id failed after <n>ms: TimeoutException after <n>:<n>:<n>: Future not completed",
+        7
+      ],
+      [
+        "[diag] media clock off the wall clock: drift=<n>ms windows=<n> {\"playing\":true,\"buffering\":false,\"pos_ms\":<n>,\"dur_ms\":<n>,\"ahead_ms\":<n>,\"v",
+        4
+      ],
+      [
+        "[diag] media clock off the wall clock: drift=-<n>ms windows=<n> {\"playing\":true,\"buffering\":false,\"pos_ms\":<n>,\"dur_ms\":<n>,\"ahead_ms\":<n>,\"",
+        3
+      ],
+      [
+        "[diag] nothing was drawn for <n>s while the stream plays: {\"playing\":true,\"buffering\":false,\"pos_ms\":<n>,\"dur_ms\":<n>,\"ahead_ms\":<n>,\"video_",
+        3
+      ]
+    ]
+  }
+}
