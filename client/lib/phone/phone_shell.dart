@@ -40,6 +40,7 @@ class PhoneShellLayer extends StatelessWidget {
   final VoidCallback onToggleDimmer;
   final VoidCallback onOpenDimmerLevel;
   final void Function(int index) onTuneIndex;
+  final Future<void> Function()? onRefresh;
   final DateTime Function() now;
 
   const PhoneShellLayer({
@@ -57,6 +58,7 @@ class PhoneShellLayer extends StatelessWidget {
     required this.onToggleDimmer,
     required this.onOpenDimmerLevel,
     required this.onTuneIndex,
+    this.onRefresh,
     this.now = DateTime.now,
   });
 
@@ -113,9 +115,28 @@ class PhoneShellLayer extends StatelessWidget {
                   onSelectTab: onSelectTab,
                 ),
               };
+              final refresh = onRefresh;
               return Column(
                 children: [
-                  Expanded(child: body),
+                  Expanded(
+                    child: refresh == null
+                        ? body
+                        : RefreshIndicator(
+                            key: const Key('phone-refresh'),
+                            onRefresh: refresh,
+                            color: PhoneColors.accent,
+                            backgroundColor: PhoneColors.surface2,
+                            strokeWidth: 2.2,
+                            displacement: 26,
+                            // The phone tab bars are fixed: only the vertical
+                            // list directly under the shell scrolls, so pull
+                            // to refresh belongs to that list and never
+                            // reloads the page (which would cut playback).
+                            notificationPredicate: (notification) =>
+                                notification.depth == 0,
+                            child: body,
+                          ),
+                  ),
                   PhoneTabBar(
                     geometry: geometry,
                     active: active,
@@ -297,6 +318,7 @@ class _PhoneHomeTabState extends State<PhoneHomeTab> {
         Expanded(
           child: ListView(
             key: const Key('phone-home-scroll'),
+            physics: const AlwaysScrollableScrollPhysics(),
             padding: EdgeInsets.fromLTRB(
               geo.horizontalPadding,
               0,
@@ -729,6 +751,7 @@ class _PhoneGuideTabState extends State<PhoneGuideTab> {
         Expanded(
           child: ListView(
             key: const Key('phone-guide-list'),
+            physics: const AlwaysScrollableScrollPhysics(),
             padding: EdgeInsets.only(bottom: 16 * s),
             children: [
               SizedBox(height: 4 * s),
@@ -1006,6 +1029,7 @@ class _PhoneChannelsTabState extends State<PhoneChannelsTab> {
         Expanded(
           child: ListView(
             key: const Key('phone-channels-list'),
+            physics: const AlwaysScrollableScrollPhysics(),
             padding: EdgeInsets.fromLTRB(
               geo.horizontalPadding,
               4 * s,
@@ -1167,6 +1191,7 @@ class PhoneSettingsTab extends StatelessWidget {
         Expanded(
           child: ListView(
             key: const Key('phone-settings-list'),
+            physics: const AlwaysScrollableScrollPhysics(),
             padding: EdgeInsets.only(top: 4 * s, bottom: 16 * s),
             children: [
               _group(

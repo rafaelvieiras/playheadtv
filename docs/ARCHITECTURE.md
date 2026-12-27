@@ -4603,13 +4603,25 @@ phone mosaic list remains the native first-run screen. On the browser phone:
   subpage (Playback, Picture & overlays, Sound, System and the rest), which
   keeps every `settings-*` key and behavior from `SettingsRoot`. The bottom
   bar remains visible on the root.
+- **Pull to refresh.** The web shell keeps `overflow: hidden` and
+  `overscroll-behavior: none` on the document so the app fills the viewport and
+  no browser bounce appears; Flutter also consumes the touch gesture, so the
+  browser's own pull-to-refresh never fires. The phone tabs therefore expose an
+  in-app gesture: `PhoneShellLayer` wraps the tab body in a `RefreshIndicator`
+  (`Key('phone-refresh')`) and every tab's vertical list uses
+  `AlwaysScrollableScrollPhysics`. Releasing a downward pull on a list calls
+  `_refreshPhoneData` in `main.dart`, which runs `ScheduleSyncer.syncNow()` and
+  `OfflineRuntime.refreshAvailability()` and logs the outcome; the cache change
+  stream repaints the tabs, and the stream/video element is never reloaded or
+  remounted. `test/phone_web_shell_test.dart` drags the Guide list and asserts
+  the callback runs once.
 - **Tests.** `test/phone_web_layout_test.dart` pins the geometry and quality
   label; `test/phone_web_schedule_test.dart` pins the cache rows; and
   `test/phone_web_shell_test.dart` pins the shell tabs, agenda/strip order,
-  channel tuning callbacks, Timeline/action hooks, settings navigation, touch
-  targets and landscape/360 dp overflow. The preview used to review the variant
-  ran against the production backend through a same-origin local proxy;
-  production validation uses the normal web bundle probe.
+  channel tuning callbacks, Timeline/action hooks, settings navigation, pull to
+  refresh, touch targets and landscape/360 dp overflow. The preview used to
+  review the variant ran against the production backend through a same-origin
+  local proxy; production validation uses the normal web bundle probe.
 
 ## Guide performance and start-up
 
@@ -5210,7 +5222,13 @@ state, and labels the PIN, QR code, error live region and loading state; an
 early capture-phase key handler in `client/web/index.html` keeps Tab in visual
 order (`E-mail` -> `Password` -> `Connect`) and activates Flutter semantic
 buttons with Enter/Space, because Flutter web's own
-capture-phase Tab handler otherwise skips native HTML inputs. Chrome test:
+capture-phase Tab handler otherwise skips native HTML inputs. A second early
+script, `client/web/credentials_keyboard.js`, stops keydown/keyup propagation
+for fields inside `#playheadtv-sign-in` (except Tab and Enter): Flutter web's
+global keyboard binding otherwise dispatches Backspace, Delete and the arrow
+keys to the Flutter focus tree and calls `preventDefault()`, so the native
+password input accepted typing but could not erase or move the caret. Node
+test: `test/credentials_keyboard_test.cjs`; Chrome tests:
 `test/web_credentials_form_chrome_test.dart`.
 
 ## Status
@@ -5247,8 +5265,17 @@ is local-first:
 2. Local remux when the web probe offers it: the item's container is MKV and
    its video codec is browser-decodable H.264, so the client copies the video
    and converts only audio.
-3. Local FFmpeg WASM re-encode when the client has the fallback.
-4. Server transcode only if the client offered no local route, the source has
+3. Server transcode when the probe marked the offer
+   `preferServerTranscode` and the source allows it: HEVC/H.265 items whose
+   direct and remux routes are unavailable take this path before the full local
+   WASM re-encode, because decoding HEVC and encoding H.264 in WASM is far
+   slower than real time (channel 4 measured 13.5 s to the first frame and
+   repeated `readyState=2` stalls on a desktop in a phone viewport; the server
+   route reached `readyState=4` with ~25 s buffered).
+4. Local FFmpeg WASM re-encode when the client has the fallback and the offer
+   did not prefer the server.
+5. Server transcode as the ordinary fallback if the client offered no local
+   route (or the viewer turned the preferred server route off), the source has
    `transcode_fallback`, and either `transcode_user_choice` is off or the
    device's per-user `transcode_unsupported` setting is on. The source adapter
    (`JellyfinPlaybackResolver`) builds a DeviceProfile from the direct-play
@@ -5257,14 +5284,16 @@ is local-first:
    `StartTimeTicks`; it resolves the returned `TranscodingUrl`. A
    server-transcoded stream already begins at the requested position, so it
    travels as `startOffset` like a plugin remux.
-5. Otherwise the existing unplayable notice is shown. Admin UI exposes
+6. Otherwise the existing unplayable notice is shown. Admin UI exposes
    `transcode_fallback` and `transcode_user_choice` (the latter requires the
    former); Settings shows the device toggle only when a loaded source allows
-   it.
+   it. When the viewer turns that toggle off, an HEVC item still falls back to
+   the local WASM re-encode instead of becoming unplayable.
 
 `PlaybackCapability.offer` is the seam for the ladder: the native platform
 answers direct (or no local fallback), the web probe adds `localRemux` when the
-FFmpeg bridge is present. `ClientCapabilities` reports `local_transcode`,
+FFmpeg bridge is present and sets `preferServerTranscode` for HEVC/H.265 when
+direct and remux are unavailable. `ClientCapabilities` reports `local_transcode`,
 `local_remux`, and the runtime WebCodecs decode lists (`webcodecs_video_decode`,
 `webcodecs_audio_decode`); `PUT /client-capabilities` stores them on the device
 row without a migration (the JSON column is extended). `web/webcodecs/
@@ -5317,9 +5346,12 @@ Two transport paths exist:
   `/ffmpeg/*` and `/webcodecs/*`; secrets never enter the bundle (the core and
   probe are public).
 
-The FFmpeg worker re-encodes locally (no server cost); 1080p50 sources may be
-slower than real time in WASM. Audio is downmixed to 2 channels because MSE
-rejects multichannel AAC in this fragmented-MP4 pipeline.
+The FFmpeg worker re-encodes locally (no server cost); 1080p50 sources and
+HEVC decode + H.264 encode may be slower than real time in WASM. For HEVC in
+MKV the route planner therefore prefers the media-server transcode when the
+source allows it (see the route ladder above), keeping local WASM re-encode as
+the fallback when the viewer disabled server fallback. Audio is downmixed to 2
+channels because MSE rejects multichannel AAC in this fragmented-MP4 pipeline.
 
 ### Local MKV remux (phase 1)
 

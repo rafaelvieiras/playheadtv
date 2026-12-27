@@ -64,7 +64,7 @@ void main() {
     expect(offer.localTranscode, isTrue);
   });
 
-  test('a MKV with HEVC does not offer the copy remux', () async {
+  test('a MKV with HEVC prefers server transcode over the slow local re-encode', () async {
     final probe = probe_impl.createTestMediaProbe(ffmpegSupported: true)!;
     final offer = await probe.offer(
       codec: 'hevc',
@@ -77,6 +77,21 @@ void main() {
     expect(offer.direct, isFalse);
     expect(offer.localRemux, isFalse);
     expect(offer.localTranscode, isTrue);
+    expect(offer.preferServerTranscode, isTrue);
+  });
+
+  test('H.264 MKV keeps the local remux and does not prefer the server', () async {
+    final probe = probe_impl.createTestMediaProbe(ffmpegSupported: true)!;
+    final offer = await probe.offer(
+      codec: 'h264',
+      container: 'mkv',
+      audioCodec: 'aac',
+      audioChannels: 2,
+      width: 1280,
+      height: 720,
+    );
+    expect(offer.localRemux, isTrue);
+    expect(offer.preferServerTranscode, isFalse);
   });
 
   test('with no local FFmpeg the offer has no local route', () async {

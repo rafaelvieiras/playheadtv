@@ -1293,6 +1293,13 @@ behind ports (rationale: `ARCHITECTURE.md` "Client platform ports").
       native phone layouts unchanged. Tests: `phone_web_layout_test.dart`,
       `phone_web_schedule_test.dart`, `phone_web_shell_test.dart`;
       `ARCHITECTURE.md` "Phone-web layout (variant E)".
+- [x] Phone-web fixes from the mobile report (2026-12-27): native sign-in
+      inputs keep Backspace/arrow keys (`web/credentials_keyboard.js`,
+      Node test `credentials_keyboard_test.cjs`); pull-to-refresh on the tab
+      lists calls `syncNow` + availability without reloading the page
+      (`phone_web_shell_test.dart`); and HEVC/MKV prefers an allowed
+      media-server transcode over the slow local WASM re-encode
+      (`playback_plan_test.dart`, `web_media_capability_chrome_test.dart`).
 
 ## Codec support and transcode fallback (2026-12-25)
 
@@ -1318,6 +1325,11 @@ behind ports (rationale: `ARCHITECTURE.md` "Client platform ports").
       Matroska window, audio-only AAC conversion, MSE append with cue
       timestamp offset, fallback to full local transcode when MSE rejects the
       copied stream.
+- [x] Prefer an allowed media-server transcode over the local HEVC/H.265 WASM
+      re-encode (2026-12-27): `PlaybackOffer.preferServerTranscode` ranks the
+      server before `localTranscode` on MKV HEVC (channel 4), keeping local
+      transcode as the last resort when server fallback is off. Local remux is
+      still first for H.264.
 - [ ] WebCodecs playback route (phase 2): demux + VideoDecoder/AudioDecoder
       render path for codecs the browser exposes in WebCodecs (HEVC hardware
       platforms first).

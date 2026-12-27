@@ -59,6 +59,15 @@ class MediaCapabilityProbe implements PlaybackCapability {
 
   final Map<String, CodecSupport> _cache = <String, CodecSupport>{};
 
+  /// Encoders whose full local WASM re-encode cannot sustain real time on a
+  /// phone; the route planner prefers the media server when the source allows
+  /// it, and keeps [PlaybackOffer.localTranscode] as the last resort when the
+  /// viewer disabled server fallback.
+  static bool _prefersServerTranscodeFor(String? codec) {
+    final video = (codec ?? '').trim().toLowerCase();
+    return video == 'hevc' || video == 'h265' || video == 'hvc1' || video == 'hev1';
+  }
+
   @override
   Future<CodecSupport> check({
     String? codec,
@@ -124,10 +133,21 @@ class MediaCapabilityProbe implements PlaybackCapability {
             'local MKV remux will copy the H.264 video and convert audio',
       );
     }
+    final preferServer =
+        !direct && !remux && _prefersServerTranscodeFor(codec);
+    if (preferServer && canUseLocal) {
+      Log.info(
+        'codec',
+        'browser cannot play ${codec ?? 'this format'} in $container; '
+            'local H.265 re-encode is too slow, preferring the media server '
+            'when the source allows transcode',
+      );
+    }
     return PlaybackOffer(
       direct: direct,
       localRemux: remux,
       localTranscode: !direct && canUseLocal,
+      preferServerTranscode: preferServer,
     );
   }
 
