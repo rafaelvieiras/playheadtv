@@ -11,6 +11,42 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+## [0.11.9] - 2026-12-27 (client)
+
+### Fixed
+
+- **Web sign-in fields accept Backspace and caret/arrow keys again.** Flutter
+  web's capture-phase keyboard handler prevented the default action of keys it
+  dispatches to the Flutter focus tree (Backspace, Delete, arrows, Home/End)
+  even while focus was inside the real HTML e-mail/password inputs of
+  `WebCredentialsForm`, so typing worked but erasing did not. The new
+  `web/credentials_keyboard.js`, loaded before Flutter in `web/index.html`,
+  stops keydown/keyup propagation for fields inside `#playheadtv-sign-in` while
+  leaving Tab and Enter on their existing paths. Node regression:
+  `test/credentials_keyboard_test.cjs`.
+- **Phone-web pull-to-refresh now refreshes the guide.** The web shell disables
+  browser overscroll (`overflow: hidden; overscroll-behavior: none`) and
+  Flutter consumes touch gestures, so Chrome's native pull-to-refresh never
+  fired; the earlier silence was intentional shell CSS, not a browser glitch.
+  `PhoneShellLayer` now wraps the tab content in a `RefreshIndicator`
+  (`phone-refresh`) with always-scrollable lists, and `_refreshPhoneData` runs
+  `ScheduleSyncer.syncNow` plus `refreshAvailability` without reloading the
+  page or interrupting the stream. Covered by `phone_web_shell_test.dart`.
+- **HEVC/MKV channels no longer stall in the local FFmpeg WASM re-encode; an
+  allowed media-server transcode is preferred.** Channel 4 (`Sai de Baixo`,
+  1280x720 HEVC/AAC MKV) was routed to `localTranscode`, which decodes HEVC and
+  re-encodes H.264 in single-threaded WASM. On the desktop in a mobile viewport
+  the first frame took 13.5 s, only 3-5 s stayed buffered, and playback hit
+  `readyState=2` stalls at 22 s and 24 s; a phone is slower still and showed the
+  repeated load/freeze/black/frames pattern. `PlaybackOffer.preferServerTranscode`
+  is now set for HEVC/H.265 when no direct or remux route exists, and
+  `decidePlaybackRoute` picks an allowed server transcode before that local
+  re-encode. H.264 MKV local remux stays first, and the local transcode stays as
+  last resort when the viewer disables server fallback. On the same item the
+  server route reached the first frame 9.3 s after the probe started, stayed at
+  `readyState=4` with ~25 s buffered and advanced 320 ms/s (3 dropped frames).
+  Tests: `playback_plan_test.dart`, `web_media_capability_chrome_test.dart`.
+
 ## [0.11.8] - 2026-12-27 (client)
 
 ### Changed

@@ -68,6 +68,7 @@ class _Harness {
   int audio = 0;
   int dimmer = 0;
   int dimmerLevel = 0;
+  int refreshCalls = 0;
   final channels = <PlayheadChannel>[
     PlayheadChannel(id: 'c1', number: 304, name: 'Films'),
     PlayheadChannel(id: 'c2', number: 4, name: 'News'),
@@ -102,6 +103,7 @@ class _Harness {
         onToggleDimmer: () => dimmer++,
         onOpenDimmerLevel: () => dimmerLevel++,
         onTuneIndex: tuned.add,
+        onRefresh: () async => refreshCalls++,
         now: () => _now,
       ),
     );
@@ -267,6 +269,21 @@ void main() {
     h.tab.value = 3;
     await tester.pump();
     expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('pull to refresh asks the shell to refresh the guide without reloading', (tester) async {
+    final h = _Harness();
+    addTearDown(h.dispose);
+    await _pump(tester, h);
+    h.tab.value = 1;
+    await tester.pump();
+    expect(find.byKey(const Key('phone-refresh')), findsOneWidget);
+    await tester.fling(find.byKey(const Key('phone-guide-list')), const Offset(0, 360), 1200);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump(const Duration(seconds: 1));
+    expect(h.refreshCalls, 1, reason: 'the pull gesture must run the refresh callback once');
     await tester.pumpWidget(const SizedBox());
   });
 

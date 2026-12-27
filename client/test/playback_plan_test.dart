@@ -33,7 +33,7 @@ void main() {
     );
   });
 
-  test('local transcode still beats an allowed server transcode', () {
+  test('local transcode still beats an allowed server transcode by default', () {
     expect(
       decidePlaybackRoute(
         offer: const PlaybackOffer(
@@ -43,6 +43,50 @@ void main() {
         serverTranscodeAllowed: true,
       ),
       PlaybackRoute.localTranscode,
+    );
+  });
+
+  test('an expensive local re-encode yields to the media server when allowed', () {
+    expect(
+      decidePlaybackRoute(
+        offer: const PlaybackOffer(
+          direct: false,
+          localTranscode: true,
+          preferServerTranscode: true,
+        ),
+        serverTranscodeAllowed: true,
+      ),
+      PlaybackRoute.serverTranscode,
+      reason: 'HEVC local WASM re-encode cannot keep up on a phone',
+    );
+  });
+
+  test('the expensive local re-encode stays as last resort when server is off', () {
+    expect(
+      decidePlaybackRoute(
+        offer: const PlaybackOffer(
+          direct: false,
+          localTranscode: true,
+          preferServerTranscode: true,
+        ),
+        serverTranscodeAllowed: false,
+      ),
+      PlaybackRoute.localTranscode,
+    );
+  });
+
+  test('a cheap local remux still beats the server even for HEVC', () {
+    expect(
+      decidePlaybackRoute(
+        offer: const PlaybackOffer(
+          direct: false,
+          localRemux: true,
+          localTranscode: true,
+          preferServerTranscode: true,
+        ),
+        serverTranscodeAllowed: true,
+      ),
+      PlaybackRoute.localRemux,
     );
   });
 

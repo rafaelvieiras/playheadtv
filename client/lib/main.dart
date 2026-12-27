@@ -5438,6 +5438,26 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
 
   /// Switches the phone-web tab. Leaving TV quiets the picture overlay and the
   /// channel-change banner; the stream keeps playing.
+  /// Pull-to-refresh in the phone-web shell: asks the backend for a fresh guide
+  /// and availability snapshot without reloading the page or interrupting the
+  /// stream. The cache's change stream repaints the tabs that use it.
+  Future<void> _refreshPhoneData() async {
+    if (!_runtimeReady) return;
+    try {
+      final outcome = await _runtime.syncer.syncNow();
+      await _runtime.refreshAvailability();
+      if (outcome == SyncOutcome.offline ||
+          outcome == SyncOutcome.authRejected ||
+          outcome == SyncOutcome.failed) {
+        Log.warn('phone', 'pull to refresh did not update the guide: $outcome');
+        return;
+      }
+      Log.info('phone', 'pull to refresh refreshed the guide: $outcome');
+    } catch (e) {
+      Log.warn('phone', 'pull to refresh failed: $e');
+    }
+  }
+
   void _setPhoneTab(int index) {
     if (_phoneTab.value == index) return;
     _phoneTab.value = index;
@@ -6107,6 +6127,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
                   onToggleDimmer: _toggleDimmer,
                   onOpenDimmerLevel: () => unawaited(_openDimmerLevel()),
                   onTuneIndex: _tuneFromPhoneList,
+                  onRefresh: _refreshPhoneData,
                 ),
               ),
             // Video: ALWAYS the first child of the Stack, never removed/reordered
