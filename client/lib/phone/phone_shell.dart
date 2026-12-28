@@ -20,12 +20,14 @@ import '../pages/settings_sound_page.dart';
 import '../pages/settings_system_page.dart';
 import '../pages/setup_page.dart';
 import '../playhead_api.dart';
+import '../services/timeshift.dart';
 import '../ui/phone_layout.dart';
 import '../ui/phone_theme.dart';
 import '../version.dart';
 import '../widgets/app_icons.dart';
 import 'phone_components.dart';
 import 'phone_schedule.dart';
+import 'phone_transport.dart';
 
 class PhoneShellLayer extends StatelessWidget {
   final PhoneGeometry geometry;
@@ -44,6 +46,13 @@ class PhoneShellLayer extends StatelessWidget {
   final Future<void> Function()? onRefresh;
   /// Web only: opens the native app on the current channel; null hides the CTA.
   final VoidCallback? onOpenApp;
+  final ValueListenable<TimeshiftState> timeshift;
+  final VoidCallback onPreviousProgram;
+  final VoidCallback onRewind;
+  final VoidCallback onTogglePlayPause;
+  final VoidCallback onFastForward;
+  final VoidCallback onNextProgram;
+  final VoidCallback onGoLive;
   final DateTime Function() now;
 
   const PhoneShellLayer({
@@ -63,6 +72,13 @@ class PhoneShellLayer extends StatelessWidget {
     required this.onTuneIndex,
     this.onRefresh,
     this.onOpenApp,
+    required this.timeshift,
+    required this.onPreviousProgram,
+    required this.onRewind,
+    required this.onTogglePlayPause,
+    required this.onFastForward,
+    required this.onNextProgram,
+    required this.onGoLive,
     this.now = DateTime.now,
   });
 
@@ -94,6 +110,13 @@ class PhoneShellLayer extends StatelessWidget {
                   onOpenDimmerLevel: onOpenDimmerLevel,
                   onTuneIndex: onTuneIndex,
                   onOpenApp: onOpenApp,
+                  timeshift: timeshift,
+                  onPreviousProgram: onPreviousProgram,
+                  onRewind: onRewind,
+                  onTogglePlayPause: onTogglePlayPause,
+                  onFastForward: onFastForward,
+                  onNextProgram: onNextProgram,
+                  onGoLive: onGoLive,
                   now: now,
                 ),
                 1 => PhoneGuideTab(
@@ -174,6 +197,13 @@ class PhoneHomeTab extends StatefulWidget {
   final VoidCallback onOpenDimmerLevel;
   final void Function(int index) onTuneIndex;
   final VoidCallback? onOpenApp;
+  final ValueListenable<TimeshiftState> timeshift;
+  final VoidCallback onPreviousProgram;
+  final VoidCallback onRewind;
+  final VoidCallback onTogglePlayPause;
+  final VoidCallback onFastForward;
+  final VoidCallback onNextProgram;
+  final VoidCallback onGoLive;
   final DateTime Function() now;
 
   const PhoneHomeTab({
@@ -190,6 +220,13 @@ class PhoneHomeTab extends StatefulWidget {
     required this.onOpenDimmerLevel,
     required this.onTuneIndex,
     this.onOpenApp,
+    required this.timeshift,
+    required this.onPreviousProgram,
+    required this.onRewind,
+    required this.onTogglePlayPause,
+    required this.onFastForward,
+    required this.onNextProgram,
+    required this.onGoLive,
     this.now = DateTime.now,
   });
 
@@ -270,6 +307,23 @@ class _PhoneHomeTabState extends State<PhoneHomeTab> {
           onSettings: () => widget.onSelectTab(3),
         ),
         SizedBox(height: geo.homeVideoPlaceholderHeight),
+        SizedBox(height: geo.transportGap),
+        Padding(
+          padding: EdgeInsets.symmetric(horizontal: geo.horizontalPadding),
+          child: SizedBox(
+            height: geo.transportHeight,
+            child: PhoneTransportBar(
+              timeshift: widget.timeshift,
+              onPreviousProgram: widget.onPreviousProgram,
+              onRewind: widget.onRewind,
+              onTogglePlayPause: widget.onTogglePlayPause,
+              onFastForward: widget.onFastForward,
+              onNextProgram: widget.onNextProgram,
+              onGoLive: widget.onGoLive,
+            ),
+          ),
+        ),
+        SizedBox(height: geo.transportGap),
         SizedBox(
           height: math.max(48, 48 * s),
           child: SingleChildScrollView(

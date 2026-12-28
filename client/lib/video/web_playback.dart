@@ -16,6 +16,7 @@ import 'package:flutter/widgets.dart';
 import 'package:web/web.dart' as web;
 
 import '../log/log.dart';
+import 'picture_in_picture_policy.dart';
 import 'playback_capability.dart';
 import 'playback_plan.dart';
 import 'video_engine.dart';
@@ -184,6 +185,11 @@ class WebVideoPlayback implements RepointablePlayback, OpenCancellable, PictureI
   StreamSubscription<web.Event>? _pipLeaveWatch;
   bool _pictureInPictureAllowed = true;
   bool _pictureInPictureActive = false;
+  bool _pipEnteredHidden = false;
+  bool _pipExitByApp = false;
+  Timer? _pipLeavePauseTimer;
+  Timer? _pipExitGuardTimer;
+  VoidCallback? _onPictureInPictureClosed;
 
   bool _ready = false;
   bool _parked = false;
@@ -240,16 +246,87 @@ class WebVideoPlayback implements RepointablePlayback, OpenCancellable, PictureI
         .forTarget(_element)
         .listen((_) {
           _pictureInPictureActive = true;
+          _pipEnteredHidden = !_pageVisible();
           Log.debug('web', 'entered picture-in-picture');
         });
     _pipLeaveWatch = web.EventStreamProvider<web.Event>('leavepictureinpicture')
         .forTarget(_element)
-        .listen((_) {
-          _pictureInPictureActive = false;
-          Log.debug('web', 'left picture-in-picture');
-        });
+        .listen((_) => _onPictureInPictureLeave());
     _installMediaSessionPipHandler();
     _applyPictureInPicturePolicy();
+  }
+
+  bool _pageVisible() {
+    try {
+      return web.document.visibilityState == 'visible';
+    } catch (_) {
+      return true;
+    }
+  }
+
+  bool _pageHidden() {
+    try {
+      return web.document.hidden;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  void _onPictureInPictureLeave() {
+    _pictureInPictureActive = false;
+    _pipLeavePauseTimer?.cancel();
+    _pipLeavePauseTimer = null;
+    _pipExitGuardTimer?.cancel();
+    _pipExitGuardTimer = null;
+    final requestedByApp = _pipExitByApp;
+    _pipExitByApp = false;
+    final enteredHidden = _pipEnteredHidden;
+    _pipEnteredHidden = false;
+    if (enteredHidden && _pageHidden() == false) {
+      Log.debug('web', 'left picture-in-picture (back to tab)');
+      return;
+    }
+    if (shouldPauseOnPictureInPictureLeave(
+      requestedByApp: requestedByApp,
+      enteredWhileHidden: enteredHidden,
+      pageVisible: _pageVisible(),
+    )) {
+      if (enteredHidden && !_pageVisible()) {
+        // The back-to-tab button focuses the page around the leave event.
+        // Wait one short moment before treating a hidden page as a close.
+        _pipLeavePauseTimer = Timer(const Duration(milliseconds: 250), () {
+          _pipLeavePauseTimer = null;
+          if (_disposed || !_wantPlay) return;
+          if (shouldPauseOnPictureInPictureLeave(
+            requestedByApp: false,
+            enteredWhileHidden: true,
+            pageVisible: _pageVisible(),
+          )) {
+            _dispatchPictureInPictureClosed();
+          }
+        });
+        Log.debug('web', 'left picture-in-picture (waiting to confirm close)');
+        return;
+      }
+      _dispatchPictureInPictureClosed();
+      return;
+    }
+    Log.debug('web', 'left picture-in-picture (back to tab)');
+  }
+
+  void _dispatchPictureInPictureClosed() {
+    if (_disposed) return;
+    Log.info('web', 'picture-in-picture closed; pausing playback');
+    final callback = _onPictureInPictureClosed;
+    if (callback != null) {
+      try {
+        callback();
+      } catch (e) {
+        Log.debug('web', 'picture-in-picture closed callback failed: $e');
+      }
+    } else if (_wantPlay) {
+      unawaited(pause());
+    }
   }
 
   void _applyPictureInPicturePolicy() {
@@ -302,12 +379,20 @@ class WebVideoPlayback implements RepointablePlayback, OpenCancellable, PictureI
 
   Future<void> _exitPictureInPicture({required String reason}) async {
     if (!_pictureInPictureActive) return;
+    _pipLeavePauseTimer?.cancel();
+    _pipLeavePauseTimer = null;
+    _pipExitByApp = true;
+    _pipExitGuardTimer?.cancel();
+    _pipExitGuardTimer = Timer(const Duration(seconds: 1), () {
+      _pipExitByApp = false;
+    });
     try {
       await web.document.exitPictureInPicture().toDart;
       _pictureInPictureActive = false;
       Log.debug('web', 'left picture-in-picture ($reason)');
     } catch (e) {
       _pictureInPictureActive = false;
+      _pipExitByApp = false;
       Log.debug('web', 'could not leave picture-in-picture ($reason): $e');
     }
   }
@@ -326,6 +411,11 @@ class WebVideoPlayback implements RepointablePlayback, OpenCancellable, PictureI
     _pictureInPictureAllowed = enabled;
     if (!enabled) _pipCandidates.remove(this);
     _applyPictureInPicturePolicy();
+  }
+
+  @override
+  void setOnPictureInPictureClosed(VoidCallback? callback) {
+    _onPictureInPictureClosed = callback;
   }
 
   void _onError(web.Event _) => _recordError();
@@ -1457,6 +1547,10 @@ class WebVideoPlayback implements RepointablePlayback, OpenCancellable, PictureI
     _wantPlay = false;
     _pipCandidates.remove(this);
     _epoch++;
+    _pipLeavePauseTimer?.cancel();
+    _pipLeavePauseTimer = null;
+    _pipExitGuardTimer?.cancel();
+    _pipExitGuardTimer = null;
     _viewElements.remove(_elementId);
     _liveElements--;
     _stopPlaybackWatch();

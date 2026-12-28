@@ -30,6 +30,10 @@ class PhoneGeometry {
   final Rect videoRect;
   final double videoRadius;
 
+  /// Gap and height of the phone transport bar under the picture.
+  final double transportGap;
+  final double transportHeight;
+
   /// Top of the action row, in Stack coordinates.
   final double actionsTop;
 
@@ -45,6 +49,8 @@ class PhoneGeometry {
     required this.bottomInset,
     required this.videoRect,
     required this.videoRadius,
+    required this.transportGap,
+    required this.transportHeight,
     required this.actionsTop,
   });
 
@@ -65,12 +71,15 @@ class PhoneGeometry {
     // or less: cap the width by the height left after the bars and the action
     // row, so the agenda keeps a scrollable strip instead of overflowing.
     final actionsMin = math.max(48.0, 48.0 * scale);
-    final verticalChrome = topBarH + tabH + actionsMin + 30 * scale;
+    final transportH = math.max(48.0, 48.0 * scale);
+    final transportGap = 8.0 * scale;
+    final verticalChrome =
+        topBarH + tabH + actionsMin + transportH + transportGap * 2 + 24 * scale;
     final availableForVideo = math.max(80.0, contentHeight - verticalChrome);
     final widthFromHeight = availableForVideo * 16 / 9 + padH * 2;
     final contentW = math.min(
       math.min(safeW, maxContentWidth),
-      math.max(280.0, widthFromHeight),
+      math.max(260.0, widthFromHeight),
     );
     final contentLeft = safe.left + (safeW - contentW) / 2;
     final videoW = math.max(0.0, contentW - padH * 2);
@@ -94,12 +103,14 @@ class PhoneGeometry {
       bottomInset: bottom,
       videoRect: videoRect,
       videoRadius: 14 * scale,
-      actionsTop: videoRect.bottom + 10 * scale,
+      transportGap: transportGap,
+      transportHeight: transportH,
+      actionsTop: videoRect.bottom + transportGap * 2 + transportH,
     );
   }
 
-  /// Height the home tab must leave blank between the top bar and the action
-  /// row so the video layer can sit in it.
+  /// Height the home tab leaves blank between the top bar and the transport
+  /// bar so the video layer can sit in it (video top gap plus picture).
   double get homeVideoPlaceholderHeight =>
-      math.max(0.0, actionsTop - (contentTop + topBarHeight));
+      math.max(0.0, videoRect.bottom - (contentTop + topBarHeight));
 }

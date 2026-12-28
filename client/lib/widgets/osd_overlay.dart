@@ -28,6 +28,7 @@ import '../cache/offline_runtime.dart';
 import '../dimmer.dart';
 import '../log/diag.dart';
 import '../osd_subject.dart';
+import '../services/timeshift.dart';
 import '../ui/form_factor.dart';
 import '../ui/osd_metrics.dart';
 import '../ui/ui_scale.dart';
@@ -56,6 +57,14 @@ const _dimmer = 'dimmer';
 const _debugLog = 'debug-log';
 const _dimmerLevel = 'dimmer-level';
 const _channelPrefix = 'channel:';
+// Transport controls (issue #18): play/pause, previous/next program, rewind
+// and fast-forward, plus the Back to Live escape hatch while off-live.
+const _playPause = 'play-pause';
+const _previousProgram = 'previous-program';
+const _nextProgram = 'next-program';
+const _rewind = 'rewind';
+const _fastForward = 'fast-forward';
+const _goLive = 'go-live';
 
 class ChannelOsd extends StatefulWidget {
   final int channelNumber;
@@ -84,6 +93,14 @@ class ChannelOsd extends StatefulWidget {
   final DateTime? Function()? playhead;
   final VideoPlayback? controller;
   final ValueListenable<bool> focusMode;
+  /// Null keeps the transport row in its old dimmed, unwired test state.
+  final ValueListenable<TimeshiftState>? timeshift;
+  final VoidCallback? onTogglePlayPause;
+  final VoidCallback? onRewind;
+  final VoidCallback? onFastForward;
+  final VoidCallback? onPreviousProgram;
+  final VoidCallback? onNextProgram;
+  final VoidCallback? onGoLive;
   final VoidCallback onOpenSubtitles;
   final VoidCallback onOpenAudio;
   final VoidCallback onToggleDimmer;
@@ -122,6 +139,13 @@ class ChannelOsd extends StatefulWidget {
     this.positionOffset,
     required this.controller,
     required this.focusMode,
+    this.timeshift,
+    this.onTogglePlayPause,
+    this.onRewind,
+    this.onFastForward,
+    this.onPreviousProgram,
+    this.onNextProgram,
+    this.onGoLive,
     required this.onOpenSubtitles,
     required this.onOpenAudio,
     required this.onToggleDimmer,
@@ -181,12 +205,17 @@ class ChannelOsdState extends State<ChannelOsd> {
       setState(() {});
     });
     widget.focusMode.addListener(_onFocusModeChanged);
+    widget.timeshift?.addListener(_onTimeshiftChanged);
     Dimmer.active.addListener(_onDimmerChanged);
     Dimmer.level.addListener(_onDimmerChanged);
   }
 
   // Repaints the dimmer button/chip. Only this widget rebuilds, never the page.
   void _onDimmerChanged() {
+    if (mounted) setState(() {});
+  }
+
+  void _onTimeshiftChanged() {
     if (mounted) setState(() {});
   }
 
@@ -197,11 +226,16 @@ class ChannelOsdState extends State<ChannelOsd> {
       oldWidget.focusMode.removeListener(_onFocusModeChanged);
       widget.focusMode.addListener(_onFocusModeChanged);
     }
+    if (oldWidget.timeshift != widget.timeshift) {
+      oldWidget.timeshift?.removeListener(_onTimeshiftChanged);
+      widget.timeshift?.addListener(_onTimeshiftChanged);
+    }
   }
 
   @override
   void dispose() {
     widget.focusMode.removeListener(_onFocusModeChanged);
+    widget.timeshift?.removeListener(_onTimeshiftChanged);
     Dimmer.active.removeListener(_onDimmerChanged);
     Dimmer.level.removeListener(_onDimmerChanged);
     _tickTimer?.cancel();
@@ -214,13 +248,30 @@ class ChannelOsdState extends State<ChannelOsd> {
     setState(() => _focused = widget.focusMode.value ? _rows().firstOrNull?.firstOrNull : null);
   }
 
-  // Focusable rows, top to bottom: [CC, audio] then the recent channels. CC
-  // needs a real subtitle track and audio needs a real choice (>1 track).
+  bool get _offLive => widget.timeshift?.value.isOffLive ?? false;
+
+  List<String> _transportItems() {
+    if (!_m.transportRow) return const [];
+    return [
+      if (widget.onTogglePlayPause != null) _playPause,
+      if (widget.onPreviousProgram != null) _previousProgram,
+      if (widget.onRewind != null) _rewind,
+      if (widget.onFastForward != null) _fastForward,
+      if (widget.onNextProgram != null) _nextProgram,
+      if (_offLive && widget.onGoLive != null) _goLive,
+    ];
+  }
+
+  // Focusable rows, top to bottom: transport (when wired), [CC, audio], then
+  // the recent channels. CC needs a real subtitle track and audio needs a
+  // real choice (>1 track).
   List<List<String>> _rows() {
     final tracks = widget.controller?.tracks ?? MediaTracks.none;
     final hasSubtitles = tracks.subtitle.isNotEmpty;
     final hasAudioChoice = tracks.audio.length > 1;
+    final transport = _transportItems();
     return [
+      if (transport.isNotEmpty) transport,
       [
         if (hasSubtitles) _captions,
         if (hasAudioChoice) _audio,
@@ -256,7 +307,19 @@ class ChannelOsdState extends State<ChannelOsd> {
   /// Relayed by the parent on Select while in focus mode.
   void activateFocused() {
     final focused = _focused;
-    if (focused == _dimmer) {
+    if (focused == _playPause) {
+      widget.onTogglePlayPause?.call();
+    } else if (focused == _previousProgram) {
+      widget.onPreviousProgram?.call();
+    } else if (focused == _rewind) {
+      widget.onRewind?.call();
+    } else if (focused == _fastForward) {
+      widget.onFastForward?.call();
+    } else if (focused == _nextProgram) {
+      widget.onNextProgram?.call();
+    } else if (focused == _goLive) {
+      widget.onGoLive?.call();
+    } else if (focused == _dimmer) {
       widget.onToggleDimmer();
     } else if (focused == _dimmerLevel) {
       if (Dimmer.active.value) widget.onOpenDimmerLevel();
@@ -469,6 +532,8 @@ class ChannelOsdState extends State<ChannelOsd> {
   Widget _build(BuildContext context) {
     _buildCount++;
     final logoUrl = _logoUrl;
+    final timeshiftState = widget.timeshift?.value ?? TimeshiftState.live;
+    final offLive = timeshiftState.isOffLive;
     final subject = widget.resolveSubject?.call();
     final channelOnly = subject?.channelOnly ?? false;
     final itemLabel = channelOnly ? widget.channelName : (subject?.program.displayTitle ?? widget.itemLabel);
@@ -615,17 +680,73 @@ class ChannelOsdState extends State<ChannelOsd> {
                   ],
                 ),
                 SizedBox(height: _u(_m.headerGap)),
-                // Transport controls: laid out now, wired by the follow-up
-                // (seek / skip / back to live) — dimmed and never focused. A
-                // phone does not carry a row of disabled buttons at all.
+                // Transport controls (issue #18) and the Back to Live escape
+                // hatch. A phone uses its own transport bar under the picture.
                 if (_m.transportRow)
                   Row(
                     children: [
-                      _button(const Key('osd-btn-play-pause'), AppIcons.pause, enabled: false),
-                      _button(const Key('osd-btn-previous'), AppIcons.skipPrevious, enabled: false),
-                      _button(const Key('osd-btn-rewind'), AppIcons.rewind, enabled: false),
-                      _button(const Key('osd-btn-fast-forward'), AppIcons.fastForward, enabled: false),
-                      _button(const Key('osd-btn-next'), AppIcons.skipNext, enabled: false),
+                      _button(
+                        const Key('osd-btn-play-pause'),
+                        timeshiftState.paused ? AppIcons.play : AppIcons.pause,
+                        enabled: widget.onTogglePlayPause != null,
+                        focused: _focused == _playPause,
+                        onTap: widget.onTogglePlayPause,
+                      ),
+                      _button(
+                        const Key('osd-btn-previous'),
+                        AppIcons.skipPrevious,
+                        enabled: widget.onPreviousProgram != null,
+                        focused: _focused == _previousProgram,
+                        onTap: widget.onPreviousProgram,
+                      ),
+                      _button(
+                        const Key('osd-btn-rewind'),
+                        AppIcons.rewind,
+                        enabled: widget.onRewind != null,
+                        focused: _focused == _rewind,
+                        onTap: widget.onRewind,
+                      ),
+                      _button(
+                        const Key('osd-btn-fast-forward'),
+                        AppIcons.fastForward,
+                        enabled: widget.onFastForward != null,
+                        focused: _focused == _fastForward,
+                        onTap: widget.onFastForward,
+                      ),
+                      _button(
+                        const Key('osd-btn-next'),
+                        AppIcons.skipNext,
+                        enabled: widget.onNextProgram != null,
+                        focused: _focused == _nextProgram,
+                        onTap: widget.onNextProgram,
+                      ),
+                      if (offLive && widget.timeshift != null) ...[
+                        SizedBox(width: _u(_m.buttonGap)),
+                        Expanded(
+                          child: Text(
+                            timeshiftStatusLabel(
+                              timeshiftState,
+                              widget.now().toUtc(),
+                            ),
+                            key: const Key('osd-timeshift-status'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: Colors.amberAccent,
+                              fontSize: _u(_m.buttonLabelSize),
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                        if (widget.onGoLive != null)
+                          _button(
+                            const Key('osd-btn-go-live'),
+                            AppIcons.goLive,
+                            label: 'Go live',
+                            focused: _focused == _goLive,
+                            onTap: widget.onGoLive,
+                          ),
+                      ],
                     ],
                   ),
                 if (_m.transportRow) SizedBox(height: _u(_m.transportGap)),

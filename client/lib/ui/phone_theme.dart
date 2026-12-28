@@ -23,6 +23,10 @@ abstract final class PhoneColors {
   static const Color livePillBg = Color(0x26FF5B52);
   static const Color livePillLine = Color(0x57FF5B52);
   static const Color liveText = Color(0xFFFF9B95);
+  static const Color warn = Color(0xFFFFB454);
+  static const Color warnPillBg = Color(0x26FFB454);
+  static const Color warnPillLine = Color(0x57FFB454);
+  static const Color warnText = Color(0xFFFFD08A);
 }
 
 /// True for the handheld layout on every target (browser and native mobile).

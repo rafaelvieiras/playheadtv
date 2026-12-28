@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 
 import '../playhead_api.dart';
+import '../services/timeshift.dart';
 import '../services/animation_settings.dart';
 import '../ui/phone_theme.dart';
 import '../video/video_engine.dart';
@@ -45,12 +46,14 @@ class PhoneVideoOsd extends StatelessWidget {
   final PlayheadChannel? channel;
   final VideoPlayback? controller;
   final ValueListenable<bool> visible;
+  final ValueListenable<TimeshiftState>? timeshift;
 
   const PhoneVideoOsd({
     super.key,
     required this.channel,
     required this.controller,
     required this.visible,
+    this.timeshift,
   });
 
   @override
@@ -71,46 +74,7 @@ class PhoneVideoOsd extends StatelessWidget {
             top: 12,
             child: Row(
               children: [
-                Container(
-                  key: const Key('phone-live-pill'),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: PhoneColors.livePillBg,
-                    borderRadius: BorderRadius.circular(999),
-                    border: Border.all(color: PhoneColors.livePillLine),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        width: 5,
-                        height: 5,
-                        decoration: const BoxDecoration(
-                          color: PhoneColors.danger,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                      const SizedBox(width: 5),
-                      Text(
-                        'LIVE',
-                        style: TextStyle(
-                          color: PhoneColors.liveText,
-                          fontSize: phoneFont(
-                            9.5,
-                            PhoneGeometryScale.of(context),
-                            min: 10.5,
-                          ),
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 1.0,
-                          height: 1,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+                _LivePill(timeshift: timeshift),
                 const Spacer(),
                 if (quality != null)
                   Container(
@@ -257,6 +221,68 @@ class PhoneVideoOsd extends StatelessWidget {
                   ),
                 ),
               ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+
+class _LivePill extends StatelessWidget {
+  final ValueListenable<TimeshiftState>? timeshift;
+
+  const _LivePill({this.timeshift});
+
+  @override
+  Widget build(BuildContext context) {
+    final listenable = timeshift;
+    if (listenable == null) return _pill(context, TimeshiftState.live);
+    return ValueListenableBuilder<TimeshiftState>(
+      valueListenable: listenable,
+      builder: (context, state, _) => _pill(context, state),
+    );
+  }
+
+  Widget _pill(BuildContext context, TimeshiftState state) {
+    final offLive = state.isOffLive;
+    final label = timeshiftShortLabel(state, DateTime.now().toUtc());
+    return Container(
+      key: const Key('phone-live-pill'),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+      decoration: BoxDecoration(
+        color: offLive ? PhoneColors.warnPillBg : PhoneColors.livePillBg,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(
+          color: offLive ? PhoneColors.warnPillLine : PhoneColors.livePillLine,
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 5,
+            height: 5,
+            decoration: BoxDecoration(
+              color: offLive ? PhoneColors.warn : PhoneColors.danger,
+              shape: BoxShape.circle,
+            ),
+          ),
+          const SizedBox(width: 5),
+          Text(
+            label,
+            key: const Key('phone-live-pill-text'),
+            style: TextStyle(
+              color: offLive ? PhoneColors.warnText : PhoneColors.liveText,
+              fontSize: phoneFont(
+                9.5,
+                PhoneGeometryScale.of(context),
+                min: 10.5,
+              ),
+              fontWeight: FontWeight.w800,
+              letterSpacing: 0.8,
+              height: 1,
             ),
           ),
         ],

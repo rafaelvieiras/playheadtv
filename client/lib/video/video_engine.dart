@@ -236,6 +236,11 @@ abstract interface class PictureInPicturePlayback {
   /// Allows or forbids both the explicit request and the browser's automatic
   /// PiP for this playback (Settings -> Playback -> Picture-in-picture).
   void setPictureInPictureEnabled(bool enabled);
+
+  /// The viewer closed the Picture-in-Picture window (not an app-requested
+  /// exit and not returning to the tab). The player uses this to pause the
+  /// channel timeline instead of continuing audio in the background.
+  void setOnPictureInPictureClosed(VoidCallback? callback);
 }
 
 abstract interface class RepointablePlayback implements VideoPlayback {

@@ -1312,6 +1312,21 @@ behind ports (rationale: `ARCHITECTURE.md` "Client platform ports").
       `phone_web_shell_test.dart`, `playback_plan_test.dart`,
       `web_media_capability_chrome_test.dart`; Android debug build validated.
 
+- [x] Channel timeshift: pause, seek, program skip and Back to Live (2026-12-28,
+      #18): `TimeshiftState` (`lib/services/timeshift.dart`) keeps a virtual
+      timeline offset in a notifier; pause freezes virtual time, resume keeps the
+      lag, 10 s rewind/fast-forward is bounded by the current item, previous/next
+      program skips to visible EPG neighbours (`lib/epg_navigation.dart`),
+      server-transcoded items reload at the requested position and direct/local
+      items seek in place. The channel player suppresses the wall-clock resync
+      while off-live and resets the offset on channel switch or Back to Live.
+      Desktop OSD transport controls and Go live status, phone transport bar and
+      off-live LIVE pill, plus closing the browser Picture-in-Picture pauses
+      instead of playing on. Tests: `timeshift_test.dart`,
+      `picture_in_picture_policy_test.dart`, `osd_timeshift_test.dart`,
+      `phone_timeshift_ui_test.dart`, Chrome PiP-close tests and phone shell
+      transport tests; `ARCHITECTURE.md` "Channel timeshift".
+
 ## Codec support and transcode fallback (2026-12-25)
 
 - [x] Client capability abstraction (`ClientCapabilities`) reported to the

@@ -3288,9 +3288,15 @@ shown on the web in Settings -> Playback):
   Index or a site permission; Chrome may show a permission prompt), and
   Chrome Android 105+ exposes the standard `requestPictureInPicture` API.
   The decorative mosaic preview and the gap slate call
-  `setPictureInPictureEnabled(false)` so they never become candidates. The
-  common Chrome PiP path is covered by `test/web_video_engine_chrome_test.dart`
-  and the settings/lifecycle policies by the VM tests.
+  `setPictureInPictureEnabled(false)` so they never become candidates. Closing
+  the PiP window pauses the channel through the playback's
+  `setOnPictureInPictureClosed` callback instead of leaving audio running in a
+  hidden tab; returning to the tab (`visibilityState` becomes visible, the
+  "back to tab" control) keeps playing in the page. The decision is the pure
+  `shouldPauseOnPictureInPictureLeave` policy
+  (`lib/video/picture_in_picture_policy.dart`). The common Chrome PiP path is
+  covered by `test/web_video_engine_chrome_test.dart` and the
+  settings/lifecycle/policy by the VM tests.
 
 ## Client dimmer
 
@@ -3752,6 +3758,39 @@ ends with `SIGABRT` on the raster thread.
 A transcode is deliberately not the answer here: the client asks the media server
 for the file as it is, and a program it cannot decode is reported, not
 transcoded.
+
+## Channel timeshift
+
+`TimeshiftState` (`client/lib/services/timeshift.dart`) gives the player a
+virtual timeline: `virtualNow = wallUtc - offset` while playing, or a frozen
+instant while paused. The state lives in a `ValueNotifier` on
+`_ChannelPlayerPageState` (never `setState`, GL-texture rule) and is read by the
+player, the desktop OSD and the phone UI.
+
+- **Pause and resume.** Pausing freezes the virtual instant, cancels the advance
+  timer, pauses the active controller and makes the stalled-picture watchdog
+  ignore the intentional stop. Resuming installs the paused duration as lag,
+  plays the same media and re-arms the transition timer from the current
+  position, so the viewer stays behind live with the standard off-live UI.
+- **Seek.** Rewind/fast-forward moves 10 seconds bounded by the current
+  `ChannelEntry` start/end. Direct and local-transcode sources seek in place;
+  a Jellyfin server-transcoded stream starts at the requested `StartTimeTicks`,
+  so a seek outside the stream reloads the channel timeline at the target
+  instant. The OSD progress and program transitions follow the virtual clock.
+- **Program skip.** Previous/next program reads the cached guide around the
+  current program (`previousProgramBefore` / `nextProgramAfter`,
+  `client/lib/epg_navigation.dart`) and reloads the timeline at the neighbour's
+  start, skipping hidden filler entries. Back to Live reloads at the wall clock
+  and clears the offset.
+- **Reset boundaries.** Switching channel, leaving the player or a fresh
+  lifecycle resume resets the offset to live. While off-live the cache
+  reconciliation and wall-clock resync are suppressed; the viewer keeps the
+  chosen timeline until Back to Live or a channel change.
+- **Feedback.** The desktop OSD shows the status (`PAUSED`, `BEHIND LIVE
+  m:ss`, `AHEAD OF LIVE`) and a Go live action alongside the enabled transport
+  row; the phone shell adds a transport bar under the picture and the quiet
+  live pill switches to an amber off-live label with a Go live button. The
+  phone audio/OSD/logic stays shared between web and native builds.
 
 ## Client video engine
 
@@ -4572,9 +4611,9 @@ into the tabbed player instead of the mosaic. On the phone:
   channel with the guide-pick policy.
 - **Geometry.** `PhoneGeometry` (`lib/ui/phone_layout.dart`) is pure: a centred
   column capped at 480 dp, safe-area offsets, top bar / tab bar heights, the
-  16:9 `videoRect`, and a landscape height cap that shrinks the column so the
-  action row and tabs always fit a 360 dp-tall phone. The television path never
-  builds it.
+  16:9 `videoRect`, the transport bar row under it, and a landscape height cap
+  that shrinks the column so the transport, action row and tabs always fit a
+  360 dp-tall phone. The television path never builds it.
 - **TV tab.** The home tab draws the top bar (brand, clock pill, Settings
   button), leaves a placeholder for the video layer, draws the action row
   (Guide primary, Channels, CC, Audio, Dimmer with long-press level), the
@@ -4584,7 +4623,10 @@ into the tabbed player instead of the mosaic. On the phone:
   14 dp, with `PlayerGestureLayer` inside it (tap toggles the quiet OSD,
   horizontal fling changes channel, swipe up opens Guide) and `PhoneVideoOsd`
   (Live pill, frame-based quality pill such as `HD · 1080p`, channel badge and
-  name, Controls hint when hidden). The existing full-screen gesture layer, OSD
+  name, Controls hint when hidden, and the off-live status replacing LIVE).
+  Under the picture `PhoneTransportBar` provides previous/next program, 10 s
+  rewind/fast-forward, play/pause and Go live while off-live. The existing
+  full-screen gesture layer, OSD
   and always-on clock are skipped for phone-web; the spinner is centred in the
   video rect. While another tab or the open guide covers the picture the video
   surface stays mounted in `videoRect` at opacity zero with pointers ignored

@@ -21,6 +21,9 @@ bool debugSameElement(VideoPlayback a, VideoPlayback b) =>
 int debugLiveElementCount() => WebVideoPlayback.debugLiveElementCount;
 int debugDocumentVideoCount() => web.document.querySelectorAll('video').length;
 void debugPauseElement(VideoPlayback playback) => _element(playback).pause();
+void debugDispatchPictureInPictureLeave(VideoPlayback playback) {
+  _element(playback).dispatchEvent(web.Event('leavepictureinpicture'));
+}
 bool debugDisablePictureInPicture(VideoPlayback playback) =>
     _element(playback).disablePictureInPicture;
 

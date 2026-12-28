@@ -17,7 +17,9 @@ void main() {
     expect(g.videoRect.width, closeTo(390 - 2 * g.horizontalPadding, 0.01));
     expect(g.videoRect.height / g.videoRect.width, closeTo(9 / 16, 0.0001));
     expect(g.videoRect.top, greaterThan(g.topBarHeight));
-    expect(g.homeVideoPlaceholderHeight, closeTo(g.actionsTop - g.topBarHeight, 0.01));
+    expect(g.homeVideoPlaceholderHeight, closeTo(g.videoRect.bottom - g.topBarHeight, 0.01));
+    expect(g.actionsTop - g.videoRect.bottom,
+        closeTo(g.transportGap * 2 + g.transportHeight, 0.01));
     expect(g.actionsTop + 56 + g.tabBarHeight, lessThan(g.contentHeight));
   });
 
