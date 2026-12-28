@@ -1300,6 +1300,17 @@ behind ports (rationale: `ARCHITECTURE.md` "Client platform ports").
       (`phone_web_shell_test.dart`); and HEVC/MKV prefers an allowed
       media-server transcode over the slow local WASM re-encode
       (`playback_plan_test.dart`, `web_media_capability_chrome_test.dart`).
+- [x] Phone layout on native mobile and app CTA (2026-12-28): variant E runs
+      on the native phone form factor (`isPhoneUi`), booting directly into the
+      tabbed player with the compact video card, ink/Geist theme, safe-area
+      geometry and touch gestures; the old TV/desktop layout stays unchanged.
+      The phone-web home tab shows "Continue watching in the app" and opens
+      Android on the current channel through `playheadtv://watch` (Android
+      `intent://` package target); `playheadtv/links` delivers cold and warm
+      links, `AppLinks` validates/parses them and the player tunes the channel.
+      Tests: `app_links_test.dart`, `phone_web_layout_test.dart`,
+      `phone_web_shell_test.dart`, `playback_plan_test.dart`,
+      `web_media_capability_chrome_test.dart`; Android debug build validated.
 
 ## Codec support and transcode fallback (2026-12-25)
 
@@ -1328,12 +1339,15 @@ behind ports (rationale: `ARCHITECTURE.md` "Client platform ports").
       Matroska window, audio-only AAC conversion, MSE append with cue
       timestamp offset, fallback to full local transcode when MSE rejects the
       copied stream.
-- [x] Reverted the media-server preference for HEVC/H.265 (2026-12-27): the
-      local-first ladder is restored; server transcode remains only the
-      fallback when no local route exists. Local WASM re-encode is optimized
-      instead: `@ffmpeg/core-mt` 0.13.0 when cross-origin isolated, dynamic
-      output height/fps/bitrate from the rendered surface (portrait vs
-      widescreen), and adaptive step-down when speed falls below real time.
+- [x] Web prefers the media-server transcode (2026-12-28): the route ladder is
+      `direct -> local remux -> allowed server transcode -> local FFmpeg WASM
+      re-encode -> unplayable`; the probe sets `preferServerTranscode` for
+      remaining unsupported items, while local WASM remains the fallback when
+      the source disables transcode or the viewer turns it off. The media
+      source policy in force enables `transcode_fallback` with
+      `transcode_user_choice` off, so the administrator rule is authoritative
+      and every web device prefers the server transcode for unsupported
+      formats.
 - [ ] WebCodecs playback route (phase 2): demux + VideoDecoder/AudioDecoder
       render path for codecs the browser exposes in WebCodecs (HEVC hardware
       platforms first).

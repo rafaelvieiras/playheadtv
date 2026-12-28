@@ -46,6 +46,7 @@ import 'update/compat.dart';
 import 'version.dart';
 import 'channel_switch.dart';
 import 'widgets/channel_banner.dart';
+import 'widgets/exit_dialog.dart';
 import 'widgets/channel_logo.dart';
 import 'widgets/unplayable_notice.dart';
 import 'widgets/update_overlay.dart';
@@ -65,6 +66,8 @@ import 'services/loudness_probe.dart';
 import 'services/loudness_service.dart';
 import 'services/audio_preamp.dart';
 import 'services/animation_settings.dart';
+import 'services/app_exit.dart';
+import 'services/app_links.dart';
 import 'services/app_window.dart';
 import 'services/playback_lifecycle.dart';
 import 'services/stream_preferences_service.dart';
@@ -75,6 +78,7 @@ import 'pages/mosaic_page.dart';
 import 'pages/pairing_page.dart';
 import 'pages/server_url_page.dart';
 import 'services/device_identity.dart';
+import 'services/watch_link_launcher.dart';
 import 'services/pairing_boot.dart'
     show BootRoute, ServerUrlResolver, decideBootRoute;
 import 'util/controller_lifecycle.dart';
@@ -897,6 +901,7 @@ Future<void> main() async {
   );
   BootTrace.mark('main:logging');
   _installErrorLogging();
+  await AppLinks.ensureStarted();
   // Sampling, the isolate watchdog and the session marker. Started right after
   // the log exists so an early freeze is still covered.
   unawaited(
@@ -1084,7 +1089,7 @@ class PlayheadSpikeApp extends StatelessWidget {
                 ),
               ),
             );
-            if (!isPhoneWebUi(context)) return body;
+            if (!isPhoneUi(context)) return body;
             return Theme(data: buildPhoneTheme(), child: body);
           },
         ),
@@ -1120,11 +1125,13 @@ class _InitialRouteResolverState extends State<_InitialRouteResolver> {
   // channel when there is one, else the mosaic.
   static Widget _homePage(SettingsService settings) {
     final lastWatched = settings.lastWatchedChannelId;
-    final phoneWeb =
-        Platforms.current.isWeb &&
+    final pending = AppLinks.pendingLink.value;
+    final phoneUi =
         ClientFormFactorState.notifier.value == ClientFormFactor.phone;
-    if (phoneWeb) {
-      return ChannelPlayerPage(initialChannelId: lastWatched);
+    if (phoneUi || pending != null) {
+      return ChannelPlayerPage(
+        initialChannelId: pending?.channelId ?? lastWatched,
+      );
     }
     return lastWatched != null
         ? ChannelPlayerPage(initialChannelId: lastWatched)
@@ -1135,12 +1142,17 @@ class _InitialRouteResolverState extends State<_InitialRouteResolver> {
     final settings = await SettingsService.create();
     if (!mounted) return;
     await _resolveFormFactor(MediaQuery.sizeOf(context));
+    await AppLinks.ensureStarted();
     if (!mounted) return;
     // First-run routing lives in pairing_boot.dart so the decision is pure Dart
     // and unit tested: a complete connection goes straight home, a known server
     // URL goes to quick-connect pairing, otherwise we ask the user to type one.
+    final pendingServer = AppLinks.pendingLink.value?.server ?? '';
+    final storedServer = settings.chosenServerUrl.isNotEmpty
+        ? settings.chosenServerUrl
+        : pendingServer;
     final serverUrl = ServerUrlResolver.knownServerUrl(
-      storedBackendUrl: settings.chosenServerUrl,
+      storedBackendUrl: storedServer,
     );
     final route = decideBootRoute(
       configured: AppConfig.isConnectionConfigured,
@@ -1708,10 +1720,11 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
   // Set once the offline runtime is open; the phone-web shell can be built
   // before that (the loading frame) and must not touch the late `_runtime`.
   bool _runtimeReady = false;
-  // Phone-web bottom-tab index: 0 TV, 1 Guide, 2 Channels, 3 Settings. A
+  // Phone bottom-tab index: 0 TV, 1 Guide, 2 Channels, 3 Settings. A
   // notifier so switching tabs never rebuilds the player page or its video
   // surface (the GL-texture rule in AGENTS.md).
   final ValueNotifier<int> _phoneTab = ValueNotifier<int>(0);
+  bool _exitDialogOpen = false;
   // Tier 3 (channel admin) rules for the currently loaded channel, resolved
   // by _loadAndPlayChannel (already async / already doing network I/O)
   // ahead of _createController, which only ever reads this field
@@ -1727,7 +1740,11 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     // the wall clock, the buffering flags, the channel on screen. A closure and
     // not a subscription, so a sample costs one snapshot and nothing else.
     Diag.playback = _diagPlayback;
-    _systemBars.player = true;
+    // The compact phone shell keeps the system bars (its own top bar and tab
+    // bar respect the safe area); the television layout still hides them.
+    _systemBars.player =
+        ClientFormFactorState.notifier.value != ClientFormFactor.phone;
+    AppLinks.pendingLink.addListener(_onPendingAppLink);
     _osdVisibleNotifier.addListener(() {
       if (!_osdVisibleNotifier.value) {
         _osdFocusNotifier.value = false;
@@ -1825,9 +1842,11 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
       _streamPrefs = await StreamPreferencesService.create(_runtime.api);
       BootTrace.mark('stream_prefs:created');
       _streamPrefsReady = true;
-      // Which channel is tuned: the one asked for (last watched, or the dart-define),
-      // else the first.
+      // Which channel is tuned: an explicit watch link, then the one asked for
+      // (last watched, or the dart-define), else the first.
+      final pendingLink = AppLinks.takePending();
       final wantedId =
+          pendingLink?.channelId ??
           widget.initialChannelId ??
           (AppConfig.playheadChannelIdDefine.isNotEmpty
               ? AppConfig.playheadChannelIdDefine
@@ -1926,6 +1945,8 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
       });
       await _loadAndPlayChannel(sorted[index], generation: _loadGeneration);
       unawaited(_settings.recordWatched(sorted[index].id));
+      final lateLink = AppLinks.pendingLink.value;
+      if (lateLink != null && mounted) unawaited(_openLinkedChannel(lateLink));
     } catch (e, st) {
       Log.error(
         'player',
@@ -2323,7 +2344,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     // shell has no full-width channel banner, so its quiet OSD is shown for
     // this announcement (and then auto-hides as usual).
     _announceNotifier.value++;
-    if (mounted && isPhoneWebUi(context)) _showOsd();
+    if (mounted && isPhoneUi(context)) _showOsd();
     final at = channelSwitchLoadAt(_switchDelay);
     Log.info(
       'player',
@@ -5487,6 +5508,63 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     );
   }
 
+  void _onPendingAppLink() {
+    final link = AppLinks.pendingLink.value;
+    if (link == null || !mounted || _channels.isEmpty) return;
+    unawaited(_openLinkedChannel(link));
+  }
+
+  Future<void> _openLinkedChannel(WatchLink link) async {
+    if (!mounted || _channels.isEmpty) return;
+    final index = _channels.indexWhere((c) => c.id == link.channelId);
+    if (identical(AppLinks.pendingLink.value, link)) AppLinks.clear();
+    if (index < 0) return;
+    if (ModalRoute.of(context)?.isCurrent == false) {
+      Navigator.of(context).popUntil((route) => route.isFirst);
+    }
+    _setPhoneTab(0);
+    if (index == (_pendingSwitchIndex ?? _channelIndex)) return;
+    await _switchToChannelIndex(index, immediate: true);
+  }
+
+  Future<void> _openChannelInApp() async {
+    if (!Platforms.current.isWeb) return;
+    final channel = _phoneDisplayChannel;
+    if (channel == null) return;
+    await openWatchAppLink(
+      channelId: channel.id,
+      serverUrl: AppConfig.playheadBaseUrl,
+    );
+  }
+
+  Future<void> _confirmPhoneExit() async {
+    if (Platforms.current.appExit == null || _exitDialogOpen) return;
+    _exitDialogOpen = true;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => ExitDialog(
+        isBack: (key) => _keyBindings.resolve(key) == InputAction.back,
+      ),
+    );
+    _exitDialogOpen = false;
+    if (confirmed != true || !mounted) return;
+    await AppExitController(
+      steps: [
+        () async {
+          if (!_suspended) _suspendPlayback();
+          await WidgetsBinding.instance.endOfFrame.timeout(
+            const Duration(milliseconds: 500),
+            onTimeout: () {},
+          );
+        },
+        releaseScreenAwake,
+        restoreSystemBars,
+        () async => OfflineRuntime.reset(),
+        Log.flush,
+      ],
+    ).exit();
+  }
+
   // InputAction.cycleAudioTrack/cycleSubtitleTrack (Path 2, power-user
   // accelerators — no default binding, see input/input_action.dart):
   // advances to the next track in the REAL current track list (wrapping
@@ -5633,6 +5711,14 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
       _osdVisibleNotifier.value = false;
       return true;
     }
+    if (ClientFormFactorState.notifier.value == ClientFormFactor.phone) {
+      if (_phoneTab.value != 0) {
+        _setPhoneTab(0);
+        return true;
+      }
+      unawaited(_confirmPhoneExit());
+      return true;
+    }
     // Same as Back with nothing open (`home`): the mosaic is one Back away.
     Navigator.of(context)
         .pushReplacement(MaterialPageRoute(builder: (_) => const MosaicPage()));
@@ -5725,6 +5811,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
 
   @override
   void dispose() {
+    AppLinks.pendingLink.removeListener(_onPendingAppLink);
     // Leaving the player invalidates every load, preload, crossfade and gap
     // hold still in flight: each async path re-checks the generation after its
     // awaits, so a controller that finishes opening after this point is
@@ -5833,8 +5920,8 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     final osd = hasContent ? _osdSubjectAt(_currentIndex) : _pendingSubject;
     final hasSubject = hasContent || osd != null;
     final showErrorBanner = hasContent && _status.startsWith('ERROR');
-    final phoneWeb = isPhoneWebUi(context);
-    final phoneGeo = phoneWeb
+    final phoneUi = isPhoneUi(context);
+    final phoneGeo = phoneUi
         ? PhoneGeometry.of(
             screen: MediaQuery.sizeOf(context),
             safe: MediaQuery.paddingOf(context),
@@ -5936,7 +6023,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
           return;
         }
 
-        if (phoneWeb && action == InputAction.back && _phoneTab.value != 0) {
+        if (phoneUi && action == InputAction.back && _phoneTab.value != 0) {
           if (event is KeyDownEvent) _setPhoneTab(0);
           return;
         }
@@ -6041,6 +6128,12 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
           return;
         }
 
+        if (phoneUi && action == InputAction.back) {
+          // On the TV tab Back leaves the app, with the same confirmation the
+          // mosaic uses; no tab supports returning to the old phone mosaic.
+          unawaited(_confirmPhoneExit());
+          return;
+        }
         switch (action) {
           case InputAction.channelNext:
             _switchChannel(1);
@@ -6099,10 +6192,10 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
         }
       },
       child: Scaffold(
-        backgroundColor: phoneWeb ? PhoneColors.bg : playerBackgroundColor,
+        backgroundColor: phoneUi ? PhoneColors.bg : playerBackgroundColor,
         body: Stack(
           children: [
-            if (phoneWeb)
+            if (phoneUi)
               Positioned.fill(
                 child: PhoneShellLayer(
                   geometry: phoneGeo!,
@@ -6128,6 +6221,9 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
                   onOpenDimmerLevel: () => unawaited(_openDimmerLevel()),
                   onTuneIndex: _tuneFromPhoneList,
                   onRefresh: _refreshPhoneData,
+                  onOpenApp: Platforms.current.isWeb
+                      ? () => unawaited(_openChannelInApp())
+                      : null,
                 ),
               ),
             // Video: ALWAYS the first child of the Stack, never removed/reordered
@@ -6142,7 +6238,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
               builder: (context, epgOpen, child) => ValueListenableBuilder<Rect?>(
                 valueListenable: _epgPreviewRect,
                 builder: (context, previewRect, _) {
-                  if (phoneWeb) {
+                  if (phoneUi) {
                     final geo = phoneGeo!;
                     return ValueListenableBuilder<int>(
                       valueListenable: _phoneTab,
@@ -6263,7 +6359,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
             // taps it already had. An extra pointer path for a television with
             // a mouse; the only way in on a phone. On phone-web the same
             // gesture layer lives inside the compact video card instead.
-            if (!phoneWeb)
+            if (!phoneUi)
               Positioned.fill(
               child: ValueListenableBuilder<bool>(
                 valueListenable: _epgOpenNotifier,
@@ -6283,7 +6379,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
             if (!hasContent &&
                 !_status.startsWith('ERROR') &&
                 !_status.startsWith('HOLD'))
-              if (phoneWeb)
+              if (phoneUi)
                 Positioned.fromRect(
                   rect: phoneGeo!.videoRect,
                   child: const Center(
@@ -6337,7 +6433,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
                   ),
                 ),
               ),
-            if (!phoneWeb && hasSubject)
+            if (!phoneUi && hasSubject)
               // Full-screen so the clock (top-right) and the bar (bottom) share
               // one fade. ValueListenableBuilder (not an AnimatedOpacity
               // reading a State bool directly): showing/hiding the OSD must
@@ -6448,7 +6544,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
             // focusable; shown/hidden through its own notifier, never setState.
             // The phone-web shell announces the pending channel in its quiet
             // OSD, so the full-width banner would cover the compact picture.
-            if (!phoneWeb)
+            if (!phoneUi)
               Positioned.fill(
                 child: ValueListenableBuilder<ChannelBannerData?>(
                 valueListenable: _bannerNotifier,
@@ -6668,7 +6764,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
             // The always-on clock sits above the dimmer (a dimmed picture is
             // exactly when you want the time) and steps aside while the OSD is
             // open, since the OSD draws it in the same corner.
-            if (!phoneWeb)
+            if (!phoneUi)
               ClockOverlay(
                 osdVisible: _osdVisibleNotifier,
                 guideOpen: _epgOpenNotifier,

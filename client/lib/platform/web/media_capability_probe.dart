@@ -124,10 +124,20 @@ class MediaCapabilityProbe implements PlaybackCapability {
             'local MKV remux will copy the H.264 video and convert audio',
       );
     }
+    final preferServer = !direct && !remux && canUseLocal;
+    if (preferServer) {
+      Log.info(
+        'codec',
+        'browser cannot play ${codec ?? 'this format'} in $container; '
+            'local FFmpeg WASM will transcode locally only when the media '
+            'server cannot transcode',
+      );
+    }
     return PlaybackOffer(
       direct: direct,
       localRemux: remux,
       localTranscode: !direct && canUseLocal,
+      preferServerTranscode: preferServer,
     );
   }
 

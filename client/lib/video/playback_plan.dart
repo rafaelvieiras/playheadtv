@@ -1,5 +1,7 @@
-// The playback route ladder: the client prefers local work and asks the media
-// server to transcode only when no viable local route exists. Kept as a pure
+// The playback route ladder: the browser prefers an allowed media-server
+// transcode over a full local FFmpeg WASM re-encode, and uses local work when
+// the server cannot or may not transcode. A local remux still wins because it
+// copies the browser-decodable video and only converts audio. Kept as a pure
 // function so the order is testable without a browser, a player or a network
 // call.
 import 'package:flutter/foundation.dart';
@@ -32,16 +34,25 @@ class PlaybackOffer {
     required this.direct,
     this.localRemux = false,
     this.localTranscode = false,
+    this.preferServerTranscode = false,
   });
 
   final bool direct;
   final bool localRemux;
   final bool localTranscode;
 
+  /// True when the web client has a full local WASM re-encode available but
+  /// would rather use an allowed media-server transcode (for example HEVC on
+  /// a phone browser, where the WASM pipeline cannot keep real time). If the
+  /// source or the viewer disallows server transcode, [localTranscode] stays
+  /// as the fallback.
+  final bool preferServerTranscode;
+
   @override
   String toString() =>
       'PlaybackOffer(direct: $direct, localRemux: $localRemux, '
-      'localTranscode: $localTranscode)';
+      'localTranscode: $localTranscode, '
+      'preferServerTranscode: $preferServerTranscode)';
 }
 
 /// Buffered media beyond the clock that counts as a gap/decoder stall even
@@ -59,14 +70,19 @@ bool webStallBehindBufferedData({
 }) =>
     !hasFutureData && bufferedAheadSeconds > webStallBufferedAheadSeconds;
 
-/// Chooses the first available route: every local route is tried before an
-/// allowed server transcode, and an item with neither is unplayable.
+/// Chooses the first available route. Direct play and the cheap local remux
+/// come first; a full local re-encode yields to an allowed media-server
+/// transcode when the offer asks for it, and remains the last local resort
+/// when the server cannot help. An item with no route is unplayable.
 PlaybackRoute decidePlaybackRoute({
   required PlaybackOffer offer,
   required bool serverTranscodeAllowed,
 }) {
   if (offer.direct) return PlaybackRoute.direct;
   if (offer.localRemux) return PlaybackRoute.localRemux;
+  if (offer.preferServerTranscode && serverTranscodeAllowed) {
+    return PlaybackRoute.serverTranscode;
+  }
   if (offer.localTranscode) return PlaybackRoute.localTranscode;
   if (serverTranscodeAllowed) return PlaybackRoute.serverTranscode;
   return PlaybackRoute.unplayable;

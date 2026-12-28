@@ -10,8 +10,30 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
+    private var linksChannel: MethodChannel? = null
+
+    private fun initialWatchLink(): String? {
+        val data = intent?.data ?: return null
+        if (data.scheme != "playheadtv" || data.host != "watch") return null
+        return data.toString()
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        // Deep link from the browser CTA ("Continue watching in the app").
+        // The URI is validated again in Dart; here it only travels untouched.
+        linksChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "playheadtv/links",
+        ).also { channel ->
+            channel.setMethodCallHandler { call, result ->
+                if (call.method == "getInitialLink") {
+                    result.success(initialWatchLink())
+                } else {
+                    result.notImplemented()
+                }
+            }
+        }
         // Tells the pairing flow whether this is a TV and what to call it: Dart
         // cannot tell Android TV from a phone, and the hostname is just "localhost".
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "playheadtv/device")
@@ -55,6 +77,10 @@ class MainActivity : FlutterActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         maybeRunLoudnessProbe(intent)
+        val data = intent.data
+        if (data != null && data.scheme == "playheadtv" && data.host == "watch") {
+            linksChannel?.invokeMethod("link", data.toString())
+        }
     }
 
     /**

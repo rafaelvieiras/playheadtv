@@ -19,6 +19,7 @@ const platformImplementationFiles = <String>{
   'lib/platform/web/webcodecs_probe.dart',
   'lib/platform/web/web_services.dart',
   'lib/platform/web/web_credentials_form.dart',
+  'lib/platform/web/watch_link_launcher_web.dart',
   'lib/platform/io/config_file_io.dart',
   'lib/platform/io/file_art_cache.dart',
   'lib/platform/io/file_session_marker.dart',
