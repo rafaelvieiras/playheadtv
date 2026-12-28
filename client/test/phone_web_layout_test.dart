@@ -1,6 +1,8 @@
 import 'package:client/phone/phone_player_osd.dart';
+import 'package:client/ui/form_factor.dart';
+import 'package:client/ui/phone_theme.dart';
+import 'package:flutter/material.dart';
 import 'package:client/ui/phone_layout.dart';
-import 'package:flutter/widgets.dart' show EdgeInsets, Size;
 import 'package:flutter_test/flutter_test.dart';
 
 PhoneGeometry geo(Size size, {EdgeInsets safe = EdgeInsets.zero, double scale = 0.93}) =>
@@ -42,6 +44,26 @@ void main() {
     expect(g.actionsTop + 48 + g.tabBarHeight, lessThanOrEqualTo(g.contentHeight + 0.01),
         reason: 'actions ${g.actionsTop} + tabs ${g.tabBarHeight} must fit ${g.contentHeight}');
     expect(g.videoRect.height / g.videoRect.width, closeTo(9 / 16, 0.0001));
+  });
+
+  testWidgets('phone UI is selected by form factor without a web check', (tester) async {
+    for (final factor in ClientFormFactor.values) {
+      var selected = false;
+      await tester.pumpWidget(
+        ClientFormFactorHost(
+          child: Builder(
+            builder: (context) {
+              selected = isPhoneUi(context);
+              return const SizedBox.shrink();
+            },
+          ),
+        ),
+      );
+      ClientFormFactorState.notifier.value = factor;
+      await tester.pump();
+      expect(selected, factor == ClientFormFactor.phone, reason: '$factor');
+    }
+    ClientFormFactorState.notifier.value = ClientFormFactor.tv;
   });
 
   test('quality label names the frame, not the letterbox height', () {

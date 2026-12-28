@@ -1,10 +1,9 @@
-// The phone-web visual language, taken from the admin UI: ink background,
-// ice-blue accent, Geist type and the CRT ring backdrop. It applies only to
-// the browser in the handheld (phone) form factor; the television and the
-// native phone layouts keep the theme they had.
+// The phone visual language, taken from the admin UI: ink background,
+// ice-blue accent, Geist type and the CRT ring backdrop. It applies to the
+// handheld (phone) form factor on the web and on native mobile; the television
+// and desktop layouts keep the theme they had.
 import 'package:flutter/material.dart';
 
-import '../platform/platform.dart';
 import 'form_factor.dart';
 
 abstract final class PhoneColors {
@@ -26,12 +25,11 @@ abstract final class PhoneColors {
   static const Color liveText = Color(0xFFFF9B95);
 }
 
-/// True only for the browser in the handheld layout. Native phones keep the
-/// layout they had; the redesign is the mobile web one.
-bool isPhoneWebUi(BuildContext context) =>
-    Platforms.current.isWeb && context.isPhone;
+/// True for the handheld layout on every target (browser and native mobile).
+/// The form factor itself is resolved once at boot in `ui/form_factor.dart`.
+bool isPhoneUi(BuildContext context) => context.isPhone;
 
-/// Theme used below the Navigator when [isPhoneWebUi] is true.
+/// Theme used below the Navigator when [isPhoneUi] is true.
 ThemeData buildPhoneTheme() {
   const scheme = ColorScheme.dark(
     primary: PhoneColors.accent,

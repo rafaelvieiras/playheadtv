@@ -6,6 +6,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../platform/platform.dart';
 import '../ui/phone_layout.dart';
 import '../ui/phone_theme.dart';
 import '../ui/ui_scale.dart';
@@ -179,7 +180,7 @@ class PhoneTopBar extends StatelessWidget {
                   ),
                   SizedBox(height: 3 * s),
                   Text(
-                    'WEB',
+                    Platforms.current.isWeb ? 'WEB' : 'APP',
                     style: TextStyle(
                       color: PhoneColors.muted,
                       fontSize: phoneFont(10, s, min: 10.5),

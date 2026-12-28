@@ -4545,15 +4545,16 @@ seam, deliberately with no visual change.
   key today (the track picker, the dimmer level dialog, the update banner and the
   guide cells).
 
-## Phone-web layout (variant E)
+## Phone layout (variant E)
 
-The mobile web redesign is deliberately scoped to `Platforms.current.isWeb &&
-context.isPhone` (`isPhoneWebUi` in `lib/ui/phone_theme.dart`). The television
-layout, its goldens and the native Android phone screens are untouched; the old
-phone mosaic list remains the native first-run screen. On the browser phone:
+The variant E redesign is scoped to the handheld form factor
+(`context.isPhone`, `isPhoneUi` in `lib/ui/phone_theme.dart`): it runs on the
+browser and on native mobile builds. The television and desktop layouts, their
+goldens and the old phone mosaic remain untouched; native phones boot straight
+into the tabbed player instead of the mosaic. On the phone:
 
 - **Theme.** The `MaterialApp` builder wraps the body in `buildPhoneTheme()`
-  only for `isPhoneWebUi`: ink `#03080f` background, surface `#0a1421`, line
+  only for `isPhoneUi`: ink `#03080f` background, surface `#0a1421`, line
   `#1c2b3d`, text `#eef1f3`, muted `#90a4b8`, ice accent `#9fd0e6`, primary
   `#d9e8ef`, danger `#ff5b52`, Geist type (`assets/fonts/GeistVariable.ttf`,
   OFL) and the CRT ring backdrop (`PhoneBackdrop`). Settings subpages, dialogs
@@ -4562,10 +4563,13 @@ phone mosaic list remains the native first-run screen. On the browser phone:
   the player Stack behind the video layer. A `ValueNotifier<int> _phoneTab` in
   `_ChannelPlayerPageState` drives TV -> Guide -> Channels -> Settings without
   rebuilding the player page or the video surface. `_setPhoneTab` quiets the
-  OSD and banner on leaving TV; Back on a tab returns to TV; Back on TV keeps
-  the old home/mosaic route. `_tuneFromPhoneList` jumps to TV and tunes a
-  channel with the guide-pick policy. A fresh phone-web boot goes straight to
-  `ChannelPlayerPage` instead of the old mosaic.
+  OSD and banner on leaving TV; Back on a non-TV tab returns to TV. A fresh
+  phone boot (web or native) goes straight to `ChannelPlayerPage` instead of
+  the old mosaic. The top bar badge reads `WEB` on the browser and `APP` on
+  native mobile. Back on the TV tab opens the exit confirmation on native
+  instead of navigating to the legacy mosaic; the browser has no exit action,
+  so Back does nothing there. `_tuneFromPhoneList` jumps to TV and tunes a
+  channel with the guide-pick policy.
 - **Geometry.** `PhoneGeometry` (`lib/ui/phone_layout.dart`) is pure: a centred
   column capped at 480 dp, safe-area offsets, top bar / tab bar heights, the
   16:9 `videoRect`, and a landscape height cap that shrinks the column so the
@@ -4588,8 +4592,17 @@ phone mosaic list remains the native first-run screen. On the browser phone:
   tree detached the browser `<video>` element and froze `currentTime` in the
   Guide/Settings tabs (measured 2026-12-27), while the mounted hidden surface
   kept advancing 2.59 s in 2.5 s with the Guide open. The full-width channel
-  banner is skipped on phone-web; `_armPendingSwitch` shows the quiet OSD for
-  the target instead, and the background/PiP policy still applies.
+  banner is skipped on phone; `_armPendingSwitch` shows the quiet OSD for the
+  target instead, and the web background/PiP policy still applies. On the web
+  the TV tab also shows the **Continue watching in the app** CTA (hidden on
+  native, where the viewer is already in the app): it calls
+  `openWatchAppLink` with the current channel id and backend URL, navigating to
+  `playheadtv://watch?channel=<id>&server=<url>` (or an Android
+  `intent://watch...#Intent;scheme=playheadtv;package=...;end`). Android's
+  `playheadtv/links` channel delivers the URI; `AppLinks` parses it and the
+  player either uses it as the boot channel or tunes it live. A warm link
+  navigates back to the player first. The television/desktop platforms never
+  receive the CTA.
 - **Guide and Channels.** `lib/phone/phone_schedule.dart` reads the same
   offline `ScheduleCache` and `buildGuideCells` attribution as the television
   guide, returning current/next rows with progress and metadata. The Guide tab
@@ -4615,13 +4628,16 @@ phone mosaic list remains the native first-run screen. On the browser phone:
   stream repaints the tabs, and the stream/video element is never reloaded or
   remounted. `test/phone_web_shell_test.dart` drags the Guide list and asserts
   the callback runs once.
-- **Tests.** `test/phone_web_layout_test.dart` pins the geometry and quality
-  label; `test/phone_web_schedule_test.dart` pins the cache rows; and
-  `test/phone_web_shell_test.dart` pins the shell tabs, agenda/strip order,
-  channel tuning callbacks, Timeline/action hooks, settings navigation, pull to
-  refresh, touch targets and landscape/360 dp overflow. The preview used to
-  review the variant ran against the production backend through a same-origin
-  local proxy; production validation uses the normal web bundle probe.
+- **Tests.** `test/phone_web_layout_test.dart` pins the geometry, quality label
+  and that the form factor alone selects the phone UI; `test/phone_web_schedule_test.dart`
+  pins the cache rows; `test/phone_web_shell_test.dart` pins the shell tabs,
+  agenda/strip order, channel tuning callbacks, the app CTA (hidden when not
+  supplied, thumb-sized when shown), Timeline/action hooks, settings navigation,
+  pull to refresh, touch targets and landscape/360 dp overflow;
+  `test/app_links_test.dart` pins watch-link parsing and the Android intent.
+  The preview used to review the variant ran against the production backend
+  through a same-origin local proxy; production validation uses the normal web
+  bundle probe.
 
 ## Guide performance and start-up
 
@@ -5258,34 +5274,35 @@ media-source agnostic: future Plex support adds a source adapter and resolver
 rather than changing the guide shape.
 
 `ClientCapabilities` answers "can this item be played?" before a player is
-built. The route ladder (`decidePlaybackRoute`, `lib/video/playback_plan.dart`)
-is local-first:
+built. The route ladder (`decidePlaybackRoute`, `lib/video/playback_plan.dart`) is:
 1. Native/direct playback when the device's `PlaybackCapability` supports the
    item (unknown metadata is attempted as direct too).
 2. Local remux when the web probe offers it: the item's container is MKV and
    its video codec is browser-decodable H.264, so the client copies the video
    and converts only audio.
-3. Local FFmpeg WASM re-encode when the client has the fallback. Output is
-   scaled to the rendered surface (height from display size and device pixel
-   ratio, never upscaled) with a bitrate cap, 24 fps (20 in the single-threaded
-   fallback), and an adaptive step-down if measured speed falls below 0.9x real
-   time. The multi-threaded `@ffmpeg/core-mt` core is used when cross-origin
-   isolated, with the single-threaded core as fallback.
-4. Server transcode as the ordinary fallback if the client offered no local
-   route, the source has `transcode_fallback`, and either
-   `transcode_user_choice` is off or the device's per-user
-   `transcode_unsupported` setting is on. The source adapter
+3. Server transcode when the web probe asks for it (`preferServerTranscode` is
+   set for every remaining unsupported item), the source has
+   `transcode_fallback`, and either `transcode_user_choice` is off or the
+   device's per-user `transcode_unsupported` setting is on. The source adapter
    (`JellyfinPlaybackResolver`) builds a DeviceProfile from the direct-play
    lists and calls `POST /Items/{id}/PlaybackInfo` with
    `EnableDirectPlay=false`, `EnableDirectStream=false`, `EnableTranscoding=true`,
    `StartTimeTicks`; it resolves the returned `TranscodingUrl`. A
    server-transcoded stream already begins at the requested position, so it
-   travels as `startOffset` like a plugin remux.
+   travels as `startOffset` like a plugin remux. This is what the web phone
+   uses for HEVC/MKV when the source allows it.
+4. Local FFmpeg WASM re-encode when no server route is allowed or the offer
+   does not prefer the server. Output is scaled to the rendered surface (height
+   from display size and device pixel ratio, never upscaled) with a bitrate
+   cap, 24 fps (20 in the single-threaded fallback), and an adaptive step-down
+   if measured speed falls below 0.9x real time. The multi-threaded
+   `@ffmpeg/core-mt` core is used when cross-origin isolated, with the
+   single-threaded core as fallback.
 5. Otherwise the existing unplayable notice is shown. Admin UI exposes
    `transcode_fallback` and `transcode_user_choice` (the latter requires the
    former); Settings shows the device toggle only when a loaded source allows
-   it. When the viewer turns that toggle off, an HEVC item still stays on the
-   local WASM route instead of becoming unplayable.
+   it. When the viewer turns that toggle off, an HEVC item stays on the local
+   WASM route instead of becoming unplayable.
 
 `PlaybackCapability.offer` is the seam for the ladder: the native platform
 answers direct (or no local fallback), the web probe adds `localRemux` when the

@@ -64,7 +64,7 @@ void main() {
     expect(offer.localTranscode, isTrue);
   });
 
-  test('a MKV with HEVC offers the local transcode', () async {
+  test('a MKV with HEVC offers local transcode and prefers the media server', () async {
     final probe = probe_impl.createTestMediaProbe(ffmpegSupported: true)!;
     final offer = await probe.offer(
       codec: 'hevc',
@@ -77,6 +77,7 @@ void main() {
     expect(offer.direct, isFalse);
     expect(offer.localRemux, isFalse);
     expect(offer.localTranscode, isTrue);
+    expect(offer.preferServerTranscode, isTrue);
   });
 
   test('H.264 MKV keeps the local remux first', () async {
@@ -91,6 +92,7 @@ void main() {
     );
     expect(offer.localRemux, isTrue);
     expect(offer.localTranscode, isTrue);
+    expect(offer.preferServerTranscode, isFalse);
   });
 
   test('with no local FFmpeg the offer has no local route', () async {

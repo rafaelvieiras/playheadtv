@@ -69,6 +69,8 @@ class _Harness {
   int dimmer = 0;
   int dimmerLevel = 0;
   int refreshCalls = 0;
+  int openAppCalls = 0;
+  bool showOpenApp = false;
   final channels = <PlayheadChannel>[
     PlayheadChannel(id: 'c1', number: 304, name: 'Films'),
     PlayheadChannel(id: 'c2', number: 4, name: 'News'),
@@ -104,6 +106,7 @@ class _Harness {
         onOpenDimmerLevel: () => dimmerLevel++,
         onTuneIndex: tuned.add,
         onRefresh: () async => refreshCalls++,
+        onOpenApp: showOpenApp ? () => openAppCalls++ : null,
         now: () => _now,
       ),
     );
@@ -146,6 +149,27 @@ void main() {
     await tester.tap(find.byKey(const Key('phone-channel-card-c1')));
     await tester.pump();
     expect(h.tuned, [0]);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the app CTA appears only when supplied and opens the app link', (tester) async {
+    final h = _Harness();
+    addTearDown(h.dispose);
+    await _pump(tester, h);
+    expect(find.byKey(const Key('phone-open-app-cta')), findsNothing);
+
+    h.showOpenApp = true;
+    await tester.pumpWidget(_app(h.shell(const Size(390, 844))));
+    await tester.pump();
+    expect(find.byKey(const Key('phone-open-app-cta')), findsOneWidget);
+    expect(find.text('Continue watching in the app'), findsOneWidget);
+    final cta = find.byKey(const Key('phone-open-app-cta'));
+    await tester.ensureVisible(cta);
+    await tester.pump();
+    expect(tester.getSize(cta).height, greaterThanOrEqualTo(48));
+    await tester.tap(find.text('Continue watching in the app'));
+    await tester.pump();
+    expect(h.openAppCalls, 1);
     await tester.pumpWidget(const SizedBox());
   });
 

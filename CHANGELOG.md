@@ -11,6 +11,17 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+## [0.11.11] - 2026-12-28 (client)
+
+### Changed
+- Web playback now prefers the allowed media-server transcode (Jellyfin) over the local FFmpeg WASM re-encode for unsupported formats; direct play and the cheap local MKV remux stay first. Full local transcode remains the fallback when the source or the viewer disables server transcode.
+- The variant E phone layout now also runs on native mobile builds: the phone form factor boots into the tabbed TV/Guide/Channels/Settings shell with the compact video card, Geist/ink theme, safe-area geometry and the same touch gestures instead of the old phone mosaic. The television/desktop layouts stay unchanged.
+- Added a "Continue watching in the app" call to action on the phone web home tab. It opens the installed Android app straight on the current channel via a `playheadtv://watch` deep link (with an Android `intent://` package target), where playback does not need browser transcoding.
+
+### Fixed
+- Android deep links received while the app is running tune the requested channel, and a cold start from the link uses it as the initial channel.
+- Phone UI Back on a non-TV tab returns to TV; Back on the TV tab shows the exit confirmation instead of opening the legacy mosaic.
+
 ## [0.11.10] - 2026-12-27 (client)
 
 ### Changed

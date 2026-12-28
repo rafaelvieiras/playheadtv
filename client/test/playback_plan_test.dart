@@ -1,6 +1,6 @@
-// The route ladder keeps the media server as the last resort: every local
-// route is tried before an allowed server transcode, and an item with neither
-// is unplayable without building a player.
+// The route ladder: direct play and the cheap local MKV remux come first; a
+// full local WASM re-encode yields to an allowed media-server transcode, and
+// the local re-encode remains the last resort when the server cannot help.
 import 'package:client/video/playback_plan.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -12,6 +12,7 @@ void main() {
           direct: true,
           localRemux: true,
           localTranscode: true,
+          preferServerTranscode: true,
         ),
         serverTranscodeAllowed: true,
       ),
@@ -19,13 +20,14 @@ void main() {
     );
   });
 
-  test('local remux comes before local transcode and the server', () {
+  test('local remux comes before server transcode and local transcode', () {
     expect(
       decidePlaybackRoute(
         offer: const PlaybackOffer(
           direct: false,
           localRemux: true,
           localTranscode: true,
+          preferServerTranscode: true,
         ),
         serverTranscodeAllowed: true,
       ),
@@ -33,7 +35,36 @@ void main() {
     );
   });
 
-  test('local transcode still beats an allowed server transcode by default', () {
+  test('an expensive local re-encode yields to the media server when allowed', () {
+    expect(
+      decidePlaybackRoute(
+        offer: const PlaybackOffer(
+          direct: false,
+          localTranscode: true,
+          preferServerTranscode: true,
+        ),
+        serverTranscodeAllowed: true,
+      ),
+      PlaybackRoute.serverTranscode,
+      reason: 'the web player prefers server transcode for unsupported media',
+    );
+  });
+
+  test('the local re-encode stays as last resort when server transcode is off', () {
+    expect(
+      decidePlaybackRoute(
+        offer: const PlaybackOffer(
+          direct: false,
+          localTranscode: true,
+          preferServerTranscode: true,
+        ),
+        serverTranscodeAllowed: false,
+      ),
+      PlaybackRoute.localTranscode,
+    );
+  });
+
+  test('local transcode beats the server when the offer does not prefer it', () {
     expect(
       decidePlaybackRoute(
         offer: const PlaybackOffer(

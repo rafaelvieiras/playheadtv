@@ -48,4 +48,5 @@ abstract final class AppIcons {
   static const IconData connection = Symbols.lan;
   static const IconData server = Symbols.dns;
   static const IconData sliders = Symbols.tune;
+  static const IconData openInApp = Symbols.open_in_new;
 }

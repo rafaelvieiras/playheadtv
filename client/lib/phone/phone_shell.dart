@@ -1,4 +1,5 @@
-// The phone-web shell (variant E, "Guide first"): persistent bottom tabs for
+// The phone shell (variant E, "Guide first") shared by the web and native
+// mobile clients: persistent bottom tabs for
 // TV, Guide, Channels and Settings, a compact picture with a quiet OSD, the
 // channel agenda as the main card under it and the touch-first channel strip.
 import 'dart:async';
@@ -41,6 +42,8 @@ class PhoneShellLayer extends StatelessWidget {
   final VoidCallback onOpenDimmerLevel;
   final void Function(int index) onTuneIndex;
   final Future<void> Function()? onRefresh;
+  /// Web only: opens the native app on the current channel; null hides the CTA.
+  final VoidCallback? onOpenApp;
   final DateTime Function() now;
 
   const PhoneShellLayer({
@@ -59,6 +62,7 @@ class PhoneShellLayer extends StatelessWidget {
     required this.onOpenDimmerLevel,
     required this.onTuneIndex,
     this.onRefresh,
+    this.onOpenApp,
     this.now = DateTime.now,
   });
 
@@ -89,6 +93,7 @@ class PhoneShellLayer extends StatelessWidget {
                   onToggleDimmer: onToggleDimmer,
                   onOpenDimmerLevel: onOpenDimmerLevel,
                   onTuneIndex: onTuneIndex,
+                  onOpenApp: onOpenApp,
                   now: now,
                 ),
                 1 => PhoneGuideTab(
@@ -168,6 +173,7 @@ class PhoneHomeTab extends StatefulWidget {
   final VoidCallback onToggleDimmer;
   final VoidCallback onOpenDimmerLevel;
   final void Function(int index) onTuneIndex;
+  final VoidCallback? onOpenApp;
   final DateTime Function() now;
 
   const PhoneHomeTab({
@@ -183,6 +189,7 @@ class PhoneHomeTab extends StatefulWidget {
     required this.onToggleDimmer,
     required this.onOpenDimmerLevel,
     required this.onTuneIndex,
+    this.onOpenApp,
     this.now = DateTime.now,
   });
 
@@ -326,6 +333,10 @@ class _PhoneHomeTabState extends State<PhoneHomeTab> {
               16 * s,
             ),
             children: [
+              if (widget.onOpenApp != null && display != null) ...[
+                _openInAppCta(context),
+                SizedBox(height: 10 * s),
+              ],
               _onAirCard(context, display, currentRow),
               SizedBox(height: 14 * s),
               PhoneSectionTitle(
@@ -341,6 +352,85 @@ class _PhoneHomeTabState extends State<PhoneHomeTab> {
           ),
         ),
       ],
+    );
+  }
+
+  Widget _openInAppCta(BuildContext context) {
+    final s = widget.geometry.scale;
+    return Material(
+      key: const Key('phone-open-app-cta'),
+      color: PhoneColors.primary,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(13 * s),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: widget.onOpenApp,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: math.max(52, 54 * s)),
+          child: Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: 12 * s,
+              vertical: 10 * s,
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 30 * s,
+                  height: 30 * s,
+                  decoration: BoxDecoration(
+                    color: const Color(0x1A050B14),
+                    borderRadius: BorderRadius.circular(9 * s),
+                  ),
+                  alignment: Alignment.center,
+                  child: Icon(
+                    AppIcons.openInApp,
+                    size: 17 * s,
+                    color: PhoneColors.onPrimary,
+                  ),
+                ),
+                SizedBox(width: 10 * s),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        'Continue watching in the app',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: PhoneColors.onPrimary,
+                          fontSize: phoneFont(12.5, s),
+                          fontWeight: FontWeight.w800,
+                          height: 1.15,
+                        ),
+                      ),
+                      SizedBox(height: 2 * s),
+                      Text(
+                        'Plays this channel natively without browser transcoding',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: const Color(0xC7050B14),
+                          fontSize: phoneFont(10.5, s, min: 11),
+                          height: 1.2,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                SizedBox(width: 6 * s),
+                Icon(
+                  AppIcons.chevronRight,
+                  size: 18 * s,
+                  color: PhoneColors.onPrimary,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 
@@ -1236,7 +1326,7 @@ class PhoneSettingsTab extends StatelessWidget {
                     keyName: 'playback',
                     icon: AppIcons.play,
                     title: 'Playback',
-                    subtitle: 'Preload, channel change, picks and browser playback',
+                    subtitle: 'Preload, channel change, picks and playback',
                     builder: _buildPlayback,
                   ),
                   _SettingsSpec(
