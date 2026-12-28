@@ -11,6 +11,15 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+## [0.11.10] - 2026-12-27 (client)
+
+### Changed
+- Local FFmpeg WASM transcode now adapts to the rendered video surface: the output height follows the display size and device pixel ratio (a phone portrait card uses 360p, a wide surface up to 720p), with a bitrate cap, 24 fps and CRF. If measured speed falls below 0.9x real time the profile steps down (height, fps, bitrate) and restarts at the current position; rotating or resizing to a different surface height does the same.
+- Use the multi-threaded `@ffmpeg/core-mt` 0.13.0 core when the page is cross-origin isolated, falling back to the single-threaded core otherwise. The multi-threaded core runs HEVC decode + H.264 encode around an order of magnitude faster than the single-threaded core on the same machine.
+
+### Fixed
+- Removed the 0.11.9 preference for media-server transcode on HEVC/H.265. The route ladder is local-first again: direct, local remux, local transcode, then the allowed server fallback only when no local route exists. No server load is added for HEVC.
+
 ## [0.11.9] - 2026-12-27 (client)
 
 ### Fixed

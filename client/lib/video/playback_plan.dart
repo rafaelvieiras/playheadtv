@@ -1,11 +1,7 @@
 // The playback route ladder: the client prefers local work and asks the media
-// server to transcode only when no viable local route exists. A local full
-// re-encode of a codec such as HEVC is deliberately placed after the server
-// fallback: FFmpeg WASM cannot sustain it in real time on phones (13 s to the
-// first frame and repeated stalls even on a desktop), so the probe marks that
-// offer as preferring the media server when the source allows it. Kept as a
-// pure function so the order is testable without a browser, a player or a
-// network call.
+// server to transcode only when no viable local route exists. Kept as a pure
+// function so the order is testable without a browser, a player or a network
+// call.
 import 'package:flutter/foundation.dart';
 
 /// How one item will be played, in preference order.
@@ -36,24 +32,16 @@ class PlaybackOffer {
     required this.direct,
     this.localRemux = false,
     this.localTranscode = false,
-    this.preferServerTranscode = false,
   });
 
   final bool direct;
   final bool localRemux;
   final bool localTranscode;
 
-  /// True when a local route exists but is known to be too expensive to keep up
-  /// (a full FFmpeg WASM re-encode of HEVC on a phone). The server transcode
-  /// wins over [localTranscode] when the source and the device allow it; if
-  /// they do not, [localTranscode] is still kept as the last local resort.
-  final bool preferServerTranscode;
-
   @override
   String toString() =>
       'PlaybackOffer(direct: $direct, localRemux: $localRemux, '
-      'localTranscode: $localTranscode, '
-      'preferServerTranscode: $preferServerTranscode)';
+      'localTranscode: $localTranscode)';
 }
 
 /// Buffered media beyond the clock that counts as a gap/decoder stall even
@@ -71,18 +59,14 @@ bool webStallBehindBufferedData({
 }) =>
     !hasFutureData && bufferedAheadSeconds > webStallBufferedAheadSeconds;
 
-/// Chooses the first available route: cheap local routes first, then the media
-/// server when the offer prefers it, then the full local WASM transcode, then
-/// the server as the ordinary fallback.
+/// Chooses the first available route: every local route is tried before an
+/// allowed server transcode, and an item with neither is unplayable.
 PlaybackRoute decidePlaybackRoute({
   required PlaybackOffer offer,
   required bool serverTranscodeAllowed,
 }) {
   if (offer.direct) return PlaybackRoute.direct;
   if (offer.localRemux) return PlaybackRoute.localRemux;
-  if (offer.preferServerTranscode && serverTranscodeAllowed) {
-    return PlaybackRoute.serverTranscode;
-  }
   if (offer.localTranscode) return PlaybackRoute.localTranscode;
   if (serverTranscodeAllowed) return PlaybackRoute.serverTranscode;
   return PlaybackRoute.unplayable;

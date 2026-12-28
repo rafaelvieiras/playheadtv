@@ -20,6 +20,7 @@ import 'playback_capability.dart';
 import 'playback_plan.dart';
 import 'video_engine.dart';
 import 'web_ffmpeg_transcoder.dart';
+import 'web_transcode_profile.dart';
 
 int _viewCounter = 0;
 
@@ -213,6 +214,8 @@ class WebVideoPlayback implements RepointablePlayback, OpenCancellable, PictureI
   bool _transcodePumping = false;
   bool _transcodeAtEnd = false;
   bool _copyVideo = false;
+  WebTranscodeProfile? _transcodeProfile;
+  int _displayProfileHeight = 0;
 
   void _init() {
     _liveElements++;
@@ -358,6 +361,9 @@ class WebVideoPlayback implements RepointablePlayback, OpenCancellable, PictureI
     final start = math.max(0, startAt.inMicroseconds) / 1000000.0;
     _transcoded = true;
     _copyVideo = copyVideo;
+    _transcodeProfile = null;
+    _displayProfileHeight = 0;
+    if (!copyVideo) _resetTranscodeProfileForDisplay();
     _ready = false;
     _transcodeEpoch++;
     _transcodePumping = false;
@@ -398,6 +404,57 @@ class WebVideoPlayback implements RepointablePlayback, OpenCancellable, PictureI
       _startTranscodePump();
       unawaited(_ensurePlaying('the local transcode was repositioned'));
     }
+  }
+
+  WebTranscodeProfile _displayTranscodeProfile() {
+    var cssWidth = 0.0;
+    var cssHeight = 0.0;
+    try {
+      final rect = _element.getBoundingClientRect();
+      cssWidth = rect.width;
+      cssHeight = rect.height;
+    } catch (_) {}
+    if (cssWidth <= 0 || cssHeight <= 0) {
+      try {
+        cssWidth = web.window.innerWidth.toDouble();
+        cssHeight = cssWidth * 9 / 16;
+      } catch (_) {
+        cssWidth = 640;
+        cssHeight = 360;
+      }
+    }
+    var dpr = 1.0;
+    try {
+      dpr = web.window.devicePixelRatio.toDouble();
+    } catch (_) {}
+    return webTranscodeProfileFor(
+      displayWidthCss: cssWidth,
+      displayHeightCss: cssHeight,
+      devicePixelRatio: dpr,
+      multithreaded: webFfmpegMultithreaded(),
+    );
+  }
+
+  void _resetTranscodeProfileForDisplay() {
+    final profile = _displayTranscodeProfile();
+    _transcodeProfile = profile;
+    _displayProfileHeight = profile.maxHeight;
+    Log.info('web', 'local FFmpeg transcode profile $profile');
+  }
+
+  bool _degradeTranscodeIfTooSlow() {
+    final profile = _transcodeProfile;
+    final speed = _transcodeSpeed;
+    if (profile == null || speed == null || speed >= 0.9) return false;
+    final next = profile.degraded();
+    if (next == profile) return false;
+    _transcodeProfile = next;
+    Log.warn(
+      'web',
+      'local FFmpeg transcode is ${speed.toStringAsFixed(2)}x real time; '
+          'lowering to $next',
+    );
+    return true;
   }
 
   Future<void> _setupTranscodeMedia(
@@ -445,11 +502,16 @@ class WebVideoPlayback implements RepointablePlayback, OpenCancellable, PictureI
       final sourceBuffer = mediaSource.addSourceBuffer(webFfmpegMseMime);
       _sourceBuffer = sourceBuffer;
       final firstSeconds = _firstTranscodeWindowSeconds;
+      final profile = _copyVideo ? null : _transcodeProfile;
       final chunk = await transcoder.transcode(
         url: Uri.parse(url),
         start: _secondsDuration(startSeconds),
         duration: _secondsDuration(firstSeconds),
         copyVideo: _copyVideo,
+        maxHeight: profile?.maxHeight ?? 0,
+        videoBitrateKbps: profile?.videoBitrateKbps ?? 0,
+        maxFps: profile?.maxFps ?? 0,
+        crf: profile?.crf ?? 0,
       );
       if (cancelled()) return;
       final firstTimelineStart = chunk.timelineStart ?? startSeconds;
@@ -558,13 +620,39 @@ class WebVideoPlayback implements RepointablePlayback, OpenCancellable, PictureI
           await Future<void>.delayed(const Duration(milliseconds: 200));
           continue;
         }
+        if (!_copyVideo) {
+          final displayProfile = _displayTranscodeProfile();
+          if (displayProfile.maxHeight != _displayProfileHeight) {
+            _displayProfileHeight = displayProfile.maxHeight;
+            _transcodeProfile = displayProfile;
+            final target = _element.currentTime.isFinite &&
+                    _element.currentTime > 0
+                ? _element.currentTime
+                : _transcodeNextStart;
+            Log.info(
+              'web',
+              'local FFmpeg display changed; using $displayProfile',
+            );
+            await _restartTranscodeAt(target, 'local transcode display change');
+            if (!_disposed && !_parked && epoch != _transcodeEpoch) {
+              _startTranscodePump();
+              unawaited(_ensurePlaying('the local transcode profile changed'));
+            }
+            return;
+          }
+        }
         final start = _transcodeNextStart;
         final nextSeconds = _nextTranscodeWindowSeconds(position, bufferedEnd);
+        final profile = _copyVideo ? null : _transcodeProfile;
         final chunk = await transcoder.transcode(
           url: Uri.parse(_sourceUrl()),
           start: _secondsDuration(start),
           duration: _secondsDuration(nextSeconds),
           copyVideo: _copyVideo,
+          maxHeight: profile?.maxHeight ?? 0,
+          videoBitrateKbps: profile?.videoBitrateKbps ?? 0,
+          maxFps: profile?.maxFps ?? 0,
+          crf: profile?.crf ?? 0,
         );
         if (_disposed || _parked || epoch != _transcodeEpoch) return;
         final timelineStart = chunk.timelineStart ?? start;
@@ -581,6 +669,18 @@ class WebVideoPlayback implements RepointablePlayback, OpenCancellable, PictureI
         );
         if (epoch != _transcodeEpoch) return;
         _transcodeNextStart = timelineEnd;
+        if (!_copyVideo && _degradeTranscodeIfTooSlow()) {
+          final target = _element.currentTime.isFinite &&
+                  _element.currentTime > 0
+              ? _element.currentTime
+              : timelineStart;
+          await _restartTranscodeAt(target, 'local transcode quality step');
+          if (!_disposed && !_parked && epoch != _transcodeEpoch) {
+            _startTranscodePump();
+            unawaited(_ensurePlaying('the local transcode quality changed'));
+          }
+          return;
+        }
         if (chunk.eof) {
           _transcodeAtEnd = true;
           break;
@@ -606,6 +706,9 @@ class WebVideoPlayback implements RepointablePlayback, OpenCancellable, PictureI
               'retrying as a local transcode: $e',
         );
         _copyVideo = false;
+        _transcodeProfile = null;
+        _displayProfileHeight = 0;
+        _resetTranscodeProfileForDisplay();
         try {
           await _restartTranscodeAt(target, 'local remux fallback');
           if (!_disposed && !_parked && epoch != _transcodeEpoch) {
@@ -691,6 +794,8 @@ class WebVideoPlayback implements RepointablePlayback, OpenCancellable, PictureI
     _transcodeAtEnd = false;
     _transcodeNextStart = 0;
     _transcodeSpeed = null;
+    _transcodeProfile = null;
+    _displayProfileHeight = 0;
     _disposeTranscoder();
     _clearMediaSource(detachElement: true);
   }

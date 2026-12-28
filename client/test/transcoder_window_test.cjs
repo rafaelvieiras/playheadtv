@@ -117,6 +117,34 @@ console.log('transcoder window tests passed');
   assert.equal(transcode[transcode.indexOf('-ss') + 1], '1.5');
   assert.equal(transcode[transcode.indexOf('-t') + 1], '4');
   assert.equal(transcode[transcode.indexOf('-c:v') + 1], 'libx264');
+
+  // Dynamic output profile fields: the scale filter never upscales, the fps
+  // and bitrate caps are passed, and crf is honoured.
+  const tuned = buildTranscodeArgs({
+    parts: [new Uint8Array([1])],
+    inputName: 'in.mkv',
+    outputName: 'out.mp4',
+    start: 7200,
+    duration: 4,
+    seek: 0,
+    audioIndex: 0,
+    copyVideo: false,
+    maxHeight: 360,
+    maxFps: 24,
+    videoBitrateKbps: 650,
+    crf: 31,
+  });
+  const vfAt = tuned.indexOf('-vf');
+  assert.ok(vfAt >= 0, 'a tuned transcode must scale the output');
+  assert.equal(
+    tuned[vfAt + 1],
+    "scale=w=-2:h='min(ih,360)'",
+    'the scale filter caps height without upscaling',
+  );
+  assert.equal(tuned[tuned.indexOf('-r') + 1], '24');
+  assert.equal(tuned[tuned.indexOf('-crf') + 1], '31');
+  assert.equal(tuned[tuned.indexOf('-maxrate') + 1], '650k');
+  assert.equal(tuned[tuned.indexOf('-bufsize') + 1], '1300k');
   console.log('transcoder argument tests passed');
 })().catch((error) => {
   console.error(error);

@@ -37,7 +37,34 @@ export function buildTranscodeArgs(message) {
   if (copyVideo) {
     args.push('-c:v', 'copy', '-tag:v', 'avc1');
   } else {
-    args.push('-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '28');
+    args.push('-c:v', 'libx264', '-preset', 'ultrafast');
+    const crf = Number(message.crf);
+    args.push('-crf', String(Number.isFinite(crf) && crf > 0 ? Math.round(crf) : 28));
+    const maxWidth = Math.round(Number(message.maxWidth) || 0);
+    const maxHeight = Math.round(Number(message.maxHeight) || 0);
+    if (maxWidth > 0 || maxHeight > 0) {
+      if (maxWidth > 0 && maxHeight > 0) {
+        args.push(
+          '-vf',
+          `scale=w='min(iw,${maxWidth})':h='min(ih,${maxHeight})':force_original_aspect_ratio=decrease:force_divisible_by=2`,
+        );
+      } else if (maxHeight > 0) {
+        args.push('-vf', `scale=w=-2:h='min(ih,${maxHeight})'`);
+      } else {
+        args.push('-vf', `scale=w='min(iw,${maxWidth})':h=-2`);
+      }
+    }
+    const fps = Number(message.maxFps) || 0;
+    if (fps > 0) args.push('-r', String(Math.round(fps)));
+    const bitrateKbps = Math.round(Number(message.videoBitrateKbps) || 0);
+    if (bitrateKbps > 0) {
+      args.push(
+        '-maxrate',
+        `${bitrateKbps}k`,
+        '-bufsize',
+        `${bitrateKbps * 2}k`,
+      );
+    }
   }
   args.push(
     '-movflags',
