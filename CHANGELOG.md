@@ -11,6 +11,17 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+## [0.11.12] - 2026-12-28 (client)
+
+### Added
+- Pause and resume, 10-second rewind/fast-forward inside the current program, previous/next program skip across the guide, and Back to Live on desktop, web and native phone.
+- Off-live feedback: the desktop OSD shows the paused/behind/ahead status and a Go live action (the transport controls are now enabled and focusable); the phone UI adds a transport bar under the picture and replaces the LIVE pill with PAUSED, BEHIND or AHEAD, with a Go live button while off-live.
+- The channel keeps a virtual timeline offset while paused or seeking; manual seeks suppress the wall-clock resync, and a channel switch or Back to Live resets the offset. Server-transcoded sources reload at the requested position; direct/local sources seek in place.
+- Closing the browser Picture-in-Picture window now pauses the channel instead of continuing audio in the background; returning to the tab through PiP keeps playback in the page.
+
+### Fixed
+- Picture-in-Picture close no longer leaves the channel playing off-screen with no visible picture.
+
 ## [0.11.11] - 2026-12-28 (client)
 
 ### Changed

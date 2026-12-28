@@ -72,6 +72,8 @@ import 'services/app_window.dart';
 import 'services/playback_lifecycle.dart';
 import 'services/stream_preferences_service.dart';
 import 'services/stream_selection_resolver.dart';
+import 'services/timeshift.dart';
+import 'epg_navigation.dart';
 import 'input/back_key_guard.dart';
 import 'input/input_action.dart';
 import 'pages/mosaic_page.dart';
@@ -1363,6 +1365,16 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
   // where the viewer really is in the schedule from it.
   VideoPlayback? _headController;
 
+  /// User-controlled offset from the live timeline (pause, rewind/forward,
+  /// program skip, Back to Live). A notifier so the OSD and phone transport
+  /// rebuild on their own and the video surface never does.
+  final ValueNotifier<TimeshiftState> _timeshift =
+      ValueNotifier<TimeshiftState>(TimeshiftState.live);
+  /// Marks a controller opened by the Jellyfin server-transcoded route, whose
+  /// stream starts at the requested position and cannot seek outside it.
+  final Expando<bool> _serverTranscodePlayback =
+      Expando<bool>('serverTranscode');
+
   /// The two playbacks kept alive for the whole session (see
   /// `lib/video/playback_pool.dart`): a channel change re-points one of them
   /// instead of building a native player and destroying the previous one.
@@ -1647,6 +1659,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
   // already in flight — resolved by _runChannelLoad right after that load
   // finishes (or self-aborts via _loadGeneration). See _switchToChannelIndex.
   int? _pendingChannelSwitchTarget;
+  bool _pendingSwitchPreserveTimeshift = false;
   // ---- Channel change: the banner and the delay -----------------------------
   //
   // A channel change does not tear the picture down immediately. The banner
@@ -1745,6 +1758,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     _systemBars.player =
         ClientFormFactorState.notifier.value != ClientFormFactor.phone;
     AppLinks.pendingLink.addListener(_onPendingAppLink);
+    _timeshift.addListener(_onTimeshiftChanged);
     _osdVisibleNotifier.addListener(() {
       if (!_osdVisibleNotifier.value) {
         _osdFocusNotifier.value = false;
@@ -1989,6 +2003,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     int targetIndex, {
     bool load = true,
     bool immediate = false,
+    bool preserveTimeshift = false,
   }) async {
     final target = _channels[targetIndex];
     // A channel change with a delay: announce it now, move the picture later.
@@ -2009,7 +2024,8 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     _switchTimer?.cancel();
     _switchTimer = null;
     _pendingSwitchIndex = null;
-    if (load) unawaited(_settings.recordWatched(target.id));
+    if (!preserveTimeshift) _timeshift.value = TimeshiftState.live;
+    if (load && !preserveTimeshift) unawaited(_settings.recordWatched(target.id));
 
     final generation = _bumpLoadGeneration();
     Log.info(
@@ -2110,6 +2126,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
       // the deferral is released then (see _armStallRelease), so a source
       // that never opens cannot hold navigation hostage.
       _pendingChannelSwitchTarget = targetIndex;
+      _pendingSwitchPreserveTimeshift = preserveTimeshift;
       Log.debug(
         'player',
         'switch deferred behind the load in flight (generation $generation)',
@@ -2189,9 +2206,16 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     _stallReleaseTimer?.cancel();
     _stallReleaseTimer = null;
     final pending = _pendingChannelSwitchTarget;
+    final pendingPreserve = _pendingSwitchPreserveTimeshift;
     _pendingChannelSwitchTarget = null;
+    _pendingSwitchPreserveTimeshift = false;
     if (pending != null) {
-      unawaited(_switchToChannelIndex(pending));
+      unawaited(
+        _switchToChannelIndex(
+          pending,
+          preserveTimeshift: pendingPreserve,
+        ),
+      );
     }
   }
 
@@ -2426,7 +2450,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
       'channel load started: channel ${target.number} (generation $generation)',
     );
     try {
-      final now = DateTime.now().toUtc();
+      final now = _virtualNowUtc();
       // What the OSD describes while this channel's stream is still opening, and
       // what the banner already announced: the guide's program, resolved before
       // any network work, so Select over the spinner opens the real OSD. Cleared
@@ -2698,10 +2722,11 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
           ? Size(entry.width!.toDouble(), entry.height!.toDouble())
           : null,
     );
+    _serverTranscodePlayback[controller] = transcodeServer;
     if (controller is PictureInPicturePlayback) {
-      (controller as PictureInPicturePlayback).setPictureInPictureEnabled(
-        _settings.pictureInPictureEnabled,
-      );
+      final pip = controller as PictureInPicturePlayback;
+      pip.setPictureInPictureEnabled(_settings.pictureInPictureEnabled);
+      pip.setOnPictureInPictureClosed(_onPictureInPictureClosed);
     }
     final clock = Stopwatch()..start();
     var openCancelled = false;
@@ -3093,11 +3118,15 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     // full clipDuration would leave the video parked on the last frame for
     // initialSeek before the crossfade fires.
     _armStallWatch(generation);
-    _scheduleTransitions(
-      0,
-      remaining: entry.clipDuration - initialSeek,
-      generation: generation,
-    );
+    if (_timeshift.value.paused) {
+      await _bestEffort(() => controller.pause());
+    } else {
+      _scheduleTransitions(
+        0,
+        remaining: entry.clipDuration - initialSeek,
+        generation: generation,
+      );
+    }
     // Joined mid-programme: the level is measured where the viewer landed, not
     // at the head of the file.
     unawaited(
@@ -3131,6 +3160,8 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
       // A gap hold plays the local slate on purpose; the next item is parked
       // outside the two slots, so the position it reports is not the channel's.
       if (_gapHoldTimer != null || _gapHoldPending != null) return;
+      // A user-paused picture is not a stalled picture.
+      if (_timeshift.value.paused) return;
       final head = _headController;
       final active = _aIsActive ? _controllerA : _controllerB;
       final healthy =
@@ -3598,6 +3629,9 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
 
   Future<void> _crossfadeTo(int nextIndex, int generation) async {
     if (generation != _loadGeneration) return;
+    // A pause cancels the transition timer; guard the race where it fires
+    // just as the viewer pauses.
+    if (_timeshift.value.paused) return;
     Log.debug(
       'crossfade',
       'transition to item $nextIndex due (known units=${channel.length})',
@@ -3761,7 +3795,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
 
     // Honor the EPG clock (issue #9) instead of always playing back to back:
     // compare the next item's real, materialized startAt with wall-clock now.
-    final gap = nextEntry.startAt.difference(DateTime.now().toUtc());
+    final gap = nextEntry.startAt.difference(_virtualNowUtc());
     var seeked = Duration.zero;
     if (gap > epgSyncTolerance) {
       // Interior schedule gap — hold on the slate instead of starting
@@ -4692,7 +4726,11 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     });
     _syncWatermark();
     _showOsd();
-    _scheduleTransitions(index, generation: generation);
+    if (_timeshift.value.paused) {
+      await _bestEffort(() => controller.pause());
+    } else {
+      _scheduleTransitions(index, generation: generation);
+    }
     unawaited(_maybeExtendGrid(index, generation));
   }
 
@@ -4774,7 +4812,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     if (generation != _loadGeneration) return;
     final loadedUntil = _epgLoadedUntil;
     if (loadedUntil == null) return;
-    if (loadedUntil.difference(DateTime.now().toUtc()) >= epgExtendThreshold) {
+    if (loadedUntil.difference(_virtualNowUtc()) >= epgExtendThreshold) {
       return;
     }
     if (_readNextFromCache()) await _expandWorkingSet(generation);
@@ -4891,6 +4929,9 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
 
   Future<void> _reconcileWithCache() async {
     if (!mounted || _channelIndex >= _channels.length) return;
+    // A timeshifted viewer keeps their virtual timeline; the live grid is
+    // reconciled only when they return to live or switch channel.
+    if (!_timeshift.value.isLive) return;
     if (_channelLoadInFlight ||
         _currentIndex < 0 ||
         _currentIndex >= channel.length) {
@@ -4903,7 +4944,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     }
     final generation = _loadGeneration;
     final target = _channels[_channelIndex];
-    final now = DateTime.now().toUtc();
+    final now = _virtualNowUtc();
     final fresh = _upcomingFromCache(target.id, now);
 
     if (_degraded != _Degraded.none) {
@@ -5096,7 +5137,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     final current = channel[index].program;
     if (current == null) return null;
     // An entry about to air (the crossfade's key check) is read as of its start.
-    final now = DateTime.now().toUtc();
+    final now = _virtualNowUtc();
     return osdSubjectFor(
       [..._osdContext, ..._known],
       current,
@@ -5127,6 +5168,222 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     }
   }
 
+  // ---------------------------------------------------------------------------
+  // Timeshift: pause, rewind/fast-forward, program skip and Back to Live
+  // ---------------------------------------------------------------------------
+
+  DateTime _virtualNowUtc() =>
+      _timeshift.value.virtualNow(DateTime.now().toUtc());
+
+  bool _hasTimelineContent() =>
+      channel.isNotEmpty && _currentIndex >= 0 && _currentIndex < channel.length;
+
+  Duration _entryPlayed(ChannelEntry entry, VideoPlayback? controller) {
+    final active = controller ?? _activePlayback;
+    if (active == null) return Duration.zero;
+    final state = active.state;
+    if (!state.isInitialized) return Duration.zero;
+    var played = state.position + _playbackOffset - entry.itemOffset;
+    if (played.isNegative) played = Duration.zero;
+    if (played > entry.clipDuration) played = entry.clipDuration;
+    return played;
+  }
+
+  Duration _currentPositionInEntry(ChannelEntry entry) {
+    final active = _activePlayback;
+    if (active != null && active.state.isInitialized) {
+      return _entryPlayed(entry, active);
+    }
+    final virtual = _virtualNowUtc();
+    final played = virtual.difference(entry.startAt);
+    if (played.isNegative) return Duration.zero;
+    if (played > entry.clipDuration) return entry.clipDuration;
+    return played;
+  }
+
+  void _onTimeshiftChanged() {
+    if (!mounted) return;
+    final offLive = _timeshift.value.isOffLive;
+    if (offLive) {
+      _osdHideTimer?.cancel();
+      _osdHideTimer = null;
+      if (!isPhoneUi(context) &&
+          !_epgOpenNotifier.value &&
+          !_trackPickerOpenNotifier.value) {
+        _osdVisibleNotifier.value = true;
+      }
+      return;
+    }
+    if (_osdVisibleNotifier.value && !_osdFocusNotifier.value) {
+      _osdHideTimer?.cancel();
+      _osdHideTimer = Timer(const Duration(seconds: 5), () {
+        if (mounted && !_timeshift.value.isOffLive) {
+          _osdVisibleNotifier.value = false;
+        }
+      });
+    }
+  }
+
+  void _onPictureInPictureClosed() {
+    if (!mounted) return;
+    if (_timeshift.value.paused) return;
+    unawaited(_togglePlayPause());
+  }
+
+  Future<void> _togglePlayPause() async {
+    if (!mounted) return;
+    final active = _activePlayback;
+    if (active == null) return;
+    final now = DateTime.now().toUtc();
+    final state = _timeshift.value;
+    if (state.paused) {
+      _timeshift.value = state.resumeAt(now);
+      Log.info(
+        'player',
+        'timeline resumed (${_timeshift.value.offset.inMilliseconds}ms from live)',
+      );
+      try {
+        await active.play();
+      } catch (e) {
+        Log.warn('player', 'resuming playback after pause failed', error: e);
+      }
+      if (!mounted || _timeshift.value.paused) return;
+      if (!_hasTimelineContent()) return;
+      final entry = channel[_currentIndex];
+      final played = _entryPlayed(entry, active);
+      _scheduleTransitions(
+        _currentIndex,
+        remaining: entry.clipDuration - played,
+        generation: _loadGeneration,
+      );
+      return;
+    }
+    _timeshift.value = state.pauseAt(now);
+    _advanceTimer?.cancel();
+    _advanceTimer = null;
+    _preloadTimer?.cancel();
+    _preloadTimer = null;
+    Log.info('player', 'timeline paused');
+    try {
+      await active.pause();
+    } catch (e) {
+      Log.warn('player', 'pausing playback failed', error: e);
+    }
+  }
+
+  Future<void> _reloadTimelineAt(
+    DateTime targetVirtual, {
+    required bool live,
+  }) async {
+    if (!mounted || _channels.isEmpty) return;
+    final now = DateTime.now().toUtc();
+    _timeshift.value = live
+        ? TimeshiftState.live
+        : _timeshift.value.seekTo(targetVirtual, now);
+    final target = _channels[_channelIndex];
+    Log.info(
+      'player',
+      'timeline reload on channel ${target.number}: ${live ? 'live' : targetVirtual.toIso8601String()} '
+          '(paused=${_timeshift.value.paused}, offset=${_timeshift.value.offset.inSeconds}s)',
+    );
+    await _switchToChannelIndex(
+      _channelIndex,
+      immediate: true,
+      preserveTimeshift: true,
+    );
+    if (mounted && !isPhoneUi(context) && _timeshift.value.isOffLive) {
+      _showOsd();
+    }
+  }
+
+  Future<void> _seekBy(Duration delta) async {
+    if (!mounted || !_hasTimelineContent()) return;
+    final active = _activePlayback;
+    if (active == null) return;
+    final entry = channel[_currentIndex];
+    final current = _currentPositionInEntry(entry);
+    final target = seekWithinEntry(
+      current: current,
+      delta: delta,
+      clipDuration: entry.clipDuration,
+    );
+    if (target == current) return;
+    final now = DateTime.now().toUtc();
+    final targetVirtual = entry.startAt.add(target);
+    _timeshift.value = _timeshift.value.seekTo(targetVirtual, now);
+    final filePosition = entry.itemOffset + target;
+    final serverTranscode = _serverTranscodePlayback[active] ?? false;
+    final canSeekInPlace =
+        !serverTranscode && filePosition >= _playbackOffset;
+    if (canSeekInPlace) {
+      try {
+        await active.seekTo(filePosition - _playbackOffset);
+        if (!mounted) return;
+        if (!_timeshift.value.paused) {
+          _scheduleTransitions(
+            _currentIndex,
+            remaining: entry.clipDuration - target,
+            generation: _loadGeneration,
+          );
+        }
+        Log.info(
+          'player',
+          'timeline seek to ${target.inSeconds}s in item ${entry.id}',
+        );
+        return;
+      } catch (e) {
+        Log.warn(
+          'player',
+          'in-place seek failed; reloading the timeline at the target',
+          error: e,
+        );
+      }
+    }
+    await _reloadTimelineAt(targetVirtual, live: false);
+  }
+
+  Future<void> _stepProgram({required bool next}) async {
+    if (!mounted || !_hasTimelineContent()) return;
+    final currentEntry = channel[_currentIndex];
+    final currentProgram = currentEntry.program;
+    if (currentProgram == null) return;
+    final channelId = _channels[_channelIndex].id;
+    EpgEntry? neighbor;
+    if (next) {
+      final boundary = currentProgram.endAt;
+      final candidates = _cache.entries(
+        channelId,
+        boundary,
+        _cache.horizonEnd,
+      );
+      neighbor = nextProgramAfter(candidates, currentProgram);
+    } else {
+      final from = currentProgram.startAt.subtract(cachePastRetention);
+      final candidates = _cache.entries(
+        channelId,
+        from,
+        currentProgram.startAt,
+      );
+      neighbor = previousProgramBefore(candidates, currentProgram);
+    }
+    if (neighbor == null) {
+      _showTrackToast(
+        next ? 'No next program in the guide' : 'No previous program in the guide',
+      );
+      return;
+    }
+    Log.info(
+      'player',
+      'timeline skip to ${next ? 'next' : 'previous'} program ${neighbor.displayTitle} '
+          'at ${neighbor.startAt.toIso8601String()}',
+    );
+    await _reloadTimelineAt(neighbor.startAt, live: false);
+  }
+
+  Future<void> _goLive() async {
+    await _reloadTimelineAt(DateTime.now().toUtc(), live: true);
+  }
+
   // Shows the OSD (or restarts the countdown if it was already visible). The
   // progress bar ticker lives inside `ChannelOsd` — this only controls
   // visibility/auto-hide. Called at channel start (_startChannel) and at the
@@ -5142,7 +5399,9 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     }
     _osdVisibleNotifier.value = true;
     _osdHideTimer = Timer(const Duration(seconds: 5), () {
-      if (mounted) _osdVisibleNotifier.value = false;
+      if (mounted && !_timeshift.value.isOffLive) {
+        _osdVisibleNotifier.value = false;
+      }
     });
   }
 
@@ -5823,6 +6082,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     // controller that is being torn down.
     Diag.playback = null;
     Log.debug('player', 'player page disposed (generation $_loadGeneration)');
+    _timeshift.removeListener(_onTimeshiftChanged);
     _unplayableTimer?.cancel();
     _unplayableNotice.dispose();
     _pendingChannelSwitchTarget = null;
@@ -5843,6 +6103,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     _trackPickerOpenNotifier.dispose();
     _phoneTab.dispose();
     _watermarkNotifier.dispose();
+    _timeshift.dispose();
     _gapRetryTimer?.cancel();
     _gapHoldTimer?.cancel();
     _preloadTimer?.cancel();
@@ -6224,6 +6485,13 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
                   onOpenApp: Platforms.current.isWeb
                       ? () => unawaited(_openChannelInApp())
                       : null,
+                  timeshift: _timeshift,
+                  onTogglePlayPause: () => unawaited(_togglePlayPause()),
+                  onRewind: () => unawaited(_seekBy(-timeshiftSeekStep)),
+                  onFastForward: () => unawaited(_seekBy(timeshiftSeekStep)),
+                  onPreviousProgram: () => unawaited(_stepProgram(next: false)),
+                  onNextProgram: () => unawaited(_stepProgram(next: true)),
+                  onGoLive: () => unawaited(_goLive()),
                 ),
               ),
             // Video: ALWAYS the first child of the Stack, never removed/reordered
@@ -6292,6 +6560,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
                                                       ? _controllerA
                                                       : _controllerB,
                                                   visible: _osdVisibleNotifier,
+                                                  timeshift: _timeshift,
                                                 ),
                                           ),
                                         ),
@@ -6501,6 +6770,17 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
                             ? (_aIsActive ? _controllerA : _controllerB)
                             : null,
                         focusMode: _osdFocusNotifier,
+                        timeshift: _timeshift,
+                        onTogglePlayPause: () => unawaited(_togglePlayPause()),
+                        onRewind: () =>
+                            unawaited(_seekBy(-timeshiftSeekStep)),
+                        onFastForward: () =>
+                            unawaited(_seekBy(timeshiftSeekStep)),
+                        onPreviousProgram: () =>
+                            unawaited(_stepProgram(next: false)),
+                        onNextProgram: () =>
+                            unawaited(_stepProgram(next: true)),
+                        onGoLive: () => unawaited(_goLive()),
                         onOpenSubtitles: () => _openTrackPicker(
                           TrackSelectorPanel.subtitle,
                           singlePanel: true,

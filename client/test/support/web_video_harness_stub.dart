@@ -10,6 +10,7 @@ bool debugSameElement(VideoPlayback a, VideoPlayback b) => false;
 int debugLiveElementCount() => 0;
 int debugDocumentVideoCount() => 0;
 void debugPauseElement(VideoPlayback playback) {}
+void debugDispatchPictureInPictureLeave(VideoPlayback playback) {}
 bool debugDisablePictureInPicture(VideoPlayback playback) => false;
 void debugFreezeElement(VideoPlayback playback, double atSeconds) {}
 void debugDetachElement(VideoPlayback playback) {}

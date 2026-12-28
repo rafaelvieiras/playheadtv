@@ -3,6 +3,8 @@
 // style repoints, error mapping and the no-tracks capability surface.
 //
 //   flutter test --platform chrome test/web_video_engine_chrome_test.dart
+import 'dart:async';
+
 import 'package:client/log/log.dart';
 import 'package:client/video/playback_capability.dart';
 import 'package:client/video/playback_pool.dart';
@@ -277,6 +279,51 @@ void main() {
     expect(
       harness.debugDisablePictureInPicture(playback),
       pip.pictureInPictureSupported ? isFalse : isTrue,
+    );
+    await playback.dispose();
+  });
+
+  test('closing Picture-in-Picture notifies the player and pauses', () async {
+    final engine = harness.createBrowserVideoEngine()!;
+    final playback = engine.createNetwork(Uri.parse(webVideoFixtureDataUri));
+    await playback.open();
+    harness.debugMutePlayback(playback);
+    harness.debugAttachPlayback(playback);
+    await playback.play();
+    await waitFor(
+      () => playback.state.isPlaying,
+      label: 'playback to start before PiP close',
+    );
+    final pip = playback as PictureInPicturePlayback;
+    var closed = 0;
+    pip.setOnPictureInPictureClosed(() {
+      closed++;
+      unawaited(playback.pause());
+    });
+    harness.debugDispatchPictureInPictureLeave(playback);
+    await waitFor(() => closed == 1, label: 'PiP closed callback');
+    await waitFor(
+      () => !playback.state.isPlaying,
+      label: 'playback paused after PiP close',
+    );
+    await playback.dispose();
+  });
+
+  test('closing Picture-in-Picture without a callback pauses the element', () async {
+    final engine = harness.createBrowserVideoEngine()!;
+    final playback = engine.createNetwork(Uri.parse(webVideoFixtureDataUri));
+    await playback.open();
+    harness.debugMutePlayback(playback);
+    harness.debugAttachPlayback(playback);
+    await playback.play();
+    await waitFor(
+      () => playback.state.isPlaying,
+      label: 'playback to start before PiP close',
+    );
+    harness.debugDispatchPictureInPictureLeave(playback);
+    await waitFor(
+      () => !playback.state.isPlaying,
+      label: 'playback paused after PiP close',
     );
     await playback.dispose();
   });

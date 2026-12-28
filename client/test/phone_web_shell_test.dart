@@ -4,6 +4,7 @@
 import 'package:client/cache/memory_schedule_store.dart';
 import 'package:client/phone/phone_shell.dart';
 import 'package:client/playhead_api.dart';
+import 'package:client/services/timeshift.dart';
 import 'package:client/ui/form_factor.dart';
 import 'package:client/ui/phone_layout.dart';
 import 'package:client/ui/phone_theme.dart';
@@ -71,6 +72,9 @@ class _Harness {
   int refreshCalls = 0;
   int openAppCalls = 0;
   bool showOpenApp = false;
+  final ValueNotifier<TimeshiftState> timeshift =
+      ValueNotifier<TimeshiftState>(TimeshiftState.live);
+  final transportCalls = <String>[];
   final channels = <PlayheadChannel>[
     PlayheadChannel(id: 'c1', number: 304, name: 'Films'),
     PlayheadChannel(id: 'c2', number: 4, name: 'News'),
@@ -79,6 +83,7 @@ class _Harness {
 
   void dispose() {
     tab.dispose();
+    timeshift.dispose();
     cache.close();
   }
 
@@ -107,6 +112,13 @@ class _Harness {
         onTuneIndex: tuned.add,
         onRefresh: () async => refreshCalls++,
         onOpenApp: showOpenApp ? () => openAppCalls++ : null,
+        timeshift: timeshift,
+        onPreviousProgram: () => transportCalls.add('previous'),
+        onRewind: () => transportCalls.add('rewind'),
+        onTogglePlayPause: () => transportCalls.add('play-pause'),
+        onFastForward: () => transportCalls.add('forward'),
+        onNextProgram: () => transportCalls.add('next'),
+        onGoLive: () => transportCalls.add('go-live'),
         now: () => _now,
       ),
     );
@@ -308,6 +320,45 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pump(const Duration(seconds: 1));
     expect(h.refreshCalls, 1, reason: 'the pull gesture must run the refresh callback once');
+    await tester.pumpWidget(const SizedBox());
+  });
+
+
+  testWidgets('transport bar pauses, seeks, skips and offers Go live off-live', (tester) async {
+    final h = _Harness();
+    addTearDown(h.dispose);
+    await _pump(tester, h);
+    for (final key in [
+      'phone-transport-previous',
+      'phone-transport-rewind',
+      'phone-transport-play-pause',
+      'phone-transport-forward',
+      'phone-transport-next',
+    ]) {
+      final control = find.byKey(Key(key));
+      expect(control, findsOneWidget, reason: key);
+      final size = tester.getSize(control);
+      expect(size.height, greaterThanOrEqualTo(44), reason: key);
+      await tester.tap(control);
+      await tester.pump();
+    }
+    expect(h.transportCalls, [
+      'previous',
+      'rewind',
+      'play-pause',
+      'forward',
+      'next',
+    ]);
+    expect(find.byKey(const Key('phone-go-live')), findsNothing);
+
+    h.timeshift.value = TimeshiftState.live.pauseAt(DateTime.now().toUtc());
+    await tester.pump();
+    expect(find.byKey(const Key('phone-go-live')), findsOneWidget);
+    final goLive = find.byKey(const Key('phone-go-live'));
+    expect(tester.getSize(goLive).height, greaterThanOrEqualTo(44));
+    await tester.tap(goLive);
+    await tester.pump();
+    expect(h.transportCalls.last, 'go-live');
     await tester.pumpWidget(const SizedBox());
   });
 
