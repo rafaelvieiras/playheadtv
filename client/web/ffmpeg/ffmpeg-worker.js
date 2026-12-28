@@ -1,10 +1,11 @@
-// Runs FFmpeg (@ffmpeg/core 0.13.0, single-threaded ESM build) in a dedicated
-// worker. Matroska requests arrive as the original Info/Tracks plus the byte
+// Runs FFmpeg (@ffmpeg/core 0.13.0 or @ffmpeg/core-mt 0.13.0) in a dedicated
+// worker. The multi-threaded core is used when the page is cross-origin
+// isolated (SharedArrayBuffer available), with the single-threaded core as the
+// fallback. Matroska requests arrive as the original Info/Tracks plus the byte
 // range of the requested clusters (prepared by the page, see
 // playhead_transcoder.js); other sources keep the lazy-file path where the
 // worker itself reads the URL. Each request returns one fragmented MP4 window
 // the page appends to a MediaSource.
-import createFFmpegCore from './ffmpeg-core.js';
 import { buildTranscodeArgs } from './transcode_args.js';
 
 let corePromise = null;
@@ -81,22 +82,45 @@ function setupBridge(shared) {
   globalThis.XMLHttpRequest = BridgeXHR;
 }
 
+async function loadCoreVariant(multithreaded) {
+  const module = multithreaded
+    ? await import('./mt/ffmpeg-core.js')
+    : await import('./ffmpeg-core.js');
+  const createFFmpegCore = module.default;
+  const core = await createFFmpegCore({
+    locateFile: (path, prefix) => {
+      if (!path.endsWith('.wasm')) return prefix + path;
+      const name = path.split('/').pop();
+      return new URL(
+        multithreaded ? `./mt/${name}` : `./${name}`,
+        import.meta.url,
+      ).href;
+    },
+  });
+  // The core-mt build preallocates a pthread pool (32 workers after the build
+  // patch). Cap FFmpeg's own threads at 4 so phones keep memory and CPU bounded.
+  const threads = Math.max(
+    2,
+    Math.min(4, (self.navigator && self.navigator.hardwareConcurrency) || 4),
+  );
+  if (typeof core.setThreads === 'function') core.setThreads(threads);
+  core.setLogger((event) => {
+    const line = String(event && event.message !== undefined ? event.message : event).trim();
+    if (!line) return;
+    lastLogs.push(line);
+    if (lastLogs.length > 24) lastLogs.shift();
+  });
+  core.setProgress(() => {});
+  return core;
+}
+
 function loadCore() {
   if (!corePromise) {
-    corePromise = createFFmpegCore({
-      locateFile: (path, prefix) =>
-        path.endsWith('.wasm')
-          ? new URL('./ffmpeg-core.wasm', import.meta.url).href
-          : prefix + path,
-    }).then((core) => {
-      core.setLogger((event) => {
-        const line = String(event && event.message !== undefined ? event.message : event).trim();
-        if (!line) return;
-        lastLogs.push(line);
-        if (lastLogs.length > 24) lastLogs.shift();
-      });
-      core.setProgress(() => {});
-      return core;
+    const multithreaded = self.crossOriginIsolated === true;
+    corePromise = loadCoreVariant(multithreaded).catch((error) => {
+      if (!multithreaded) throw error;
+      lastLogs.push(`multi-threaded FFmpeg core failed; using single-threaded: ${error}`);
+      return loadCoreVariant(false);
     });
   }
   return corePromise;
@@ -153,7 +177,7 @@ async function transcode(message) {
         rc,
         ms: Math.round(performance.now() - started),
         bytes: data ? data.length : 0,
-        error: ok ? '' : lastLogs.slice(-6).join(' | ') || `ffmpeg exited ${rc}`,
+        error: ok ? '' : lastLogs.slice(-30).join(' | ') || `ffmpeg exited ${rc}`,
         timelineStart:
           message.timelineStart !== undefined && message.timelineStart !== null
             ? Number(message.timelineStart)

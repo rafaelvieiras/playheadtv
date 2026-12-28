@@ -5265,35 +5265,32 @@ is local-first:
 2. Local remux when the web probe offers it: the item's container is MKV and
    its video codec is browser-decodable H.264, so the client copies the video
    and converts only audio.
-3. Server transcode when the probe marked the offer
-   `preferServerTranscode` and the source allows it: HEVC/H.265 items whose
-   direct and remux routes are unavailable take this path before the full local
-   WASM re-encode, because decoding HEVC and encoding H.264 in WASM is far
-   slower than real time (channel 4 measured 13.5 s to the first frame and
-   repeated `readyState=2` stalls on a desktop in a phone viewport; the server
-   route reached `readyState=4` with ~25 s buffered).
-4. Local FFmpeg WASM re-encode when the client has the fallback and the offer
-   did not prefer the server.
-5. Server transcode as the ordinary fallback if the client offered no local
-   route (or the viewer turned the preferred server route off), the source has
-   `transcode_fallback`, and either `transcode_user_choice` is off or the
-   device's per-user `transcode_unsupported` setting is on. The source adapter
+3. Local FFmpeg WASM re-encode when the client has the fallback. Output is
+   scaled to the rendered surface (height from display size and device pixel
+   ratio, never upscaled) with a bitrate cap, 24 fps (20 in the single-threaded
+   fallback), and an adaptive step-down if measured speed falls below 0.9x real
+   time. The multi-threaded `@ffmpeg/core-mt` core is used when cross-origin
+   isolated, with the single-threaded core as fallback.
+4. Server transcode as the ordinary fallback if the client offered no local
+   route, the source has `transcode_fallback`, and either
+   `transcode_user_choice` is off or the device's per-user
+   `transcode_unsupported` setting is on. The source adapter
    (`JellyfinPlaybackResolver`) builds a DeviceProfile from the direct-play
    lists and calls `POST /Items/{id}/PlaybackInfo` with
    `EnableDirectPlay=false`, `EnableDirectStream=false`, `EnableTranscoding=true`,
    `StartTimeTicks`; it resolves the returned `TranscodingUrl`. A
    server-transcoded stream already begins at the requested position, so it
    travels as `startOffset` like a plugin remux.
-6. Otherwise the existing unplayable notice is shown. Admin UI exposes
+5. Otherwise the existing unplayable notice is shown. Admin UI exposes
    `transcode_fallback` and `transcode_user_choice` (the latter requires the
    former); Settings shows the device toggle only when a loaded source allows
-   it. When the viewer turns that toggle off, an HEVC item still falls back to
-   the local WASM re-encode instead of becoming unplayable.
+   it. When the viewer turns that toggle off, an HEVC item still stays on the
+   local WASM route instead of becoming unplayable.
 
 `PlaybackCapability.offer` is the seam for the ladder: the native platform
 answers direct (or no local fallback), the web probe adds `localRemux` when the
-FFmpeg bridge is present and sets `preferServerTranscode` for HEVC/H.265 when
-direct and remux are unavailable. `ClientCapabilities` reports `local_transcode`,
+FFmpeg bridge is present and `localTranscode` for any remaining unsupported
+shape. `ClientCapabilities` reports `local_transcode`,
 `local_remux`, and the runtime WebCodecs decode lists (`webcodecs_video_decode`,
 `webcodecs_audio_decode`); `PUT /client-capabilities` stores them on the device
 row without a migration (the JSON column is extended). `web/webcodecs/
@@ -5310,13 +5307,23 @@ it at runtime instead of being assumed.
 `WebVideoPlayback` keeps its direct `<video>` path first; when
 `MediaCapabilityProbe` reports `CodecSupport.localTranscode`, it selects the
 local transcode path without trying to decode natively. `fetch_web_ffmpeg.sh`
-downloads the pinned `@ffmpeg/core` 0.13.0 ESM build (hash-checked) into
-`client/web/ffmpeg` during `package_web.sh`; the worker is
+downloads the pinned `@ffmpeg/core` 0.13.0 and `@ffmpeg/core-mt` 0.13.0 ESM
+builds (hash-checked) into `client/web/ffmpeg` (`mt/` for the multi-threaded
+core) during `package_web.sh`; the worker is
 `web/ffmpeg/ffmpeg-worker.js`, coordinated by `web/ffmpeg/playhead_transcoder.js`.
-The worker returns fragmented MP4 (`-movflags frag_keyframe+empty_moov+
-default_base_moof+dash+negative_cts_offsets+delay_moov`, H.264 ultrafast + AAC
-stereo) in short windows; the Dart playback appends them to a `MediaSource` with
-`timestampOffset` and keeps a look-ahead pump. The FFmpeg arguments live in
+The worker picks `@ffmpeg/core-mt` when the page is cross-origin isolated and
+falls back to the single-threaded core otherwise. The multi-threaded core is
+patched to 32 preallocated pthread workers (upstream preallocates 64) and its
+FFmpeg thread count is capped at four so a phone keeps startup and memory
+bounded; it then returns fragmented MP4
+(`-movflags frag_keyframe+empty_moov+default_base_moof+dash+
+negative_cts_offsets+delay_moov`, H.264 ultrafast + AAC stereo) in short
+windows; the Dart playback appends them to a `MediaSource` with
+`timestampOffset` and keeps a look-ahead pump. Each window carries the current
+output profile: height capped from the rendered video surface and device pixel
+ratio (never upscaling), 24 fps, a bitrate cap and CRF; if the measured speed
+falls below 0.9x real time the profile steps down and playback restarts at the
+current position. The FFmpeg arguments live in
 `client/web/ffmpeg/transcode_args.js` so the Node test checks them without the
 WASM core.
 
@@ -5343,15 +5350,16 @@ Two transport paths exist:
   HTTP media range requests from a worker on an HTTPS page (and still works
   when Jellyfin is HTTPS). The worker uses an ordinary `FS.createLazyFile`
   path; non-Matroska files are handled this way. The static route must serve
-  `/ffmpeg/*` and `/webcodecs/*`; secrets never enter the bundle (the core and
-  probe are public).
+  `/ffmpeg/*` (including `/ffmpeg/mt/*`) and `/webcodecs/*`; secrets never
+  enter the bundle (the cores and probe are public).
 
-The FFmpeg worker re-encodes locally (no server cost); 1080p50 sources and
-HEVC decode + H.264 encode may be slower than real time in WASM. For HEVC in
-MKV the route planner therefore prefers the media-server transcode when the
-source allows it (see the route ladder above), keeping local WASM re-encode as
-the fallback when the viewer disabled server fallback. Audio is downmixed to 2
-channels because MSE rejects multichannel AAC in this fragmented-MP4 pipeline.
+The FFmpeg worker re-encodes locally (no server cost). The multi-threaded core
+makes HEVC decode + H.264 encode practical on multi-core devices, while the
+single-threaded fallback still exists for pages without cross-origin isolation;
+the dynamic output profile keeps the WASM pipeline within the display's real
+resolution and lowers height/fps/bitrate when it cannot sustain real time. Audio
+is downmixed to 2 channels because MSE rejects multichannel AAC in this
+fragmented-MP4 pipeline.
 
 ### Local MKV remux (phase 1)
 

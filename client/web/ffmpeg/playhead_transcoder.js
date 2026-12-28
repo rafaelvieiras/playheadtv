@@ -715,7 +715,8 @@
     };
   }
 
-  async function run(session, url, start, duration, copyVideo) {
+  async function run(session, url, start, duration, copyVideo, options) {
+    const tuning = options && typeof options === 'object' ? options : {};
     if (session.disposed) {
       return { ok: false, rc: -1, ms: 0, bytes: 0, error: 'disposed', data: null, eof: false };
     }
@@ -755,6 +756,11 @@
               duration,
               audioIndex: prepared.audioIndex,
               copyVideo: prepared.copyVideo,
+              maxWidth: Number(tuning.maxWidth) || 0,
+              maxHeight: Number(tuning.maxHeight) || 0,
+              maxFps: Number(tuning.maxFps) || 0,
+              videoBitrateKbps: Number(tuning.videoBitrateKbps) || 0,
+              crf: Number(tuning.crf) || 0,
               timelineStart: prepared.timelineStart,
               timelineEnd: prepared.timelineEnd,
             },
@@ -767,6 +773,11 @@
             url,
             start,
             duration,
+            maxWidth: Number(tuning.maxWidth) || 0,
+            maxHeight: Number(tuning.maxHeight) || 0,
+            maxFps: Number(tuning.maxFps) || 0,
+            videoBitrateKbps: Number(tuning.videoBitrateKbps) || 0,
+            crf: Number(tuning.crf) || 0,
           });
         }
       } catch (error) {
@@ -784,7 +795,18 @@
     return makeSession();
   };
 
-  host.playheadFfmpegTranscode = function (id, url, start, duration, copyVideo) {
+  host.playheadFfmpegTranscode = function (
+    id,
+    url,
+    start,
+    duration,
+    copyVideo,
+    maxWidth,
+    maxHeight,
+    videoBitrateKbps,
+    maxFps,
+    crf,
+  ) {
     const session = sessions.get(id);
     if (!session || session.disposed) {
       return Promise.resolve({
@@ -797,8 +819,22 @@
         eof: false,
       });
     }
+    const tuning = {
+      maxWidth: Number(maxWidth) || 0,
+      maxHeight: Number(maxHeight) || 0,
+      videoBitrateKbps: Number(videoBitrateKbps) || 0,
+      maxFps: Number(maxFps) || 0,
+      crf: Number(crf) || 0,
+    };
     const job = session.queue.then(() =>
-      run(session, url, Number(start) || 0, Number(duration) || 3, Boolean(copyVideo)),
+      run(
+        session,
+        url,
+        Number(start) || 0,
+        Number(duration) || 3,
+        Boolean(copyVideo),
+        tuning,
+      ),
     );
     session.queue = job.catch(() => {});
     return job;
@@ -826,6 +862,10 @@
   };
 
   host.playheadFfmpegAvailable = true;
+  host.playheadFfmpegMultithreaded =
+    typeof globalThis.crossOriginIsolated === 'boolean'
+      ? globalThis.crossOriginIsolated
+      : false;
 
   // Pure window planning is loadable by the Node test without a browser page.
   // The browser bundle never defines `module`, so this branch is dead there.

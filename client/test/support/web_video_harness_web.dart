@@ -83,6 +83,7 @@ void debugInstallFfmpegStub() {
   window.ptvTestFfmpegActiveSessions = () => window.__ptvFfmpeg.active;
   window.ptvTestFfmpegTranscodes = () => window.__ptvFfmpeg.transcodes;
   window.playheadFfmpegAvailable = true;
+  window.playheadFfmpegMultithreaded = false;
   window.playheadFfmpegCreate = () => {
     window.__ptvFfmpeg.sessions++;
     window.__ptvFfmpeg.active++;

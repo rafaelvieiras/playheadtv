@@ -18,6 +18,9 @@ external bool get _jsAvailable;
 @JS('playheadFfmpegCreate')
 external int _jsCreate();
 
+@JS('playheadFfmpegMultithreaded')
+external bool get _jsMultithreaded;
+
 @JS('playheadFfmpegTranscode')
 external JSPromise<_FfmpegResult> _jsTranscode(
   int session,
@@ -25,6 +28,11 @@ external JSPromise<_FfmpegResult> _jsTranscode(
   double startSeconds,
   double durationSeconds,
   bool copyVideo,
+  int maxWidth,
+  int maxHeight,
+  int videoBitrateKbps,
+  int maxFps,
+  int crf,
 );
 
 @JS('playheadFfmpegDispose')
@@ -48,6 +56,17 @@ bool webFfmpegSupported() {
   try {
     return _jsAvailable &&
         web.MediaSource.isTypeSupported(webFfmpegMseMime);
+  } catch (_) {
+    return false;
+  }
+}
+
+/// Whether the page can use the multi-threaded FFmpeg core (cross-origin
+/// isolated, SharedArrayBuffer available). The worker falls back to the
+/// single-threaded core when this is false.
+bool webFfmpegMultithreaded() {
+  try {
+    return _jsMultithreaded;
   } catch (_) {
     return false;
   }
@@ -89,6 +108,11 @@ class WebFfmpegTranscoder {
     required Duration start,
     required Duration duration,
     bool copyVideo = false,
+    int maxWidth = 0,
+    int maxHeight = 0,
+    int videoBitrateKbps = 0,
+    int maxFps = 0,
+    int crf = 0,
   }) async {
     if (_disposed) throw StateError('the FFmpeg transcoder is disposed');
     final session = _session ??= _jsCreate();
@@ -98,6 +122,11 @@ class WebFfmpegTranscoder {
       start.inMicroseconds / 1000000.0,
       duration.inMicroseconds / 1000000.0,
       copyVideo,
+      maxWidth,
+      maxHeight,
+      videoBitrateKbps,
+      maxFps,
+      crf,
     ).toDart;
     if (!result.ok) {
       throw StateError(result.error);

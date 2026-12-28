@@ -1307,10 +1307,13 @@ behind ports (rationale: `ARCHITECTURE.md` "Client platform ports").
       backend (`PUT /client-capabilities`); backend stores it on the device and
       annotates `GET /epg` entries/clips with `client_supports`, `source_type`
       and the per-source transcode policy.
-- [x] Web local FFmpeg WASM fallback: pinned `@ffmpeg/core` 0.13.0 fetched by
-      `client/tool/fetch_web_ffmpeg.sh`, Matroska range-window extraction,
-      SharedArrayBuffer range bridge for cross-origin isolated pages, MSE
-      fragmented MP4 append and playback watchdog integration.
+- [x] Web local FFmpeg WASM fallback: pinned `@ffmpeg/core` 0.13.0 and
+      `@ffmpeg/core-mt` 0.13.0 fetched by `client/tool/fetch_web_ffmpeg.sh`,
+      Matroska range-window extraction, SharedArrayBuffer range bridge for
+      cross-origin isolated pages, MSE fragmented MP4 append and playback
+      watchdog integration. The multi-threaded core is selected when
+      cross-origin isolated (with single-threaded fallback), and output is
+      downscaled per rendered surface with adaptive bitrate/fps step-down.
 - [x] Admin per-media-source transcode fallback (`transcode_fallback`,
       `transcode_user_choice`) with validation and UI switches; per-device
       Settings toggle shown when the source allows user choice.
@@ -1325,11 +1328,12 @@ behind ports (rationale: `ARCHITECTURE.md` "Client platform ports").
       Matroska window, audio-only AAC conversion, MSE append with cue
       timestamp offset, fallback to full local transcode when MSE rejects the
       copied stream.
-- [x] Prefer an allowed media-server transcode over the local HEVC/H.265 WASM
-      re-encode (2026-12-27): `PlaybackOffer.preferServerTranscode` ranks the
-      server before `localTranscode` on MKV HEVC (channel 4), keeping local
-      transcode as the last resort when server fallback is off. Local remux is
-      still first for H.264.
+- [x] Reverted the media-server preference for HEVC/H.265 (2026-12-27): the
+      local-first ladder is restored; server transcode remains only the
+      fallback when no local route exists. Local WASM re-encode is optimized
+      instead: `@ffmpeg/core-mt` 0.13.0 when cross-origin isolated, dynamic
+      output height/fps/bitrate from the rendered surface (portrait vs
+      widescreen), and adaptive step-down when speed falls below real time.
 - [ ] WebCodecs playback route (phase 2): demux + VideoDecoder/AudioDecoder
       render path for codecs the browser exposes in WebCodecs (HEVC hardware
       platforms first).
