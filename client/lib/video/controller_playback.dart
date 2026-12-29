@@ -9,7 +9,12 @@ import '../log/log.dart';
 import 'playhead_clock.dart';
 import 'video_engine.dart';
 
-abstract class ControllerPlayback implements VideoPlayback, UserVolumePlayback {
+abstract class ControllerPlayback with CanonicalTracksMixin
+    implements VideoPlayback, UserVolumePlayback {
+  /// Each engine's own track list (see [CanonicalTracksMixin.effectiveTracks]).
+  @override
+  MediaTracks get tracks;
+
   @protected
   final VideoPlayerController controller;
 

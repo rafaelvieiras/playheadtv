@@ -190,4 +190,181 @@ void main() {
     expect(clip.transcodeFallback, isTrue);
     expect(EpgClip.fromJson(clip.toJson()).transcodeUserChoice, isTrue);
   });
+
+  test('Jellyfin resolver parses MediaStreams into canonical tracks with absolute indexes', () async {
+    final client = MockClient((request) async {
+      if (request.url.path == '/Users') {
+        return http.Response(jsonEncode([{'Id': 'user-1', 'Name': 'admin'}]), 200);
+      }
+      if (request.url.path == '/Items/item-1/PlaybackInfo') {
+        return http.Response(
+          jsonEncode({
+            'MediaSources': [
+              {
+                'Id': 'source-9',
+                'MediaStreams': [
+                  {'Index': 0, 'Type': 'Video', 'Codec': 'h264', 'Width': 1920, 'Height': 1080},
+                  {
+                    'Index': 1,
+                    'Type': 'Audio',
+                    'Language': 'pt',
+                    'Title': 'Dublado',
+                    'Codec': 'aac',
+                    'Channels': 2,
+                    'SampleRate': 48000,
+                    'IsDefault': true,
+                  },
+                  {
+                    'Index': 2,
+                    'Type': 'Audio',
+                    'Language': 'eng',
+                    'DisplayTitle': 'English - AC3 - 5.1',
+                    'Codec': 'ac3',
+                    'Channels': 6,
+                  },
+                  {
+                    'Index': 5,
+                    'Type': 'Subtitle',
+                    'Language': 'eng',
+                    'DisplayTitle': 'English (SRT)',
+                    'Codec': 'srt',
+                    'IsExternal': true,
+                    'IsForced': true,
+                  },
+                ],
+              },
+            ],
+          }),
+          200,
+        );
+      }
+      return http.Response('not found', 404);
+    });
+    final resolver = JellyfinPlaybackResolver(
+      baseUrl: 'http://jellyfin.example',
+      apiKey: 'test',
+      client: client,
+    );
+    final metadata = await resolver.itemMetadata(
+      externalId: 'item-1',
+      capabilities: caps,
+    );
+    expect(metadata.mediaSourceId, 'source-9');
+    final tracks = metadata.tracks;
+    expect(tracks.video.single.width, 1920);
+    expect(tracks.audio, hasLength(2));
+    expect(tracks.audio.first.streamIndex, 1);
+    expect(tracks.audio.first.language, 'por');
+    expect(tracks.audio.first.title, 'Dublado');
+    expect(tracks.audio.first.isDefault, isTrue);
+    expect(tracks.audio.first.channels, 2);
+    expect(tracks.audio[1].streamIndex, 2);
+    expect(tracks.audio[1].displayTitle, 'English - AC3 - 5.1');
+    expect(tracks.audio[1].channels, 6);
+    expect(tracks.subtitle.single.streamIndex, 5);
+    expect(tracks.subtitle.single.language, 'eng');
+    expect(tracks.subtitle.single.codec, 'srt');
+    expect(tracks.subtitle.single.isExternal, isTrue);
+    expect(tracks.subtitle.single.isForced, isTrue);
+    // List positions address the engine/picker; stream indexes address the
+    // media server. They are deliberately not the same thing here.
+    expect(tracks.audioStreamIndexAt(1), 2);
+    expect(tracks.audioPositionOfStream(5), isNull);
+    expect(tracks.subtitleStreamIndexAt(0), 5);
+  });
+
+  test('Jellyfin resolver sends MediaSourceId and selected stream indexes with burn-in subtitle profiles', () async {
+    final requests = <http.Request>[];
+    final client = MockClient((request) async {
+      requests.add(request);
+      if (request.url.path == '/Users') {
+        return http.Response(jsonEncode([{'Id': 'user-1', 'Name': 'admin'}]), 200);
+      }
+      if (request.url.path == '/Items/item-1/PlaybackInfo') {
+        return http.Response(
+          jsonEncode({
+            'MediaSources': [
+              {
+                'Id': 'source-9',
+                'TranscodingUrl':
+                    '/videos/item-1/stream.mp4?ApiKey=test&MediaSourceId=source-9',
+              },
+            ],
+          }),
+          200,
+        );
+      }
+      return http.Response('not found', 404);
+    });
+    final resolver = JellyfinPlaybackResolver(
+      baseUrl: 'http://jellyfin.example',
+      apiKey: 'test',
+      client: client,
+    );
+    final uri = await resolver.transcodedStreamUri(
+      externalId: 'item-1',
+      startAt: const Duration(seconds: 42),
+      capabilities: caps,
+      mediaSourceId: 'source-9',
+      audioStreamIndex: 2,
+      subtitleStreamIndex: 5,
+    );
+    final play = requests.last;
+    final body = jsonDecode(play.body) as Map<String, dynamic>;
+    expect(body['MediaSourceId'], 'source-9');
+    expect(body['AudioStreamIndex'], 2);
+    expect(body['SubtitleStreamIndex'], 5);
+    expect(body['AlwaysBurnInSubtitleWhenTranscoding'], isTrue);
+    final profile = body['DeviceProfile'] as Map<String, dynamic>;
+    final subtitleProfiles = (profile['SubtitleProfiles'] as List).cast<Map<String, dynamic>>();
+    expect(subtitleProfiles, isNotEmpty);
+    expect(subtitleProfiles.every((p) => p['Method'] == 'Encode'), isTrue);
+    expect(subtitleProfiles.any((p) => p['Format'] == 'srt'), isTrue);
+    expect(subtitleProfiles.any((p) => p['Format'] == 'pgssub'), isTrue);
+    // The stream URL carries the chosen streams and start position too.
+    expect(uri.queryParameters['AudioStreamIndex'], '2');
+    expect(uri.queryParameters['SubtitleStreamIndex'], '5');
+    expect(uri.queryParameters['StartTimeTicks'], '${42 * 10000000}');
+    expect(uri.queryParametersAll['StartTimeTicks'], ['${42 * 10000000}']);
+  });
+
+  test('Jellyfin resolver sends SubtitleStreamIndex=-1 for no subtitles and does not burn one in', () async {
+    final requests = <http.Request>[];
+    final client = MockClient((request) async {
+      requests.add(request);
+      if (request.url.path == '/Users') {
+        return http.Response(jsonEncode([{'Id': 'user-1', 'Name': 'admin'}]), 200);
+      }
+      if (request.url.path == '/Items/item-1/PlaybackInfo') {
+        return http.Response(
+          jsonEncode({
+            'MediaSources': [
+              {
+                'Id': 'source-9',
+                'TranscodingUrl': '/videos/item-1/stream.mp4?ApiKey=test',
+              },
+            ],
+          }),
+          200,
+        );
+      }
+      return http.Response('not found', 404);
+    });
+    final resolver = JellyfinPlaybackResolver(
+      baseUrl: 'http://jellyfin.example',
+      apiKey: 'test',
+      client: client,
+    );
+    final uri = await resolver.transcodedStreamUri(
+      externalId: 'item-1',
+      startAt: Duration.zero,
+      capabilities: caps,
+      mediaSourceId: 'source-9',
+      subtitleStreamIndex: -1,
+    );
+    final body = jsonDecode(requests.last.body) as Map<String, dynamic>;
+    expect(body['SubtitleStreamIndex'], -1);
+    expect(body.containsKey('AlwaysBurnInSubtitleWhenTranscoding'), isFalse);
+    expect(uri.queryParameters['SubtitleStreamIndex'], '-1');
+  });
 }

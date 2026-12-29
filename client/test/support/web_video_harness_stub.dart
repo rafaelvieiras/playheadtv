@@ -23,3 +23,4 @@ void debugInstallFfmpegStub() {}
 int debugFfmpegSessions() => 0;
 int debugFfmpegActiveSessions() => 0;
 int debugFfmpegTranscodes() => 0;
+List<Object?> debugFfmpegAudioIndexes() => const [];

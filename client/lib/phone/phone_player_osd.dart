@@ -27,7 +27,7 @@ String? phoneQualityLabelFor({required int width, required int height}) {
 }
 
 String? phoneQualityLabel(VideoPlayback? controller) {
-  final tracks = controller?.tracks;
+  final tracks = controller == null ? null : effectiveTracksOf(controller);
   final video = tracks != null && tracks.video.isNotEmpty
       ? tracks.video.first
       : null;

@@ -55,6 +55,14 @@ class Media3Players(
     private val sessions = ConcurrentHashMap<Int, Session>()
     private var nextHandle = 1
 
+    /** One reported track and the group it came from (see [refreshReportedTracks]). */
+    private data class ReportedTrack(
+        val group: TrackGroup,
+        val trackIndex: Int,
+        val format: androidx.media3.common.Format,
+    )
+
+
     init {
         channel.setMethodCallHandler(this)
     }
@@ -141,6 +149,25 @@ class Media3Players(
         private var droppedBase = 0
         private var tickerStarted = false
         private var audioUnderruns = 0
+
+        private var reportedAudio: List<ReportedTrack> = emptyList()
+        private var reportedSubtitle: List<ReportedTrack> = emptyList()
+
+        /** Rebuilds the stable reported track lists that selectAudio/selectSubtitles address. */
+        private fun refreshReportedTracks() {
+            val audio = ArrayList<ReportedTrack>()
+            val subtitle = ArrayList<ReportedTrack>()
+            for (group in player.currentTracks.groups) {
+                if (group.type != C.TRACK_TYPE_AUDIO && group.type != C.TRACK_TYPE_TEXT) continue
+                for (i in 0 until group.length) {
+                    if (!group.isTrackSupported(i)) continue
+                    val ref = ReportedTrack(group.mediaTrackGroup, i, group.getTrackFormat(i))
+                    if (group.type == C.TRACK_TYPE_AUDIO) audio.add(ref) else subtitle.add(ref)
+                }
+            }
+            reportedAudio = audio
+            reportedSubtitle = subtitle
+        }
 
         /** The read-ahead window the app asked for, as Media3's load control. */
         private fun buildPlayer(): ExoPlayer {
@@ -353,6 +380,7 @@ class Media3Players(
                 // The tracks travel with the answer: they are known the moment
                 // the media is, and a caller reading them right after an open
                 // that returned must not depend on a later message arriving.
+                refreshReportedTracks()
                 result.success(
                     mapOf(
                         "handle" to handle,
@@ -427,18 +455,19 @@ class Media3Players(
         /**
          * Plays one audio track (ExoPlayer plays one at a time), addressed the way
          * the app addresses it: the 0-based position within the reported list.
+         * The position resolves to the (group, track) it was listed from.
          */
         private fun selectAudio(tracks: List<Number>) {
-            val group = groupOf(C.TRACK_TYPE_AUDIO) ?: return
+            refreshReportedTracks()
             val chosen = tracks.firstOrNull()?.toInt()
             val builder = player.trackSelectionParameters.buildUpon()
-            if (chosen == null || chosen < 0 || chosen >= group.length) {
-                // An empty (or out of range) list means "no preference": the
-                // engine's own default, which is the first audio track.
-                builder.clearOverridesOfType(C.TRACK_TYPE_AUDIO)
-            } else {
-                builder.setOverrideForType(TrackSelectionOverride(group, chosen))
+            builder.clearOverridesOfType(C.TRACK_TYPE_AUDIO)
+            val ref = reportedAudio.getOrNull(chosen ?: -1)
+            if (ref != null) {
+                builder.setOverrideForType(TrackSelectionOverride(ref.group, ref.trackIndex))
             }
+            // An empty (or out of range) list means "no preference": the
+            // engine's own default, which is the first audio track.
             player.trackSelectionParameters = builder.build()
         }
 
@@ -447,30 +476,26 @@ class Media3Players(
          * or off with it. Nothing in this session draws the cues: the app paints
          * its own overlays, and a caption renderer here would draw over the
          * picture without the app knowing. Selecting a track therefore says what
-         * the app would show, and the app shows it.
+         * the app would show, and the app shows it. An empty list (or no text
+         * group at all) still disables the text track type.
          */
         private fun selectSubtitles(tracks: List<Number>) {
-            val group = groupOf(C.TRACK_TYPE_TEXT) ?: return
+            refreshReportedTracks()
             val chosen = tracks.firstOrNull()?.toInt()
             val builder = player.trackSelectionParameters.buildUpon()
-            if (chosen == null || chosen < 0 || chosen >= group.length) {
-                builder.clearOverridesOfType(C.TRACK_TYPE_TEXT)
+            builder.clearOverridesOfType(C.TRACK_TYPE_TEXT)
+            val ref = reportedSubtitle.getOrNull(chosen ?: -1)
+            if (ref == null) {
                 builder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
             } else {
                 builder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
-                builder.setOverrideForType(TrackSelectionOverride(group, chosen))
+                builder.setOverrideForType(TrackSelectionOverride(ref.group, ref.trackIndex))
             }
             player.trackSelectionParameters = builder.build()
         }
 
-        private fun groupOf(type: Int): TrackGroup? {
-            for (group in player.currentTracks.groups) {
-                if (group.type == type) return group.mediaTrackGroup
-            }
-            return null
-        }
-
         private fun sendTracks() {
+            refreshReportedTracks()
             post(
                 "tracks",
                 mapOf(
@@ -482,7 +507,8 @@ class Media3Players(
             )
         }
 
-        private fun audioTracks(): List<Map<String, Any?>> = tracksOf(C.TRACK_TYPE_AUDIO) { format ->
+        private fun audioTracks(): List<Map<String, Any?>> = reportedAudio.map { ref ->
+            val format = ref.format
             mapOf(
                 "language" to format.language,
                 "label" to format.label,
@@ -503,7 +529,8 @@ class Media3Players(
             )
         }
 
-        private fun subtitleTracks(): List<Map<String, Any?>> = tracksOf(C.TRACK_TYPE_TEXT) { format ->
+        private fun subtitleTracks(): List<Map<String, Any?>> = reportedSubtitle.map { ref ->
+            val format = ref.format
             mapOf(
                 "language" to format.language,
                 "label" to format.label,

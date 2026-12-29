@@ -55,6 +55,14 @@ class PairedVideos(
     private val sessions = ConcurrentHashMap<Int, Session>()
     private var nextHandle = 1
 
+    /** One reported track and the group it came from (see [refreshReportedTracks]). */
+    private data class ReportedTrack(
+        val group: TrackGroup,
+        val trackIndex: Int,
+        val format: androidx.media3.common.Format,
+    )
+
+
     init {
         channel.setMethodCallHandler(this)
     }
@@ -110,6 +118,24 @@ class PairedVideos(
         private var width = 0
         private var height = 0
         private var pending: MethodChannel.Result? = null
+
+        private var reportedAudio: List<ReportedTrack> = emptyList()
+        private var reportedSubtitle: List<ReportedTrack> = emptyList()
+
+        private fun refreshReportedTracks() {
+            val audio = ArrayList<ReportedTrack>()
+            val subtitle = ArrayList<ReportedTrack>()
+            for (group in player.currentTracks.groups) {
+                if (group.type != C.TRACK_TYPE_AUDIO && group.type != C.TRACK_TYPE_TEXT) continue
+                for (i in 0 until group.length) {
+                    if (!group.isTrackSupported(i)) continue
+                    val ref = ReportedTrack(group.mediaTrackGroup, i, group.getTrackFormat(i))
+                    if (group.type == C.TRACK_TYPE_AUDIO) audio.add(ref) else subtitle.add(ref)
+                }
+            }
+            reportedAudio = audio
+            reportedSubtitle = subtitle
+        }
 
         private val ticker = object : Runnable {
             override fun run() {
@@ -199,12 +225,14 @@ class PairedVideos(
                 // The tracks travel with the answer: they are known the moment the
                 // merged timeline is, and a caller reading them right after an open
                 // that returned must not depend on a later message arriving.
+                refreshReportedTracks()
                 result.success(
                     mapOf(
                         "handle" to handle,
                         "textureId" to producer.id(),
                         "audio" to audioTracks(),
                         "video" to videoTracks(),
+                        "subtitle" to subtitleTracks(),
                     ),
                 )
             }
@@ -244,8 +272,7 @@ class PairedVideos(
                     result.success(null)
                 }
                 "selectSubtitles" -> {
-                    // The engine does not expose subtitle tracks (see ExoVideoEngine's
-                    // documented limits), so there is nothing to switch here.
+                    selectSubtitles(call.argument<List<Number>>("tracks") ?: emptyList())
                     result.success(null)
                 }
                 "state" -> {
@@ -263,52 +290,60 @@ class PairedVideos(
         /**
          * Plays one audio track (ExoPlayer plays one at a time), addressed the way
          * the app addresses it: the 0-based position within the reported list.
+         * The position resolves to the (group, track) it was listed from.
          */
         private fun selectAudio(tracks: List<Number>) {
-            val group = audioGroup() ?: return
+            refreshReportedTracks()
             val chosen = tracks.firstOrNull()?.toInt()
             val builder = player.trackSelectionParameters.buildUpon()
-            if (chosen == null || chosen < 0 || chosen >= group.length) {
-                // An empty (or out of range) list means "no preference": the
-                // merger's own default, which is the first audio track.
-                builder.clearOverridesOfType(C.TRACK_TYPE_AUDIO)
+            builder.clearOverridesOfType(C.TRACK_TYPE_AUDIO)
+            val ref = reportedAudio.getOrNull(chosen ?: -1)
+            if (ref != null) {
+                builder.setOverrideForType(TrackSelectionOverride(ref.group, ref.trackIndex))
+            }
+            // An empty (or out of range) list means "no preference": the
+            // merger's own default, which is the first audio track.
+            player.trackSelectionParameters = builder.build()
+        }
+
+        private fun selectSubtitles(tracks: List<Number>) {
+            refreshReportedTracks()
+            val chosen = tracks.firstOrNull()?.toInt()
+            val builder = player.trackSelectionParameters.buildUpon()
+            builder.clearOverridesOfType(C.TRACK_TYPE_TEXT)
+            val ref = reportedSubtitle.getOrNull(chosen ?: -1)
+            if (ref == null) {
+                builder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
             } else {
-                builder.setOverrideForType(TrackSelectionOverride(group, chosen))
+                builder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                builder.setOverrideForType(TrackSelectionOverride(ref.group, ref.trackIndex))
             }
             player.trackSelectionParameters = builder.build()
         }
 
-        private fun audioGroup(): TrackGroup? {
-            val groups = player.currentTracks.groups
-            for (group in groups) {
-                if (group.type == C.TRACK_TYPE_AUDIO) return group.mediaTrackGroup
-            }
-            return null
-        }
-
         private fun sendTracks() {
-            post("tracks", mapOf("handle" to handle, "audio" to audioTracks(), "video" to videoTracks()))
+            refreshReportedTracks()
+            post(
+                "tracks",
+                mapOf(
+                    "handle" to handle,
+                    "audio" to audioTracks(),
+                    "video" to videoTracks(),
+                    "subtitle" to subtitleTracks(),
+                ),
+            )
         }
 
-        private fun audioTracks(): List<Map<String, Any?>> {
-            val out = ArrayList<Map<String, Any?>>()
-            for (group in player.currentTracks.groups) {
-                if (group.type != C.TRACK_TYPE_AUDIO) continue
-                for (i in 0 until group.length) {
-                    val format = group.getTrackFormat(i)
-                    out.add(
-                        mapOf(
-                            "language" to format.language,
-                            "label" to format.label,
-                            "codec" to (format.sampleMimeType ?: ""),
-                            "channels" to format.channelCount,
-                            "sampleRate" to format.sampleRate,
-                            "bitrate" to unsetToZero(format.bitrate),
-                        ),
-                    )
-                }
-            }
-            return out
+        private fun audioTracks(): List<Map<String, Any?>> = reportedAudio.map { ref ->
+            val format = ref.format
+            mapOf(
+                "language" to format.language,
+                "label" to format.label,
+                "codec" to (format.sampleMimeType ?: ""),
+                "channels" to format.channelCount,
+                "sampleRate" to format.sampleRate,
+                "bitrate" to unsetToZero(format.bitrate),
+            )
         }
 
         private fun videoTracks(): List<Map<String, Any?>> {
@@ -329,6 +364,14 @@ class PairedVideos(
                 }
             }
             return out
+        }
+
+        private fun subtitleTracks(): List<Map<String, Any?>> = reportedSubtitle.map { ref ->
+            val format = ref.format
+            mapOf(
+                "language" to format.language,
+                "label" to format.label,
+            )
         }
 
         private fun unsetToZero(value: Int): Int = if (value == C.LENGTH_UNSET.toInt()) 0 else value

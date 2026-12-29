@@ -186,6 +186,43 @@ void main() {
     });
   });
 
+  group('canonical tracks', () {
+    test('the item stream list supersedes the engine list for the UI', () async {
+      answerCreate(tracks: {
+        'audio': [
+          {'language': 'eng', 'label': 'English', 'codec': 'audio/mp4a-latm', 'channels': 2, 'sampleRate': 48000},
+        ],
+        'video': [
+          {'codec': 'video/avc', 'width': 1280, 'height': 720, 'frameRate': 25.0, 'bitrate': 3000000},
+        ],
+        'subtitle': [],
+      });
+      final playback = Media3Playback(video: Uri.parse('http://host.example/transcode.m3u8'));
+      await playback.open();
+      expect(playback.tracks.audio, hasLength(1));
+      setCanonicalTracks(
+        playback,
+        const MediaTracks(
+          audio: [
+            AudioTrackInfo(language: 'eng', codec: 'ac3', channels: 6, streamIndex: 1),
+            AudioTrackInfo(language: 'por', codec: 'aac', channels: 2, streamIndex: 2),
+          ],
+          subtitle: [
+            SubtitleTrackInfo(language: 'eng', codec: 'srt', streamIndex: 5),
+          ],
+        ),
+      );
+      // The OSD/picker read effectiveTracksOf: the real item's tracks, not the
+      // transcode's single synthetic audio stream.
+      expect(effectiveTracksOf(playback).audio, hasLength(2));
+      expect(effectiveTracksOf(playback).subtitle.single.streamIndex, 5);
+      expect(playback.tracks.audio, hasLength(1));
+      setCanonicalTracks(playback, null);
+      expect(effectiveTracksOf(playback).audio, hasLength(1));
+      await playback.dispose();
+    });
+  });
+
   group('commands', () {
     test('selecting a track reaches the host by position', () async {
       answerCreate();

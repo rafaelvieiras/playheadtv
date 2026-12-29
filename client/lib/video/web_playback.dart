@@ -3,10 +3,14 @@
 // the source before the first frame), and a pooled player changes `src` on
 // `repoint`/`open` instead of building another element.
 //
-// No page API is hidden behind a fake: `<video>` cannot expose multiple audio
-// tracks to the app, so [tracks] is always empty and the OSD hides its track
-// buttons. Probe answers (H.264/AAC MP4 supported, MKV/AC3 unsupported) happen
-// in `MediaCapabilityProbe` before a player is built at all.
+// No page API is hidden behind a fake: `<video>` cannot expose the container's
+// audio/subtitle tracks, so the engine's own [tracks] list stays empty. The
+// player attaches the item's canonical stream metadata from PlaybackInfo
+// through [CanonicalTracksMixin], so the OSD and picker show the item's real
+// tracks; the local FFmpeg remux/transcode path can map a chosen audio stream,
+// while a direct `<video>` source truthfully keeps its current track. Probe
+// answers (H.264/AAC MP4 supported, MKV/AC3 unsupported) happen in
+// `MediaCapabilityProbe` before a player is built at all.
 import 'dart:async';
 import 'dart:js_interop';
 import 'dart:math' as math;
@@ -128,6 +132,7 @@ void _retryBlockedPlaybacks() {
 }
 
 class WebVideoPlayback
+    with CanonicalTracksMixin
     implements
         RepointablePlayback,
         OpenCancellable,
@@ -159,6 +164,15 @@ class WebVideoPlayback
   String? _assetPath;
   bool _preferLocalTranscode;
   bool _preferLocalRemux;
+
+  /// The 0-based audio stream ordinal the local FFmpeg path maps, chosen from
+  /// the item's canonical tracks. Null keeps FFmpeg's default (first audio).
+  int? _selectedAudioOrdinal;
+
+  /// The ordinal the next local FFmpeg window will map; exposed to Chrome
+  /// tests.
+  @visibleForTesting
+  int? get debugSelectedAudioOrdinal => _selectedAudioOrdinal;
 
   static int _liveElements = 0;
 
@@ -615,6 +629,7 @@ class WebVideoPlayback
         videoBitrateKbps: profile?.videoBitrateKbps ?? 0,
         maxFps: profile?.maxFps ?? 0,
         crf: profile?.crf ?? 0,
+        audioIndex: _selectedAudioOrdinal ?? -1,
       );
       if (cancelled()) return;
       final firstTimelineStart = chunk.timelineStart ?? startSeconds;
@@ -756,6 +771,7 @@ class WebVideoPlayback
           videoBitrateKbps: profile?.videoBitrateKbps ?? 0,
           maxFps: profile?.maxFps ?? 0,
           crf: profile?.crf ?? 0,
+          audioIndex: _selectedAudioOrdinal ?? -1,
         );
         if (_disposed || _parked || epoch != _transcodeEpoch) return;
         final timelineStart = chunk.timelineStart ?? start;
@@ -1226,6 +1242,8 @@ class WebVideoPlayback
     }
   }
 
+  /// `<video>` exposes no track metadata; the player attaches the item's
+  /// canonical tracks when it has them (see [CanonicalTracksMixin]).
   @override
   MediaTracks get tracks => MediaTracks.none;
 
@@ -1500,8 +1518,24 @@ class WebVideoPlayback
     _element.loop = looping;
   }
 
+  /// Selects the 0-based audio stream ordinal the local FFmpeg path maps. A
+  /// browser `<video>` playing a direct source cannot switch audio tracks, so
+  /// this only changes a local remux/transcode; if one is already playing it
+  /// restarts at the current position with the chosen stream. The player
+  /// decides whether this route supports it and tells the viewer when it does
+  /// not (see main.dart).
   @override
-  void selectAudio(List<int> tracks) {}
+  void selectAudio(List<int> tracks) {
+    final next = tracks.isEmpty || tracks.first < 0 ? null : tracks.first;
+    if (next == _selectedAudioOrdinal) return;
+    _selectedAudioOrdinal = next;
+    if (_transcoded && _ready && !_disposed && !_parked) {
+      final position = _element.currentTime.isFinite
+          ? _element.currentTime
+          : 0.0;
+      unawaited(_restartTranscodeAt(position, 'audio track change'));
+    }
+  }
 
   @override
   void selectSubtitles(List<int> tracks) {}
@@ -1543,6 +1577,11 @@ class WebVideoPlayback
     }
     _preferLocalTranscode = localTranscode;
     _preferLocalRemux = localRemux;
+    // A pooled player pointed at another item must not keep applying the
+    // previous item's audio choice; the caller sets the new item's selection
+    // before open when its canonical metadata provides one.
+    _selectedAudioOrdinal = null;
+    canonicalTracks = null;
     if (audioUri != null) {
       Log.debug('web', 'the browser player ignores a separate audio track');
     }

@@ -56,7 +56,8 @@ int? _handleOf(Object? arguments) {
   return handle is int ? handle : null;
 }
 
-class Media3Playback implements RepointablePlayback, UserVolumePlayback {
+class Media3Playback with CanonicalTracksMixin
+    implements RepointablePlayback, UserVolumePlayback {
   /// One of the three shapes: [video] alone, [video] with [audio], or [asset].
   Media3Playback({this.video, this.audio, this.asset})
       : assert(video != null || asset != null, 'a playback needs a video or an asset');
@@ -155,6 +156,9 @@ class Media3Playback implements RepointablePlayback, UserVolumePlayback {
       video = null;
       audio = null;
     }
+    // The host sends the new list with its open answer; do not report the
+    // previous item's list until then.
+    _tracks = MediaTracks.none;
   }
 
   /// Pauses and silences the host player, keeping it (and its surface) alive.

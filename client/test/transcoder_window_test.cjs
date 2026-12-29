@@ -150,3 +150,29 @@ console.log('transcoder window tests passed');
   console.error(error);
   process.exit(1);
 });
+
+
+// The app can choose a non-default audio stream from the item's canonical
+// tracks; the worker must map that ordinal instead of always the first audio.
+(async () => {
+  const { buildTranscodeArgs } = await import('../web/ffmpeg/transcode_args.js');
+  const args = buildTranscodeArgs({
+    parts: [new Uint8Array([1])],
+    inputName: 'in.mkv',
+    outputName: 'out.mp4',
+    start: 10,
+    duration: 3,
+    seek: 0,
+    audioIndex: 1,
+    copyVideo: true,
+    timelineStart: 10,
+    timelineEnd: 13,
+  });
+  const mapIndexes = [];
+  for (let i = 0; i < args.length - 1; i++) {
+    if (args[i] === '-map') mapIndexes.push(args[i + 1]);
+  }
+  assert.ok(mapIndexes.includes('0:a:1?'), `selected audio stream must be mapped (got ${mapIndexes})`);
+  assert.ok(!mapIndexes.includes('0:a:0?'), 'the default audio stream must not be mapped after selecting another');
+  console.log('selected audio stream arg test passed');
+})();

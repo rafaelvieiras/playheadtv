@@ -3037,8 +3037,8 @@ contain`, pointer events off; Flutter overlays keep the taps). The native
 engine names stay as aliases so the selector, config and labels compile
 unchanged; `supportsPairedAudio` is false, `opensAtPosition` is true (the
 engine sets the requested position itself, direct or transcoded),
-`maxConcurrentDecoders` comes from the probe, and there is no separate audio
-track or track-menu support.
+`maxConcurrentDecoders` comes from the probe. The track menu is fed by the
+item's canonical metadata (see "Tracks" below), not by `<video>` itself.
 
 - **Lifecycle.** `open` sets `src` (or resolves an asset through
   `ui_web.assetManager.getAssetUrl`), calls `load()` and waits for
@@ -3210,9 +3210,15 @@ capability rows, not in scattered `isWeb` checks in `main.dart`.
   reuse test keeps `created == 1, reused == 20, overflow == 0`; pool counters
   only create when no parked slot exists (a one-decoder browser falls back to a
   hard cut and still reuses its single element).
-- **Tracks.** `WebVideoPlayback.tracks` is always `MediaTracks.none` and
-  `WebVideoEngine.supportsPairedAudio` is false; the OSD hides CC/audio buttons
-  when the lists are empty and no paired-audio URL is requested. The debug
+- **Tracks.** `WebVideoPlayback.tracks` (the engine's own list) stays
+  `MediaTracks.none` because `<video>` exposes no container streams, and
+  `WebVideoEngine.supportsPairedAudio` is false. The player attaches the
+  item's canonical streams from Jellyfin `PlaybackInfo.MediaStreams` through
+  `CanonicalTrackPlayback`/`effectiveTracksOf` on browser direct/local routes,
+  so the OSD/picker show the real audio/subtitle lists and the stream-selection
+  cascade runs against them. The local FFmpeg remux/transcode path maps the
+  chosen audio ordinal (`audioIndex`); a direct `<video>` source cannot switch
+  audio or render subtitles and says so instead of pretending. The debug
   overlay and Diagnostics report what the engine exposes.
 - **Diagnostics and performance on the web.** `DiagnosticsPage` gained two
   non-interactive rows: **Video engine** (`browser <video> · browser media

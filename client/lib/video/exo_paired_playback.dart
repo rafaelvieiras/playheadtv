@@ -53,7 +53,8 @@ int? _handleOf(Object? arguments) {
   return handle is int ? handle : null;
 }
 
-class ExoPairedPlayback implements VideoPlayback, UserVolumePlayback {
+class ExoPairedPlayback with CanonicalTracksMixin
+    implements VideoPlayback, UserVolumePlayback {
   ExoPairedPlayback({required this.video, required this.audio});
 
   /// The two addresses of the pair, as the plugin answered them.
@@ -204,8 +205,10 @@ class ExoPairedPlayback implements VideoPlayback, UserVolumePlayback {
 
   @override
   void selectSubtitles(List<int> tracks) {
-    // A merged playback here exposes no subtitle track, the same limit the
-    // one-source ExoPlayer path already has (see ExoVideoEngine's header).
+    if (_handle == null) return;
+    unawaited(_channel.invokeMethod<void>('selectSubtitles', _arguments({'tracks': tracks})).catchError((Object e) {
+      Log.warn('exo', 'could not select subtitle tracks $tracks', error: e);
+    }));
   }
 
   @override
@@ -289,7 +292,15 @@ class ExoPairedPlayback implements VideoPlayback, UserVolumePlayback {
         bitRate: (raw['bitrate'] as num?)?.toInt() ?? 0,
       ));
     }
-    _tracks = MediaTracks(video: video, audio: audio);
+    final subtitle = <SubtitleTrackInfo>[];
+    for (final raw in (message['subtitle'] as List? ?? const [])) {
+      if (raw is! Map) continue;
+      subtitle.add(SubtitleTrackInfo(
+        language: canonicalLanguage(raw['language'] as String?),
+        title: _nonEmpty(raw['label'] as String?),
+      ));
+    }
+    _tracks = MediaTracks(video: video, audio: audio, subtitle: subtitle);
   }
 
   /// Whether the host reported a playback failure (the caller sees it through

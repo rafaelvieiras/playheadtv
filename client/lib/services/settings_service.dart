@@ -11,6 +11,7 @@ import '../user_volume.dart';
 import '../update/update_notices.dart';
 import 'device_identity.dart';
 import 'loudness_service.dart';
+import 'stream_selection_resolver.dart';
 
 /// The degraded behavior of a channel whose cached schedule ran out.
 enum ExhaustedBehavior {
@@ -40,6 +41,8 @@ class SettingsService implements UpdateNoticeStore {
   static const _keyBindingPrefix = 'key_binding_'; // + InputAction name
   static const _audioTrackOverridePrefix = 'track_override_audio_'; // + channel id
   static const _subtitleTrackOverridePrefix = 'track_override_subtitle_'; // + channel id
+  static const _audioTrackIdentityPrefix = 'track_identity_audio_'; // + channel id
+  static const _subtitleTrackIdentityPrefix = 'track_identity_subtitle_'; // + channel id
 
   static const _exhaustedBehaviorKey = 'cache_exhausted_behavior';
   static const _cacheWindowLimitKey = 'cache_window_limit_hours';
@@ -442,24 +445,54 @@ class SettingsService implements UpdateNoticeStore {
     }
   }
 
-  /// Tier 1 audio track override for `channelId`: the literal index into
-  /// `MediaInfo.audio` the user picked (track selector or the
-  /// `cycleAudioTrack` accelerator) for what's currently showing on that
-  /// channel. Null means "never overridden here" — falls through to tiers
-  /// 2-4 (see StreamSelectionResolver.resolve).
+  /// Tier 1 audio track override for `channelId`: the list position the user
+  /// picked (track selector or the `cycleAudioTrack` accelerator) for what's
+  /// currently showing on that channel, plus the [getAudioTrackIdentity] that
+  /// validates it. Null means "never overridden here" — falls through to
+  /// tiers 2-4 (see StreamSelectionResolver.resolve). The stored identity is
+  /// what keeps that position from being applied to another item's track.
   int? getAudioTrackOverride(String channelId) => _prefs.getInt('$_audioTrackOverridePrefix$channelId');
 
-  Future<void> setAudioTrackOverride(String channelId, int trackIndex) =>
-      _prefs.setInt('$_audioTrackOverridePrefix$channelId', trackIndex);
+  /// The identity of the audio track the user picked for `channelId`, when the
+  /// override was saved with one. StreamSelectionResolver validates the stored
+  /// position against the current item's metadata with it.
+  TrackIdentity? getAudioTrackIdentity(String channelId) =>
+      TrackIdentity.decode(_prefs.getString('$_audioTrackIdentityPrefix$channelId'));
+
+  Future<void> setAudioTrackOverride(
+    String channelId,
+    int trackIndex, {
+    TrackIdentity? identity,
+  }) async {
+    await _prefs.setInt('$_audioTrackOverridePrefix$channelId', trackIndex);
+    await _writeIdentity('$_audioTrackIdentityPrefix$channelId', identity);
+  }
 
   /// Tier 1 subtitle track override for `channelId`: the literal index into
-  /// `MediaInfo.subtitle`, or `-1` for the picker's explicit "None" choice
+  /// the track list, or `-1` for the picker's explicit "None" choice
   /// (disables subtitles, distinct from null — "never overridden", which
   /// falls through to tiers 2-4).
   int? getSubtitleTrackOverride(String channelId) => _prefs.getInt('$_subtitleTrackOverridePrefix$channelId');
 
-  Future<void> setSubtitleTrackOverride(String channelId, int trackIndex) =>
-      _prefs.setInt('$_subtitleTrackOverridePrefix$channelId', trackIndex);
+  TrackIdentity? getSubtitleTrackIdentity(String channelId) =>
+      TrackIdentity.decode(_prefs.getString('$_subtitleTrackIdentityPrefix$channelId'));
+
+  Future<void> setSubtitleTrackOverride(
+    String channelId,
+    int trackIndex, {
+    TrackIdentity? identity,
+  }) async {
+    await _prefs.setInt('$_subtitleTrackOverridePrefix$channelId', trackIndex);
+    await _writeIdentity('$_subtitleTrackIdentityPrefix$channelId', identity);
+  }
+
+  Future<void> _writeIdentity(String key, TrackIdentity? identity) async {
+    if (identity == null || identity.isEmpty) {
+      await _prefs.remove(key);
+    } else {
+      await _prefs.setString(key, identity.encode());
+    }
+  }
 }
 
 /// Whether any loaded source allows this device to choose transcode fallback.

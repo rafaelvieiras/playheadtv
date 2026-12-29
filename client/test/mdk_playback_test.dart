@@ -46,6 +46,22 @@ void main() {
       expect(playback.source, 'http://host/a.m3u8');
     });
 
+    test('a canonical item list can supersede the engine list before open', () {
+      final playback = MdkPlayback.network(Uri.parse('http://host/a.m3u8'));
+      setCanonicalTracks(
+        playback,
+        const MediaTracks(
+          audio: [
+            AudioTrackInfo(language: 'eng'),
+            AudioTrackInfo(language: 'por'),
+          ],
+        ),
+      );
+      expect(effectiveTracksOf(playback).audio, hasLength(2));
+      setCanonicalTracks(playback, null);
+      expect(effectiveTracksOf(playback).audio, isEmpty);
+    });
+
     test('disposes cleanly when it was never opened', () async {
       final playback = MdkPlayback.asset('assets/slate.png');
       await playback.dispose();

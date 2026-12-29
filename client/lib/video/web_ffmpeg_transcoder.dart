@@ -33,6 +33,7 @@ external JSPromise<_FfmpegResult> _jsTranscode(
   int videoBitrateKbps,
   int maxFps,
   int crf,
+  int audioIndex,
 );
 
 @JS('playheadFfmpegDispose')
@@ -113,6 +114,7 @@ class WebFfmpegTranscoder {
     int videoBitrateKbps = 0,
     int maxFps = 0,
     int crf = 0,
+    int audioIndex = -1,
   }) async {
     if (_disposed) throw StateError('the FFmpeg transcoder is disposed');
     final session = _session ??= _jsCreate();
@@ -127,6 +129,7 @@ class WebFfmpegTranscoder {
       videoBitrateKbps,
       maxFps,
       crf,
+      audioIndex,
     ).toDart;
     if (!result.ok) {
       throw StateError(result.error);

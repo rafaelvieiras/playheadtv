@@ -25,7 +25,8 @@ import '../util/gl_serial.dart';
 import 'video_engine.dart';
 
 /// A [VideoPlayback] over one `mdk.Player`.
-class MdkPlayback implements RepointablePlayback, UserVolumePlayback {
+class MdkPlayback with CanonicalTracksMixin
+    implements RepointablePlayback, UserVolumePlayback {
   /// [audioUri] is a second source carrying only audio (a plugin's pair), played
   /// in step with [uri]; null is the ordinary case of one source.
   MdkPlayback.network(this._uri, [this._audioUri]) : _assetPath = null;
@@ -289,6 +290,23 @@ class MdkPlayback implements RepointablePlayback, UserVolumePlayback {
     } catch (_) {
       return MediaTracks.none;
     }
+    final audio = [
+      for (final s in info.audio ?? const <mdk.AudioStreamInfo>[])
+        AudioTrackInfo(
+          language: _tag(s.metadata, 'language'),
+          title: _tag(s.metadata, 'title'),
+          codec: s.codec.codec,
+          channels: s.codec.channels,
+          sampleRate: s.codec.sampleRate,
+          bitRate: s.codec.bitRate,
+        ),
+    ];
+    // libmdk does not list the external source of a pair in getMediaInfo();
+    // the pair still carries one real audio track, so the OSD and stream
+    // rules see it.
+    if (audio.isEmpty && _audioUri != null) {
+      audio.add(const AudioTrackInfo(title: 'External audio'));
+    }
     return MediaTracks(
       video: [
         for (final s in info.video ?? const <mdk.VideoStreamInfo>[])
@@ -302,17 +320,7 @@ class MdkPlayback implements RepointablePlayback, UserVolumePlayback {
             bitRate: s.codec.bitRate,
           ),
       ],
-      audio: [
-        for (final s in info.audio ?? const <mdk.AudioStreamInfo>[])
-          AudioTrackInfo(
-            language: _tag(s.metadata, 'language'),
-            title: _tag(s.metadata, 'title'),
-            codec: s.codec.codec,
-            channels: s.codec.channels,
-            sampleRate: s.codec.sampleRate,
-            bitRate: s.codec.bitRate,
-          ),
-      ],
+      audio: audio,
       subtitle: [
         for (final s in info.subtitle ?? const <mdk.SubtitleStreamInfo>[])
           SubtitleTrackInfo(
@@ -369,8 +377,19 @@ class MdkPlayback implements RepointablePlayback, UserVolumePlayback {
     _player?.loop = looping ? -1 : 0;
   }
 
+  /// Reads the track list from the live media when one is prepared instead of
+  /// returning the snapshot taken at open: a reused player's tracks must never
+  /// describe the previous source (see [park], which drops them too).
   @override
-  MediaTracks get tracks => _tracks;
+  MediaTracks get tracks {
+    final player = _player;
+    if (player == null || !_prepared) return _tracks;
+    final live = _readTracks(player);
+    if (live.video.isEmpty && live.audio.isEmpty && live.subtitle.isEmpty) {
+      return _tracks;
+    }
+    return live;
+  }
 
   @override
   void selectAudio(List<int> tracks) =>
@@ -426,6 +445,9 @@ class MdkPlayback implements RepointablePlayback, UserVolumePlayback {
       _uri = Uri.parse(assetPath);
       _audioUri = null;
     }
+    // The previous source's tracks must not be reported for the new one while
+    // it waits for its `open`.
+    _tracks = MediaTracks.none;
     if (frameSize == null || _sameFrameSize(frameSize)) return;
     // The picture surface this player made is the wrong shape for the next
     // source, and mdk cannot resize it (fvp: "we don't support dynamic texture
@@ -454,6 +476,7 @@ class MdkPlayback implements RepointablePlayback, UserVolumePlayback {
       Log.debug('mdk', 'could not park the player: $e');
     }
     _prepared = false;
+    _tracks = MediaTracks.none;
   }, label: 'park');
 
   @override

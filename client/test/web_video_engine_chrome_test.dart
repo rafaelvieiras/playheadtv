@@ -467,4 +467,60 @@ void main() {
     );
   });
 
+
+  test('canonical item tracks are exposed and the chosen audio stream reaches the local remux', () async {
+    harness.debugInstallFfmpegStub();
+    final engine = harness.createBrowserVideoEngine()!;
+    final playback = engine.createNetwork(
+      Uri.parse('http://127.0.0.1:9/video.mkv'),
+      localRemux: true,
+    );
+    setCanonicalTracks(
+      playback,
+      const MediaTracks(
+        audio: [
+          AudioTrackInfo(
+            language: 'eng',
+            title: 'English',
+            displayTitle: 'English - AAC - Stereo',
+            codec: 'aac',
+            channels: 2,
+            streamIndex: 1,
+          ),
+          AudioTrackInfo(
+            language: 'por',
+            title: 'Portuguese',
+            displayTitle: 'Portuguese - AC3 - 5.1',
+            codec: 'ac3',
+            channels: 6,
+            streamIndex: 2,
+          ),
+        ],
+        subtitle: [
+          SubtitleTrackInfo(language: 'eng', codec: 'srt', streamIndex: 4),
+        ],
+      ),
+    );
+    final effective = effectiveTracksOf(playback);
+    expect(effective.audio, hasLength(2));
+    expect(effective.audio[1].displayTitle, 'Portuguese - AC3 - 5.1');
+    expect(effective.subtitle, hasLength(1));
+    expect(playback.tracks.audio, isEmpty,
+        reason: '<video> itself still exposes no track list');
+
+    // Choose the second audio stream (ordinal 1) before opening: the first
+    // FFmpeg window must map that stream instead of the default first one.
+    playback.selectAudio(const [1]);
+    final opening = playback.open(label: 'initialize');
+    await waitFor(
+      () => harness.debugFfmpegAudioIndexes().isNotEmpty,
+      label: 'the local remux to request its first window',
+    );
+    expect(harness.debugFfmpegAudioIndexes().first, 1);
+    await playback.dispose();
+    await opening.timeout(
+      const Duration(seconds: 5),
+      onTimeout: () => fail('open did not settle after dispose'),
+    );
+  });
 }

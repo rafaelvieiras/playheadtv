@@ -266,7 +266,9 @@ class ChannelOsdState extends State<ChannelOsd> {
   // the recent channels. CC needs a real subtitle track and audio needs a
   // real choice (>1 track).
   List<List<String>> _rows() {
-    final tracks = widget.controller?.tracks ?? MediaTracks.none;
+    final tracks = widget.controller == null
+        ? MediaTracks.none
+        : effectiveTracksOf(widget.controller!);
     final hasSubtitles = tracks.subtitle.isNotEmpty;
     final hasAudioChoice = tracks.audio.length > 1;
     final transport = _transportItems();
@@ -347,7 +349,9 @@ class ChannelOsdState extends State<ChannelOsd> {
   }
 
   List<String> _chips() {
-    final tracks = widget.controller?.tracks ?? MediaTracks.none;
+    final tracks = widget.controller == null
+        ? MediaTracks.none
+        : effectiveTracksOf(widget.controller!);
     final chips = <String>[];
     final video = tracks.video.firstOrNull;
     if (video != null) {
