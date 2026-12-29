@@ -712,7 +712,8 @@ issue #188. What to keep in mind when touching `client/`:
   service worker: the build uses `--pwa-strategy=none`, the script removes the
   unregistered `flutter_service_worker.js`, and a reload always fetches the
   current build. On a browser `resolveFormFactor` passes the web platform as
-  mobile so a narrow viewport uses the phone layout (desktop widths stay tv).
+  mobile so a narrow viewport uses the phone layout and a wide browser viewport
+  uses the desktop-web layout (variant E adaptation); native desktop stays tv.
   Keyboard: arrows/Enter/digits are the same actions as a remote; Backspace is
   in `backKeyAliases` and acts as Back outside text fields — `isTextEditingFocused()`
   in `lib/input/input_action.dart` keeps it editing the focused field (page

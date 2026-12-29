@@ -1312,6 +1312,19 @@ behind ports (rationale: `ARCHITECTURE.md` "Client platform ports").
       `phone_web_shell_test.dart`, `playback_plan_test.dart`,
       `web_media_capability_chrome_test.dart`; Android debug build validated.
 
+- [x] Desktop web redesign, variant E adapted (2026-12-29): browser viewports
+      with shortest side >=500 dp get a third layout family (`desktopWeb`) with
+      the admin ink/ice palette, Geist type and CRT backdrop: persistent nav
+      rail, top bar, Watch video card with quiet OSD, transport/Go live, action
+      row, agenda + channel rail (>=1200) or channel strip, Channels list,
+      grouped Settings root and card-framed subpages; EPG re-skinned through
+      `GuidePalette`/`GuideMetrics.desktopWeb` without changing its performance
+      architecture. Desktop web boots into Watch, keeps the video mounted across
+      sections, scopes global keys to focused video and uses a 1.0 CSS-pixel UI
+      scale. Phone and native TV/desktop layouts untouched. Tests:
+      `desktop_web_layout_test.dart`, `desktop_web_shell_test.dart`,
+      `desktop_web_theme_test.dart`, `guide_palette_test.dart`;
+      `ARCHITECTURE.md` "Desktop web layout (variant E)".
 - [x] Channel timeshift: pause, seek, program skip and Back to Live (2026-12-28,
       #18): `TimeshiftState` (`lib/services/timeshift.dart`) keeps a virtual
       timeline offset in a notifier; pause freezes virtual time, resume keeps the

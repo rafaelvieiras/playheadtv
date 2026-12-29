@@ -16,6 +16,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../ui/desktop_web_theme.dart';
 import '../ui/ui_scale.dart';
 
 /// A program this device cannot play, on screen while the channel waits for the
@@ -80,9 +81,17 @@ String unplayableClock(DateTime utc) {
 }
 
 class PlayerUnplayableNotice extends StatelessWidget {
-  const PlayerUnplayableNotice({super.key, required this.source});
+  const PlayerUnplayableNotice({
+    super.key,
+    required this.source,
+    this.desktopWeb = false,
+  });
 
   final ValueListenable<UnplayableNotice?> source;
+
+  /// Desktop web draws this notice inside the video card with the admin palette
+  /// and CSS-pixel type instead of the 10-foot television sizes.
+  final bool desktopWeb;
 
   @override
   Widget build(BuildContext context) {
@@ -93,7 +102,19 @@ class PlayerUnplayableNotice extends StatelessWidget {
         valueListenable: source,
         builder: (context, notice, _) {
           if (notice == null) return const SizedBox.shrink();
-          final margin = context.ui(48);
+          final margin = desktopWeb ? 20.0 : context.ui(48);
+          final panelColor = desktopWeb
+              ? AdminColors.surface.withValues(alpha: 0.94)
+              : Colors.black.withValues(alpha: 0.82);
+          final borderColor = desktopWeb ? AdminColors.line : null;
+          final radius = desktopWeb ? 14.0 : context.ui(12);
+          final titleSize = desktopWeb ? 16.0 : context.ui(30);
+          final programSize = desktopWeb ? 14.0 : context.ui(26);
+          final bodySize = desktopWeb ? 12.5 : context.ui(22);
+          final iconSize = desktopWeb ? 22.0 : context.ui(34);
+          final padH = desktopWeb ? 20.0 : context.ui(40);
+          final padV = desktopWeb ? 18.0 : context.ui(32);
+          final maxW = desktopWeb ? 520.0 : context.ui(900);
           return IgnorePointer(
             // Scrollable, not merely centered: the card is text at television
             // sizes, and a short window (a phone in landscape, a desktop window
@@ -108,14 +129,17 @@ class PlayerUnplayableNotice extends StatelessWidget {
                   child: Center(
                     child: Container(
                       key: const Key('unplayable-notice'),
-                      constraints: BoxConstraints(maxWidth: context.ui(900)),
+                      constraints: BoxConstraints(maxWidth: maxW),
                       padding: EdgeInsets.symmetric(
-                        horizontal: context.ui(40),
-                        vertical: context.ui(32),
+                        horizontal: padH,
+                        vertical: padV,
                       ),
                       decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.82),
-                        borderRadius: BorderRadius.circular(context.ui(12)),
+                        color: panelColor,
+                        borderRadius: BorderRadius.circular(radius),
+                        border: borderColor == null
+                            ? null
+                            : Border.all(color: borderColor),
                       ),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
@@ -125,50 +149,63 @@ class PlayerUnplayableNotice extends StatelessWidget {
                             children: [
                               Icon(
                                 Icons.info_outline,
-                                color: Colors.white70,
-                                size: context.ui(34),
+                                color: desktopWeb
+                                    ? AdminColors.accent
+                                    : Colors.white70,
+                                size: iconSize,
                               ),
-                              SizedBox(width: context.ui(16)),
+                              SizedBox(width: desktopWeb ? 10.0 : context.ui(16)),
                               Expanded(
                                 child: Text(
                                   'This program cannot be played on this device',
                                   key: const Key('unplayable-notice-title'),
                                   style: TextStyle(
-                                    color: Colors.white,
-                                    fontSize: context.ui(30),
-                                    fontWeight: FontWeight.bold,
+                                    color: desktopWeb
+                                        ? AdminColors.text
+                                        : Colors.white,
+                                    fontSize: titleSize,
+                                    fontWeight: FontWeight.w800,
                                   ),
                                 ),
                               ),
                             ],
                           ),
-                          SizedBox(height: context.ui(20)),
+                          SizedBox(height: desktopWeb ? 12.0 : context.ui(20)),
                           Text(
                             notice.programLabel,
                             key: const Key('unplayable-notice-program'),
                             style: TextStyle(
-                              color: Colors.white,
-                              fontSize: context.ui(26),
+                              color: desktopWeb
+                                  ? AdminColors.text
+                                  : Colors.white,
+                              fontSize: programSize,
+                              fontWeight: desktopWeb
+                                  ? FontWeight.w700
+                                  : FontWeight.w400,
                             ),
                           ),
-                          SizedBox(height: context.ui(10)),
+                          SizedBox(height: desktopWeb ? 6.0 : context.ui(10)),
                           Text(
                             unplayableReasonText(notice.reason),
                             key: const Key('unplayable-notice-reason'),
                             style: TextStyle(
-                              color: Colors.white70,
-                              fontSize: context.ui(22),
+                              color: desktopWeb
+                                  ? AdminColors.muted
+                                  : Colors.white70,
+                              fontSize: bodySize,
                             ),
                           ),
-                          SizedBox(height: context.ui(22)),
+                          SizedBox(height: desktopWeb ? 12.0 : context.ui(22)),
                           Text(
                             'Channel ${notice.channelNumber}'
                             '${notice.channelName.isEmpty ? '' : ' · ${notice.channelName}'}'
                             ' is waiting for the next program, back at ${unplayableClock(notice.resumeAt)}.',
                             key: const Key('unplayable-notice-waiting'),
                             style: TextStyle(
-                              color: Colors.white70,
-                              fontSize: context.ui(22),
+                              color: desktopWeb
+                                  ? AdminColors.muted
+                                  : Colors.white70,
+                              fontSize: bodySize,
                             ),
                           ),
                         ],

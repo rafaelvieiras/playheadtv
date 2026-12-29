@@ -94,6 +94,27 @@ class GuideMetrics {
     detailsPreviewHeight: 0,
   );
 
-  static GuideMetrics of(ClientFormFactor formFactor) =>
-      formFactor == ClientFormFactor.phone ? phone : tv;
+  /// Desktop web: a three-hour span and a 236 px channel column fit a wide
+  /// browser viewport, and a 76 px row is a little tighter than the television's
+  /// 84 px. The details panel keeps the television's typography and adds a
+  /// 16:9 preview slot sized for the sidebar layout.
+  static const desktopWeb = GuideMetrics(
+    visibleSpan: Duration(hours: 3),
+    channelColumnWidth: 236,
+    rowHeight: 76,
+    headerHeight: 44,
+    detailsSynopsisLines: 2,
+    detailsScale: 1.0,
+    channelName: true,
+    detailsPaddingH: 22,
+    detailsPaddingV: 14,
+    detailsPreviewHeight: 168,
+    detailsPreviewGap: 18,
+  );
+
+  static GuideMetrics of(ClientFormFactor formFactor) => switch (formFactor) {
+    ClientFormFactor.desktopWeb => desktopWeb,
+    ClientFormFactor.phone => phone,
+    ClientFormFactor.tv => tv,
+  };
 }

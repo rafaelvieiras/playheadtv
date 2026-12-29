@@ -32,6 +32,11 @@ const double phoneUiScaleReferenceSide = 420;
 const double phoneUiScaleMin = 0.85;
 const double phoneUiScaleMax = 1.3;
 
+/// The desktop browser's fixed-choice range: the automatic factor is 1.0
+/// (CSS pixels); Interface size multiplies that within the same legible range.
+const double desktopWebUiScaleMin = 0.85;
+const double desktopWebUiScaleMax = 1.3;
+
 /// Clamp of the automatic factor: below the minimum text would be illegible,
 /// above the maximum a tiny window on a huge canvas would balloon.
 const double uiScaleMin = 0.6;
@@ -57,6 +62,10 @@ double autoUiScale(Size size, {ClientFormFactor formFactor = ClientFormFactor.tv
   if (formFactor == ClientFormFactor.phone) {
     return (side / phoneUiScaleReferenceSide).clamp(phoneUiScaleMin, phoneUiScaleMax).toDouble();
   }
+  // A desktop browser is already sized in CSS pixels; the 1080p TV reference
+  // would shrink 16 px CSS type to ~10.7 px at 1280x720. Keep the design
+  // units as CSS pixels and let the layout breakpoints handle window size.
+  if (formFactor == ClientFormFactor.desktopWeb) return 1.0;
   return (side / uiScaleReferenceSide).clamp(uiScaleMin, uiScaleMax).toDouble();
 }
 
@@ -79,8 +88,18 @@ const double uiScaleFitWidthPhone = 360;
 /// below the automatic minimum of [formFactor].
 double maxFitUiScale(Size size, {ClientFormFactor formFactor = ClientFormFactor.tv}) {
   final phone = formFactor == ClientFormFactor.phone;
-  final min = phone ? phoneUiScaleMin : uiScaleMin;
-  final max = phone ? phoneUiScaleMax : uiScaleMax;
+  final desktop = formFactor == ClientFormFactor.desktopWeb;
+  final min = phone
+      ? phoneUiScaleMin
+      : desktop
+      ? desktopWebUiScaleMin
+      : uiScaleMin;
+  final max = phone
+      ? phoneUiScaleMax
+      : desktop
+      ? desktopWebUiScaleMax
+      : uiScaleMax;
+  if (desktop) return max;
   final fitHeight = phone ? uiScaleFitHeightPhone : uiScaleFitHeight;
   final fitWidth = phone ? uiScaleFitWidthPhone : uiScaleFitWidth;
   if (!size.width.isFinite || !size.height.isFinite || size.width <= 0 || size.height <= 0) {
@@ -104,9 +123,19 @@ double resolveUiScale(
 }) {
   final base = autoUiScale(size, formFactor: formFactor);
   if (override == null || !override.isFinite || override <= 0) return base;
-  final min = formFactor == ClientFormFactor.phone ? phoneUiScaleMin : uiScaleMin;
-  final max = formFactor == ClientFormFactor.phone ? phoneUiScaleMax : uiScaleMax;
+  final desktop = formFactor == ClientFormFactor.desktopWeb;
+  final min = formFactor == ClientFormFactor.phone
+      ? phoneUiScaleMin
+      : desktop
+      ? desktopWebUiScaleMin
+      : uiScaleMin;
+  final max = formFactor == ClientFormFactor.phone
+      ? phoneUiScaleMax
+      : desktop
+      ? desktopWebUiScaleMax
+      : uiScaleMax;
   final scaled = (base * override).clamp(min, max).toDouble();
+  if (desktop) return scaled;
   return math.min(scaled, maxFitUiScale(size, formFactor: formFactor));
 }
 

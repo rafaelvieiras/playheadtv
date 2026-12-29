@@ -3152,10 +3152,10 @@ in CI (`brand_icons.py --check`) covers them too.
   instead of leaving the screen. Flutter web handles the focus traversal where
   it is, including the first-run Server address page; a tab has no system Back
   and no exit dialog (`appExit` is null), so Back on the mosaic stays put.
-- **Form factor and capabilities.** `main.dart` passes
-  `Platforms.current.isWeb` as a mobile platform to `resolveFormFactor`, so a
-  narrow browser viewport (shortest side <500 dp, e.g. a phone browser) gets the
-  phone layout and a desktop viewport stays the TV layout, resolved once at
+- **Form factor and capabilities.** `main.dart` passes `Platforms.current.isWeb`
+  as both `isMobilePlatform` and `isWeb` to `resolveFormFactor`, so a narrow
+  browser viewport (shortest side <500 dp, e.g. a phone browser) gets the phone
+  layout and a desktop viewport gets the desktop-web layout, resolved once at
   boot like the other platforms. Native-only controls stay hidden or are
   replaced on the web: Settings hides the full-screen row (System) and the
   Android-only video engine row (Playback), adds the browser background
@@ -4413,16 +4413,18 @@ What they use now, and why it is not an `if (isPhone)` in each page:
 Design plan for the phone UI: `PHONE_UI_PLAN.md`. What exists today is only the
 seam, deliberately with no visual change.
 
-- **Two layout families, one codebase.** `ClientFormFactor`
-  (`lib/ui/form_factor.dart`) is `tv` or `phone`. `resolveFormFactor` takes three
-  inputs: the window size, whether the platform reports a television (the
+- **Three layout families, one codebase.** `ClientFormFactor`
+  (`lib/ui/form_factor.dart`) is `tv`, `phone` or `desktopWeb`. `resolveFormFactor`
+  takes the window size, whether the platform reports a television (the
   `playheadtv/device` channel's `tv` flag, already asked once at boot for
-  pairing), and whether the platform is a handheld/mobile platform at all
-  (Android, iOS, or the browser — a web page has only its viewport). A
-  television is always `tv`. A non-mobile platform is always `tv`, whatever the
-  window size, which is what keeps every desktop golden and suite (they run at
-  320x180, 640x360, 800x450, 600x1000) on the 10-foot layout; a browser's
-  shortest side under 500 dp gets `phone`.
+  pairing), whether the platform is a handheld/mobile platform at all (Android,
+  iOS, or the browser — a web page has only its viewport) and whether it is a
+  browser (`isWeb`). A television is always `tv`. A native non-mobile platform is
+  always `tv`, whatever the window size, which keeps every desktop golden and
+  suite on the 10-foot layout. A browser's shortest side under 500 dp gets
+  `phone`; a browser at 500 dp or wider gets `desktopWeb` (the variant E visual
+  system adapted to a wide viewport; see "Desktop web layout (variant E)").
+  Native mobile keeps `phone` below 500 dp and `tv` above it.
 - **The television flag has two sources, and the size guard is only a
   fallback.** `MainActivity` answers `tv` from `UiModeManager.currentModeType`
   **or** the package features the store itself uses (`FEATURE_LEANBACK`,
@@ -4680,6 +4682,82 @@ into the tabbed player instead of the mosaic. On the phone:
   The preview used to review the variant ran against the production backend
   through a same-origin local proxy; production validation uses the normal web
   bundle probe.
+
+## Desktop web layout (variant E)
+
+The variant E visual system is also the desktop web client, adapted to a wide
+browser rather than copied from the phone. It runs only for
+`context.isDesktopWeb` (`ClientFormFactor.desktopWeb`: browser viewport with a
+shortest side of 500 dp or more). Native television/desktop keeps the 10-foot
+layout and the phone keeps its tabbed layout; neither changes.
+
+- **App shell, not phone tabs.** `DesktopWebShellLayer`
+  (`lib/desktop_web/desktop_web_shell.dart`) draws three regions over the admin
+  backdrop (`DesktopBackdrop`): a persistent left nav rail (brand + WEB, Watch,
+  Guide, Channels, Settings, and a Now Playing card while away from Watch), a
+  top bar (section title, current channel/programme subtitle, Close guide while
+  in Guide, Open in app, clock pill), and the section body. Sections are a
+  `ValueNotifier<DesktopWebSection>` in `_ChannelPlayerPageState`, kept in
+  lockstep with `_epgOpenNotifier`; switching sections never calls `setState` on
+  the player page.
+- **Watch.** A 16:9 video card with a 1 px line border and 16 px radius, a quiet
+  OSD (live/off-live and quality pills, channel badge/name and programme title
+  on a bottom gradient), a persistent transport bar (previous, rewind 10 s,
+  play/pause primary, fast-forward 10 s, next, and Go live with the off-live
+  status), an action row (Subtitles, Audio, Dimmer, Level) and, at 1200 px and
+  wider, a right context rail with the channel agenda and the full channel list.
+  Below 1200 px the rail collapses and a horizontal channel strip (starting on
+  the tuned channel) sits under the actions. The quiet OSD reveals on channel
+  change, tap or pointer hover and auto-hides; the legacy `ChannelOsd`,
+  `ChannelBanner`, full-screen `PlayerGestureLayer` and `ClockOverlay` are not
+  drawn on desktop web. Off-live keeps the quiet OSD and the Go live button
+  visible through the same timeshift notifiers as the phone.
+- **Guide, Channels, Settings.** Guide mounts the existing `EpgOverlay` at the
+  body rect next to the nav/top bar. `GuidePalette` (`lib/ui/guide_palette.dart`)
+  replaces the hard-coded TV colours with admin tokens for desktop web while
+  `GuidePalette.tv` reproduces every legacy literal exactly; `GuideMetrics.desktopWeb`
+  uses a 236 px channel column, 76 px rows, 3 h span and a 168 px preview slot.
+  Focus/scroll/clock notifiers, title deferral, preview measurement and pointer
+  behaviour are unchanged. Channels is a wide list with now/next, progress and
+  ON AIR state; clicking tunes and returns to Watch. Settings is a grouped card
+  root with the existing `settings-*` keys; `SettingsScaffold` renders a
+  desktop-web header and centered card column for the subpages (Playback,
+  Picture & overlays, Sound, System), while bespoke pages inherit the
+  desktop-web theme (`buildDesktopWebTheme` in `lib/ui/desktop_web_theme.dart`:
+  Geist, ink/ice tokens, card ListTiles, inputs, dialogs, buttons).
+- **Geometry and breakpoints.** `DesktopWebGeometry`
+  (`lib/ui/desktop_web_layout.dart`) is pure and recomputed from the window on
+  resize (the form factor itself never changes). Effective width is
+  `logicalWidth / uiScale`: expanded nav 220 px at 1440+, icon-only nav 72 px
+  at 900-1439, 64 px at 640-899, 56 px below 640;
+  right rail 360 px at 1680+, 304 px at 1200-1679; below 1200 px no rail and a
+  100 px channel strip when height permits. Video width/height stay 16:9, are
+  centered in the stage when height-limited (ultrawide), and never overlap the
+  transport/actions. The desktop-web automatic UI scale is 1.0 (CSS pixels);
+  Interface size still multiplies it inside 0.85-1.3.
+- **Boot, video mount and Back.** A desktop-web boot goes straight to
+  `ChannelPlayerPage` (no mosaic ring); Back on Watch is a no-op and never pushes
+  `MosaicPage`. The video surface stays the first child of the page Stack and is
+  positioned by `desktopWebVideoPlacement` (Watch at `videoRect`; Guide with a
+  thumbnail at the preview slot shifted by `guideRect.topLeft`; otherwise hidden
+  at `videoRect` with opacity 0 and pointers ignored). It is never unmounted
+  when changing sections, so the browser `<video>` keeps playing across
+  Guide/Channels/Settings (measured: one video element, `currentTime` advanced
+  2.02 s in 2 s while Settings was open). The loading spinner, unplayable notice
+  and watermark are drawn inside the video card on desktop web.
+- **Keyboard and pointer.** Tab/Enter/Space work as normal browser controls with
+  a 2 px ice focus ring. Global playback bindings (arrows switch channel, digits
+  jump, remappable accelerators) act only while the video/page node owns focus;
+  clicking the picture returns focus there. Enter on the page opens Guide;
+  Escape closes the track picker, leaves Guide or another section back to Watch,
+  and is a no-op on Watch. Hover raises cards/rows to surface2 + lineStrong.
+- **Tests.** `test/desktop_web_layout_test.dart` pins breakpoints, 16:9 and
+  placement; `test/desktop_web_shell_test.dart` pins nav, transport, Go live,
+  actions, agenda, strip ordering, Channels tuning, Settings navigation and no
+  overflow at 1440x900, 1280x720, 1024x768, 800x600, 500x800 and 1440x500;
+  `test/desktop_web_theme_test.dart` pins tokens/theme/contrast;
+  `test/guide_palette_test.dart` and `guide_metrics_test.dart` pin the EPG
+  palette/metrics seam. Existing phone and TV golden suites stay unchanged.
 
 ## Guide performance and start-up
 

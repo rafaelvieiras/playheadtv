@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../epg_guide.dart';
 import '../log/diag.dart';
+import '../ui/guide_palette.dart';
 
 /// One program of a row as the row painter draws it: where it lands and which
 /// entry it is. It replaces the cell widget, so the tests read this list instead
@@ -81,6 +82,7 @@ class GuideRowPainter extends CustomPainter {
     required this.titleStyle,
     required this.textScaler,
     this.generation = 0,
+    this.palette = GuidePalette.tv,
     super.repaint,
   });
 
@@ -105,9 +107,8 @@ class GuideRowPainter extends CustomPainter {
   /// its own, `GuideProgressPainter`.
   final int generation;
 
-  static const _background = Color(0xFF212121);
-  static const _border = Color(0x3DFFFFFF);
-  static const _wash = Color(0x1AFFFFFF);
+  /// The colours and strokes of the layout family this row is drawn for.
+  final GuidePalette palette;
 
   // Paragraphs are the expensive part of text on a slow box — about a millisecond
   // each there. The same program at the same width comes back on the next row or
@@ -150,9 +151,15 @@ class GuideRowPainter extends CustomPainter {
     return '${text.substring(0, space)}\n${text.substring(space + 1)}';
   }
 
-  static TextPainter _titleOf(String text, double width, TextStyle style, TextScaler scaler) {
-    final key = '${width.round()}|${style.fontSize}|${style.fontFamily}|${style.height}|'
-        '${style.letterSpacing}|${scaler.scale(100)}|$text';
+  static TextPainter _titleOf(
+    String text,
+    double width,
+    TextStyle style,
+    TextScaler scaler,
+    GuidePalette palette,
+  ) {
+    final key = '${identityHashCode(palette)}|${width.round()}|${style.fontSize}|${style.fontFamily}|${style.height}|'
+        '${style.letterSpacing}|${style.color?.toARGB32()}|${scaler.scale(100)}|$text';
     final held = _titles[key];
     if (held != null) return held;
     assert(width > 0, 'a paragraph needs a positive width, got $width');
@@ -186,14 +193,17 @@ class GuideRowPainter extends CustomPainter {
   /// The box painter Flutter itself used for a cell, kept per variant: the whole
   /// point of this change is that the picture did not move, and imitating
   /// `Container`'s border by hand moved it by a pixel.
-  static final Map<int, BoxPainter> _boxes = {};
+  static final Map<Object, BoxPainter> _boxes = {};
 
-  static BoxPainter _boxOf(bool focused, double scale) {
-    final key = (focused ? 1 : 0) | (scale * 100).round() << 1;
+  static BoxPainter _boxOf(bool focused, double scale, GuidePalette palette) {
+    final key = '${identityHashCode(palette)}|${focused ? 1 : 0}|${(scale * 100).round()}';
     return _boxes[key] ??= BoxDecoration(
-      color: _background,
-      border: Border.all(color: focused ? Colors.white : _border, width: (focused ? 3 : 1) * scale),
-      borderRadius: BorderRadius.circular(4 * scale),
+      color: palette.cellBackground,
+      border: Border.all(
+        color: focused ? palette.focusBorder : palette.cellBorder,
+        width: (focused ? palette.focusBorderWidth : palette.cellBorderWidth) * scale,
+      ),
+      borderRadius: BorderRadius.circular(palette.cellRadius * scale),
     ).createBoxPainter(() {});
   }
 
@@ -209,11 +219,11 @@ class GuideRowPainter extends CustomPainter {
     paints++;
     if (cells.isEmpty) return;
     final at = now();
-    final wash = Paint()..color = _wash;
+    final wash = Paint()..color = palette.endedWash;
 
     if (plainPanProbe) {
       for (final c in cells) {
-        canvas.drawRect(c.rect, Paint()..color = _background);
+        canvas.drawRect(c.rect, Paint()..color = palette.cellBackground);
       }
       return;
     }
@@ -223,7 +233,7 @@ class GuideRowPainter extends CustomPainter {
       // Same order the widget tree painted in: the decorated box, the progress
       // inside its content area, the title over that, and the wash for a program
       // that already aired last, so it sits over the text the way it used to.
-      _boxOf(false, scale).paint(
+      _boxOf(false, scale, palette).paint(
         canvas,
         rect.topLeft,
         ImageConfiguration(size: rect.size, devicePixelRatio: 1),
@@ -242,10 +252,13 @@ class GuideRowPainter extends CustomPainter {
         // that fit. That label, and only that label, is measured first and
         // broken at its own space when it has to be. A program keeps its text
         // and its ellipsis.
+        final titleTextStyle = c.cell.noProgramming
+            ? titleStyle.copyWith(color: palette.noProgrammingText)
+            : titleStyle;
         final text = c.cell.noProgramming &&
                 _widthOf(c.title, titleStyle, textScaler) > titleWidth
-            ? _titleOf(_brokenAtSpace(c.title), titleWidth, titleStyle, textScaler)
-            : _titleOf(c.title, titleWidth, titleStyle, textScaler);
+            ? _titleOf(_brokenAtSpace(c.title), titleWidth, titleTextStyle, textScaler, palette)
+            : _titleOf(c.title, titleWidth, titleTextStyle, textScaler, palette);
         text.paint(
           canvas,
           Offset(content.left + 8 * scale, content.top + (content.height - text.height) / 2),
@@ -262,6 +275,7 @@ class GuideRowPainter extends CustomPainter {
       old.textScaler != textScaler ||
       old.generation != generation ||
       old.scale != scale ||
+      old.palette != palette ||
       old.cells.length != cells.length ||
       // The list is rebuilt when the built window changes, so its identity is the
       // honest comparison.
@@ -279,14 +293,14 @@ class GuideProgressPainter extends CustomPainter {
     required this.cells,
     required this.scale,
     required this.now,
+    this.palette = GuidePalette.tv,
     super.repaint,
   });
 
   final List<PaintedCell> cells;
   final double scale;
   final DateTime Function() now;
-
-  static const _progress = Color(0x1FFFFFFF);
+  final GuidePalette palette;
 
   /// How many times the progress layer was painted. A test pairs it with
   /// `GuideRowPainter.paints`: the clock must move this one and leave the rows alone.
@@ -300,7 +314,7 @@ class GuideProgressPainter extends CustomPainter {
     paints++;
     if (cells.isEmpty) return;
     final at = now();
-    final bar = Paint()..color = _progress;
+    final bar = Paint()..color = palette.cellProgress;
     for (final c in cells) {
       final progress = c.progressAt(at);
       if (progress == null || progress <= 0) continue;
@@ -315,7 +329,9 @@ class GuideProgressPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(GuideProgressPainter old) =>
-      old.scale != scale || !identical(old.cells, cells);
+      old.scale != scale ||
+      old.palette != palette ||
+      !identical(old.cells, cells);
 }
 
 /// Draws the border of the focused cell, and nothing else.
@@ -341,6 +357,7 @@ class GuideFocusBorderPainter extends CustomPainter {
     this.cell,
     this.windowStart,
     this.spanPx,
+    this.palette = GuidePalette.tv,
     super.repaint,
   });
 
@@ -359,11 +376,14 @@ class GuideFocusBorderPainter extends CustomPainter {
   /// The width of the visible window.
   final double? spanPx;
 
+  /// The colours and strokes of the layout family this frame is drawn for.
+  final GuidePalette palette;
+
   @override
   void paint(Canvas canvas, Size size) {
     final rect = cell;
     if (rect == null) return;
-    final stroke = 3 * scale;
+    final stroke = palette.focusBorderWidth * scale;
     // The stroke is centred on the path: half of it would fall outside whatever
     // the frame is cut to. Inset by half, so a frame that ends on the edge of the
     // window still shows its whole right side instead of half of it.
@@ -376,15 +396,19 @@ class GuideFocusBorderPainter extends CustomPainter {
     final bottom = rect.bottom - inset;
     if (right - left < stroke || bottom - top < stroke) return;
     canvas.drawRRect(
-      RRect.fromLTRBR(left, top, right, bottom, Radius.circular(4 * scale)),
+      RRect.fromLTRBR(left, top, right, bottom, Radius.circular(palette.focusRadius * scale)),
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = stroke
-        ..color = Colors.white,
+        ..color = palette.focusBorder,
     );
   }
 
   @override
   bool shouldRepaint(GuideFocusBorderPainter old) =>
-      old.scale != scale || old.col != col || old.cell != cell || old.spanPx != spanPx;
+      old.scale != scale ||
+      old.col != col ||
+      old.cell != cell ||
+      old.spanPx != spanPx ||
+      old.palette != palette;
 }

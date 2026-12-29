@@ -12,7 +12,11 @@ import 'package:flutter/services.dart';
 
 import '../input/input_action.dart';
 import '../services/settings_service.dart';
+import '../desktop_web/desktop_web_components.dart';
+import '../ui/desktop_web_theme.dart';
+import '../ui/form_factor.dart';
 import '../ui/ui_scale.dart';
+import '../widgets/app_icons.dart';
 import '../widgets/focus_reveal.dart';
 
 /// The small uppercase label above a group of settings rows.
@@ -63,6 +67,115 @@ class SettingsScaffold extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (context.isDesktopWeb) {
+      final s = context.ui(1);
+      return UiScaled(
+        child: Focus(
+          canRequestFocus: false,
+          skipTraversal: true,
+          onKeyEvent: (node, event) {
+            if (event is KeyDownEvent &&
+                keyBindings?.resolve(event.logicalKey) == InputAction.back) {
+              Navigator.of(context).maybePop();
+              return KeyEventResult.handled;
+            }
+            return KeyEventResult.ignored;
+          },
+          child: Scaffold(
+            key: Key(pageKey),
+            backgroundColor: AdminColors.bg,
+            body: Stack(
+              children: [
+                const Positioned.fill(child: DesktopBackdrop()),
+                Positioned.fill(
+                  child: Column(
+                    children: [
+                      Container(
+                        height: 56 * s,
+                        padding: EdgeInsets.symmetric(horizontal: 16 * s),
+                        decoration: const BoxDecoration(
+                          color: AdminColors.bg,
+                          border: Border(
+                            bottom: BorderSide(color: AdminColors.line),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            DesktopPressable(
+                              key: Key('$pageKey-back'),
+                              onTap: () => Navigator.of(context).maybePop(),
+                              tooltip: 'Back',
+                              semanticLabel: 'Back',
+                              borderRadius: BorderRadius.circular(10 * s),
+                              constraints: BoxConstraints(
+                                minWidth: 36 * s,
+                                minHeight: 36 * s,
+                              ),
+                              child: SizedBox(
+                                width: 36 * s,
+                                height: 36 * s,
+                                child: Icon(
+                                  AppIcons.chevronLeft,
+                                  size: 18 * s,
+                                  color: AdminColors.text,
+                                ),
+                              ),
+                            ),
+                            SizedBox(width: 10 * s),
+                            Expanded(
+                              child: Text(
+                                title,
+                                key: Key('$pageKey-title'),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: AdminColors.text,
+                                  fontSize: 20 * s,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: -0.4,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Expanded(
+                        child: Align(
+                          alignment: Alignment.topCenter,
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(maxWidth: 880 * s),
+                            child: FocusReveal(
+                              child: SingleChildScrollView(
+                                padding: EdgeInsets.fromLTRB(
+                                  24 * s,
+                                  16 * s,
+                                  24 * s,
+                                  32 * s,
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                  children: [
+                                    for (final child in children)
+                                      Padding(
+                                        padding: EdgeInsets.only(bottom: 8 * s),
+                                        child: child,
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     return UiScaled(
       child: Focus(
         canRequestFocus: false,
