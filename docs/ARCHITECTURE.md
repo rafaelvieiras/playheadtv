@@ -3780,8 +3780,11 @@ player, the desktop OSD and the phone UI.
 - **Program skip.** Previous/next program reads the cached guide around the
   current program (`previousProgramBefore` / `nextProgramAfter`,
   `client/lib/epg_navigation.dart`) and reloads the timeline at the neighbour's
-  start, skipping hidden filler entries. Back to Live reloads at the wall clock
-  and clears the offset.
+  start, skipping hidden filler entries. Back to Live first tries an in-place
+  seek to the live wall position when the source is direct/local and the live
+  edge is still inside the current unit (`goLiveInPlaceTarget`); it resumes the
+  paused player and keeps the media element mounted. Server-transcoded streams
+  and live edges in another unit reload at the wall clock.
 - **Reset boundaries.** Switching channel, leaving the player or a fresh
   lifecycle resume resets the offset to live. While off-live the cache
   reconciliation and wall-clock resync are suppressed; the viewer keeps the

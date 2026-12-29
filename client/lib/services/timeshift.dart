@@ -150,3 +150,23 @@ Duration seekWithinEntry({
   if (target > clipDuration) target = clipDuration;
   return target;
 }
+
+/// Where the engine should jump to return to live inside the same channel
+/// unit, or null when going live needs a fresh unit/stream (the live edge is
+/// outside the current unit or before the media source's own start).
+///
+/// The engine position is relative to the source's start ([playbackOffset]):
+/// a server transcode that starts at a wall-clock position reports zero there.
+Duration? goLiveInPlaceTarget({
+  required DateTime wallUtc,
+  required DateTime entryStartAt,
+  required Duration entryClipDuration,
+  required Duration entryItemOffset,
+  required Duration playbackOffset,
+}) {
+  final elapsed = wallUtc.toUtc().difference(entryStartAt.toUtc());
+  if (elapsed.isNegative || elapsed >= entryClipDuration) return null;
+  final filePosition = entryItemOffset + elapsed;
+  if (filePosition < playbackOffset) return null;
+  return filePosition - playbackOffset;
+}

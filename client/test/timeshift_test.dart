@@ -98,6 +98,66 @@ void main() {
       const Duration(seconds: 70),
     );
   });
+  group('go live in place', () {
+    final entryStart = t0;
+    const clip = Duration(minutes: 30);
+
+    test('maps the live wall position into the current item', () {
+      expect(
+        goLiveInPlaceTarget(
+          wallUtc: entryStart.add(const Duration(seconds: 90)),
+          entryStartAt: entryStart,
+          entryClipDuration: clip,
+          entryItemOffset: const Duration(seconds: 40),
+          playbackOffset: Duration.zero,
+        ),
+        const Duration(seconds: 130),
+      );
+      expect(
+        goLiveInPlaceTarget(
+          wallUtc: entryStart.add(const Duration(seconds: 90)),
+          entryStartAt: entryStart,
+          entryClipDuration: clip,
+          entryItemOffset: const Duration(seconds: 40),
+          playbackOffset: const Duration(seconds: 100),
+        ),
+        const Duration(seconds: 30),
+      );
+    });
+
+    test('keeps the reload when the live edge left the unit or source', () {
+      expect(
+        goLiveInPlaceTarget(
+          wallUtc: entryStart.subtract(const Duration(seconds: 1)),
+          entryStartAt: entryStart,
+          entryClipDuration: clip,
+          entryItemOffset: Duration.zero,
+          playbackOffset: Duration.zero,
+        ),
+        isNull,
+      );
+      expect(
+        goLiveInPlaceTarget(
+          wallUtc: entryStart.add(clip),
+          entryStartAt: entryStart,
+          entryClipDuration: clip,
+          entryItemOffset: Duration.zero,
+          playbackOffset: Duration.zero,
+        ),
+        isNull,
+      );
+      expect(
+        goLiveInPlaceTarget(
+          wallUtc: entryStart.add(const Duration(seconds: 90)),
+          entryStartAt: entryStart,
+          entryClipDuration: clip,
+          entryItemOffset: Duration.zero,
+          playbackOffset: const Duration(seconds: 100),
+        ),
+        isNull,
+      );
+    });
+  });
 
   group('program navigation', () {
     final entries = [

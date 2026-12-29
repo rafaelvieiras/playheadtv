@@ -5401,6 +5401,51 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
   }
 
   Future<void> _goLive() async {
+    if (!mounted || !_hasTimelineContent()) return;
+    final now = DateTime.now().toUtc();
+    final active = _activePlayback;
+    if (active != null && !(_serverTranscodePlayback[active] ?? false)) {
+      final entry = channel[_currentIndex];
+      final target = goLiveInPlaceTarget(
+        wallUtc: now,
+        entryStartAt: entry.startAt,
+        entryClipDuration: entry.clipDuration,
+        entryItemOffset: entry.itemOffset,
+        playbackOffset: _playbackOffset,
+      );
+      if (target != null) {
+        final wasPaused = _timeshift.value.paused;
+        final previous = _timeshift.value;
+        _timeshift.value = TimeshiftState.live;
+        try {
+          await active.seekTo(target);
+          if (!mounted) return;
+          if (wasPaused) await active.play();
+          if (!mounted || !_timeshift.value.isLive) return;
+          final played = DateTime.now().toUtc().difference(entry.startAt);
+          _scheduleTransitions(
+            _currentIndex,
+            remaining: played.isNegative
+                ? entry.clipDuration
+                : entry.clipDuration - played,
+            generation: _loadGeneration,
+          );
+          Log.info(
+            'player',
+            'timeline go live in place at ${target.inMilliseconds}ms',
+          );
+          return;
+        } catch (e) {
+          if (!mounted) return;
+          _timeshift.value = previous;
+          Log.warn(
+            'player',
+            'in-place go live failed; reloading the timeline',
+            error: e,
+          );
+        }
+      }
+    }
     await _reloadTimelineAt(DateTime.now().toUtc(), live: true);
   }
 
