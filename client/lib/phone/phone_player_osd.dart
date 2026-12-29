@@ -11,6 +11,7 @@ import '../services/animation_settings.dart';
 import '../ui/phone_theme.dart';
 import '../video/video_engine.dart';
 import '../widgets/app_icons.dart';
+import '../widgets/channel_logo.dart';
 import 'phone_components.dart';
 
 String? phoneQualityLabelFor({required int width, required int height}) {
@@ -61,6 +62,13 @@ class PhoneVideoOsd extends StatelessWidget {
     final ch = channel;
     if (ch == null) return const SizedBox.shrink();
     final quality = phoneQualityLabel(controller);
+    final scale = PhoneGeometryScale.of(context);
+    final channelLogo = channelLogoNode(
+      ch,
+      height: 20 * scale,
+      maxWidth: 72 * scale,
+      imageKey: const Key('phone-video-channel-logo'),
+    );
     final duration = AnimationSettings.allAllowed.value
         ? const Duration(milliseconds: 220)
         : Duration.zero;
@@ -155,6 +163,10 @@ class PhoneVideoOsd extends StatelessWidget {
                             ),
                           ),
                           const SizedBox(width: 7),
+                          if (channelLogo != null) ...[
+                            channelLogo,
+                            const SizedBox(width: 7),
+                          ],
                           Expanded(
                             child: Text(
                               ch.name,

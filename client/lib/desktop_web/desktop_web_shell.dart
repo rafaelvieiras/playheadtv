@@ -27,6 +27,7 @@ import '../ui/desktop_web_theme.dart';
 import '../ui/ui_scale.dart';
 import '../user_volume.dart';
 import '../widgets/app_icons.dart';
+import '../widgets/channel_logo.dart';
 import 'desktop_web_components.dart';
 import 'desktop_web_transport.dart';
 
@@ -199,6 +200,9 @@ class _DesktopWebShellLayerState extends State<DesktopWebShellLayer> {
                 geometry: geo,
                 title: _title(section),
                 subtitle: _subtitle(section),
+                channel: section == DesktopWebSection.watch
+                    ? widget.displayChannel
+                    : null,
                 showCloseGuide: section == DesktopWebSection.guide,
                 onCloseGuide: () =>
                     widget.onSelectSection(DesktopWebSection.watch),
@@ -344,7 +348,7 @@ class _ActionsRow extends StatelessWidget {
   }
 }
 
-class _Rail extends StatelessWidget {
+class _Rail extends StatefulWidget {
   final DesktopWebGeometry geometry;
   final List<PhoneProgramRow> agenda;
   final List<PhoneChannelSchedule> schedules;
@@ -362,22 +366,90 @@ class _Rail extends StatelessWidget {
   });
 
   @override
+  State<_Rail> createState() => _RailState();
+}
+
+class _RailState extends State<_Rail> {
+  final _channelScroll = ScrollController();
+  final _rowKeys = <String, GlobalKey>{};
+
+  @override
+  void initState() {
+    super.initState();
+    _scheduleCenter();
+  }
+
+  @override
+  void didUpdateWidget(covariant _Rail oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.activeId != widget.activeId) _scheduleCenter();
+  }
+
+  @override
+  void dispose() {
+    _channelScroll.dispose();
+    super.dispose();
+  }
+
+  void _scheduleCenter() {
+    if (widget.activeId == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final id = widget.activeId;
+      final rowContext = id == null ? null : _rowKeys[id]?.currentContext;
+      if (rowContext == null) return;
+      Scrollable.ensureVisible(
+        rowContext,
+        alignment: 0.5,
+        duration: Duration.zero,
+      );
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final s = geometry.scale;
-    final display = displayChannel;
-    return ListView(
-      key: const Key('desktop-rail-scroll'),
-      padding: EdgeInsets.zero,
-      children: [
-        _AgendaCard(agenda: agenda, displayChannel: display, geometry: geometry),
-        SizedBox(height: 16 * s),
-        _ChannelListCard(
-          geometry: geometry,
-          schedules: schedules,
-          activeId: activeId,
-          onTuneIndex: onTuneIndex,
-        ),
-      ],
+    final s = widget.geometry.scale;
+    final gap = 16 * s;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final total = constraints.maxHeight;
+        final bounded = total.isFinite;
+        final minChannels = math.min(
+          140 * s,
+          bounded ? math.max(0.0, total) : 140 * s,
+        );
+        final agendaMax = bounded
+            ? math.max(0.0, total - gap - minChannels)
+            : double.infinity;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: agendaMax),
+              child: SingleChildScrollView(
+                key: const Key('desktop-rail-agenda-scroll'),
+                padding: EdgeInsets.zero,
+                child: _AgendaCard(
+                  agenda: widget.agenda,
+                  displayChannel: widget.displayChannel,
+                  geometry: widget.geometry,
+                ),
+              ),
+            ),
+            if (!bounded || total > gap) SizedBox(height: gap),
+            Expanded(
+              child: _ChannelListCard(
+                geometry: widget.geometry,
+                schedules: widget.schedules,
+                activeId: widget.activeId,
+                onTuneIndex: widget.onTuneIndex,
+                controller: _channelScroll,
+                rowKeyFor: (id) => _rowKeys.putIfAbsent(id, GlobalKey.new),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }
@@ -400,6 +472,29 @@ class _AgendaCard extends StatelessWidget {
     final current = agenda.isNotEmpty && agenda.first.isCurrent ? agenda.first : null;
     final rangeStart = agenda.isNotEmpty ? agenda.first.start : null;
     final rangeEnd = agenda.isNotEmpty ? agenda.first.end : null;
+    final heading = display == null
+        ? null
+        : Text(
+            'TODAY ON ${display.number} · ${display.name.toUpperCase()}',
+            key: const Key('desktop-agenda-heading'),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: AdminColors.text,
+              fontSize: desktopFont(11.5, s),
+              fontWeight: FontWeight.w800,
+              letterSpacing: 0.2,
+              height: 1.2,
+            ),
+          );
+    final agendaLogo = display == null
+        ? null
+        : channelLogoNode(
+            display,
+            height: 20 * s,
+            maxWidth: 84 * s,
+            imageKey: const Key('desktop-agenda-logo'),
+          );
     return Container(
       key: const Key('desktop-agenda-card'),
       padding: EdgeInsets.all(14 * s),
@@ -430,19 +525,17 @@ class _AgendaCard extends StatelessWidget {
               ),
             )
           else ...[
-            Text(
-              'TODAY ON ${display.number} · ${display.name.toUpperCase()}',
-              key: const Key('desktop-agenda-heading'),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: AdminColors.text,
-                fontSize: desktopFont(11.5, s),
-                fontWeight: FontWeight.w800,
-                letterSpacing: 0.2,
-                height: 1.2,
+            if (agendaLogo == null)
+              heading!
+            else
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  agendaLogo,
+                  SizedBox(width: 8 * s),
+                  Expanded(child: heading!),
+                ],
               ),
-            ),
             if (rangeStart != null && rangeEnd != null) ...[
               SizedBox(height: 3 * s),
               Text(
@@ -575,52 +668,74 @@ class _ChannelListCard extends StatelessWidget {
   final List<PhoneChannelSchedule> schedules;
   final String? activeId;
   final void Function(int index) onTuneIndex;
+  final ScrollController controller;
+  final GlobalKey Function(String id) rowKeyFor;
 
   const _ChannelListCard({
     required this.geometry,
     required this.schedules,
     required this.activeId,
     required this.onTuneIndex,
+    required this.controller,
+    required this.rowKeyFor,
   });
 
   @override
   Widget build(BuildContext context) {
     final s = geometry.scale;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: EdgeInsets.symmetric(horizontal: 2 * s),
-          child: DesktopSectionTitle(
-            'Channels',
-            trailing: '${schedules.length} channels',
-          ),
-        ),
-        SizedBox(height: 8 * s),
-        Container(
-          decoration: BoxDecoration(
-            color: AdminColors.surface,
-            borderRadius: BorderRadius.circular(14 * s),
-            border: Border.all(color: AdminColors.line),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: Column(
-            children: [
-              for (var i = 0; i < schedules.length; i++) ...[
-                _ChannelRow(
-                  key: Key('desktop-rail-channel-${schedules[i].channel.id}'),
-                  schedule: schedules[i],
-                  active: schedules[i].channel.id == activeId,
-                  onTap: () => onTuneIndex(i),
-                  dense: true,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final showTitle = constraints.maxHeight >= 32 * s;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (showTitle) ...[
+              Padding(
+                padding: EdgeInsets.symmetric(horizontal: 2 * s),
+                child: DesktopSectionTitle(
+                  'Channels',
+                  trailing: '${schedules.length} channels',
                 ),
-                if (i != schedules.length - 1)
-                  const Divider(height: 1, thickness: 1, color: AdminColors.line),
-              ],
+              ),
+              SizedBox(height: 8 * s),
             ],
-          ),
-        ),
-      ],
+            Expanded(
+              child: Container(
+                decoration: BoxDecoration(
+                  color: AdminColors.surface,
+                  borderRadius: BorderRadius.circular(14 * s),
+                  border: Border.all(color: AdminColors.line),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: SingleChildScrollView(
+                  key: const Key('desktop-rail-scroll'),
+                  controller: controller,
+                  padding: EdgeInsets.zero,
+                  child: Column(
+                    children: [
+                      for (var i = 0; i < schedules.length; i++) ...[
+                        KeyedSubtree(
+                          key: rowKeyFor(schedules[i].channel.id),
+                          child: _ChannelRow(
+                            key: Key('desktop-rail-channel-${schedules[i].channel.id}'),
+                            logoKey: Key('desktop-rail-channel-logo-${schedules[i].channel.id}'),
+                            schedule: schedules[i],
+                            active: schedules[i].channel.id == activeId,
+                            onTap: () => onTuneIndex(i),
+                            dense: true,
+                          ),
+                        ),
+                        if (i != schedules.length - 1)
+                          const Divider(height: 1, thickness: 1, color: AdminColors.line),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }
@@ -631,6 +746,7 @@ class _ChannelRow extends StatefulWidget {
   final VoidCallback onTap;
   final bool dense;
   final bool showNext;
+  final Key? logoKey;
 
   const _ChannelRow({
     super.key,
@@ -639,6 +755,7 @@ class _ChannelRow extends StatefulWidget {
     required this.onTap,
     this.dense = false,
     this.showNext = false,
+    this.logoKey,
   });
 
   @override
@@ -657,6 +774,12 @@ class _ChannelRowState extends State<_ChannelRow> {
     final current = schedule.current;
     final showNext = widget.showNext && schedule.nextTitle != null;
     final minHeight = widget.dense ? 54.0 : 64.0;
+    final logo = channelLogoNode(
+      channel,
+      height: widget.dense ? 24 * s : 30 * s,
+      maxWidth: widget.dense ? 56 * s : 88 * s,
+      imageKey: widget.logoKey ?? ValueKey('channel-row-logo-${channel.id}'),
+    );
     return MouseRegion(
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
@@ -709,6 +832,10 @@ class _ChannelRowState extends State<_ChannelRow> {
                     ),
                   ),
                   SizedBox(width: 9 * s),
+                  if (logo != null) ...[
+                    logo,
+                    SizedBox(width: 9 * s),
+                  ],
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -867,6 +994,12 @@ class _ChannelStrip extends StatelessWidget {
         final schedule = entry.schedule;
         final active = schedule.channel.id == activeId;
         final current = schedule.current;
+        final logo = channelLogoNode(
+          schedule.channel,
+          height: 18 * s,
+          maxWidth: 48 * s,
+          imageKey: Key('desktop-strip-logo-${schedule.channel.id}'),
+        );
         return SizedBox(
           width: 148 * s,
           child: DesktopPressable(
@@ -890,6 +1023,10 @@ class _ChannelStrip extends StatelessWidget {
                         fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
+                    if (logo != null) ...[
+                      SizedBox(width: 6 * s),
+                      logo,
+                    ],
                     const Spacer(),
                     if (active)
                       Text(
@@ -982,6 +1119,7 @@ class _ChannelsSection extends StatelessWidget {
                         const Divider(height: 1, thickness: 1, color: AdminColors.line),
                     itemBuilder: (context, i) => _ChannelRow(
                       key: Key('desktop-channel-row-${schedules[i].channel.id}'),
+                      logoKey: Key('desktop-channel-row-logo-${schedules[i].channel.id}'),
                       schedule: schedules[i],
                       active: schedules[i].channel.id == activeId,
                       onTap: () => onTuneIndex(i),

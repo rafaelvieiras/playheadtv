@@ -13,6 +13,7 @@ import '../services/timeshift.dart';
 import '../ui/desktop_web_theme.dart';
 import '../ui/ui_scale.dart';
 import '../video/video_engine.dart';
+import '../widgets/channel_logo.dart';
 
 class DesktopWebVideoOsd extends StatelessWidget {
   final PlayheadChannel? channel;
@@ -36,6 +37,12 @@ class DesktopWebVideoOsd extends StatelessWidget {
     if (ch == null) return const SizedBox.shrink();
     final s = UiScale.of(context);
     final quality = phoneQualityLabel(controller);
+    final channelLogo = channelLogoNode(
+      ch,
+      height: 22 * s,
+      maxWidth: 120 * s,
+      imageKey: const Key('desktop-video-channel-logo'),
+    );
     final duration = AnimationSettings.allAllowed.value
         ? const Duration(milliseconds: 200)
         : Duration.zero;
@@ -124,6 +131,10 @@ class DesktopWebVideoOsd extends StatelessWidget {
                             ),
                           ),
                           SizedBox(width: 8 * s),
+                          if (channelLogo != null) ...[
+                            channelLogo,
+                            SizedBox(width: 8 * s),
+                          ],
                           Expanded(
                             child: Text(
                               ch.name,

@@ -12,6 +12,7 @@ import '../ui/desktop_web_layout.dart';
 import '../ui/desktop_web_theme.dart';
 import '../ui/ui_scale.dart';
 import '../widgets/app_icons.dart';
+import '../widgets/channel_logo.dart';
 
 class DesktopBackdrop extends StatelessWidget {
   const DesktopBackdrop({super.key});
@@ -513,8 +514,9 @@ class DesktopNavRail extends StatelessWidget {
     final s = geometry.scale;
     final expanded = geometry.navExpanded;
     final width = geometry.navWidth;
+    final channel = displayChannel;
     final nowPlayingVisible =
-        expanded && displayChannel != null && geometry.height >= 440 * s;
+        expanded && channel != null && geometry.height >= 440 * s;
     return Container(
       key: const Key('desktop-nav-rail'),
       width: width,
@@ -622,13 +624,13 @@ class DesktopNavRail extends StatelessWidget {
               ),
             ),
           ),
-          if (nowPlayingVisible && displayChannel != null) ...[
+          if (nowPlayingVisible) ...[
             Padding(
               padding: EdgeInsets.fromLTRB(12 * s, 8 * s, 12 * s, 14 * s),
               child: DesktopPressable(
                 key: const Key('desktop-now-playing-card'),
                 onTap: () => onSelectSection(DesktopWebSection.watch),
-                semanticLabel: 'Now playing: ${displayChannel!.number} ${displayChannel!.name}',
+                semanticLabel: 'Now playing: ${channel.number} ${channel.name}',
                 borderRadius: BorderRadius.circular(12 * s),
                 padding: EdgeInsets.all(11 * s),
                 child: Row(
@@ -642,7 +644,19 @@ class DesktopNavRail extends StatelessWidget {
                         borderRadius: BorderRadius.circular(9 * s),
                         border: Border.all(color: AdminColors.line),
                       ),
-                      child: Icon(AppIcons.play, size: 17 * s, color: AdminColors.accent),
+                      child: channelLogoNode(
+                            channel,
+                            height: 24 * s,
+                            maxWidth: 28 * s,
+                            width: 28 * s,
+                            imageKey: const Key('desktop-now-playing-logo'),
+                            fallback: (_) => Icon(
+                              AppIcons.play,
+                              size: 17 * s,
+                              color: AdminColors.accent,
+                            ),
+                          ) ??
+                          Icon(AppIcons.play, size: 17 * s, color: AdminColors.accent),
                     ),
                     SizedBox(width: 9 * s),
                     Expanded(
@@ -663,7 +677,7 @@ class DesktopNavRail extends StatelessWidget {
                           ),
                           SizedBox(height: 4 * s),
                           Text(
-                            '${displayChannel!.number} ${displayChannel!.name}',
+                            '${channel.number} ${channel.name}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
@@ -767,6 +781,7 @@ class DesktopTopBar extends StatelessWidget {
   final DesktopWebGeometry geometry;
   final String title;
   final String subtitle;
+  final PlayheadChannel? channel;
   final bool showCloseGuide;
   final VoidCallback? onCloseGuide;
   final VoidCallback? onOpenInApp;
@@ -777,6 +792,7 @@ class DesktopTopBar extends StatelessWidget {
     required this.geometry,
     required this.title,
     required this.subtitle,
+    this.channel,
     this.showCloseGuide = false,
     this.onCloseGuide,
     this.onOpenInApp,
@@ -787,6 +803,15 @@ class DesktopTopBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = geometry.scale;
     final compact = geometry.effectiveWidth < 700;
+    final channel = this.channel;
+    final channelLogo = channel == null || compact
+        ? null
+        : channelLogoNode(
+            channel,
+            height: 18 * s,
+            maxWidth: 80 * s,
+            imageKey: const Key('desktop-topbar-logo'),
+          );
     return Container(
       key: const Key('desktop-topbar'),
       height: geometry.topBarHeight,
@@ -817,18 +842,40 @@ class DesktopTopBar extends StatelessWidget {
                 ),
                 if (!compact && subtitle.isNotEmpty) ...[
                   SizedBox(height: 2 * s),
-                  Text(
-                    subtitle,
-                    key: const Key('desktop-topbar-subtitle'),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: AdminColors.muted,
-                      fontSize: desktopFont(12, s),
-                      fontWeight: FontWeight.w500,
-                      height: 1.1,
+                  if (channelLogo == null)
+                    Text(
+                      subtitle,
+                      key: const Key('desktop-topbar-subtitle'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: AdminColors.muted,
+                        fontSize: desktopFont(12, s),
+                        fontWeight: FontWeight.w500,
+                        height: 1.1,
+                      ),
+                    )
+                  else
+                    Row(
+                      children: [
+                        channelLogo,
+                        SizedBox(width: 6 * s),
+                        Expanded(
+                          child: Text(
+                            subtitle,
+                            key: const Key('desktop-topbar-subtitle'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: AdminColors.muted,
+                              fontSize: desktopFont(12, s),
+                              fontWeight: FontWeight.w500,
+                              height: 1.1,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                  ),
                 ],
               ],
             ),

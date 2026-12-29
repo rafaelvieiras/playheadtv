@@ -15,13 +15,48 @@ import '../cache/offline_runtime.dart';
 import '../playhead_api.dart';
 import 'art_image.dart';
 
+/// Test hook for [channelLogoUrl]: when set, it answers instead of the shared
+/// runtime, so a widget test can exercise the logo-slot path without opening a
+/// backend runtime. Every real run leaves it null.
+@visibleForTesting
+String? Function(PlayheadChannel channel)? channelLogoUrlOverrideForTest;
+
 /// The URL of a channel's logo, or null when it has none (or when the shared
 /// runtime, which knows the backend address, is not available: a widget test
 /// then just draws the fallback).
 String? channelLogoUrl(PlayheadChannel channel) {
   final imageId = channel.logoImageId;
   if (imageId == null || imageId.isEmpty) return null;
+  final override = channelLogoUrlOverrideForTest;
+  if (override != null) return override(channel);
   return OfflineRuntime.current?.api.channelLogoUrl(imageId);
+}
+
+/// The channel's uploaded logo in a bounded slot, or null when the channel has
+/// no logo to try. [height] sets the logo height; [maxWidth] bounds a wide
+/// wordmark. The caller keeps drawing the channel's number and name; the
+/// optional [fallback] fills the slot when the image cannot be loaded.
+Widget? channelLogoNode(
+  PlayheadChannel channel, {
+  required double height,
+  double? maxWidth,
+  double? width,
+  required Key imageKey,
+  WidgetBuilder? fallback,
+}) {
+  final url = channelLogoUrl(channel);
+  if (url == null) return null;
+  return LogoBox(
+    maxHeight: height,
+    maxWidth: maxWidth,
+    child: ChannelLogo(
+      url,
+      height: height,
+      width: width,
+      imageKey: imageKey,
+      fallback: fallback ?? (_) => const SizedBox.shrink(),
+    ),
+  );
 }
 
 class ChannelLogo extends StatelessWidget {

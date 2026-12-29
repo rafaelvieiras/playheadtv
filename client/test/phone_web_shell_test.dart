@@ -9,6 +9,7 @@ import 'package:client/ui/form_factor.dart';
 import 'package:client/ui/phone_layout.dart';
 import 'package:client/ui/phone_theme.dart';
 import 'package:client/ui/ui_scale.dart';
+import 'package:client/widgets/channel_logo.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -75,11 +76,13 @@ class _Harness {
   final ValueNotifier<TimeshiftState> timeshift =
       ValueNotifier<TimeshiftState>(TimeshiftState.live);
   final transportCalls = <String>[];
-  final channels = <PlayheadChannel>[
-    PlayheadChannel(id: 'c1', number: 304, name: 'Films'),
-    PlayheadChannel(id: 'c2', number: 4, name: 'News'),
-    PlayheadChannel(id: 'c3', number: 30, name: 'Retro'),
-  ];
+  _Harness({List<PlayheadChannel>? channels})
+    : channels = channels ?? [
+        PlayheadChannel(id: 'c1', number: 304, name: 'Films'),
+        PlayheadChannel(id: 'c2', number: 4, name: 'News'),
+        PlayheadChannel(id: 'c3', number: 30, name: 'Retro'),
+      ];
+  final List<PlayheadChannel> channels;
 
   void dispose() {
     tab.dispose();
@@ -139,7 +142,10 @@ void main() {
     UiScaleOverride.notifier.value = null;
     ClientFormFactorState.notifier.value = ClientFormFactor.phone;
   });
-  tearDown(() => ClientFormFactorState.notifier.value = ClientFormFactor.tv);
+  tearDown(() {
+    ClientFormFactorState.notifier.value = ClientFormFactor.tv;
+    channelLogoUrlOverrideForTest = null;
+  });
 
   testWidgets('home carries top bar, actions, agenda and a strip starting on the tuned channel', (tester) async {
     final h = _Harness();
@@ -370,6 +376,50 @@ void main() {
     final action = tester.getSize(find.byKey(const Key('phone-action-guide')));
     expect(action.height, greaterThanOrEqualTo(48));
     expect(find.byKey(const Key('phone-topbar')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('phone shell shows channel logos and keeps the text fallback', (tester) async {
+    final h = _Harness(
+      channels: [
+        PlayheadChannel(id: 'c1', number: 304, name: 'Films', logoImageId: 'logo-c1'),
+        PlayheadChannel(id: 'c2', number: 4, name: 'News', logoImageId: 'logo-c2'),
+        PlayheadChannel(id: 'c3', number: 30, name: 'Retro', logoImageId: 'logo-c3'),
+      ],
+    );
+    addTearDown(h.dispose);
+    await _pump(tester, h);
+
+    expect(find.byKey(const Key('phone-on-air-logo')), findsNothing);
+    expect(find.byKey(const Key('phone-channel-card-logo-c1')), findsNothing);
+    expect(find.text('Retro'), findsOneWidget, reason: 'the strip card falls back to the name');
+
+    channelLogoUrlOverrideForTest = (c) =>
+        'http://backend.test/channel-logos/${c.logoImageId}/image';
+    await tester.pumpWidget(_app(h.shell(const Size(390, 844))));
+    await tester.pump();
+
+    expect(find.byKey(const Key('phone-on-air-logo')), findsOneWidget);
+    expect(find.byKey(const Key('phone-channel-card-logo-c1')), findsOneWidget);
+    expect(find.byKey(const Key('phone-channel-card-logo-c2')), findsOneWidget);
+    expect(find.byKey(const Key('phone-channel-card-logo-c3')), findsOneWidget);
+    expect(find.textContaining('RETRO'), findsOneWidget);
+
+    h.tab.value = 1;
+    await tester.pump();
+    expect(find.byKey(const Key('phone-guide-row-logo-c1')), findsOneWidget);
+    expect(find.byKey(const Key('phone-guide-row-logo-c2')), findsOneWidget);
+    expect(find.byKey(const Key('phone-guide-row-logo-c3')), findsOneWidget);
+    expect(find.text('Current Film'), findsOneWidget);
+
+    h.tab.value = 2;
+    await tester.pump();
+    expect(find.byKey(const Key('phone-channel-row-logo-c1')), findsOneWidget);
+    expect(find.byKey(const Key('phone-channel-row-logo-c2')), findsOneWidget);
+    expect(find.byKey(const Key('phone-channel-row-logo-c3')), findsOneWidget);
+    expect(find.byKey(const Key('phone-channel-row-c1')), findsOneWidget);
+    expect(find.text('Films'), findsOneWidget);
+    expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });
 }
