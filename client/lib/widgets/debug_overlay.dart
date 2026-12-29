@@ -66,7 +66,9 @@ class _DebugOverlayState extends State<DebugOverlay> {
 
   @override
   Widget build(BuildContext context) {
-    final tracks = widget.controller?.tracks ?? MediaTracks.none;
+    final tracks = widget.controller == null
+        ? MediaTracks.none
+        : effectiveTracksOf(widget.controller!);
     final video = tracks.video.isNotEmpty ? tracks.video.first : null;
     final audioStreams = tracks.audio;
     final value = widget.controller?.state;

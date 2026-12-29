@@ -4,6 +4,7 @@ import 'package:client/services/timeshift.dart';
 import 'package:client/ui/desktop_web_theme.dart';
 import 'package:client/ui/form_factor.dart';
 import 'package:client/ui/ui_scale.dart';
+import 'package:client/widgets/channel_logo.dart';
 import 'package:client/widgets/unplayable_notice.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -25,7 +26,10 @@ void main() {
     UiScaleOverride.notifier.value = null;
     ClientFormFactorState.notifier.value = ClientFormFactor.desktopWeb;
   });
-  tearDown(() => ClientFormFactorState.notifier.value = ClientFormFactor.tv);
+  tearDown(() {
+    ClientFormFactorState.notifier.value = ClientFormFactor.tv;
+    channelLogoUrlOverrideForTest = null;
+  });
 
   testWidgets('desktop quiet OSD shows live/quality/channel and off-live state', (tester) async {
     final visible = ValueNotifier<bool>(true);
@@ -110,6 +114,49 @@ void main() {
     expect(find.byKey(const Key('unplayable-notice-reason')), findsOneWidget);
     expect(find.byKey(const Key('unplayable-notice-waiting')), findsOneWidget);
     expect(find.text('No decoder for hevc.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('desktop quiet OSD shows a channel logo slot and keeps the name fallback', (tester) async {
+    final channel = PlayheadChannel(
+      id: 'c1',
+      number: 4,
+      name: 'Globo',
+      logoImageId: 'logo-c1',
+    );
+    final visible = ValueNotifier<bool>(true);
+    addTearDown(visible.dispose);
+    Widget osd() => _app(
+      SizedBox(
+        width: 840,
+        height: 472,
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: DesktopWebVideoOsd(
+                channel: channel,
+                programTitle: 'Virus',
+                controller: null,
+                visible: visible,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    await tester.pumpWidget(osd());
+    await tester.pump();
+    expect(find.byKey(const Key('desktop-video-channel-name')), findsOneWidget);
+    expect(find.byKey(const Key('desktop-video-channel-logo')), findsNothing);
+
+    channelLogoUrlOverrideForTest = (c) =>
+        'http://backend.test/channel-logos/${c.logoImageId}/image';
+    await tester.pumpWidget(osd());
+    await tester.pump();
+    expect(find.byKey(const Key('desktop-video-channel-logo')), findsOneWidget);
+    expect(find.byKey(const Key('desktop-video-channel-name')), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });

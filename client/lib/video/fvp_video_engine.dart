@@ -151,6 +151,8 @@ class _FvpPlayback extends ControllerPlayback {
             sampleRate: s.codec.sampleRate,
             bitRate: s.codec.bitRate,
           ),
+        if ((info.audio ?? const []).isEmpty && audioUri != null)
+          const AudioTrackInfo(title: 'External audio'),
       ],
       subtitle: [
         for (final s in info.subtitle ?? const [])

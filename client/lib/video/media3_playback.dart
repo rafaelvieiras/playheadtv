@@ -56,7 +56,8 @@ int? _handleOf(Object? arguments) {
   return handle is int ? handle : null;
 }
 
-class Media3Playback implements RepointablePlayback {
+class Media3Playback with CanonicalTracksMixin
+    implements RepointablePlayback, UserVolumePlayback {
   /// One of the three shapes: [video] alone, [video] with [audio], or [asset].
   Media3Playback({this.video, this.audio, this.asset})
       : assert(video != null || asset != null, 'a playback needs a video or an asset');
@@ -82,7 +83,13 @@ class Media3Playback implements RepointablePlayback {
   Duration _duration = Duration.zero;
   Size _size = Size.zero;
   double _volume = 1;
+  double _userVolume = 1;
+  bool _muted = false;
+  bool _parkedOnHost = false;
   String? _error;
+
+  double get _effectiveVolume =>
+      _volume.clamp(0.0, 1.0) * (_muted ? 0.0 : _userVolume);
   String? _reportedError;
   int _droppedFrames = 0;
   int _audioUnderruns = 0;
@@ -113,7 +120,7 @@ class Media3Playback implements RepointablePlayback {
       duration: length,
       bufferedUntil: _buffered > Duration.zero ? _buffered : null,
       size: _size,
-      volume: _volume,
+      volume: _effectiveVolume,
       hasError: _error != null,
       droppedVideoFrames: _droppedFrames,
       audioUnderruns: _audioUnderruns,
@@ -149,6 +156,9 @@ class Media3Playback implements RepointablePlayback {
       video = null;
       audio = null;
     }
+    // The host sends the new list with its open answer; do not report the
+    // previous item's list until then.
+    _tracks = MediaTracks.none;
   }
 
   /// Pauses and silences the host player, keeping it (and its surface) alive.
@@ -159,6 +169,7 @@ class Media3Playback implements RepointablePlayback {
     try {
       await media3Channel.invokeMethod<void>('pause', _arguments());
       await media3Channel.invokeMethod<void>('setVolume', _arguments({'volume': 0.0}));
+      _parkedOnHost = true;
     } catch (e) {
       Log.debug('media3', 'could not park the host player: $e');
     }
@@ -188,10 +199,12 @@ class Media3Playback implements RepointablePlayback {
       }
       _handle = handle;
       _textureId = textureId;
-      // The level the app last asked for; a parked player was muted on the way in.
-      if (_volume != 1) {
-        await media3Channel.invokeMethod<void>('setVolume', _arguments({'volume': _volume}));
+      // The level the app last asked for (composed with the viewer's volume);
+      // a parked player was muted on the way in, so it always has to be sent.
+      if (_effectiveVolume != 1 || _parkedOnHost) {
+        await media3Channel.invokeMethod<void>('setVolume', _arguments({'volume': _effectiveVolume}));
       }
+      _parkedOnHost = false;
       // The host sends the track list with the answer, so an open that returned
       // is one whose tracks are already readable.
       _applyTracks(created!);
@@ -237,9 +250,23 @@ class Media3Playback implements RepointablePlayback {
 
   @override
   Future<void> setVolume(double volume) async {
-    _volume = volume;
+    _volume = volume.clamp(0.0, 1.0);
     if (_handle == null) return;
-    await media3Channel.invokeMethod<void>('setVolume', _arguments({'volume': volume}));
+    await media3Channel.invokeMethod<void>('setVolume', _arguments({'volume': _effectiveVolume}));
+  }
+
+  @override
+  Future<void> setUserVolume(double volume) async {
+    _userVolume = volume.clamp(0.0, 1.0).toDouble();
+    if (_handle == null) return;
+    await media3Channel.invokeMethod<void>('setVolume', _arguments({'volume': _effectiveVolume}));
+  }
+
+  @override
+  Future<void> setMuted(bool muted) async {
+    _muted = muted;
+    if (_handle == null) return;
+    await media3Channel.invokeMethod<void>('setVolume', _arguments({'volume': _effectiveVolume}));
   }
 
   @override

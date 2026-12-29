@@ -10,11 +10,15 @@ import 'package:flutter/material.dart';
 import '../services/timeshift.dart';
 import '../ui/desktop_web_theme.dart';
 import '../ui/ui_scale.dart';
+import '../user_volume.dart';
 import '../widgets/app_icons.dart';
 import 'desktop_web_components.dart';
 
 class DesktopWebTransportBar extends StatefulWidget {
   final ValueListenable<TimeshiftState> timeshift;
+  final ValueListenable<UserVolumeState> userVolume;
+  final VoidCallback onToggleMute;
+  final ValueChanged<double> onUserVolumeChanged;
   final VoidCallback onPreviousProgram;
   final VoidCallback onRewind;
   final VoidCallback onTogglePlayPause;
@@ -25,6 +29,9 @@ class DesktopWebTransportBar extends StatefulWidget {
   const DesktopWebTransportBar({
     super.key,
     required this.timeshift,
+    required this.userVolume,
+    required this.onToggleMute,
+    required this.onUserVolumeChanged,
     required this.onPreviousProgram,
     required this.onRewind,
     required this.onTogglePlayPause,
@@ -96,68 +103,179 @@ class _DesktopWebTransportBarState extends State<DesktopWebTransportBar> {
         borderRadius: BorderRadius.circular(12 * s),
         border: Border.all(color: AdminColors.line),
       ),
-      child: Row(
-        children: [
-          _TransportButton(
-            key: const Key('desktop-transport-previous'),
-            icon: AppIcons.skipPrevious,
-            label: 'Previous program',
-            onTap: widget.onPreviousProgram,
-          ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final buttonSide = math.max(36.0, 36.0 * s);
+          final playSide = math.max(40.0, 40.0 * s);
+          // DesktopPressable draws a 1 px border on each side around its
+          // constraints, so a button whose box is `side` occupies side + 2.
+          const buttonBorder = 2.0;
+          final fixedButtons =
+              (buttonSide + buttonBorder) * 4 +
+              (playSide + buttonBorder) +
+              6 * s * 4;
+          // Room for the status text and the Go live pill while off live: the
+          // slider gives up its width first instead of overflowing.
+          final trailingReserve = offLive ? 8 * s + 8 * s + 96 * s : 0.0;
+          final room =
+              constraints.maxWidth -
+              fixedButtons -
+              8 * s -
+              (buttonSide + buttonBorder) -
+              6 * s -
+              trailingReserve;
+          final sliderWidth = room.isFinite
+              ? room.clamp(0.0, 120 * s).toDouble()
+              : 0.0;
+          final showSlider = sliderWidth >= 36 * s;
+          return Row(
+            children: [
+              _TransportButton(
+                key: const Key('desktop-transport-previous'),
+                icon: AppIcons.skipPrevious,
+                label: 'Previous program',
+                onTap: widget.onPreviousProgram,
+              ),
+              SizedBox(width: 6 * s),
+              _TransportButton(
+                key: const Key('desktop-transport-rewind'),
+                icon: AppIcons.rewind,
+                label: 'Rewind ${timeshiftSeekStep.inSeconds} seconds',
+                onTap: widget.onRewind,
+              ),
+              SizedBox(width: 6 * s),
+              _TransportButton(
+                key: const Key('desktop-transport-play-pause'),
+                icon: _state.paused ? AppIcons.play : AppIcons.pause,
+                label: _state.paused ? 'Play' : 'Pause',
+                primary: true,
+                size: 40,
+                onTap: widget.onTogglePlayPause,
+              ),
+              SizedBox(width: 6 * s),
+              _TransportButton(
+                key: const Key('desktop-transport-forward'),
+                icon: AppIcons.fastForward,
+                label: 'Fast-forward ${timeshiftSeekStep.inSeconds} seconds',
+                onTap: widget.onFastForward,
+              ),
+              SizedBox(width: 6 * s),
+              _TransportButton(
+                key: const Key('desktop-transport-next'),
+                icon: AppIcons.skipNext,
+                label: 'Next program',
+                onTap: widget.onNextProgram,
+              ),
+              SizedBox(width: 8 * s),
+              ValueListenableBuilder<UserVolumeState>(
+                valueListenable: widget.userVolume,
+                builder: (context, volume, _) => _VolumeControls(
+                  state: volume,
+                  sliderWidth: showSlider ? sliderWidth : 0,
+                  onToggleMute: widget.onToggleMute,
+                  onVolumeChanged: widget.onUserVolumeChanged,
+                ),
+              ),
+              if (offLive) ...[
+                SizedBox(width: 8 * s),
+                Expanded(
+                  child: Text(
+                    status,
+                    key: const Key('desktop-timeshift-status'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.right,
+                    style: TextStyle(
+                      color: AdminColors.warnText,
+                      fontSize: desktopFont(11, s),
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.2,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+                SizedBox(width: 8 * s),
+                _GoLiveButton(onTap: widget.onGoLive),
+              ] else
+                const Spacer(),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _VolumeControls extends StatelessWidget {
+  final UserVolumeState state;
+  final double sliderWidth;
+  final VoidCallback onToggleMute;
+  final ValueChanged<double> onVolumeChanged;
+
+  const _VolumeControls({
+    required this.state,
+    required this.sliderWidth,
+    required this.onToggleMute,
+    required this.onVolumeChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final s = UiScale.of(context);
+    final percent = (state.volume * 100).round();
+    final muted = state.muted;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _TransportButton(
+          key: const Key('desktop-transport-mute'),
+          icon: state.silent ? AppIcons.volumeOff : AppIcons.volume,
+          label: muted ? 'Unmute' : 'Mute',
+          active: state.silent,
+          onTap: onToggleMute,
+        ),
+        if (sliderWidth > 0) ...[
           SizedBox(width: 6 * s),
-          _TransportButton(
-            key: const Key('desktop-transport-rewind'),
-            icon: AppIcons.rewind,
-            label: 'Rewind ${timeshiftSeekStep.inSeconds} seconds',
-            onTap: widget.onRewind,
-          ),
-          SizedBox(width: 6 * s),
-          _TransportButton(
-            key: const Key('desktop-transport-play-pause'),
-            icon: _state.paused ? AppIcons.play : AppIcons.pause,
-            label: _state.paused ? 'Play' : 'Pause',
-            primary: true,
-            size: 40,
-            onTap: widget.onTogglePlayPause,
-          ),
-          SizedBox(width: 6 * s),
-          _TransportButton(
-            key: const Key('desktop-transport-forward'),
-            icon: AppIcons.fastForward,
-            label: 'Fast-forward ${timeshiftSeekStep.inSeconds} seconds',
-            onTap: widget.onFastForward,
-          ),
-          SizedBox(width: 6 * s),
-          _TransportButton(
-            key: const Key('desktop-transport-next'),
-            icon: AppIcons.skipNext,
-            label: 'Next program',
-            onTap: widget.onNextProgram,
-          ),
-          if (offLive) ...[
-            SizedBox(width: 8 * s),
-            Expanded(
-              child: Text(
-                status,
-                key: const Key('desktop-timeshift-status'),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.right,
-                style: TextStyle(
-                  color: AdminColors.warnText,
-                  fontSize: desktopFont(11, s),
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 0.2,
-                  fontFeatures: const [FontFeature.tabularFigures()],
+          SizedBox(
+            width: sliderWidth,
+            height: math.max(36, 36 * s),
+            child: Tooltip(
+              message: muted
+                  ? 'Volume $percent% (muted)'
+                  : 'Volume $percent%',
+              child: SliderTheme(
+                data: SliderThemeData(
+                  trackHeight: 3,
+                  thumbShape: const RoundSliderThumbShape(
+                    enabledThumbRadius: 6,
+                  ),
+                  overlayShape: const RoundSliderOverlayShape(
+                    overlayRadius: 11,
+                  ),
+                  activeTrackColor: AdminColors.accent,
+                  inactiveTrackColor: AdminColors.lineStrong,
+                  thumbColor: AdminColors.text,
+                  overlayColor: AdminColors.accent.withValues(alpha: 0.16),
+                ),
+                child: MergeSemantics(
+                  child: Semantics(
+                    label: 'Volume',
+                    child: Slider(
+                      key: const Key('desktop-transport-volume'),
+                      value: state.volume.clamp(0.0, 1.0),
+                      min: 0,
+                      max: 1,
+                      onChanged: onVolumeChanged,
+                      semanticFormatterCallback: (v) =>
+                          '${(v * 100).round()}%',
+                    ),
+                  ),
                 ),
               ),
             ),
-            SizedBox(width: 8 * s),
-            _GoLiveButton(onTap: widget.onGoLive),
-          ] else
-            const Spacer(),
+          ),
         ],
-      ),
+      ],
     );
   }
 }
@@ -167,6 +285,7 @@ class _TransportButton extends StatelessWidget {
   final String label;
   final VoidCallback onTap;
   final bool primary;
+  final bool active;
   final double size;
 
   const _TransportButton({
@@ -175,6 +294,7 @@ class _TransportButton extends StatelessWidget {
     required this.label,
     required this.onTap,
     this.primary = false,
+    this.active = false,
     this.size = 36,
   });
 
@@ -185,6 +305,7 @@ class _TransportButton extends StatelessWidget {
     return DesktopPressable(
       onTap: onTap,
       primary: primary,
+      active: active,
       tooltip: label,
       semanticLabel: label,
       borderRadius: BorderRadius.circular(10 * s),

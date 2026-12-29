@@ -159,6 +159,31 @@ void main() {
     await playback.dispose();
   });
 
+  test('a tracks message also lists subtitles and forwards subtitle selection', () async {
+    answerCreate();
+    final playback = ExoPairedPlayback(video: video(), audio: audio());
+    await playback.open();
+    await push('tracks', {
+      'handle': 7,
+      'audio': [
+        {'language': 'eng', 'label': 'English', 'codec': 'audio/mp4a-latm', 'channels': 2},
+      ],
+      'video': [
+        {'codec': 'video/avc', 'width': 1280, 'height': 720, 'frameRate': 25.0},
+      ],
+      'subtitle': [
+        {'language': 'por', 'label': 'Portuguese'},
+      ],
+    });
+    expect(playback.tracks.subtitle, hasLength(1));
+    expect(playback.tracks.subtitle.single.language, 'por');
+    playback.selectSubtitles(const [0]);
+    await Future<void>.delayed(Duration.zero);
+    expect(calls.last.method, 'selectSubtitles');
+    expect(calls.last.arguments, {'handle': 7, 'tracks': [0]});
+    await playback.dispose();
+  });
+
   test('closing releases the host player and stops taking samples', () async {
     answerCreate();
     final playback = ExoPairedPlayback(video: video(), audio: audio());

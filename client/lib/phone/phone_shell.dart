@@ -25,6 +25,7 @@ import '../ui/phone_layout.dart';
 import '../ui/phone_theme.dart';
 import '../version.dart';
 import '../widgets/app_icons.dart';
+import '../widgets/channel_logo.dart';
 import 'phone_components.dart';
 import 'phone_schedule.dart';
 import 'phone_transport.dart';
@@ -500,6 +501,14 @@ class _PhoneHomeTabState extends State<PhoneHomeTab> {
     final range = currentRow == null
         ? ''
         : '${phoneHhmm(currentRow.start)}–${phoneHhmm(currentRow.end)}';
+    final logo = display == null
+        ? null
+        : channelLogoNode(
+            display,
+            height: 20 * s,
+            maxWidth: 72 * s,
+            imageKey: const Key('phone-on-air-logo'),
+          );
     return PhoneCard(
       key: const Key('phone-on-air-card'),
       padding: EdgeInsets.fromLTRB(12 * s, 13 * s, 12 * s, 4 * s),
@@ -515,6 +524,10 @@ class _PhoneHomeTabState extends State<PhoneHomeTab> {
             padding: EdgeInsets.symmetric(horizontal: 6 * s),
             child: Row(
               children: [
+                if (logo != null) ...[
+                  logo,
+                  SizedBox(width: 6 * s),
+                ],
                 Expanded(
                   child: Text(
                     kicker.toUpperCase(),
@@ -721,6 +734,27 @@ class _PhoneHomeTabState extends State<PhoneHomeTab> {
     final s = widget.geometry.scale;
     final c = info.channel;
     final nowTitle = info.current?.title ?? info.nextTitle;
+    final nameText = Text(
+      c.name,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(
+        color: PhoneColors.text,
+        fontSize: phoneFont(11.5, s),
+        fontWeight: FontWeight.w700,
+        height: 1.15,
+      ),
+    );
+    final logoNode = channelLogoNode(
+      c,
+      height: 20 * s,
+      maxWidth: 72 * s,
+      imageKey: Key('phone-channel-card-logo-${c.id}'),
+      fallback: (_) => nameText,
+    );
+    final logo = logoNode == null
+        ? null
+        : Semantics(label: c.name, child: logoNode);
     final timeLabel = info.current != null
         ? '${phoneHhmm(info.current!.start)}–${phoneHhmm(info.current!.end)}'
         : info.nextStart != null
@@ -749,19 +783,7 @@ class _PhoneHomeTabState extends State<PhoneHomeTab> {
                   children: [
                     PhoneChannelBadge(text: '${c.number}'),
                     SizedBox(width: 7 * s),
-                    Expanded(
-                      child: Text(
-                        c.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: PhoneColors.text,
-                          fontSize: phoneFont(11.5, s),
-                          fontWeight: FontWeight.w700,
-                          height: 1.15,
-                        ),
-                      ),
-                    ),
+                    Expanded(child: logo ?? nameText),
                   ],
                 ),
                 SizedBox(height: 7 * s),
@@ -960,6 +982,12 @@ class _PhoneGuideTabState extends State<PhoneGuideTab> {
     final c = info.channel;
     final active = c.id == widget.currentChannelId;
     final row = info.current;
+    final logo = channelLogoNode(
+      c,
+      height: 28 * s,
+      maxWidth: 44 * s,
+      imageKey: Key('phone-guide-row-logo-${c.id}'),
+    );
     final subParts = <String>[c.name];
     if (info.nextTitle != null) {
       final at = info.nextStart == null
@@ -1002,6 +1030,10 @@ class _PhoneGuideTabState extends State<PhoneGuideTab> {
                   ),
                 ),
                 SizedBox(width: 10 * s),
+                if (logo != null) ...[
+                  logo,
+                  SizedBox(width: 8 * s),
+                ],
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -1214,6 +1246,12 @@ class _PhoneChannelsTabState extends State<PhoneChannelsTab> {
     final c = info.channel;
     final active = c.id == widget.currentChannelId;
     final row = info.current;
+    final logo = channelLogoNode(
+      c,
+      height: 28 * s,
+      maxWidth: 44 * s,
+      imageKey: Key('phone-channel-row-logo-${c.id}'),
+    );
     final trailing = active
         ? 'ON AIR'
         : row != null
@@ -1242,6 +1280,10 @@ class _PhoneChannelsTabState extends State<PhoneChannelsTab> {
               children: [
                 PhoneChannelBadge(text: '${c.number}', active: active),
                 SizedBox(width: 9 * s),
+                if (logo != null) ...[
+                  logo,
+                  SizedBox(width: 8 * s),
+                ],
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,

@@ -53,7 +53,8 @@ int? _handleOf(Object? arguments) {
   return handle is int ? handle : null;
 }
 
-class ExoPairedPlayback implements VideoPlayback {
+class ExoPairedPlayback with CanonicalTracksMixin
+    implements VideoPlayback, UserVolumePlayback {
   ExoPairedPlayback({required this.video, required this.audio});
 
   /// The two addresses of the pair, as the plugin answered them.
@@ -75,6 +76,10 @@ class ExoPairedPlayback implements VideoPlayback {
   Duration _duration = Duration.zero;
   Size _size = Size.zero;
   double _volume = 1;
+  double _userVolume = 1;
+  bool _muted = false;
+  double get _effectiveVolume =>
+      _volume.clamp(0.0, 1.0) * (_muted ? 0.0 : _userVolume);
   String? _error;
   String? _reportedError;
 
@@ -99,7 +104,7 @@ class ExoPairedPlayback implements VideoPlayback {
       duration: length,
       bufferedUntil: _buffered > Duration.zero ? _buffered : null,
       size: _size,
-      volume: _volume,
+      volume: _effectiveVolume,
       // The host clears it when a new open succeeds, so a non-null one is the
       // current verdict on this source.
       hasError: _error != null,
@@ -131,6 +136,9 @@ class ExoPairedPlayback implements VideoPlayback {
       // open that returned is an open that happened; later samples refine this.
       _ready = true;
       _open[handle] = this;
+      if (_effectiveVolume != 1) {
+        await _channel.invokeMethod<void>('setVolume', _arguments({'volume': _effectiveVolume}));
+      }
     } on PlatformException catch (e) {
       // The host failed to build the merged timeline: the caller treats an open
       // that throws as this item being unplayable, and moves on to the next one.
@@ -162,9 +170,23 @@ class ExoPairedPlayback implements VideoPlayback {
 
   @override
   Future<void> setVolume(double volume) async {
-    _volume = volume;
+    _volume = volume.clamp(0.0, 1.0);
     if (_handle == null) return;
-    await _channel.invokeMethod<void>('setVolume', _arguments({'volume': volume}));
+    await _channel.invokeMethod<void>('setVolume', _arguments({'volume': _effectiveVolume}));
+  }
+
+  @override
+  Future<void> setUserVolume(double volume) async {
+    _userVolume = volume.clamp(0.0, 1.0).toDouble();
+    if (_handle == null) return;
+    await _channel.invokeMethod<void>('setVolume', _arguments({'volume': _effectiveVolume}));
+  }
+
+  @override
+  Future<void> setMuted(bool muted) async {
+    _muted = muted;
+    if (_handle == null) return;
+    await _channel.invokeMethod<void>('setVolume', _arguments({'volume': _effectiveVolume}));
   }
 
   @override
@@ -183,8 +205,10 @@ class ExoPairedPlayback implements VideoPlayback {
 
   @override
   void selectSubtitles(List<int> tracks) {
-    // A merged playback here exposes no subtitle track, the same limit the
-    // one-source ExoPlayer path already has (see ExoVideoEngine's header).
+    if (_handle == null) return;
+    unawaited(_channel.invokeMethod<void>('selectSubtitles', _arguments({'tracks': tracks})).catchError((Object e) {
+      Log.warn('exo', 'could not select subtitle tracks $tracks', error: e);
+    }));
   }
 
   @override
@@ -268,7 +292,15 @@ class ExoPairedPlayback implements VideoPlayback {
         bitRate: (raw['bitrate'] as num?)?.toInt() ?? 0,
       ));
     }
-    _tracks = MediaTracks(video: video, audio: audio);
+    final subtitle = <SubtitleTrackInfo>[];
+    for (final raw in (message['subtitle'] as List? ?? const [])) {
+      if (raw is! Map) continue;
+      subtitle.add(SubtitleTrackInfo(
+        language: canonicalLanguage(raw['language'] as String?),
+        title: _nonEmpty(raw['label'] as String?),
+      ));
+    }
+    _tracks = MediaTracks(video: video, audio: audio, subtitle: subtitle);
   }
 
   /// Whether the host reported a playback failure (the caller sees it through

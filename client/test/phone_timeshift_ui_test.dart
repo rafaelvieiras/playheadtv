@@ -5,6 +5,7 @@ import 'package:client/services/timeshift.dart';
 import 'package:client/ui/phone_theme.dart';
 import 'package:client/ui/ui_scale.dart';
 import 'package:client/widgets/app_icons.dart';
+import 'package:client/widgets/channel_logo.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -77,6 +78,39 @@ void main() {
     await tester.pump();
     expect(find.byKey(const Key('phone-go-live')), findsOneWidget);
     expect(find.byIcon(AppIcons.play), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('phone quiet OSD shows a channel logo slot and keeps the name fallback', (tester) async {
+    addTearDown(() => channelLogoUrlOverrideForTest = null);
+    final visible = ValueNotifier<bool>(false);
+    addTearDown(visible.dispose);
+    final channel = PlayheadChannel(
+      id: 'c1',
+      number: 4,
+      name: 'News',
+      logoImageId: 'logo-c1',
+    );
+    Widget osd() => _app(
+      PhoneVideoOsd(
+        channel: channel,
+        controller: null,
+        visible: visible,
+      ),
+    );
+
+    await tester.pumpWidget(osd());
+    await tester.pump();
+    expect(find.byKey(const Key('phone-video-channel-name')), findsOneWidget);
+    expect(find.byKey(const Key('phone-video-channel-logo')), findsNothing);
+
+    channelLogoUrlOverrideForTest = (c) =>
+        'http://backend.test/channel-logos/${c.logoImageId}/image';
+    await tester.pumpWidget(osd());
+    await tester.pump();
+    expect(find.byKey(const Key('phone-video-channel-logo')), findsOneWidget);
+    expect(find.byKey(const Key('phone-video-channel-name')), findsOneWidget);
+    expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });
 }

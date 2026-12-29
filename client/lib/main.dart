@@ -30,6 +30,7 @@ import 'package:flutter/services.dart';
 import 'video/playback_capability.dart';
 import 'video/playback_plan.dart';
 import 'video/video_engine.dart';
+import 'video/track_label.dart';
 import 'video/client_capabilities.dart';
 import 'media_source/playback_resolver.dart';
 
@@ -76,6 +77,7 @@ import 'services/app_window.dart';
 import 'services/playback_lifecycle.dart';
 import 'services/stream_preferences_service.dart';
 import 'services/stream_selection_resolver.dart';
+import 'services/stream_index_mapping.dart';
 import 'services/timeshift.dart';
 import 'epg_navigation.dart';
 import 'input/back_key_guard.dart';
@@ -102,6 +104,7 @@ import 'preload_lead.dart';
 import 'clock.dart';
 import 'plugin/channel_filter.dart';
 import 'dimmer.dart';
+import 'user_volume.dart';
 import 'epg_thumbnail.dart';
 import 'widgets/epg_overlay.dart';
 import 'widgets/osd_overlay.dart';
@@ -1382,10 +1385,26 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
   /// rebuild on their own and the video surface never does.
   final ValueNotifier<TimeshiftState> _timeshift =
       ValueNotifier<TimeshiftState>(TimeshiftState.live);
+  /// The viewer's own output level and mute switch. A notifier so the desktop
+  /// transport and the player page never setState-rebuild the video surface.
+  final ValueNotifier<UserVolumeState> _userVolume =
+      ValueNotifier<UserVolumeState>(UserVolumeState.defaults);
   /// Marks a controller opened by the Jellyfin server-transcoded route, whose
   /// stream starts at the requested position and cannot seek outside it.
   final Expando<bool> _serverTranscodePlayback =
       Expando<bool>('serverTranscode');
+
+  /// The route [VideoPlayback] was opened through, so a track selection knows
+  /// what the playback can actually do (server transcode re-resolves; local
+  /// web remux maps audio; a browser direct source cannot switch).
+  final Expando<PlaybackRoute> _playbackRoute =
+      Expando<PlaybackRoute>('playbackRoute');
+
+  /// Canonical item streams read from the media server, keyed by item id.
+  /// Bounded because a channel over a long session can reference many items;
+  /// the entry is small and the same metadata is needed again on a track
+  /// change or a reopened source.
+  final Map<String, ItemPlaybackMetadata> _itemMetadataCache = {};
 
   /// The two playbacks kept alive for the whole session (see
   /// `lib/video/playback_pool.dart`): a channel change re-points one of them
@@ -1818,6 +1837,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     BootTrace.mark('player_init');
     try {
       _settings = await SettingsService.create();
+      _userVolume.value = _settings.userVolumeState;
       _keepPlayingInBackground =
           Platforms.current.isWeb && _settings.backgroundPlaybackEnabled;
       // Animations, read once when the player boots: a viewer changing them in
@@ -2703,6 +2723,8 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     final transcodeServer = route == PlaybackRoute.serverTranscode;
     final localRemux = route == PlaybackRoute.localRemux;
     final localTranscode = route == PlaybackRoute.localTranscode;
+    final program = entry.program;
+    final requires = program?.requires ?? const <EpgRequirement>[];
     if (route == PlaybackRoute.unplayable) {
       // Remembered on the way out: the transition, the preload and the hard cut
       // all read this set to know a player must not be built for it, and to show
@@ -2719,10 +2741,42 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
       _unplayableReason[entry.id] = reason;
       throw UnsupportedMediaException(reason, codec: entry.videoCodec);
     }
+    // The item's real streams come from the media server: a server transcode
+    // needs them to choose AudioStreamIndex/SubtitleStreamIndex before it asks
+    // for a stream, and a browser route needs them because `<video>` exposes no
+    // track list at all. Native direct/local playback reads the container's
+    // own tracks from the engine after open instead.
+    final resolver = requires.isEmpty
+        ? resolverForMediaSource(
+            sourceType: entry.sourceType,
+            jellyfinUrl: AppConfig.jellyfinUrl,
+            jellyfinApiKey: AppConfig.jellyfinApiKey,
+          )
+        : null;
+    final needsCanonicalTracks =
+        resolver != null &&
+        (transcodeServer || Platforms.current.isWeb);
+    ItemPlaybackMetadata? metadata;
+    StreamSelection? preSelection;
+    if (needsCanonicalTracks) {
+      metadata = await _itemMetadataFor(entry, resolver);
+      if (metadata != null) {
+        preSelection = _resolveTrackSelection(metadata.tracks);
+      }
+      BootTrace.mark('open:metadata');
+      if (cancelToken?.cancelled ?? false) throw const _LoadCancelled();
+    }
     // Where this unit plays from, and whether that source already starts at the
     // requested position (a plugin asked for a start offset produces a stream
     // that begins there, so seeking again would skip twice).
-    final source = await _entrySource(entry, seekTo: seekTo, transcodeServer: transcodeServer);
+    final source = await _entrySource(
+      entry,
+      seekTo: seekTo,
+      transcodeServer: transcodeServer,
+      resolver: resolver,
+      metadata: metadata,
+      selection: preSelection,
+    );
     BootTrace.mark('open:source');
     if (cancelToken?.cancelled ?? false) throw const _LoadCancelled();
     // From the pool: an idle player pointed at this source, or a new slot. The
@@ -2740,6 +2794,23 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
           : null,
     );
     _serverTranscodePlayback[controller] = transcodeServer;
+    _playbackRoute[controller] = route;
+    // Attach canonical tracks (or clear a pooled playback's previous item's
+    // list) before anyone reads effectiveTracksOf(controller). A server
+    // transcode carries only its selected stream and a browser element carries
+    // none, so without this the OSD/picker would show a synthetic or empty list.
+    setCanonicalTracks(controller, metadata?.tracks);
+    final selectionPreApplied =
+        metadata != null && (transcodeServer || Platforms.current.isWeb);
+    if (!transcodeServer &&
+        Platforms.current.isWeb &&
+        (localRemux || localTranscode) &&
+        preSelection != null &&
+        preSelection.audioTracks != null &&
+        preSelection.audioTracks!.isNotEmpty) {
+      // The local FFmpeg path maps the chosen audio ordinal in its first window.
+      controller.selectAudio(preSelection.audioTracks!);
+    }
     if (controller is PictureInPicturePlayback) {
       final pip = controller as PictureInPicturePlayback;
       pip.setPictureInPictureEnabled(_settings.pictureInPictureEnabled);
@@ -2765,6 +2836,8 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
         entry,
         seekTo,
         alreadyPositioned: source.startOffset > Duration.zero,
+        transcodeServer: transcodeServer,
+        selectionPreApplied: selectionPreApplied || transcodeServer,
       );
       if (openCancelled) throw const _LoadCancelled();
       BootTrace.mark('open:prepared');
@@ -2841,25 +2914,35 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     ChannelEntry entry, {
     Duration? seekTo,
     bool transcodeServer = false,
+    MediaSourcePlaybackResolver? resolver,
+    ItemPlaybackMetadata? metadata,
+    StreamSelection? selection,
   }) async {
     final program = entry.program;
     final requires = program?.requires ?? const <EpgRequirement>[];
     if (requires.isEmpty) {
-      final resolver = resolverForMediaSource(
-        sourceType: entry.sourceType,
-        jellyfinUrl: AppConfig.jellyfinUrl,
-        jellyfinApiKey: AppConfig.jellyfinApiKey,
-      );
       if (transcodeServer && resolver != null) {
         final position = entry.itemOffset + (seekTo ?? Duration.zero);
+        int? audioStreamIndex;
+        var subtitleStreamIndex = -1;
+        if (metadata != null && selection != null) {
+          final indexes = streamIndexesForSelection(metadata.tracks, selection);
+          audioStreamIndex = indexes.audio;
+          subtitleStreamIndex = indexes.subtitle;
+        }
         final uri = await resolver.transcodedStreamUri(
           externalId: entry.id,
           startAt: position,
           capabilities: ClientCapabilities.current(),
+          mediaSourceId: metadata?.mediaSourceId,
+          audioStreamIndex: audioStreamIndex,
+          subtitleStreamIndex: subtitleStreamIndex,
         );
         Log.debug(
           'player',
-          'server transcode requested for item ${entry.id} (start=${position.inSeconds}s)',
+          'server transcode requested for item ${entry.id} '
+              '(start=${position.inSeconds}s, audio=$audioStreamIndex, '
+              'subtitle=$subtitleStreamIndex)',
         );
         return (uri: uri, audioUri: null, startOffset: position);
       }
@@ -2928,11 +3011,135 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
         : Duration.zero,
   );
 
+  /// Reads (and caches) the item's real stream list from the media server.
+  /// Failure is non-fatal: the route still plays, with the engine's own track
+  /// list (which for a server transcode is the synthetic one).
+  Future<ItemPlaybackMetadata?> _itemMetadataFor(
+    ChannelEntry entry,
+    MediaSourcePlaybackResolver? resolver,
+  ) async {
+    if (resolver == null) return null;
+    final cached = _itemMetadataCache[entry.id];
+    if (cached != null) return cached;
+    try {
+      final metadata = await resolver.itemMetadata(
+        externalId: entry.id,
+        capabilities: ClientCapabilities.current(),
+      );
+      if (_itemMetadataCache.length >= 64) {
+        _itemMetadataCache.remove(_itemMetadataCache.keys.first);
+      }
+      _itemMetadataCache[entry.id] = metadata;
+      Log.debug(
+        'media',
+        'read ${metadata.tracks.audio.length} audio and '
+            '${metadata.tracks.subtitle.length} subtitle stream(s) for item '
+            '${entry.id}',
+      );
+      return metadata;
+    } catch (e) {
+      Log.debug('media', 'could not read item streams for ${entry.id}: $e');
+      return null;
+    }
+  }
+
+  TrackCandidate _candidateOf(TrackInfo track, int index) => TrackCandidate(
+        index: index,
+        language: track.language,
+        title: track.title,
+        displayTitle: track.displayTitle,
+        codec: track is AudioTrackInfo
+            ? track.codec
+            : track is SubtitleTrackInfo
+                ? track.codec
+                : null,
+        channels: track is AudioTrackInfo ? track.channels : null,
+        streamIndex: track.streamIndex,
+      );
+
+  TrackIdentity _identityOf(TrackInfo track) =>
+      TrackIdentity.fromCandidate(_candidateOf(track, 0));
+
+  /// The current item's list position for the persisted audio override, matched
+  /// through its stored identity when there is one (so a reordered or different
+  /// list never highlights the wrong track). A legacy raw index is still
+  /// bounded to the current list for display/focus only.
+  int? _audioOverridePosition(MediaTracks tracks, String? channelId) {
+    if (channelId == null) return null;
+    final stored = _settings.getAudioTrackOverride(channelId);
+    if (stored == null) return null;
+    final identity = _settings.getAudioTrackIdentity(channelId);
+    if (identity != null && !identity.isEmpty) {
+      if (stored >= 0 &&
+          stored < tracks.audio.length &&
+          identity.matches(_candidateOf(tracks.audio[stored], stored))) {
+        return stored;
+      }
+      for (var i = 0; i < tracks.audio.length; i++) {
+        if (identity.matches(_candidateOf(tracks.audio[i], i))) return i;
+      }
+      return null;
+    }
+    return stored >= 0 && stored < tracks.audio.length ? stored : null;
+  }
+
+  /// Same as [_audioOverridePosition], for subtitles (`-1` is None).
+  int? _subtitleOverridePosition(MediaTracks tracks, String? channelId) {
+    if (channelId == null) return null;
+    final stored = _settings.getSubtitleTrackOverride(channelId);
+    if (stored == null) return null;
+    if (stored == -1) return -1;
+    final identity = _settings.getSubtitleTrackIdentity(channelId);
+    if (identity != null && !identity.isEmpty) {
+      if (stored >= 0 &&
+          stored < tracks.subtitle.length &&
+          identity.matches(_candidateOf(tracks.subtitle[stored], stored))) {
+        return stored;
+      }
+      for (var i = 0; i < tracks.subtitle.length; i++) {
+        if (identity.matches(_candidateOf(tracks.subtitle[i], i))) return i;
+      }
+      return null;
+    }
+    return stored >= 0 && stored < tracks.subtitle.length ? stored : null;
+  }
+
+  /// Runs the stream-selection cascade (tier 1 override plus tiers 2-4 rules)
+  /// against the track list the app is showing: canonical item tracks where
+  /// the route provides them, otherwise the engine's own list.
+  StreamSelection _resolveTrackSelection(MediaTracks tracks) {
+    final channelId = _currentChannelId;
+    final tierOneOverride = channelId == null
+        ? null
+        : TierOneOverride(
+            audioIndex: _settings.getAudioTrackOverride(channelId),
+            subtitleIndex: _settings.getSubtitleTrackOverride(channelId),
+            audioIdentity: _settings.getAudioTrackIdentity(channelId),
+            subtitleIdentity: _settings.getSubtitleTrackIdentity(channelId),
+          );
+    return StreamSelectionResolver.resolve(
+      audioTracks: [
+        for (var i = 0; i < tracks.audio.length; i++)
+          _candidateOf(tracks.audio[i], i),
+      ],
+      subtitleTracks: [
+        for (var i = 0; i < tracks.subtitle.length; i++)
+          _candidateOf(tracks.subtitle[i], i),
+      ],
+      tierOneOverride: tierOneOverride,
+      userRules: _streamPrefs.userRules,
+      channelRules: _currentChannelRules,
+      globalRules: _streamPrefs.globalRules,
+    );
+  }
+
   Future<VideoPlayback> _prepareController(
     VideoPlayback controller,
     ChannelEntry entry,
     Duration? seekTo, {
     bool alreadyPositioned = false,
+    bool transcodeServer = false,
+    bool selectionPreApplied = false,
   }) async {
     // `seekTo` is a position within the entry (the "TV turned on" in the
     // middle of a program); the entry itself starts at its item offset, so the
@@ -2966,62 +3173,27 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     if (!alreadyPositioned && !opensAtPosition && position > Duration.zero) {
       await controller.seekTo(position);
     }
+    _applyUserVolumeTo(controller);
     // Resolve the stream (audio/subtitle) selection cascade (tiers 2-4 —
     // see services/stream_selection_resolver.dart and AGENTS.md "Client app
-    // structure") against this item's real tracks. Track candidates are
-    // built from the SAME list position setAudioTracks/setSubtitleTracks
-    // expect (the mdk API takes a 0-based index within that media type, not
-    // StreamInfo.index, which is the demuxer's absolute stream number) —
-    // see debug_overlay.dart for another read of this same track list
-    // data. `selection.audioTracks == null` (no cascade step matched
-    // anything, across every tier) leaves the player's own default alone;
-    // `selection.subtitleTracks` is never null — an empty list is what
-    // disables fvp/libmdk's default-enabled first MKV subtitle track when
-    // no step matched, same as the unconditional setSubtitleTracks([]) this
-    // replaced.
-    final tracks = controller.tracks;
-    final audioStreams = tracks.audio;
-    final subtitleStreams = tracks.subtitle;
-    // Tier 1 (client-local override, see SettingsService's doc comment and
-    // TierOneOverride): looked up by the CURRENT channel id — safe to read
-    // here because _createController is only ever called for items of the
-    // channel already loaded into _channelIndex (preload/crossfade never
-    // spans a channel switch).
-    final channelId = (_channelIndex >= 0 && _channelIndex < _channels.length)
-        ? _channels[_channelIndex].id
-        : null;
-    final tierOneOverride = channelId == null
-        ? null
-        : TierOneOverride(
-            audioIndex: _settings.getAudioTrackOverride(channelId),
-            subtitleIndex: _settings.getSubtitleTrackOverride(channelId),
-          );
-    final selection = StreamSelectionResolver.resolve(
-      audioTracks: [
-        for (var i = 0; i < audioStreams.length; i++)
-          TrackCandidate(
-            index: i,
-            language: audioStreams[i].language,
-            title: audioStreams[i].title,
-          ),
-      ],
-      subtitleTracks: [
-        for (var i = 0; i < subtitleStreams.length; i++)
-          TrackCandidate(
-            index: i,
-            language: subtitleStreams[i].language,
-            title: subtitleStreams[i].title,
-          ),
-      ],
-      tierOneOverride: tierOneOverride,
-      userRules: _streamPrefs.userRules,
-      channelRules: _currentChannelRules,
-      globalRules: _streamPrefs.globalRules,
-    );
-    if (selection.audioTracks != null) {
-      controller.selectAudio(selection.audioTracks!);
+    // structure") against this item's real tracks, from the SAME list
+    // positions the engine/picker address. `selection.audioTracks == null` (no
+    // cascade step matched anything, across every tier) leaves the player's
+    // own default alone; `selection.subtitleTracks` is never null — an empty
+    // list disables fvp/libmdk's default-enabled first MKV subtitle track.
+    //
+    // A server transcode and a browser route with canonical metadata already
+    // resolved and applied this selection before opening: the transcode
+    // request carries the stream indexes, the local FFmpeg path carries the
+    // audio ordinal, and a direct browser element has no stage to switch on.
+    if (!selectionPreApplied && !transcodeServer) {
+      final tracks = effectiveTracksOf(controller);
+      final selection = _resolveTrackSelection(tracks);
+      if (selection.audioTracks != null) {
+        controller.selectAudio(selection.audioTracks!);
+      }
+      controller.selectSubtitles(selection.subtitleTracks);
     }
-    controller.selectSubtitles(selection.subtitleTracks);
     // Engine-specific workarounds (a/v sync) live in the engine. The read-ahead
     // is "min+max": playback only starts/resumes once `min` is buffered and the
     // demuxer keeps reading up to `max`, to ride out bursty latency from a
@@ -4516,6 +4688,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     }
     try {
       await controller.open(label: 'initialize-slate');
+      _applyUserVolumeTo(controller);
       await controller.setLooping(true);
     } catch (e) {
       Log.error('slate', 'the gap slate failed to open', error: e);
@@ -5520,17 +5693,10 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     unawaited(_switchToChannelIndex(index));
   }
 
-  // Human-readable label for a track option in the picker/toast: prefers the
-  // "title" metadata tag (e.g. "Director's Commentary"), falls back to
-  // "language" (e.g. "por"), falls back to a positional placeholder — same
-  // track data _createController already reads for the tier 2-4 cascade.
-  String _trackLabel(TrackInfo track, int index) {
-    final title = track.title;
-    if (title != null && title.isNotEmpty) return title;
-    final language = track.language;
-    if (language != null && language.isNotEmpty) return language;
-    return 'Track ${index + 1}';
-  }
+  // Human-readable label for a track option in the picker/toast; the shared
+  // helper prefers title/displayTitle, then language+codec+channels, and only
+  // falls back to a positional name when no metadata exists.
+  String _trackLabel(TrackInfo track, int index) => trackLabel(track, index);
 
   void _showTrackToast(String message) {
     final messenger = ScaffoldMessenger.maybeOf(context);
@@ -5543,20 +5709,49 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     );
   }
 
-  // Applies a tier 1 audio choice live on the CURRENTLY PLAYING controller
-  // (no channel reload needed) and persists it, keyed by channel id, so
-  // revisiting this channel later re-applies it (StreamSelectionResolver's
-  // TierOneOverride, consulted by _createController). Shared by both the
-  // picker (TrackSelectorOverlay.onSelect) and the cycleAudioTrack
-  // accelerator (_cycleTrack) — the one convergence point for tier 1 writes.
+  // Applies a tier 1 audio choice on the CURRENTLY PLAYING controller and
+  // persists it (with the track's identity) keyed by channel id, so
+  // revisiting this channel later re-applies it only to the same track
+  // (StreamSelectionResolver's TierOneOverride, consulted by
+  // _createController). Shared by both the picker (TrackSelectorOverlay) and
+  // the cycleAudioTrack accelerator (_cycleTrack).
+  //
+  // What "apply" means depends on the route: a local playback switches its
+  // engine/FFmpeg stream; a server transcode re-resolves the stream at the
+  // current position with the chosen stream index; a browser direct source
+  // cannot switch audio at all, so the viewer is told instead of being shown
+  // a choice that did nothing.
   void _applyAudioTrack(
     VideoPlayback controller,
     String channelId,
     int index,
     String label,
   ) {
+    final route = _playbackRoute[controller];
+    final tracks = effectiveTracksOf(controller);
+    final track = index >= 0 && index < tracks.audio.length
+        ? tracks.audio[index]
+        : null;
+    final identity = track == null ? null : _identityOf(track);
+    if (Platforms.current.isWeb && route == PlaybackRoute.direct) {
+      _showTrackToast('Audio track switching is not available on this source');
+      return;
+    }
+    if (route == PlaybackRoute.serverTranscode) {
+      unawaited(
+        _applyServerTranscodeTrackChange(
+          channelId: channelId,
+          audioIndex: index,
+          audioIdentity: identity,
+          audioLabel: label,
+        ),
+      );
+      return;
+    }
     controller.selectAudio([index]);
-    unawaited(_settings.setAudioTrackOverride(channelId, index));
+    unawaited(
+      _settings.setAudioTrackOverride(channelId, index, identity: identity),
+    );
     _showTrackToast('Audio: $label');
     unawaited(_relevelForTrackChange(controller));
   }
@@ -5590,15 +5785,103 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
   // explicit "None" entry — setSubtitleTracks([]) disables subtitles, and
   // -1 is the sentinel TierOneOverride.subtitleIndex/StreamSelectionResolver
   // already understand as "explicit no subtitle" (see their doc comments).
+  // A browser/local route without server transcode cannot render/burn a
+  // subtitle, so it refuses truthfully rather than pretending.
   void _applySubtitleTrack(
     VideoPlayback controller,
     String channelId,
     int index,
     String label,
   ) {
+    final route = _playbackRoute[controller];
+    final tracks = effectiveTracksOf(controller);
+    final track = index >= 0 && index < tracks.subtitle.length
+        ? tracks.subtitle[index]
+        : null;
+    final identity = track == null ? null : _identityOf(track);
+    if (Platforms.current.isWeb && route != PlaybackRoute.serverTranscode) {
+      _showTrackToast('Subtitles are not available on this source');
+      return;
+    }
+    if (route == PlaybackRoute.serverTranscode) {
+      unawaited(
+        _applyServerTranscodeTrackChange(
+          channelId: channelId,
+          subtitleIndex: index,
+          subtitleIdentity: index == -1 ? null : identity,
+          subtitleLabel: label,
+        ),
+      );
+      return;
+    }
     controller.selectSubtitles(index == -1 ? const [] : [index]);
-    unawaited(_settings.setSubtitleTrackOverride(channelId, index));
+    unawaited(
+      _settings.setSubtitleTrackOverride(
+        channelId,
+        index,
+        identity: index == -1 ? null : identity,
+      ),
+    );
     _showTrackToast('Subtitle: $label');
+  }
+
+  /// Persists a track choice and re-opens the current item through the server
+  /// transcode route at the position the viewer is at, preserving timeshift
+  /// and pause state (the reload recomputes the request's StartTimeTicks from
+  /// the virtual clock). Selecting None persists -1, which the resolver sends
+  /// as SubtitleStreamIndex=-1 so the server burns no subtitle.
+  Future<void> _applyServerTranscodeTrackChange({
+    required String channelId,
+    int? audioIndex,
+    TrackIdentity? audioIdentity,
+    String? audioLabel,
+    int? subtitleIndex,
+    TrackIdentity? subtitleIdentity,
+    String? subtitleLabel,
+  }) async {
+    if (audioIndex != null) {
+      await _settings.setAudioTrackOverride(
+        channelId,
+        audioIndex,
+        identity: audioIdentity,
+      );
+    }
+    if (subtitleIndex != null) {
+      await _settings.setSubtitleTrackOverride(
+        channelId,
+        subtitleIndex,
+        identity: subtitleIdentity,
+      );
+    }
+    if (!mounted) return;
+    if (audioIndex != null && audioLabel != null) {
+      _showTrackToast('Audio: $audioLabel');
+    }
+    if (subtitleIndex != null && subtitleLabel != null) {
+      _showTrackToast('Subtitle: $subtitleLabel');
+    }
+    if (audioIndex != null && _loudnessOn && _loudness != null) {
+      if (_headIndex >= 0 && _headIndex < channel.length) {
+        await _loudness!.forgetItem(channel[_headIndex].id);
+      }
+    }
+    if (!mounted) return;
+    await _reloadForTrackChange();
+  }
+
+  /// Re-opens the current item at the same position with the current track
+  /// settings. Live stays live; a paused or off-live timeline keeps its
+  /// virtual instant and paused state through the normal reload path.
+  Future<void> _reloadForTrackChange() async {
+    if (!mounted || !_hasTimelineContent()) return;
+    final entry = channel[_currentIndex];
+    if (_timeshift.value.isLive) {
+      await _reloadTimelineAt(DateTime.now().toUtc(), live: true);
+      return;
+    }
+    final position = _currentPositionInEntry(entry);
+    final targetVirtual = entry.startAt.add(position);
+    await _reloadTimelineAt(targetVirtual, live: false);
   }
 
   TrackSelectorPanel _trackPickerInitialPanel = TrackSelectorPanel.audio;
@@ -5636,6 +5919,41 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     Dimmer.active.value = !Dimmer.active.value;
     unawaited(_settings.setDimActive(Dimmer.active.value));
     _showOsd();
+  }
+
+  // User volume/mute: persisted, applied to whichever playbacks are alive now
+  // and to every playback created or reopened afterwards (in
+  // _prepareController and _createSlateController). The player's own gain
+  // (_itemGain/_slateGain and the fades) is untouched — the engine composes
+  // the two.
+  void _setUserVolume(double volume) {
+    final current = _userVolume.value;
+    final next = current.withVolume(volume);
+    if (next == current) return;
+    _userVolume.value = next;
+    unawaited(_settings.saveUserVolume(next));
+    _applyUserVolumeToActive();
+  }
+
+  void _toggleUserMute() {
+    final next = _userVolume.value.toggledMute();
+    _userVolume.value = next;
+    unawaited(_settings.saveUserVolume(next));
+    _applyUserVolumeToActive();
+  }
+
+  void _applyUserVolumeTo(VideoPlayback? playback) {
+    if (playback is! UserVolumePlayback) return;
+    final user = playback as UserVolumePlayback;
+    final state = _userVolume.value;
+    unawaited(_bestEffort(() => user.setUserVolume(state.volume)));
+    unawaited(_bestEffort(() => user.setMuted(state.muted)));
+  }
+
+  void _applyUserVolumeToActive() {
+    _applyUserVolumeTo(_controllerA);
+    _applyUserVolumeTo(_controllerB);
+    _applyUserVolumeTo(_gapHoldPending);
   }
 
   // Select key event on the focused OSD dimmer button (down starts the hold
@@ -5957,16 +6275,19 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
         _channelIndex >= _channels.length) {
       return;
     }
-    final info = controller.tracks;
+    final info = effectiveTracksOf(controller);
     final channelId = _channels[_channelIndex].id;
     if (panel == TrackSelectorPanel.audio) {
       final tracks = info.audio;
       if (tracks.isEmpty) return;
       final current = _settings.getAudioTrackOverride(channelId);
+      final resolved = _audioOverridePosition(info, channelId);
       final currentIndex =
-          (current != null && current >= 0 && current < tracks.length)
-          ? current
-          : -1;
+          resolved != null && resolved >= 0 && resolved < tracks.length
+          ? resolved
+          : (current != null && current >= 0 && current < tracks.length
+              ? current
+              : -1);
       final nextIndex = (currentIndex + 1) % tracks.length;
       _applyAudioTrack(
         controller,
@@ -5980,7 +6301,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
       // the picker's Subtitle panel offers.
       final options = <int>[-1, for (var i = 0; i < tracks.length; i++) i];
       if (options.length <= 1) return; // no real subtitle track to cycle to
-      final current = _settings.getSubtitleTrackOverride(channelId) ?? -1;
+      final current = _subtitleOverridePosition(info, channelId) ?? -1;
       final currentPosition = options.indexOf(current);
       final nextPosition =
           ((currentPosition < 0 ? -1 : currentPosition) + 1) % options.length;
@@ -6238,6 +6559,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     _desktopSection.dispose();
     _watermarkNotifier.dispose();
     _timeshift.dispose();
+    _userVolume.dispose();
     _gapRetryTimer?.cancel();
     _gapHoldTimer?.cancel();
     _preloadTimer?.cancel();
@@ -6687,6 +7009,9 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
                       (hasContent ? channel[_currentIndex].programLabel : null),
                   onTuneIndex: _tuneFromDesktopList,
                   timeshift: _timeshift,
+                  userVolume: _userVolume,
+                  onToggleMute: _toggleUserMute,
+                  onUserVolumeChanged: _setUserVolume,
                   onPreviousProgram: () => unawaited(_stepProgram(next: false)),
                   onRewind: () => unawaited(_seekBy(-timeshiftSeekStep)),
                   onTogglePlayPause: () => unawaited(_togglePlayPause()),
@@ -7319,7 +7644,9 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
                   return const Positioned.fill(child: SizedBox.shrink());
                 }
                 final controller = _aIsActive ? _controllerA : _controllerB;
-                final tracks = controller?.tracks ?? MediaTracks.none;
+                final tracks = controller == null
+                    ? MediaTracks.none
+                    : effectiveTracksOf(controller);
                 final audioStreams = tracks.audio;
                 final subtitleStreams = tracks.subtitle;
                 final channelId =
@@ -7343,14 +7670,12 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
                     ),
                 ];
 
-                final currentAudioIndex = channelId == null
-                    ? null
-                    : _settings.getAudioTrackOverride(channelId);
+                final currentAudioIndex = _audioOverridePosition(
+                  tracks,
+                  channelId,
+                );
                 final currentSubtitleIndex =
-                    (channelId == null
-                        ? null
-                        : _settings.getSubtitleTrackOverride(channelId)) ??
-                    -1;
+                    _subtitleOverridePosition(tracks, channelId) ?? -1;
                 final audioFocus = currentAudioIndex == null
                     ? 0
                     : audioOptions

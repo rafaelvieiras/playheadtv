@@ -68,7 +68,9 @@ class PlaybackState {
 }
 
 /// What the app needs to know about one audio/subtitle track. The engine maps
-/// its own metadata (ffmpeg-style tags, case-insensitive) into these fields.
+/// its own metadata (ffmpeg-style tags, case-insensitive) into these fields; a
+/// media server's PlaybackInfo streams fill the same shape, including the
+/// absolute [streamIndex] that a server transcode request addresses.
 @immutable
 class TrackInfo {
   /// The `language` tag (e.g. `por`), when the container carries one.
@@ -77,7 +79,29 @@ class TrackInfo {
   /// The `title` tag (e.g. "Director's Commentary"), when present.
   final String? title;
 
-  const TrackInfo({this.language, this.title});
+  /// A ready-to-show label from the media server (Jellyfin `DisplayTitle`),
+  /// when it sent one.
+  final String? displayTitle;
+
+  /// The absolute stream index in the media source (Jellyfin
+  /// `MediaStream.Index`), not the position in the app's track list. Only a
+  /// media-server metadata source sets it; list positions address the engine,
+  /// this addresses the server.
+  final int? streamIndex;
+
+  final bool isDefault;
+  final bool isExternal;
+  final bool isForced;
+
+  const TrackInfo({
+    this.language,
+    this.title,
+    this.displayTitle,
+    this.streamIndex,
+    this.isDefault = false,
+    this.isExternal = false,
+    this.isForced = false,
+  });
 }
 
 @immutable
@@ -115,6 +139,11 @@ class AudioTrackInfo extends TrackInfo {
   const AudioTrackInfo({
     super.language,
     super.title,
+    super.displayTitle,
+    super.streamIndex,
+    super.isDefault,
+    super.isExternal,
+    super.isForced,
     this.codec = '',
     this.channels = 0,
     this.sampleRate = 0,
@@ -124,7 +153,18 @@ class AudioTrackInfo extends TrackInfo {
 
 @immutable
 class SubtitleTrackInfo extends TrackInfo {
-  const SubtitleTrackInfo({super.language, super.title});
+  final String codec;
+
+  const SubtitleTrackInfo({
+    super.language,
+    super.title,
+    super.displayTitle,
+    super.streamIndex,
+    super.isDefault,
+    super.isExternal,
+    super.isForced,
+    this.codec = '',
+  });
 }
 
 /// The tracks of an opened media. [audio] and [subtitle] are in the order the
@@ -143,6 +183,37 @@ class MediaTracks {
   });
 
   static const MediaTracks none = MediaTracks();
+
+  /// The media-server stream index of the audio track at [position] in
+  /// [audio], or null when that track did not come from media-server metadata.
+  int? audioStreamIndexAt(int position) =>
+      position >= 0 && position < audio.length
+          ? audio[position].streamIndex
+          : null;
+
+  /// The media-server stream index of the subtitle track at [position] in
+  /// [subtitle], or null when that track did not come from media-server
+  /// metadata.
+  int? subtitleStreamIndexAt(int position) =>
+      position >= 0 && position < subtitle.length
+          ? subtitle[position].streamIndex
+          : null;
+
+  /// The position in [audio] whose stream index is [streamIndex], or null.
+  int? audioPositionOfStream(int streamIndex) {
+    for (var i = 0; i < audio.length; i++) {
+      if (audio[i].streamIndex == streamIndex) return i;
+    }
+    return null;
+  }
+
+  /// The position in [subtitle] whose stream index is [streamIndex], or null.
+  int? subtitlePositionOfStream(int streamIndex) {
+    for (var i = 0; i < subtitle.length; i++) {
+      if (subtitle[i].streamIndex == streamIndex) return i;
+    }
+    return null;
+  }
 }
 
 /// Engine-specific tuning, applied after a playback is opened. An engine
@@ -201,6 +272,57 @@ abstract class VideoPlayback {
   Future<void> dispose();
 }
 
+/// A playback that can carry canonical item tracks from the media server.
+///
+/// A server-side transcode carries only the one audio track it was asked for,
+/// and a browser `<video>` exposes no track list at all; both would otherwise
+/// show a synthetic or empty list in the OSD and the track picker. The
+/// canonical list rides on the playback object so every existing reader of
+/// `tracks` (OSD, phone OSD, debug overlay, track picker) has one source of
+/// truth through [effectiveTracksOf].
+abstract interface class CanonicalTrackPlayback {
+  MediaTracks? get canonicalTracks;
+  set canonicalTracks(MediaTracks? value);
+
+  /// The canonical item tracks when known, else the engine's own list.
+  MediaTracks get effectiveTracks;
+}
+
+/// Shared implementation of [CanonicalTrackPlayback]; the class supplies
+/// [tracks].
+mixin CanonicalTracksMixin implements CanonicalTrackPlayback {
+  MediaTracks? _canonicalTracks;
+
+  @override
+  MediaTracks? get canonicalTracks => _canonicalTracks;
+
+  @override
+  set canonicalTracks(MediaTracks? value) => _canonicalTracks = value;
+
+  @override
+  MediaTracks get effectiveTracks => _canonicalTracks ?? tracks;
+
+  MediaTracks get tracks;
+}
+
+/// The tracks the app should show/select for [playback]: canonical item tracks
+/// when the engine/player attached them, else the engine's own list.
+MediaTracks effectiveTracksOf(VideoPlayback playback) {
+  if (playback is CanonicalTrackPlayback) {
+    return (playback as CanonicalTrackPlayback).effectiveTracks;
+  }
+  return playback.tracks;
+}
+
+/// Attaches or clears the canonical item tracks on [playback] when the engine
+/// supports the seam. Clearing is as important as setting: pooled playbacks are
+/// reused for the next item.
+void setCanonicalTracks(VideoPlayback playback, MediaTracks? tracks) {
+  if (playback is CanonicalTrackPlayback) {
+    (playback as CanonicalTrackPlayback).canonicalTracks = tracks;
+  }
+}
+
 /// A playback whose engine owns the native player, so it can be given another
 /// source instead of being released and built again: what the two-player pool
 /// (`lib/video/playback_pool.dart`) reuses.
@@ -217,6 +339,21 @@ abstract class VideoPlayback {
 /// pool slot is freed immediately and the engine stops its work (on the web
 /// that aborts the FFmpeg range fetch and terminates the worker).
 abstract interface class OpenCancellable {}
+
+/// A playback whose volume can carry the viewer's own level and mute switch
+/// on top of the gain the player computes (loudness leveling, crossfades,
+/// fades and the slate).
+///
+/// [VideoPlayback.setVolume] stays the app's gain; an engine that implements
+/// this composes it with the user's level and keeps both across park/open and
+/// source changes. Engines without it simply play at the app gain.
+abstract interface class UserVolumePlayback {
+  /// Sets the viewer's level, `0..1`, without changing the app gain.
+  Future<void> setUserVolume(double volume);
+
+  /// Mutes or unmutes the output without losing either volume.
+  Future<void> setMuted(bool muted);
+}
 
 /// A playback whose platform can show the video in an always-on-top window
 /// (the web `<video>` element). Platforms without PiP simply do not implement

@@ -94,6 +94,64 @@ void main() {
     await playback.dispose();
   });
 
+  // The viewer's volume and mute compose with the app's gain (loudness,
+  // crossfade, fades) instead of replacing it, and both survive park/open on a
+  // pooled element.
+  test('user volume and mute compose with setVolume and survive park/open', () async {
+    final engine = harness.createBrowserVideoEngine()!;
+    final playback = engine.createNetwork(Uri.parse(webVideoFixtureDataUri));
+    final user = playback as UserVolumePlayback;
+    final repointable = playback as RepointablePlayback;
+    await playback.open();
+    expect(harness.debugElementVolume(playback), closeTo(1, 0.001));
+    expect(harness.debugElementMuted(playback), isFalse);
+
+    await playback.setVolume(0.8);
+    await user.setUserVolume(0.5);
+    expect(harness.debugElementVolume(playback), closeTo(0.4, 0.001));
+    expect(playback.state.volume, closeTo(0.4, 0.001));
+
+    await user.setMuted(true);
+    expect(harness.debugElementMuted(playback), isTrue);
+    expect(
+      harness.debugElementVolume(playback),
+      closeTo(0.4, 0.001),
+      reason: 'mute is separate from the volume levels',
+    );
+    await user.setMuted(false);
+    expect(harness.debugElementMuted(playback), isFalse);
+
+    await user.setUserVolume(0.25);
+    expect(harness.debugElementVolume(playback), closeTo(0.2, 0.001));
+    await repointable.park();
+    expect(
+      harness.debugElementVolume(playback),
+      0,
+      reason: 'a parked player is silent on the element',
+    );
+    expect(
+      playback.state.volume,
+      closeTo(0.2, 0.001),
+      reason: 'parking must not forget either level',
+    );
+    await playback.open();
+    expect(harness.debugElementVolume(playback), closeTo(0.2, 0.001));
+    expect(harness.debugElementMuted(playback), isFalse);
+
+    await user.setMuted(true);
+    await repointable.park();
+    await playback.open();
+    expect(harness.debugElementMuted(playback), isTrue);
+    expect(harness.debugElementVolume(playback), closeTo(0.2, 0.001));
+
+    // The app gain still moves under the viewer's level (a fade or a
+    // crossfade), and unmuting brings back the composed result.
+    await playback.setVolume(0.5);
+    await user.setMuted(false);
+    expect(harness.debugElementVolume(playback), closeTo(0.125, 0.001));
+    await playback.dispose();
+  });
+
   // Regression: the browser paused the playing element itself when the
   // Flutter platform view entered the document, and the channel stayed frozen
   // on its first frame until the next programme. A pause the app did not ask
@@ -409,4 +467,60 @@ void main() {
     );
   });
 
+
+  test('canonical item tracks are exposed and the chosen audio stream reaches the local remux', () async {
+    harness.debugInstallFfmpegStub();
+    final engine = harness.createBrowserVideoEngine()!;
+    final playback = engine.createNetwork(
+      Uri.parse('http://127.0.0.1:9/video.mkv'),
+      localRemux: true,
+    );
+    setCanonicalTracks(
+      playback,
+      const MediaTracks(
+        audio: [
+          AudioTrackInfo(
+            language: 'eng',
+            title: 'English',
+            displayTitle: 'English - AAC - Stereo',
+            codec: 'aac',
+            channels: 2,
+            streamIndex: 1,
+          ),
+          AudioTrackInfo(
+            language: 'por',
+            title: 'Portuguese',
+            displayTitle: 'Portuguese - AC3 - 5.1',
+            codec: 'ac3',
+            channels: 6,
+            streamIndex: 2,
+          ),
+        ],
+        subtitle: [
+          SubtitleTrackInfo(language: 'eng', codec: 'srt', streamIndex: 4),
+        ],
+      ),
+    );
+    final effective = effectiveTracksOf(playback);
+    expect(effective.audio, hasLength(2));
+    expect(effective.audio[1].displayTitle, 'Portuguese - AC3 - 5.1');
+    expect(effective.subtitle, hasLength(1));
+    expect(playback.tracks.audio, isEmpty,
+        reason: '<video> itself still exposes no track list');
+
+    // Choose the second audio stream (ordinal 1) before opening: the first
+    // FFmpeg window must map that stream instead of the default first one.
+    playback.selectAudio(const [1]);
+    final opening = playback.open(label: 'initialize');
+    await waitFor(
+      () => harness.debugFfmpegAudioIndexes().isNotEmpty,
+      label: 'the local remux to request its first window',
+    );
+    expect(harness.debugFfmpegAudioIndexes().first, 1);
+    await playback.dispose();
+    await opening.timeout(
+      const Duration(seconds: 5),
+      onTimeout: () => fail('open did not settle after dispose'),
+    );
+  });
 }

@@ -1716,8 +1716,10 @@ effect at the next guide refresh and program change.
 ### Channel logo (migration `0027`)
 
 A channel may carry a logo: the image the playback client draws **in place of
-the channel name**. Two places use it — the channel column of the guide and the
-OSD header — and that is the whole point of the feature: a self-hosted
+the channel name**. It appears in the guide's channel column and details panel,
+the legacy OSD/banner/mosaic, and the new desktop-web and phone UI (Watch OSD,
+nav now-playing card, top-bar channel line, agenda headings, rail/Channels rows,
+channel strips, and the phone on-air/Guide/Channels lists) — a self-hosted
 installation shows its own channel brands instead of plain text. It is not the
 watermark's sibling twice over: there is no position, opacity or size, because
 the client lays the logo out in the layout it already has.
@@ -1753,7 +1755,9 @@ builds the absolute URL; the syncer prefetches one file per channel into the art
 cache **with the device token** next to the posters and the watermarks, so a
 channel watched offline still draws its logo. `ChannelLogo`
 (`client/lib/widgets/channel_logo.dart`, an `ArtImage` with the backend's
-headers) is drawn in two places.
+headers) is drawn across those surfaces through `channelLogoNode`; channel rows
+reserve a fixed logo slot so names stay aligned, and a channel without a logo
+keeps its number/name or a muted channel icon as fallback.
 
 **In the guide's channel column** the row reads `number [logo] name`: a small
 number (13 px, muted, fixed width), a fixed 92x44 logo slot, then the name at
@@ -3037,8 +3041,8 @@ contain`, pointer events off; Flutter overlays keep the taps). The native
 engine names stay as aliases so the selector, config and labels compile
 unchanged; `supportsPairedAudio` is false, `opensAtPosition` is true (the
 engine sets the requested position itself, direct or transcoded),
-`maxConcurrentDecoders` comes from the probe, and there is no separate audio
-track or track-menu support.
+`maxConcurrentDecoders` comes from the probe. The track menu is fed by the
+item's canonical metadata (see "Tracks" below), not by `<video>` itself.
 
 - **Lifecycle.** `open` sets `src` (or resolves an asset through
   `ui_web.assetManager.getAssetUrl`), calls `load()` and waits for
@@ -3210,9 +3214,15 @@ capability rows, not in scattered `isWeb` checks in `main.dart`.
   reuse test keeps `created == 1, reused == 20, overflow == 0`; pool counters
   only create when no parked slot exists (a one-decoder browser falls back to a
   hard cut and still reuses its single element).
-- **Tracks.** `WebVideoPlayback.tracks` is always `MediaTracks.none` and
-  `WebVideoEngine.supportsPairedAudio` is false; the OSD hides CC/audio buttons
-  when the lists are empty and no paired-audio URL is requested. The debug
+- **Tracks.** `WebVideoPlayback.tracks` (the engine's own list) stays
+  `MediaTracks.none` because `<video>` exposes no container streams, and
+  `WebVideoEngine.supportsPairedAudio` is false. The player attaches the
+  item's canonical streams from Jellyfin `PlaybackInfo.MediaStreams` through
+  `CanonicalTrackPlayback`/`effectiveTracksOf` on browser direct/local routes,
+  so the OSD/picker show the real audio/subtitle lists and the stream-selection
+  cascade runs against them. The local FFmpeg remux/transcode path maps the
+  chosen audio ordinal (`audioIndex`); a direct `<video>` source cannot switch
+  audio or render subtitles and says so instead of pretending. The debug
   overlay and Diagnostics report what the engine exposes.
 - **Diagnostics and performance on the web.** `DiagnosticsPage` gained two
   non-interactive rows: **Video engine** (`browser <video> · browser media
@@ -3870,7 +3880,18 @@ The client talks to the video engine only through `lib/video/video_engine.dart`:
   `VideoTrackInfo`), not the engine's. `selectAudio`/`selectSubtitles` take the
   0-based position in the matching list of `MediaTracks`, never the container's
   absolute stream number; the stream-selection resolver and the track picker use
-  the same positions.
+  the same positions. A `TrackInfo` may also carry the media server's absolute
+  `streamIndex`, display title, codec/channels and default/external/forced flags.
+  For a media-server transcode and for browser routes (where `<video>` exposes no
+  tracks), the player attaches the item's canonical Jellyfin `MediaStreams` via
+  `CanonicalTrackPlayback`/`effectiveTracksOf`; the cascade and picker read those
+  tracks, the resolver maps the chosen list positions back to the server's
+  `AudioStreamIndex`/`SubtitleStreamIndex` (subtitle burn-in for server
+  transcode), and a track change reopens the transcode at the current timeline
+  position. Tier-1 overrides persist by track identity, so a raw index is never
+  applied to a different item. Native engines keep their own lists: Media3 maps
+  selection by the original group/track reference, libmdk reads `mediaInfo` live
+  and paired fvp/mdk exposes the external audio track.
 - **Where the stream begins is the mode's business, not the engine's.** A
   `remux` is produced at the position it was asked for, so the player opens it
   where it is and the OSD adds that offset back (`_playbackOffset`); a `pair` or
@@ -4705,17 +4726,27 @@ layout and the phone keeps its tabbed layout; neither changes.
   lockstep with `_epgOpenNotifier`; switching sections never calls `setState` on
   the player page.
 - **Watch.** A 16:9 video card with a 1 px line border and 16 px radius, a quiet
-  OSD (live/off-live and quality pills, channel badge/name and programme title
-  on a bottom gradient), a persistent transport bar (previous, rewind 10 s,
-  play/pause primary, fast-forward 10 s, next, and Go live with the off-live
-  status), an action row (Subtitles, Audio, Dimmer, Level) and, at 1200 px and
-  wider, a right context rail with the channel agenda and the full channel list.
-  Below 1200 px the rail collapses and a horizontal channel strip (starting on
-  the tuned channel) sits under the actions. The quiet OSD reveals on channel
-  change, tap or pointer hover and auto-hides; the legacy `ChannelOsd`,
-  `ChannelBanner`, full-screen `PlayerGestureLayer` and `ClockOverlay` are not
-  drawn on desktop web. Off-live keeps the quiet OSD and the Go live button
-  visible through the same timeshift notifiers as the phone.
+  OSD (live/off-live and quality pills, channel badge, logo and name, and
+  programme title on a bottom gradient), a persistent transport bar (previous,
+  rewind 10 s, play/pause primary, fast-forward 10 s, next, mute/unmute and a
+  volume slider, and Go live with the off-live status), an action row
+  (Subtitles, Audio, Dimmer, Level) and, at 1200 px and wider, a right context
+  rail with the channel agenda and the full channel list. The rail's agenda card
+  stays fixed at the top (scrolling internally only on very short viewports) and
+  the channel list fills and scrolls inside the remaining height; the active
+  channel is centered on first layout, on active-channel changes and when the
+  list viewport changes, while periodic cache/ticker rebuilds keep the viewer's
+  scroll position. Below 1200 px the rail collapses and a horizontal channel
+  strip (starting on the tuned channel) sits under the actions. The quiet OSD
+  reveals on channel change, tap or pointer hover and auto-hides; the legacy
+  `ChannelOsd`, `ChannelBanner`, full-screen `PlayerGestureLayer` and
+  `ClockOverlay` are not drawn on desktop web. Off-live keeps the quiet OSD and
+  the Go live button visible through the same timeshift notifiers as the phone.
+  The volume and mute state is a `UserVolumeState` notifier persisted as
+  `user_volume`/`user_muted`; the player leaves the loudness/crossfade gain
+  untouched and engines compose it with the viewer level through the optional
+  `UserVolumePlayback` seam (`WebVideoPlayback` sets the element volume/muted;
+  fvp/mdk/Media3/paired implementations are ready for native controls).
 - **Guide, Channels, Settings.** Guide mounts the existing `EpgOverlay` at the
   body rect next to the nav/top bar. `GuidePalette` (`lib/ui/guide_palette.dart`)
   replaces the hard-coded TV colours with admin tokens for desktop web while

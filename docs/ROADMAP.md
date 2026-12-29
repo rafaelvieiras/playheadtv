@@ -1339,7 +1339,23 @@ behind ports (rationale: `ARCHITECTURE.md` "Client platform ports").
       `picture_in_picture_policy_test.dart`, `osd_timeshift_test.dart`,
       `phone_timeshift_ui_test.dart`, Chrome PiP-close tests and phone shell
       transport tests; `ARCHITECTURE.md` "Channel timeshift".
-
+- [x] Web UI polish and real audio/subtitle tracks (2026-12-29, client 0.11.16):
+      desktop-web transport gained persisted mute/unmute and volume controls
+      composed with loudness/crossfade/slate gain (future-ready engine seam);
+      the right rail keeps the agenda fixed and scrolls the channel list inside
+      the remaining height, centering the active channel on load/active changes
+      and viewport changes without recentering on periodic refresh; channel
+      logos now render across the new desktop and phone UIs with fallbacks.
+      Audio/subtitle lists now come from the item's canonical Jellyfin
+      `MediaStreams`: server transcode sends the chosen stream indexes and burns
+      selected subtitles, browser local remux maps the chosen audio ordinal,
+      tier-1 choices persist by identity, and Media3/mdk/fvp pair track
+      reporting and selection were corrected. Tests: `user_volume_test.dart`,
+      `desktop_web_shell_test.dart`, `phone_web_shell_test.dart`,
+      `track_metadata_test.dart`, `stream_selection_resolver_test.dart`,
+      `canonical_tracks_osd_test.dart`, `client_capabilities_test.dart`,
+      `media3_engine_test.dart`, `transcoder_window_test.cjs`; VM, Chrome and
+      Node suites.
 ## Codec support and transcode fallback (2026-12-25)
 
 - [x] Client capability abstraction (`ClientCapabilities`) reported to the

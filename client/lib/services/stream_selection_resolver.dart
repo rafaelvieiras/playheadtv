@@ -4,6 +4,8 @@
 // only input shape) so this can be unit-tested without a real player, and
 // from StreamPreferencesService (this takes already-resolved cascades, not
 // the cache) so it stays a small, side-effect-free function of its inputs.
+import 'dart:convert';
+
 import '../playhead_api.dart';
 
 /// A candidate audio or subtitle track, reduced to just what the cascade
@@ -22,8 +24,117 @@ class TrackCandidate {
   // Raw (not lowercased) "title" metadata tag, e.g. "Director's Commentary";
   // null when absent.
   final String? title;
+  // Media-server display label, codec and channel layout, when the track came
+  // from canonical item metadata. They complete the identity a tier 1 override
+  // is matched against (see TrackIdentity).
+  final String? displayTitle;
+  final String? codec;
+  final int? channels;
+  final int? streamIndex;
 
-  const TrackCandidate({required this.index, this.language, this.title});
+  const TrackCandidate({
+    required this.index,
+    this.language,
+    this.title,
+    this.displayTitle,
+    this.codec,
+    this.channels,
+    this.streamIndex,
+  });
+}
+
+/// The identity of a chosen track, persisted with a tier 1 override so a raw
+/// list position is never applied to a different item's track. A stored
+/// override is honoured only when the current item still has a track with this
+/// metadata; otherwise it falls through to the tiers 2-4 cascade.
+class TrackIdentity {
+  final String? language;
+  final String? title;
+  final String? displayTitle;
+  final String? codec;
+  final int? channels;
+
+  const TrackIdentity({
+    this.language,
+    this.title,
+    this.displayTitle,
+    this.codec,
+    this.channels,
+  });
+
+  factory TrackIdentity.fromCandidate(TrackCandidate track) => TrackIdentity(
+        language: _clean(track.language)?.toLowerCase(),
+        title: _clean(track.title),
+        displayTitle: _clean(track.displayTitle),
+        codec: _clean(track.codec)?.toLowerCase(),
+        channels: track.channels,
+      );
+
+  Map<String, dynamic> toJson() => {
+        if (language != null) 'language': language,
+        if (title != null) 'title': title,
+        if (displayTitle != null) 'displayTitle': displayTitle,
+        if (codec != null) 'codec': codec,
+        if (channels != null) 'channels': channels,
+      };
+
+  factory TrackIdentity.fromJson(Map<String, dynamic> json) => TrackIdentity(
+        language: _clean(json['language'] as String?),
+        title: _clean(json['title'] as String?),
+        displayTitle: _clean(json['displayTitle'] as String?),
+        codec: _clean(json['codec'] as String?),
+        channels: json['channels'] is num
+            ? (json['channels'] as num).toInt()
+            : null,
+      );
+
+  String encode() => jsonEncode(toJson());
+
+  static TrackIdentity? decode(String? raw) {
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final data = jsonDecode(raw);
+      if (data is! Map) return null;
+      return TrackIdentity.fromJson(Map<String, dynamic>.from(data));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  bool get isEmpty =>
+      language == null &&
+      title == null &&
+      displayTitle == null &&
+      codec == null &&
+      channels == null;
+
+  /// Whether [track] is the same kind of track as the one this identity was
+  /// recorded for. Every field the identity carries must match; fields it did
+  /// not record (absent metadata) are wildcards.
+  bool matches(TrackCandidate track) {
+    if (isEmpty) return false;
+    if (language != null && _clean(track.language)?.toLowerCase() != language) {
+      return false;
+    }
+    if (title != null && _clean(track.title) != title) return false;
+    if (codec != null && _clean(track.codec)?.toLowerCase() != codec) {
+      return false;
+    }
+    if (channels != null && track.channels != channels) return false;
+    if (language == null &&
+        title == null &&
+        codec == null &&
+        channels == null &&
+        displayTitle != null) {
+      return _clean(track.displayTitle) == displayTitle;
+    }
+    return true;
+  }
+}
+
+String? _clean(String? value) {
+  final trimmed = value?.trim();
+  return (trimmed == null || trimmed.isEmpty) ? null : trimmed;
 }
 
 /// The resolved selection to apply via
@@ -50,12 +161,12 @@ class StreamSelection {
 /// design — never sent to or stored by the backend, unlike tiers 2-4).
 ///
 /// Unlike tiers 2-4 (which match by language/title metadata against a
-/// cascade authored ahead of time), tier 1 is index-based: it's the literal
-/// position the user picked in the SAME list `getMediaInfo()` returns (the
-/// same contract TrackCandidate.index and setAudioTracks/setSubtitleTracks
-/// already use) — simpler, and correct for its purpose: it's a choice made
-/// by looking at THIS item's real track list, not a policy authored against
-/// tracks that might not exist yet.
+/// cascade authored ahead of time), tier 1 remembers the track the viewer
+/// picked from THIS item's list: its list position plus a [TrackIdentity]
+/// (language/title/codec/channels, recorded by the player from the same list).
+/// The resolver accepts the position only when the current item still has a
+/// track matching that identity; a raw index alone is never applied to another
+/// item's track.
 ///
 /// `audioIndex`/`subtitleIndex` are independent: an override on one axis
 /// doesn't force the other to fall back to "none" — see `resolve` below for
@@ -64,10 +175,21 @@ class StreamSelection {
 class TierOneOverride {
   final int? audioIndex;
   final int? subtitleIndex; // -1 == the picker's explicit "no subtitle" choice
+  final TrackIdentity? audioIdentity;
+  final TrackIdentity? subtitleIdentity;
 
-  const TierOneOverride({this.audioIndex, this.subtitleIndex});
+  const TierOneOverride({
+    this.audioIndex,
+    this.subtitleIndex,
+    this.audioIdentity,
+    this.subtitleIdentity,
+  });
 
-  bool get isEmpty => audioIndex == null && subtitleIndex == null;
+  bool get isEmpty =>
+      audioIndex == null &&
+      subtitleIndex == null &&
+      audioIdentity == null &&
+      subtitleIdentity == null;
 }
 
 /// Resolves which audio/subtitle tracks to select. Tier 1 (client-local
@@ -94,15 +216,22 @@ class StreamSelectionResolver {
     List<int>? subtitleSelection;
 
     if (tierOneOverride != null) {
-      final audioIndex = tierOneOverride.audioIndex;
-      if (audioIndex != null && audioIndex >= 0 && audioIndex < audioTracks.length) {
-        audioSelection = [audioIndex];
-      }
+      final audioIndex = _resolveOverrideIndex(
+        storedIndex: tierOneOverride.audioIndex,
+        identity: tierOneOverride.audioIdentity,
+        tracks: audioTracks,
+      );
+      if (audioIndex != null) audioSelection = [audioIndex];
       final subtitleIndex = tierOneOverride.subtitleIndex;
       if (subtitleIndex == -1) {
         subtitleSelection = const [];
-      } else if (subtitleIndex != null && subtitleIndex >= 0 && subtitleIndex < subtitleTracks.length) {
-        subtitleSelection = [subtitleIndex];
+      } else {
+        final resolvedSubtitle = _resolveOverrideIndex(
+          storedIndex: subtitleIndex,
+          identity: tierOneOverride.subtitleIdentity,
+          tracks: subtitleTracks,
+        );
+        if (resolvedSubtitle != null) subtitleSelection = [resolvedSubtitle];
       }
     }
 
@@ -123,6 +252,30 @@ class StreamSelectionResolver {
     }
 
     return StreamSelection(audioTracks: audioSelection, subtitleTracks: subtitleSelection ?? const []);
+  }
+
+  /// Maps a tier 1 override onto the current item's track list. The stored
+  /// index is accepted only when that position still holds the same track
+  /// (matched by the override's identity), or the identity is found elsewhere
+  /// in the list; a raw index with no identity, or an identity the current
+  /// item does not have, never applies to a different item's track and falls
+  /// through to the cascade.
+  static int? _resolveOverrideIndex({
+    required int? storedIndex,
+    required TrackIdentity? identity,
+    required List<TrackCandidate> tracks,
+  }) {
+    if (identity == null || identity.isEmpty) return null;
+    if (storedIndex != null &&
+        storedIndex >= 0 &&
+        storedIndex < tracks.length &&
+        identity.matches(tracks[storedIndex])) {
+      return tracks[storedIndex].index;
+    }
+    for (final track in tracks) {
+      if (identity.matches(track)) return track.index;
+    }
+    return null;
   }
 
   static StreamSelection? _firstMatch(

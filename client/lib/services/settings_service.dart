@@ -7,9 +7,11 @@ import '../config/connection_settings.dart';
 import '../dimmer.dart';
 import '../preload_lead.dart';
 import '../update/semver.dart';
+import '../user_volume.dart';
 import '../update/update_notices.dart';
 import 'device_identity.dart';
 import 'loudness_service.dart';
+import 'stream_selection_resolver.dart';
 
 /// The degraded behavior of a channel whose cached schedule ran out.
 enum ExhaustedBehavior {
@@ -39,6 +41,8 @@ class SettingsService implements UpdateNoticeStore {
   static const _keyBindingPrefix = 'key_binding_'; // + InputAction name
   static const _audioTrackOverridePrefix = 'track_override_audio_'; // + channel id
   static const _subtitleTrackOverridePrefix = 'track_override_subtitle_'; // + channel id
+  static const _audioTrackIdentityPrefix = 'track_identity_audio_'; // + channel id
+  static const _subtitleTrackIdentityPrefix = 'track_identity_subtitle_'; // + channel id
 
   static const _exhaustedBehaviorKey = 'cache_exhausted_behavior';
   static const _cacheWindowLimitKey = 'cache_window_limit_hours';
@@ -60,6 +64,8 @@ class SettingsService implements UpdateNoticeStore {
   static const _clockOpacityKey = 'clock_opacity_percent';
   static const _clockScaleKey = 'clock_scale';
   static const _debugLogKey = 'debug_log_visible';
+  static const _userVolumeKey = 'user_volume';
+  static const _userMutedKey = 'user_muted';
   static const _connectionPrefix = 'connection_'; // + a connection_settings.dart key
   static const _chosenServerUrlKey = 'chosen_server_url';
 
@@ -315,6 +321,33 @@ class SettingsService implements UpdateNoticeStore {
   /// allows fallback expects it to work until the viewer opts out.
   bool get transcodeUnsupported => _prefs.getBool(_transcodeUnsupportedKey) ?? true;
   Future<void> setTranscodeUnsupported(bool enabled) => _prefs.setBool(_transcodeUnsupportedKey, enabled);
+
+  /// The viewer's own output volume (`0..1`) and mute switch, composed on top
+  /// of the player's gain. Full volume and unmuted until the viewer says
+  /// otherwise.
+  double get userVolume => sanitizeUserVolume(_prefs.getDouble(_userVolumeKey));
+  Future<void> setUserVolume(double value) =>
+      _prefs.setDouble(_userVolumeKey, sanitizeUserVolume(value));
+
+  bool get userMuted => _prefs.getBool(_userMutedKey) ?? false;
+  Future<void> setUserMuted(bool muted) => _prefs.setBool(_userMutedKey, muted);
+
+  UserVolumeState get userVolumeState =>
+      UserVolumeState(volume: userVolume, muted: userMuted);
+
+  // One write chain so a slider drag and a mute toggle cannot land out of
+  // order (leaving one half of the pair stale on disk).
+  Future<void> _volumeSave = Future<void>.value();
+
+  Future<void> saveUserVolume(UserVolumeState state) {
+    _volumeSave = _volumeSave
+        .then((_) async {
+          await setUserVolume(state.volume);
+          await setUserMuted(state.muted);
+        })
+        .catchError((Object _) {});
+    return _volumeSave;
+  }
   /// Whether the web player keeps playing while the browser tab is hidden.
   /// On by default; only the browser reads it.
   bool get backgroundPlaybackEnabled => _prefs.getBool(_backgroundPlaybackKey) ?? true;
@@ -412,24 +445,54 @@ class SettingsService implements UpdateNoticeStore {
     }
   }
 
-  /// Tier 1 audio track override for `channelId`: the literal index into
-  /// `MediaInfo.audio` the user picked (track selector or the
-  /// `cycleAudioTrack` accelerator) for what's currently showing on that
-  /// channel. Null means "never overridden here" — falls through to tiers
-  /// 2-4 (see StreamSelectionResolver.resolve).
+  /// Tier 1 audio track override for `channelId`: the list position the user
+  /// picked (track selector or the `cycleAudioTrack` accelerator) for what's
+  /// currently showing on that channel, plus the [getAudioTrackIdentity] that
+  /// validates it. Null means "never overridden here" — falls through to
+  /// tiers 2-4 (see StreamSelectionResolver.resolve). The stored identity is
+  /// what keeps that position from being applied to another item's track.
   int? getAudioTrackOverride(String channelId) => _prefs.getInt('$_audioTrackOverridePrefix$channelId');
 
-  Future<void> setAudioTrackOverride(String channelId, int trackIndex) =>
-      _prefs.setInt('$_audioTrackOverridePrefix$channelId', trackIndex);
+  /// The identity of the audio track the user picked for `channelId`, when the
+  /// override was saved with one. StreamSelectionResolver validates the stored
+  /// position against the current item's metadata with it.
+  TrackIdentity? getAudioTrackIdentity(String channelId) =>
+      TrackIdentity.decode(_prefs.getString('$_audioTrackIdentityPrefix$channelId'));
+
+  Future<void> setAudioTrackOverride(
+    String channelId,
+    int trackIndex, {
+    TrackIdentity? identity,
+  }) async {
+    await _prefs.setInt('$_audioTrackOverridePrefix$channelId', trackIndex);
+    await _writeIdentity('$_audioTrackIdentityPrefix$channelId', identity);
+  }
 
   /// Tier 1 subtitle track override for `channelId`: the literal index into
-  /// `MediaInfo.subtitle`, or `-1` for the picker's explicit "None" choice
+  /// the track list, or `-1` for the picker's explicit "None" choice
   /// (disables subtitles, distinct from null — "never overridden", which
   /// falls through to tiers 2-4).
   int? getSubtitleTrackOverride(String channelId) => _prefs.getInt('$_subtitleTrackOverridePrefix$channelId');
 
-  Future<void> setSubtitleTrackOverride(String channelId, int trackIndex) =>
-      _prefs.setInt('$_subtitleTrackOverridePrefix$channelId', trackIndex);
+  TrackIdentity? getSubtitleTrackIdentity(String channelId) =>
+      TrackIdentity.decode(_prefs.getString('$_subtitleTrackIdentityPrefix$channelId'));
+
+  Future<void> setSubtitleTrackOverride(
+    String channelId,
+    int trackIndex, {
+    TrackIdentity? identity,
+  }) async {
+    await _prefs.setInt('$_subtitleTrackOverridePrefix$channelId', trackIndex);
+    await _writeIdentity('$_subtitleTrackIdentityPrefix$channelId', identity);
+  }
+
+  Future<void> _writeIdentity(String key, TrackIdentity? identity) async {
+    if (identity == null || identity.isEmpty) {
+      await _prefs.remove(key);
+    } else {
+      await _prefs.setString(key, identity.encode());
+    }
+  }
 }
 
 /// Whether any loaded source allows this device to choose transcode fallback.

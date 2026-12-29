@@ -754,7 +754,12 @@
               parts,
               seek: prepared.seek,
               duration,
-              audioIndex: prepared.audioIndex,
+              audioIndex:
+                tuning.audioIndex !== null &&
+                tuning.audioIndex !== undefined &&
+                tuning.audioIndex >= 0
+                  ? tuning.audioIndex
+                  : prepared.audioIndex,
               copyVideo: prepared.copyVideo,
               maxWidth: Number(tuning.maxWidth) || 0,
               maxHeight: Number(tuning.maxHeight) || 0,
@@ -773,6 +778,12 @@
             url,
             start,
             duration,
+            audioIndex:
+              tuning.audioIndex !== null &&
+              tuning.audioIndex !== undefined &&
+              tuning.audioIndex >= 0
+                ? tuning.audioIndex
+                : 0,
             maxWidth: Number(tuning.maxWidth) || 0,
             maxHeight: Number(tuning.maxHeight) || 0,
             maxFps: Number(tuning.maxFps) || 0,
@@ -806,6 +817,7 @@
     videoBitrateKbps,
     maxFps,
     crf,
+    audioIndex,
   ) {
     const session = sessions.get(id);
     if (!session || session.disposed) {
@@ -825,6 +837,9 @@
       videoBitrateKbps: Number(videoBitrateKbps) || 0,
       maxFps: Number(maxFps) || 0,
       crf: Number(crf) || 0,
+      audioIndex: Number.isFinite(Number(audioIndex)) && Number(audioIndex) >= 0
+        ? Math.floor(Number(audioIndex))
+        : null,
     };
     const job = session.queue.then(() =>
       run(
