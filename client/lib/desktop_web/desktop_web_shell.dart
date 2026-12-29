@@ -372,6 +372,9 @@ class _Rail extends StatefulWidget {
 class _RailState extends State<_Rail> {
   final _channelScroll = ScrollController();
   final _rowKeys = <String, GlobalKey>{};
+  String? _lastCenteredId;
+  double? _lastCenteredViewport;
+  bool _centerScheduled = false;
 
   @override
   void initState() {
@@ -391,13 +394,26 @@ class _RailState extends State<_Rail> {
     super.dispose();
   }
 
+  /// Centers the active row once per active id and per channel-viewport height.
+  /// The channel viewport shrinks and grows as the agenda above it fills in or
+  /// changes rows; a center computed while it was taller would leave the active
+  /// row at the edge (or clipped) after the agenda settles. A rebuild with the
+  /// same active id and height (the 20 s ticker) does nothing, so a manual
+  /// scroll is never pulled back.
   void _scheduleCenter() {
-    if (widget.activeId == null) return;
+    if (_centerScheduled) return;
+    _centerScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      _centerScheduled = false;
       if (!mounted) return;
       final id = widget.activeId;
-      final rowContext = id == null ? null : _rowKeys[id]?.currentContext;
+      if (id == null || !_channelScroll.hasClients) return;
+      final viewport = _channelScroll.position.viewportDimension;
+      if (_lastCenteredId == id && _lastCenteredViewport == viewport) return;
+      final rowContext = _rowKeys[id]?.currentContext;
       if (rowContext == null) return;
+      _lastCenteredId = id;
+      _lastCenteredViewport = viewport;
       Scrollable.ensureVisible(
         rowContext,
         alignment: 0.5,
@@ -408,6 +424,7 @@ class _RailState extends State<_Rail> {
 
   @override
   Widget build(BuildContext context) {
+    _scheduleCenter();
     final s = widget.geometry.scale;
     final gap = 16 * s;
     return LayoutBuilder(
@@ -832,10 +849,20 @@ class _ChannelRowState extends State<_ChannelRow> {
                     ),
                   ),
                   SizedBox(width: 9 * s),
-                  if (logo != null) ...[
-                    logo,
-                    SizedBox(width: 9 * s),
-                  ],
+                  SizedBox(
+                    width: (widget.dense ? 44 : 64) * s,
+                    height: (widget.dense ? 26 : 32) * s,
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: logo ??
+                          Icon(
+                            AppIcons.channels,
+                            size: (widget.dense ? 17 : 20) * s,
+                            color: AdminColors.muted.withValues(alpha: 0.5),
+                          ),
+                    ),
+                  ),
+                  SizedBox(width: 9 * s),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1023,10 +1050,20 @@ class _ChannelStrip extends StatelessWidget {
                         fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
-                    if (logo != null) ...[
-                      SizedBox(width: 6 * s),
-                      logo,
-                    ],
+                    SizedBox(width: 6 * s),
+                    SizedBox(
+                      width: 30 * s,
+                      height: 18 * s,
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: logo ??
+                            Icon(
+                              AppIcons.channels,
+                              size: 13 * s,
+                              color: AdminColors.muted.withValues(alpha: 0.5),
+                            ),
+                      ),
+                    ),
                     const Spacer(),
                     if (active)
                       Text(

@@ -11,6 +11,19 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+## [0.11.16] - 2026-12-29 (client)
+
+### Added
+- Desktop web playback now has persisted user volume and mute controls in the transport bar, composed on top of the player's loudness gain, crossfades, fades and slate. The per-playback seam is implemented for the web engine and the native engines so a future desktop control can use the same state.
+- The desktop web right rail keeps the agenda fixed and scrolls the channel list inside the remaining height; the active channel is centered on load, when the active channel changes, and when the list viewport changes, without recentering on the periodic refresh. Channel logos now appear on the desktop and phone Watch identities, now-playing cards, agenda headings, channel rows, channel strips and the phone Guide/Channels lists, with the existing name/number fallback when a channel has no uploaded logo.
+
+### Changed
+- Audio and subtitle menus now reflect the item's real streams from the media server instead of the engine or server transcode's single synthetic track: canonical Jellyfin `MediaStreams` supply labels (title, display title, language, codec, channel layout), stream indexes and defaults; server transcodes send the selected `AudioStreamIndex`/`SubtitleStreamIndex`, burn in the chosen subtitle and reopen at the same timeline position when a track changes; browser local remux maps the chosen audio track; tier-1 choices persist by track identity.
+- Native track lists and selection were corrected across engines: Media3 and paired playback select tracks by their original group/track reference, libmdk reads live track info instead of a stale snapshot, and paired fvp/mdk playback lists the external audio track.
+
+### Fixed
+- Audio and subtitle pickers no longer show an empty list on web or mislabel or mis-select tracks when transcoding, using local remux, changing programs on a channel, or using Media3 with multiple groups/pairs. Selecting a subtitle on a server transcode now displays the burned-in track.
+
 ## [0.11.15] - 2026-12-29 (client)
 
 ### Fixed
