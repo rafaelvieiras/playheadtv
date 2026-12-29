@@ -11,6 +11,11 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+## [0.11.14] - 2026-12-28 (client)
+
+### Fixed
+- **Go live no longer tears down the picture on direct and local sources.** When the live edge is still inside the current unit, Back to Live seeks the active player in place and resumes it (if it was paused) instead of reloading the channel; the stream element stays mounted. Server-transcoded streams and live edges that moved to another unit still reload the timeline at the wall clock.
+
 ## [0.11.13] - 2026-12-28 (client)
 
 ### Changed
