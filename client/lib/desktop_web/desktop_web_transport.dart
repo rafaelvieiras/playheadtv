@@ -107,7 +107,13 @@ class _DesktopWebTransportBarState extends State<DesktopWebTransportBar> {
         builder: (context, constraints) {
           final buttonSide = math.max(36.0, 36.0 * s);
           final playSide = math.max(40.0, 40.0 * s);
-          final fixedButtons = buttonSide * 4 + playSide + 6 * s * 4;
+          // DesktopPressable draws a 1 px border on each side around its
+          // constraints, so a button whose box is `side` occupies side + 2.
+          const buttonBorder = 2.0;
+          final fixedButtons =
+              (buttonSide + buttonBorder) * 4 +
+              (playSide + buttonBorder) +
+              6 * s * 4;
           // Room for the status text and the Go live pill while off live: the
           // slider gives up its width first instead of overflowing.
           final trailingReserve = offLive ? 8 * s + 8 * s + 96 * s : 0.0;
@@ -115,7 +121,7 @@ class _DesktopWebTransportBarState extends State<DesktopWebTransportBar> {
               constraints.maxWidth -
               fixedButtons -
               8 * s -
-              buttonSide -
+              (buttonSide + buttonBorder) -
               6 * s -
               trailingReserve;
           final sliderWidth = room.isFinite
