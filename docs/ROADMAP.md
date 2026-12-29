@@ -1312,7 +1312,7 @@ behind ports (rationale: `ARCHITECTURE.md` "Client platform ports").
       `phone_web_shell_test.dart`, `playback_plan_test.dart`,
       `web_media_capability_chrome_test.dart`; Android debug build validated.
 
-- [x] Desktop web redesign, variant E adapted (2026-12-29): browser viewports
+- [x] Desktop web redesign, variant E adapted (2026-12-28): browser viewports
       with shortest side >=500 dp get a third layout family (`desktopWeb`) with
       the admin ink/ice palette, Geist type and CRT backdrop: persistent nav
       rail, top bar, Watch video card with quiet OSD, transport/Go live, action

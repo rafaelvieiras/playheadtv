@@ -11,7 +11,7 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
-## [0.11.13] - 2026-12-29 (client)
+## [0.11.13] - 2026-12-28 (client)
 
 ### Changed
 - **The desktop web client now uses the variant E visual language**, adapted to a wide browser instead of copying the phone tabs. A persistent left nav rail carries brand, Watch, Guide, Channels and Settings plus a Now Playing card; a top bar carries the section title, current channel/programme, clock and web-only app link. Watch is a large 16:9 video card with the quiet live/quality/channel OSD and hover/tap reveal, the transport bar with Go live under it, a compact action row (Subtitles, Audio, Dimmer, Level), a right context rail with the channel agenda and channel list at 1200 px and wider, and a horizontal channel strip below 1200 px. Channels and grouped Settings use the admin palette and Geist type; Settings subpages get a card frame. The EPG is re-skinned through a guide palette with its performance architecture unchanged.
