@@ -127,7 +127,12 @@ void _retryBlockedPlaybacks() {
   }
 }
 
-class WebVideoPlayback implements RepointablePlayback, OpenCancellable, PictureInPicturePlayback {
+class WebVideoPlayback
+    implements
+        RepointablePlayback,
+        OpenCancellable,
+        PictureInPicturePlayback,
+        UserVolumePlayback {
   WebVideoPlayback.network(
     this._uri, {
     Uri? audioUri,
@@ -205,8 +210,15 @@ class WebVideoPlayback implements RepointablePlayback, OpenCancellable, PictureI
   DateTime? _lastProgressAt;
   Timer? _playbackWatch;
   Timer? _playRetryTimer;
+  // The app's gain (loudness leveling, crossfades, fades, the slate). The
+  // viewer's own level and mute compose on top of it; neither overwrites the
+  // other.
   double _volume = 1;
+  double _userVolume = 1;
+  bool _muted = false;
   Size _size = Size.zero;
+
+  double get _effectiveVolume => _volume.clamp(0.0, 1.0) * _userVolume;
   String? _activeError;
   String? _reportedError;
 
@@ -229,7 +241,7 @@ class WebVideoPlayback implements RepointablePlayback, OpenCancellable, PictureI
       ..preload = 'auto'
       ..autoplay = false
       ..controls = false
-      ..muted = false
+      ..muted = _muted
       ..playsInline = true;
     _element.style
       ..width = '100%'
@@ -583,7 +595,8 @@ class WebVideoPlayback implements RepointablePlayback, OpenCancellable, PictureI
       final objectUrl = web.URL.createObjectURL(mediaSource);
       _mediaObjectUrl = objectUrl;
       _element.pause();
-      _element.volume = _volume.clamp(0.0, 1.0);
+      _element.volume = _effectiveVolume;
+      _element.muted = _muted;
       _element.src = objectUrl;
       _element.load();
       await opened.future.timeout(const Duration(seconds: 10));
@@ -1150,7 +1163,9 @@ class WebVideoPlayback implements RepointablePlayback, OpenCancellable, PictureI
       duration: duration,
       bufferedUntil: _bufferedUntil(),
       size: size,
-      volume: _volume,
+      // The composed level (app gain x viewer volume); mute rides on the
+      // element's muted flag so this stays the level the viewer chose.
+      volume: _effectiveVolume,
       isEnded: ready && _element.ended,
       hasError: error != null,
       droppedVideoFrames: dropped,
@@ -1368,7 +1383,8 @@ class WebVideoPlayback implements RepointablePlayback, OpenCancellable, PictureI
     final watch = Stopwatch()..start();
     try {
       _element.pause();
-      _element.volume = _volume.clamp(0.0, 1.0);
+      _element.volume = _effectiveVolume;
+      _element.muted = _muted;
       _element.src = url;
       _element.load();
       final metadata = await settled.future;
@@ -1461,7 +1477,21 @@ class WebVideoPlayback implements RepointablePlayback, OpenCancellable, PictureI
   Future<void> setVolume(double volume) async {
     _volume = volume.clamp(0.0, 1.0);
     if (_disposed) return;
-    if (!_parked) _element.volume = _volume;
+    if (!_parked) _element.volume = _effectiveVolume;
+  }
+
+  @override
+  Future<void> setUserVolume(double volume) async {
+    _userVolume = volume.clamp(0.0, 1.0);
+    if (_disposed) return;
+    if (!_parked) _element.volume = _effectiveVolume;
+  }
+
+  @override
+  Future<void> setMuted(bool muted) async {
+    _muted = muted;
+    if (_disposed) return;
+    _element.muted = _muted;
   }
 
   @override

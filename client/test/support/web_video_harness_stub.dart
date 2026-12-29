@@ -4,6 +4,8 @@ import 'package:client/video/video_engine.dart';
 
 VideoEngine? createBrowserVideoEngine() => null;
 void debugMutePlayback(VideoPlayback playback) {}
+double debugElementVolume(VideoPlayback playback) => 0;
+bool debugElementMuted(VideoPlayback playback) => false;
 void debugAttachPlayback(VideoPlayback playback) {}
 String debugElementId(VideoPlayback playback) => '';
 bool debugSameElement(VideoPlayback a, VideoPlayback b) => false;

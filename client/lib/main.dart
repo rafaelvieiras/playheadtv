@@ -102,6 +102,7 @@ import 'preload_lead.dart';
 import 'clock.dart';
 import 'plugin/channel_filter.dart';
 import 'dimmer.dart';
+import 'user_volume.dart';
 import 'epg_thumbnail.dart';
 import 'widgets/epg_overlay.dart';
 import 'widgets/osd_overlay.dart';
@@ -1382,6 +1383,10 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
   /// rebuild on their own and the video surface never does.
   final ValueNotifier<TimeshiftState> _timeshift =
       ValueNotifier<TimeshiftState>(TimeshiftState.live);
+  /// The viewer's own output level and mute switch. A notifier so the desktop
+  /// transport and the player page never setState-rebuild the video surface.
+  final ValueNotifier<UserVolumeState> _userVolume =
+      ValueNotifier<UserVolumeState>(UserVolumeState.defaults);
   /// Marks a controller opened by the Jellyfin server-transcoded route, whose
   /// stream starts at the requested position and cannot seek outside it.
   final Expando<bool> _serverTranscodePlayback =
@@ -1818,6 +1823,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     BootTrace.mark('player_init');
     try {
       _settings = await SettingsService.create();
+      _userVolume.value = _settings.userVolumeState;
       _keepPlayingInBackground =
           Platforms.current.isWeb && _settings.backgroundPlaybackEnabled;
       // Animations, read once when the player boots: a viewer changing them in
@@ -2966,6 +2972,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     if (!alreadyPositioned && !opensAtPosition && position > Duration.zero) {
       await controller.seekTo(position);
     }
+    _applyUserVolumeTo(controller);
     // Resolve the stream (audio/subtitle) selection cascade (tiers 2-4 —
     // see services/stream_selection_resolver.dart and AGENTS.md "Client app
     // structure") against this item's real tracks. Track candidates are
@@ -4516,6 +4523,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     }
     try {
       await controller.open(label: 'initialize-slate');
+      _applyUserVolumeTo(controller);
       await controller.setLooping(true);
     } catch (e) {
       Log.error('slate', 'the gap slate failed to open', error: e);
@@ -5638,6 +5646,41 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     _showOsd();
   }
 
+  // User volume/mute: persisted, applied to whichever playbacks are alive now
+  // and to every playback created or reopened afterwards (in
+  // _prepareController and _createSlateController). The player's own gain
+  // (_itemGain/_slateGain and the fades) is untouched — the engine composes
+  // the two.
+  void _setUserVolume(double volume) {
+    final current = _userVolume.value;
+    final next = current.withVolume(volume);
+    if (next == current) return;
+    _userVolume.value = next;
+    unawaited(_settings.saveUserVolume(next));
+    _applyUserVolumeToActive();
+  }
+
+  void _toggleUserMute() {
+    final next = _userVolume.value.toggledMute();
+    _userVolume.value = next;
+    unawaited(_settings.saveUserVolume(next));
+    _applyUserVolumeToActive();
+  }
+
+  void _applyUserVolumeTo(VideoPlayback? playback) {
+    if (playback is! UserVolumePlayback) return;
+    final user = playback as UserVolumePlayback;
+    final state = _userVolume.value;
+    unawaited(_bestEffort(() => user.setUserVolume(state.volume)));
+    unawaited(_bestEffort(() => user.setMuted(state.muted)));
+  }
+
+  void _applyUserVolumeToActive() {
+    _applyUserVolumeTo(_controllerA);
+    _applyUserVolumeTo(_controllerB);
+    _applyUserVolumeTo(_gapHoldPending);
+  }
+
   // Select key event on the focused OSD dimmer button (down starts the hold
   // countdown; releasing before it fires toggles).
   void _onDimmerSelect(KeyEvent event) {
@@ -6238,6 +6281,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     _desktopSection.dispose();
     _watermarkNotifier.dispose();
     _timeshift.dispose();
+    _userVolume.dispose();
     _gapRetryTimer?.cancel();
     _gapHoldTimer?.cancel();
     _preloadTimer?.cancel();
@@ -6687,6 +6731,9 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
                       (hasContent ? channel[_currentIndex].programLabel : null),
                   onTuneIndex: _tuneFromDesktopList,
                   timeshift: _timeshift,
+                  userVolume: _userVolume,
+                  onToggleMute: _toggleUserMute,
+                  onUserVolumeChanged: _setUserVolume,
                   onPreviousProgram: () => unawaited(_stepProgram(next: false)),
                   onRewind: () => unawaited(_seekBy(-timeshiftSeekStep)),
                   onTogglePlayPause: () => unawaited(_togglePlayPause()),

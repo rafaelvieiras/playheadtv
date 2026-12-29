@@ -7,6 +7,7 @@ import '../config/connection_settings.dart';
 import '../dimmer.dart';
 import '../preload_lead.dart';
 import '../update/semver.dart';
+import '../user_volume.dart';
 import '../update/update_notices.dart';
 import 'device_identity.dart';
 import 'loudness_service.dart';
@@ -60,6 +61,8 @@ class SettingsService implements UpdateNoticeStore {
   static const _clockOpacityKey = 'clock_opacity_percent';
   static const _clockScaleKey = 'clock_scale';
   static const _debugLogKey = 'debug_log_visible';
+  static const _userVolumeKey = 'user_volume';
+  static const _userMutedKey = 'user_muted';
   static const _connectionPrefix = 'connection_'; // + a connection_settings.dart key
   static const _chosenServerUrlKey = 'chosen_server_url';
 
@@ -315,6 +318,33 @@ class SettingsService implements UpdateNoticeStore {
   /// allows fallback expects it to work until the viewer opts out.
   bool get transcodeUnsupported => _prefs.getBool(_transcodeUnsupportedKey) ?? true;
   Future<void> setTranscodeUnsupported(bool enabled) => _prefs.setBool(_transcodeUnsupportedKey, enabled);
+
+  /// The viewer's own output volume (`0..1`) and mute switch, composed on top
+  /// of the player's gain. Full volume and unmuted until the viewer says
+  /// otherwise.
+  double get userVolume => sanitizeUserVolume(_prefs.getDouble(_userVolumeKey));
+  Future<void> setUserVolume(double value) =>
+      _prefs.setDouble(_userVolumeKey, sanitizeUserVolume(value));
+
+  bool get userMuted => _prefs.getBool(_userMutedKey) ?? false;
+  Future<void> setUserMuted(bool muted) => _prefs.setBool(_userMutedKey, muted);
+
+  UserVolumeState get userVolumeState =>
+      UserVolumeState(volume: userVolume, muted: userMuted);
+
+  // One write chain so a slider drag and a mute toggle cannot land out of
+  // order (leaving one half of the pair stale on disk).
+  Future<void> _volumeSave = Future<void>.value();
+
+  Future<void> saveUserVolume(UserVolumeState state) {
+    _volumeSave = _volumeSave
+        .then((_) async {
+          await setUserVolume(state.volume);
+          await setUserMuted(state.muted);
+        })
+        .catchError((Object _) {});
+    return _volumeSave;
+  }
   /// Whether the web player keeps playing while the browser tab is hidden.
   /// On by default; only the browser reads it.
   bool get backgroundPlaybackEnabled => _prefs.getBool(_backgroundPlaybackKey) ?? true;

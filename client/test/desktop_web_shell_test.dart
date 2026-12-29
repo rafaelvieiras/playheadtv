@@ -8,6 +8,8 @@ import 'package:client/playhead_api.dart';
 import 'package:client/services/timeshift.dart';
 import 'package:client/ui/desktop_web_layout.dart';
 import 'package:client/ui/desktop_web_theme.dart';
+import 'package:client/user_volume.dart';
+import 'package:client/widgets/app_icons.dart';
 import 'package:client/ui/form_factor.dart';
 import 'package:client/ui/ui_scale.dart';
 import 'package:flutter/material.dart';
@@ -66,9 +68,12 @@ class _Harness {
       ValueNotifier<DesktopWebSection>(DesktopWebSection.watch);
   final ValueNotifier<TimeshiftState> timeshift =
       ValueNotifier<TimeshiftState>(TimeshiftState.live);
+  final ValueNotifier<UserVolumeState> userVolume =
+      ValueNotifier<UserVolumeState>(UserVolumeState.defaults);
   final selectedSections = <DesktopWebSection>[];
   final tuned = <int>[];
   final transportCalls = <String>[];
+  final volumeCalls = <String>[];
   final actionCalls = <String>[];
   final channels = <PlayheadChannel>[
     PlayheadChannel(id: 'c1', number: 304, name: 'Films'),
@@ -81,6 +86,7 @@ class _Harness {
   void dispose() {
     section.dispose();
     timeshift.dispose();
+    userVolume.dispose();
     cache.close();
   }
 
@@ -108,6 +114,15 @@ class _Harness {
         programTitle: 'Retro Show',
         onTuneIndex: tuned.add,
         timeshift: timeshift,
+        userVolume: userVolume,
+        onToggleMute: () {
+          volumeCalls.add('mute');
+          userVolume.value = userVolume.value.toggledMute();
+        },
+        onUserVolumeChanged: (value) {
+          volumeCalls.add('volume:${value.toStringAsFixed(3)}');
+          userVolume.value = userVolume.value.withVolume(value);
+        },
         onPreviousProgram: () => transportCalls.add('previous'),
         onRewind: () => transportCalls.add('rewind'),
         onTogglePlayPause: () => transportCalls.add('play-pause'),
@@ -302,6 +317,103 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('transport mute toggles and the slider drives the user volume state', (tester) async {
+    final h = _Harness();
+    addTearDown(h.dispose);
+    await _pump(tester, h);
+
+    expect(find.byKey(const Key('desktop-transport-mute')), findsOneWidget);
+    expect(find.byKey(const Key('desktop-transport-volume')), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('desktop-transport-mute')),
+        matching: find.byIcon(AppIcons.volume),
+      ),
+      findsOneWidget,
+    );
+    expect(find.byTooltip('Mute'), findsOneWidget);
+    expect(
+      tester.widget<Slider>(find.byKey(const Key('desktop-transport-volume'))).value,
+      1.0,
+    );
+
+    await tester.tap(find.byKey(const Key('desktop-transport-mute')));
+    await tester.pump();
+    expect(h.userVolume.value.muted, isTrue);
+    expect(h.volumeCalls, ['mute']);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('desktop-transport-mute')),
+        matching: find.byIcon(AppIcons.volumeOff),
+      ),
+      findsOneWidget,
+    );
+    expect(find.byTooltip('Unmute'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('desktop-transport-mute')));
+    await tester.pump();
+    expect(h.userVolume.value.muted, isFalse);
+    expect(h.volumeCalls, ['mute', 'mute']);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('desktop-transport-mute')),
+        matching: find.byIcon(AppIcons.volume),
+      ),
+      findsOneWidget,
+    );
+
+    final sliderFinder = find.byKey(const Key('desktop-transport-volume'));
+    await tester.drag(sliderFinder, const Offset(-40, 0));
+    await tester.pump();
+    expect(h.userVolume.value.volume, lessThan(1.0));
+    expect(h.volumeCalls.any((call) => call.startsWith('volume:')), isTrue);
+    expect(
+      tester.widget<Slider>(sliderFinder).value,
+      closeTo(h.userVolume.value.volume, 0.001),
+    );
+
+    // Changing the slider while muted unmutes: the level just dragged is the
+    // level the viewer asked to hear.
+    h.userVolume.value = const UserVolumeState(volume: 0.7, muted: true);
+    await tester.pump();
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('desktop-transport-mute')),
+        matching: find.byIcon(AppIcons.volumeOff),
+      ),
+      findsOneWidget,
+    );
+    await tester.drag(sliderFinder, const Offset(-30, 0));
+    await tester.pump();
+    expect(h.userVolume.value.muted, isFalse);
+    expect(h.userVolume.value.volume, lessThan(0.7));
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('desktop-transport-mute')),
+        matching: find.byIcon(AppIcons.volume),
+      ),
+      findsOneWidget,
+    );
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('volume controls fit at the desktop breakpoints and on short heights', (tester) async {
+    for (final size in const [
+      Size(1200, 800),
+      Size(1440, 900),
+      Size(1680, 1050),
+      Size(1440, 500),
+    ]) {
+      final h = _Harness();
+      await _pump(tester, h, size: size);
+      expect(tester.takeException(), isNull, reason: '$size');
+      expect(find.byKey(const Key('desktop-transport-mute')), findsOneWidget, reason: '$size');
+      expect(find.byKey(const Key('desktop-transport-volume')), findsOneWidget, reason: '$size');
+      await tester.pumpWidget(const SizedBox());
+      h.dispose();
+    }
+  });
+
   testWidgets('breakpoints render without overflow and keep controls reachable', (tester) async {
     for (final size in const [
       Size(1440, 900),
@@ -315,6 +427,8 @@ void main() {
       await _pump(tester, h, size: size);
       expect(tester.takeException(), isNull, reason: '$size');
       expect(find.byKey(const Key('desktop-transport')), findsOneWidget, reason: '$size');
+      expect(find.byKey(const Key('desktop-transport-mute')), findsOneWidget, reason: '$size');
+      expect(find.byKey(const Key('desktop-transport-volume')), findsOneWidget, reason: '$size');
       expect(find.byKey(const Key('desktop-action-cc')), findsOneWidget, reason: '$size');
       await tester.pumpWidget(const SizedBox());
       h.dispose();

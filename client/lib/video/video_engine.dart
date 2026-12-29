@@ -218,6 +218,21 @@ abstract class VideoPlayback {
 /// that aborts the FFmpeg range fetch and terminates the worker).
 abstract interface class OpenCancellable {}
 
+/// A playback whose volume can carry the viewer's own level and mute switch
+/// on top of the gain the player computes (loudness leveling, crossfades,
+/// fades and the slate).
+///
+/// [VideoPlayback.setVolume] stays the app's gain; an engine that implements
+/// this composes it with the user's level and keeps both across park/open and
+/// source changes. Engines without it simply play at the app gain.
+abstract interface class UserVolumePlayback {
+  /// Sets the viewer's level, `0..1`, without changing the app gain.
+  Future<void> setUserVolume(double volume);
+
+  /// Mutes or unmutes the output without losing either volume.
+  Future<void> setMuted(bool muted);
+}
+
 /// A playback whose platform can show the video in an always-on-top window
 /// (the web `<video>` element). Platforms without PiP simply do not implement
 /// it, so the player can ask without branching on the engine name.

@@ -94,6 +94,64 @@ void main() {
     await playback.dispose();
   });
 
+  // The viewer's volume and mute compose with the app's gain (loudness,
+  // crossfade, fades) instead of replacing it, and both survive park/open on a
+  // pooled element.
+  test('user volume and mute compose with setVolume and survive park/open', () async {
+    final engine = harness.createBrowserVideoEngine()!;
+    final playback = engine.createNetwork(Uri.parse(webVideoFixtureDataUri));
+    final user = playback as UserVolumePlayback;
+    final repointable = playback as RepointablePlayback;
+    await playback.open();
+    expect(harness.debugElementVolume(playback), closeTo(1, 0.001));
+    expect(harness.debugElementMuted(playback), isFalse);
+
+    await playback.setVolume(0.8);
+    await user.setUserVolume(0.5);
+    expect(harness.debugElementVolume(playback), closeTo(0.4, 0.001));
+    expect(playback.state.volume, closeTo(0.4, 0.001));
+
+    await user.setMuted(true);
+    expect(harness.debugElementMuted(playback), isTrue);
+    expect(
+      harness.debugElementVolume(playback),
+      closeTo(0.4, 0.001),
+      reason: 'mute is separate from the volume levels',
+    );
+    await user.setMuted(false);
+    expect(harness.debugElementMuted(playback), isFalse);
+
+    await user.setUserVolume(0.25);
+    expect(harness.debugElementVolume(playback), closeTo(0.2, 0.001));
+    await repointable.park();
+    expect(
+      harness.debugElementVolume(playback),
+      0,
+      reason: 'a parked player is silent on the element',
+    );
+    expect(
+      playback.state.volume,
+      closeTo(0.2, 0.001),
+      reason: 'parking must not forget either level',
+    );
+    await playback.open();
+    expect(harness.debugElementVolume(playback), closeTo(0.2, 0.001));
+    expect(harness.debugElementMuted(playback), isFalse);
+
+    await user.setMuted(true);
+    await repointable.park();
+    await playback.open();
+    expect(harness.debugElementMuted(playback), isTrue);
+    expect(harness.debugElementVolume(playback), closeTo(0.2, 0.001));
+
+    // The app gain still moves under the viewer's level (a fade or a
+    // crossfade), and unmuting brings back the composed result.
+    await playback.setVolume(0.5);
+    await user.setMuted(false);
+    expect(harness.debugElementVolume(playback), closeTo(0.125, 0.001));
+    await playback.dispose();
+  });
+
   // Regression: the browser paused the playing element itself when the
   // Flutter platform view entered the document, and the channel stayed frozen
   // on its first frame until the next programme. A pause the app did not ask

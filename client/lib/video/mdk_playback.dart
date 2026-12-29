@@ -25,7 +25,7 @@ import '../util/gl_serial.dart';
 import 'video_engine.dart';
 
 /// A [VideoPlayback] over one `mdk.Player`.
-class MdkPlayback implements RepointablePlayback {
+class MdkPlayback implements RepointablePlayback, UserVolumePlayback {
   /// [audioUri] is a second source carrying only audio (a plugin's pair), played
   /// in step with [uri]; null is the ordinary case of one source.
   MdkPlayback.network(this._uri, [this._audioUri]) : _assetPath = null;
@@ -50,7 +50,12 @@ class MdkPlayback implements RepointablePlayback {
 
   Size _size = Size.zero;
   double _volume = 1;
+  double _userVolume = 1;
+  bool _muted = false;
   bool _prepared = false;
+
+  double get _effectiveVolume =>
+      _volume.clamp(0.0, 1.0) * (_muted ? 0.0 : _userVolume);
 
   /// Whether this player has ever had a media: a reused one has to be stopped
   /// before the next `setMedia` (see [open]).
@@ -83,7 +88,7 @@ class MdkPlayback implements RepointablePlayback {
       // app uses it to tell a frozen decoder from a source that ran out.
       bufferedUntil: position + Duration(milliseconds: player.buffered()),
       size: _size,
-      volume: _volume,
+      volume: _effectiveVolume,
       hasError: _failed,
       // mdk does not expose either counter; null is "cannot say", not zero.
     );
@@ -114,7 +119,7 @@ class MdkPlayback implements RepointablePlayback {
         // Before the first prepare, so the demuxer reads with the window we
         // asked for and the picture is not slaved to the audio clock.
         _applyTuning(player);
-        player.volume = _volume;
+        player.volume = _effectiveVolume;
         // `setMedia` is the whole hand-over: it replaces what the player is
         // playing and the `prepare` below loads it at a position, exactly as on a
         // fresh player. Stopping it first was measured to be the opposite of
@@ -343,8 +348,20 @@ class MdkPlayback implements RepointablePlayback {
 
   @override
   Future<void> setVolume(double volume) async {
-    _volume = volume;
-    _player?.volume = volume;
+    _volume = volume.clamp(0.0, 1.0);
+    _player?.volume = _effectiveVolume;
+  }
+
+  @override
+  Future<void> setUserVolume(double volume) async {
+    _userVolume = volume.clamp(0.0, 1.0).toDouble();
+    _player?.volume = _effectiveVolume;
+  }
+
+  @override
+  Future<void> setMuted(bool muted) async {
+    _muted = muted;
+    _player?.volume = _effectiveVolume;
   }
 
   @override

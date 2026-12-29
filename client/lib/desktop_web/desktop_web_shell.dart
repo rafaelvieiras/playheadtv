@@ -25,6 +25,7 @@ import '../services/timeshift.dart';
 import '../ui/desktop_web_layout.dart';
 import '../ui/desktop_web_theme.dart';
 import '../ui/ui_scale.dart';
+import '../user_volume.dart';
 import '../widgets/app_icons.dart';
 import 'desktop_web_components.dart';
 import 'desktop_web_transport.dart';
@@ -40,6 +41,9 @@ class DesktopWebShellLayer extends StatefulWidget {
   final String? programTitle;
   final void Function(int index) onTuneIndex;
   final ValueListenable<TimeshiftState> timeshift;
+  final ValueListenable<UserVolumeState> userVolume;
+  final VoidCallback onToggleMute;
+  final ValueChanged<double> onUserVolumeChanged;
   final VoidCallback onPreviousProgram;
   final VoidCallback onRewind;
   final VoidCallback onTogglePlayPause;
@@ -65,6 +69,9 @@ class DesktopWebShellLayer extends StatefulWidget {
     this.programTitle,
     required this.onTuneIndex,
     required this.timeshift,
+    required this.userVolume,
+    required this.onToggleMute,
+    required this.onUserVolumeChanged,
     required this.onPreviousProgram,
     required this.onRewind,
     required this.onTogglePlayPause,
@@ -230,6 +237,9 @@ class _DesktopWebShellLayerState extends State<DesktopWebShellLayer> {
         rect: geo.transportRect,
         child: DesktopWebTransportBar(
           timeshift: widget.timeshift,
+          userVolume: widget.userVolume,
+          onToggleMute: widget.onToggleMute,
+          onUserVolumeChanged: widget.onUserVolumeChanged,
           onPreviousProgram: widget.onPreviousProgram,
           onRewind: widget.onRewind,
           onTogglePlayPause: widget.onTogglePlayPause,

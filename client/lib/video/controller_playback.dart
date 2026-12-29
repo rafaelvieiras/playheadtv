@@ -9,9 +9,16 @@ import '../log/log.dart';
 import 'playhead_clock.dart';
 import 'video_engine.dart';
 
-abstract class ControllerPlayback implements VideoPlayback {
+abstract class ControllerPlayback implements VideoPlayback, UserVolumePlayback {
   @protected
   final VideoPlayerController controller;
+
+  double _appVolume = 1;
+  double _userVolume = 1;
+  bool _muted = false;
+
+  double get _effectiveVolume =>
+      _appVolume * (_muted ? 0.0 : _userVolume);
 
   /// What to report as the position while the engine's own answer is unusable.
   final PlayheadClock _clock = PlayheadClock();
@@ -82,7 +89,22 @@ abstract class ControllerPlayback implements VideoPlayback {
   }
 
   @override
-  Future<void> setVolume(double volume) => controller.setVolume(volume);
+  Future<void> setVolume(double volume) {
+    _appVolume = volume;
+    return controller.setVolume(_effectiveVolume);
+  }
+
+  @override
+  Future<void> setUserVolume(double volume) {
+    _userVolume = volume.clamp(0.0, 1.0).toDouble();
+    return controller.setVolume(_effectiveVolume);
+  }
+
+  @override
+  Future<void> setMuted(bool muted) {
+    _muted = muted;
+    return controller.setVolume(_effectiveVolume);
+  }
 
   @override
   Future<void> setLooping(bool looping) => controller.setLooping(looping);

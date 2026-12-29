@@ -10,7 +10,14 @@ web.HTMLVideoElement _element(VideoPlayback playback) =>
     (playback as WebVideoPlayback).debugElement;
 
 VideoEngine? createBrowserVideoEngine() => const WebVideoEngine();
-void debugMutePlayback(VideoPlayback playback) => _element(playback).muted = true;
+void debugMutePlayback(VideoPlayback playback) {
+  // Go through the app's own mute state so an open/park cycle keeps it, like a
+  // viewer who muted the output.
+  (playback as UserVolumePlayback).setMuted(true);
+}
+
+double debugElementVolume(VideoPlayback playback) => _element(playback).volume;
+bool debugElementMuted(VideoPlayback playback) => _element(playback).muted;
 void debugAttachPlayback(VideoPlayback playback) {
   final element = _element(playback);
   if (element.parentNode == null) web.document.body?.append(element);
