@@ -164,7 +164,10 @@ class JellyfinPlaybackResolver implements MediaSourcePlaybackResolver {
         if (raw is! Map) continue;
         final transcode = raw['TranscodingUrl'];
         if (transcode is String && transcode.isNotEmpty) {
-          final resolved = Uri.parse('$baseUrl/').resolve(transcode);
+          final resolved = _withStartTimeTicks(
+            Uri.parse('$baseUrl/').resolve(transcode),
+            ticks,
+          );
           Log.debug(
             'media',
             'jellyfin resolved a transcoded stream for item '
@@ -176,4 +179,25 @@ class JellyfinPlaybackResolver implements MediaSourcePlaybackResolver {
     }
     throw StateError('jellyfin returned no transcoding url for this item');
   }
+
+/// Makes sure the final stream request carries the requested start position.
+///
+/// PlaybackInfo accepts `StartTimeTicks` but Jellyfin-compatible servers can
+/// answer with a TranscodingUrl that omits it, and the progressive/HLS endpoint
+/// then transcodes from the first frame. The query string is edited without
+/// re-encoding the rest, so commas in `TranscodeReasons` keep their shape.
+Uri _withStartTimeTicks(Uri uri, int ticks) {
+  if (ticks <= 0) return uri;
+  final parts = uri.query.isEmpty ? <String>[] : uri.query.split('&');
+  var replaced = false;
+  for (var i = 0; i < parts.length; i++) {
+    final key = parts[i].split('=').first;
+    if (key.toLowerCase() == 'starttimeticks') {
+      parts[i] = 'StartTimeTicks=$ticks';
+      replaced = true;
+    }
+  }
+  if (!replaced) parts.add('StartTimeTicks=$ticks');
+  return uri.replace(query: parts.join('&'));
+}
 }
