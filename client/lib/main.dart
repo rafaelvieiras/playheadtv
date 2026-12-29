@@ -52,11 +52,15 @@ import 'widgets/unplayable_notice.dart';
 import 'widgets/update_overlay.dart';
 import 'mosaic_layout.dart' show defaultMosaicSafeMargin;
 import 'ui/form_factor.dart';
+import 'ui/desktop_web_layout.dart';
+import 'ui/desktop_web_theme.dart';
 import 'ui/phone_layout.dart';
 import 'ui/phone_theme.dart';
 import 'ui/ui_scale.dart';
 import 'phone/phone_player_osd.dart';
 import 'phone/phone_shell.dart';
+import 'desktop_web/desktop_web_player_osd.dart';
+import 'desktop_web/desktop_web_shell.dart';
 import 'playhead_api.dart';
 import 'services/perf_trace.dart';
 import 'services/screen_awake.dart';
@@ -1091,8 +1095,13 @@ class PlayheadSpikeApp extends StatelessWidget {
                 ),
               ),
             );
-            if (!isPhoneUi(context)) return body;
-            return Theme(data: buildPhoneTheme(), child: body);
+            if (isPhoneUi(context)) {
+              return Theme(data: buildPhoneTheme(), child: body);
+            }
+            if (context.isDesktopWeb) {
+              return Theme(data: buildDesktopWebTheme(), child: body);
+            }
+            return body;
           },
         ),
       ),
@@ -1130,7 +1139,9 @@ class _InitialRouteResolverState extends State<_InitialRouteResolver> {
     final pending = AppLinks.pendingLink.value;
     final phoneUi =
         ClientFormFactorState.notifier.value == ClientFormFactor.phone;
-    if (phoneUi || pending != null) {
+    final desktopWeb =
+        ClientFormFactorState.notifier.value == ClientFormFactor.desktopWeb;
+    if (phoneUi || desktopWeb || pending != null) {
       return ChannelPlayerPage(
         initialChannelId: pending?.channelId ?? lastWatched,
       );
@@ -1205,6 +1216,7 @@ class _InitialRouteResolverState extends State<_InitialRouteResolver> {
       // signal, following the same shortest-side rule as Android/iOS.
       isMobilePlatform:
           Platforms.current.isAndroid || Platforms.current.isIOS || Platforms.current.isWeb,
+      isWeb: Platforms.current.isWeb,
     );
     ClientFormFactorState.notifier.value = formFactor;
     Log.info(
@@ -1737,6 +1749,11 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
   // notifier so switching tabs never rebuilds the player page or its video
   // surface (the GL-texture rule in AGENTS.md).
   final ValueNotifier<int> _phoneTab = ValueNotifier<int>(0);
+  // Desktop-web section: 0 Watch, 1 Guide, 2 Channels, 3 Settings. Kept in
+  // lockstep with `_epgOpenNotifier` so the EPG overlay remains the single
+  // guide-open signal.
+  final ValueNotifier<DesktopWebSection> _desktopSection =
+      ValueNotifier<DesktopWebSection>(DesktopWebSection.watch);
   bool _exitDialogOpen = false;
   // Tier 3 (channel admin) rules for the currently loaded channel, resolved
   // by _loadAndPlayChannel (already async / already doing network I/O)
@@ -2368,7 +2385,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     // shell has no full-width channel banner, so its quiet OSD is shown for
     // this announcement (and then auto-hides as usual).
     _announceNotifier.value++;
-    if (mounted && isPhoneUi(context)) _showOsd();
+    if (mounted && (isPhoneUi(context) || _isDesktopWeb)) _showOsd();
     final at = channelSwitchLoadAt(_switchDelay);
     Log.info(
       'player',
@@ -5207,7 +5224,10 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     if (offLive) {
       _osdHideTimer?.cancel();
       _osdHideTimer = null;
+      final desktopAway =
+          _isDesktopWeb && _desktopSection.value != DesktopWebSection.watch;
       if (!isPhoneUi(context) &&
+          !desktopAway &&
           !_epgOpenNotifier.value &&
           !_trackPickerOpenNotifier.value) {
         _osdVisibleNotifier.value = true;
@@ -5686,7 +5706,38 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     _focusNode.requestFocus();
   }
 
+  bool get _isDesktopWeb =>
+      ClientFormFactorState.notifier.value == ClientFormFactor.desktopWeb;
+
+  /// Switches the desktop-web section and keeps the guide-open notifier in
+  /// lockstep with it. Only the notifiers change: the video surface stays
+  /// mounted and hidden (opacity 0) while another section is active.
+  void _setDesktopSection(DesktopWebSection section) {
+    if (_desktopSection.value == section) {
+      final open = section == DesktopWebSection.guide;
+      if (_epgOpenNotifier.value != open) _epgOpenNotifier.value = open;
+      return;
+    }
+    _desktopSection.value = section;
+    final open = section == DesktopWebSection.guide;
+    if (_epgOpenNotifier.value != open) _epgOpenNotifier.value = open;
+    if (section != DesktopWebSection.watch) {
+      _osdHideTimer?.cancel();
+      _hideBanner();
+      _osdVisibleNotifier.value = false;
+      _osdFocusNotifier.value = false;
+      _osdArmed = false;
+    } else {
+      _suppressNextEpgSelectUp = true;
+      _focusNode.requestFocus();
+    }
+  }
+
   void _openEpgFromTouch() {
+    if (_isDesktopWeb) {
+      _setDesktopSection(DesktopWebSection.guide);
+      return;
+    }
     // Select is no longer being held: a timer still waiting to open the guide
     // would open it again right after the viewer closed one.
     _selectHoldTimer?.cancel();
@@ -5698,6 +5749,10 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
   }
 
   void _openEpgFromOsd() {
+    if (_isDesktopWeb) {
+      _setDesktopSection(DesktopWebSection.guide);
+      return;
+    }
     // Select is no longer being held: a timer still waiting to open the guide
     // would open it again right after the viewer closed one.
     _selectHoldTimer?.cancel();
@@ -5767,6 +5822,25 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     );
   }
 
+  /// A channel picked from the desktop-web rail, strip or channels list:
+  /// return to Watch and tune it with the same guide-pick policy as the
+  /// phone and the OSD's recent-channel cards.
+  void _tuneFromDesktopList(int index) {
+    if (index < 0 || index >= _channels.length) return;
+    if (_desktopSection.value != DesktopWebSection.watch) {
+      _setDesktopSection(DesktopWebSection.watch);
+    }
+    _osdHideTimer?.cancel();
+    _hideBanner();
+    _osdVisibleNotifier.value = false;
+    _osdFocusNotifier.value = false;
+    _osdArmed = false;
+    if (index == (_pendingSwitchIndex ?? _channelIndex)) return;
+    unawaited(
+      _switchToChannelIndex(index, immediate: _guidePickSkipsDelay),
+    );
+  }
+
   void _onPendingAppLink() {
     final link = AppLinks.pendingLink.value;
     if (link == null || !mounted || _channels.isEmpty) return;
@@ -5782,6 +5856,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
       Navigator.of(context).popUntil((route) => route.isFirst);
     }
     _setPhoneTab(0);
+    if (_isDesktopWeb) _setDesktopSection(DesktopWebSection.watch);
     if (index == (_pendingSwitchIndex ?? _channelIndex)) return;
     await _switchToChannelIndex(index, immediate: true);
   }
@@ -5928,6 +6003,9 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     _osdVisibleNotifier.value = false;
     _trackPickerOpenNotifier.value = false;
     _epgOpenNotifier.value = false;
+    if (_isDesktopWeb && _desktopSection.value != DesktopWebSection.watch) {
+      _desktopSection.value = DesktopWebSection.watch;
+    }
     _hideBanner();
   }
 
@@ -5958,11 +6036,21 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
   Future<bool> didPopRoute() async {
     if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? false)) return false;
     if (_epgOpenNotifier.value) {
-      _epgOpenNotifier.value = false;
+      if (_isDesktopWeb) {
+        _setDesktopSection(DesktopWebSection.watch);
+      } else {
+        _epgOpenNotifier.value = false;
+      }
       return true;
     }
     if (_trackPickerOpenNotifier.value) {
       _closeTrackPicker();
+      return true;
+    }
+    if (ClientFormFactorState.notifier.value == ClientFormFactor.desktopWeb) {
+      if (_desktopSection.value != DesktopWebSection.watch) {
+        _setDesktopSection(DesktopWebSection.watch);
+      }
       return true;
     }
     if (_osdVisibleNotifier.value) {
@@ -6102,6 +6190,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     _debugLogVisibleNotifier.dispose();
     _trackPickerOpenNotifier.dispose();
     _phoneTab.dispose();
+    _desktopSection.dispose();
     _watermarkNotifier.dispose();
     _timeshift.dispose();
     _gapRetryTimer?.cancel();
@@ -6182,8 +6271,16 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     final hasSubject = hasContent || osd != null;
     final showErrorBanner = hasContent && _status.startsWith('ERROR');
     final phoneUi = isPhoneUi(context);
+    final desktopWeb = context.isDesktopWeb;
     final phoneGeo = phoneUi
         ? PhoneGeometry.of(
+            screen: MediaQuery.sizeOf(context),
+            safe: MediaQuery.paddingOf(context),
+            uiScale: UiScale.of(context),
+          )
+        : null;
+    final desktopGeo = desktopWeb
+        ? DesktopWebGeometry.of(
             screen: MediaQuery.sizeOf(context),
             safe: MediaQuery.paddingOf(context),
             uiScale: UiScale.of(context),
@@ -6225,7 +6322,13 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
           if (action == InputAction.back) {
             _selectHoldTimer?.cancel();
             _selectHoldTimer = null;
-            if (event is KeyDownEvent) _epgOpenNotifier.value = false;
+            if (event is KeyDownEvent) {
+              if (desktopWeb) {
+                _setDesktopSection(DesktopWebSection.watch);
+              } else {
+                _epgOpenNotifier.value = false;
+              }
+            }
             return;
           }
           if (action == InputAction.select) {
@@ -6286,6 +6389,29 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
 
         if (phoneUi && action == InputAction.back && _phoneTab.value != 0) {
           if (event is KeyDownEvent) _setPhoneTab(0);
+          return;
+        }
+
+        if (desktopWeb && action == InputAction.back) {
+          if (event is KeyDownEvent) {
+            if (_osdVisibleNotifier.value) {
+              _osdHideTimer?.cancel();
+              _osdVisibleNotifier.value = false;
+            } else if (_desktopSection.value != DesktopWebSection.watch) {
+              _setDesktopSection(DesktopWebSection.watch);
+            }
+          }
+          return;
+        }
+
+        // Desktop web is a mouse/keyboard app first: global playback keys only
+        // act while the page/video node owns focus. A focused button, nav row
+        // or list keeps Enter/Space/arrows for itself (and Tab traverses).
+        if (desktopWeb && !_focusNode.hasPrimaryFocus) return;
+        if (desktopWeb && action == InputAction.select) {
+          if (event is KeyDownEvent) {
+            _setDesktopSection(DesktopWebSection.guide);
+          }
           return;
         }
 
@@ -6453,7 +6579,11 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
         }
       },
       child: Scaffold(
-        backgroundColor: phoneUi ? PhoneColors.bg : playerBackgroundColor,
+        backgroundColor: phoneUi
+            ? PhoneColors.bg
+            : desktopWeb
+            ? AdminColors.bg
+            : playerBackgroundColor,
         body: Stack(
           children: [
             if (phoneUi)
@@ -6492,6 +6622,45 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
                   onPreviousProgram: () => unawaited(_stepProgram(next: false)),
                   onNextProgram: () => unawaited(_stepProgram(next: true)),
                   onGoLive: () => unawaited(_goLive()),
+                ),
+              ),
+            if (desktopWeb)
+              Positioned.fill(
+                child: DesktopWebShellLayer(
+                  geometry: desktopGeo!,
+                  section: _desktopSection,
+                  onSelectSection: _setDesktopSection,
+                  channels: _channels,
+                  cache: _runtimeReady ? _cache : null,
+                  currentChannelId:
+                      (_channelIndex >= 0 && _channelIndex < _channels.length)
+                      ? _channels[_channelIndex].id
+                      : null,
+                  displayChannel: _phoneDisplayChannel,
+                  programTitle:
+                      osd?.program.displayTitle ??
+                      (hasContent ? channel[_currentIndex].programLabel : null),
+                  onTuneIndex: _tuneFromDesktopList,
+                  timeshift: _timeshift,
+                  onPreviousProgram: () => unawaited(_stepProgram(next: false)),
+                  onRewind: () => unawaited(_seekBy(-timeshiftSeekStep)),
+                  onTogglePlayPause: () => unawaited(_togglePlayPause()),
+                  onFastForward: () => unawaited(_seekBy(timeshiftSeekStep)),
+                  onNextProgram: () => unawaited(_stepProgram(next: true)),
+                  onGoLive: () => unawaited(_goLive()),
+                  onOpenSubtitles: () => _openTrackPicker(
+                    TrackSelectorPanel.subtitle,
+                    singlePanel: true,
+                  ),
+                  onOpenAudio: () => _openTrackPicker(
+                    TrackSelectorPanel.audio,
+                    singlePanel: true,
+                  ),
+                  onToggleDimmer: _toggleDimmer,
+                  onOpenDimmerLevel: () => unawaited(_openDimmerLevel()),
+                  onOpenInApp: Platforms.current.isWeb
+                      ? () => unawaited(_openChannelInApp())
+                      : null,
                 ),
               ),
             // Video: ALWAYS the first child of the Stack, never removed/reordered
@@ -6574,6 +6743,129 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
                       },
                     );
                   }
+                  if (desktopWeb) {
+                    final geo = desktopGeo!;
+                    return ValueListenableBuilder<DesktopWebSection>(
+                      valueListenable: _desktopSection,
+                      builder: (context, section, _) {
+                        final placement = desktopWebVideoPlacement(
+                          geometry: geo,
+                          section: section,
+                          guideOpen: epgOpen,
+                          previewRect: previewRect,
+                          thumbnailEnabled: EpgThumbnailSetting.enabled.value,
+                        );
+                        final visible = placement.opacity > 0;
+                        final title =
+                            osd?.program.displayTitle ??
+                            (hasContent
+                                ? channel[_currentIndex].programLabel
+                                : null);
+                        return AnimatedPositioned(
+                          duration: const Duration(milliseconds: 280),
+                          curve: Curves.easeInOut,
+                          left: placement.rect.left,
+                          top: placement.rect.top,
+                          width: placement.rect.width,
+                          height: placement.rect.height,
+                          child: IgnorePointer(
+                            ignoring: !visible,
+                            child: Opacity(
+                              opacity: placement.opacity,
+                              child: Container(
+                                decoration: BoxDecoration(
+                                  color: Colors.black,
+                                  borderRadius: BorderRadius.circular(
+                                    16 * geo.scale,
+                                  ),
+                                  border: Border.all(color: AdminColors.line),
+                                ),
+                                clipBehavior: Clip.antiAlias,
+                                child: Stack(
+                                  fit: StackFit.expand,
+                                  children: [
+                                    Positioned.fill(child: child!),
+                                    if (visible)
+                                      WatermarkOverlay(
+                                        source: _watermarkNotifier,
+                                      ),
+                                    if (visible)
+                                      PlayerUnplayableNotice(
+                                        source: _unplayableNotice,
+                                        desktopWeb: true,
+                                      ),
+                                    if (visible)
+                                      Positioned.fill(
+                                        child: MouseRegion(
+                                          onHover: (_) {
+                                            if (!_osdVisibleNotifier.value) {
+                                              _showOsd();
+                                            }
+                                          },
+                                          child: Stack(
+                                            fit: StackFit.expand,
+                                            children: [
+                                              Positioned.fill(
+                                                child: PlayerGestureLayer(
+                                                  key: const Key(
+                                                    'desktop-player-gestures',
+                                                  ),
+                                                  enabled:
+                                                      !_trackPickerOpenNotifier
+                                                          .value,
+                                                  onTapPicture: () {
+                                                    _focusNode.requestFocus();
+                                                    _toggleOsdFromTouch();
+                                                  },
+                                                  onHorizontalFling: (direction) =>
+                                                      unawaited(
+                                                        _switchChannel(direction),
+                                                      ),
+                                                  onSwipeUp: _openEpgFromTouch,
+                                                ),
+                                              ),
+                                              Positioned.fill(
+                                                child: DesktopWebVideoOsd(
+                                                  channel:
+                                                      _phoneDisplayChannel,
+                                                  programTitle: title,
+                                                  controller: _aIsActive
+                                                      ? _controllerA
+                                                      : _controllerB,
+                                                  visible: _osdVisibleNotifier,
+                                                  timeshift: _timeshift,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    if (visible &&
+                                        !hasContent &&
+                                        !_status.startsWith('ERROR') &&
+                                        !_status.startsWith('HOLD'))
+                                      const Positioned.fill(
+                                        child: Center(
+                                          child: SizedBox(
+                                            width: 56,
+                                            height: 56,
+                                            child: CircularProgressIndicator(
+                                              key: Key('loading-indicator'),
+                                              color: Colors.white,
+                                              strokeWidth: 4,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    );
+                  }
                   // The guide owns the geometry: it measures the slot it reserved
                   // in its details panel, and the video shrinks into exactly that
                   // rectangle. Full screen whenever there is nothing to shrink
@@ -6618,17 +6910,18 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
             // be, never a frozen frame and never a spinner. Above the video and
             // below the OSD, so the guide, the channel banner and the remote all
             // keep working while the channel waits for the next program.
-            PlayerUnplayableNotice(source: _unplayableNotice),
+            if (!desktopWeb)
+              PlayerUnplayableNotice(source: _unplayableNotice),
             // The channel watermark: above the video, below the OSD, the EPG and
             // the dimmer (children after this one); pointer-transparent and
             // never focusable.
-            WatermarkOverlay(source: _watermarkNotifier),
+            if (!desktopWeb) WatermarkOverlay(source: _watermarkNotifier),
             // The touch surface: above the video, below the OSD, the spinner,
             // the error banner and the guide, so every one of those keeps the
             // taps it already had. An extra pointer path for a television with
             // a mouse; the only way in on a phone. On phone-web the same
             // gesture layer lives inside the compact video card instead.
-            if (!phoneUi)
+            if (!phoneUi && !desktopWeb)
               Positioned.fill(
               child: ValueListenableBuilder<bool>(
                 valueListenable: _epgOpenNotifier,
@@ -6645,7 +6938,8 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
             if (logPeekEnabled) _LogPeek(visible: _debugLogVisibleNotifier),
             // Loading a channel (boot or switch): a spinner in the middle of the
             // screen until playback starts. Errors keep the plain status card.
-            if (!hasContent &&
+            if (!desktopWeb &&
+                !hasContent &&
                 !_status.startsWith('ERROR') &&
                 !_status.startsWith('HOLD'))
               if (phoneUi)
@@ -6702,7 +6996,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
                   ),
                 ),
               ),
-            if (!phoneUi && hasSubject)
+            if (!phoneUi && !desktopWeb && hasSubject)
               // Full-screen so the clock (top-right) and the bar (bottom) share
               // one fade. ValueListenableBuilder (not an AnimatedOpacity
               // reading a State bool directly): showing/hiding the OSD must
@@ -6824,7 +7118,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
             // focusable; shown/hidden through its own notifier, never setState.
             // The phone-web shell announces the pending channel in its quiet
             // OSD, so the full-width banner would cover the compact picture.
-            if (!phoneUi)
+            if (!phoneUi && !desktopWeb)
               Positioned.fill(
                 child: ValueListenableBuilder<ChannelBannerData?>(
                 valueListenable: _bannerNotifier,
@@ -6839,9 +7133,13 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
             ),
             if (showErrorBanner)
               Positioned(
-                left: 16,
-                right: 16,
-                top: 16,
+                left: desktopWeb ? desktopGeo!.videoRect.left + 16 : 16,
+                right: desktopWeb
+                    ? MediaQuery.sizeOf(context).width -
+                          desktopGeo!.videoRect.right +
+                          16
+                    : 16,
+                top: desktopWeb ? desktopGeo!.videoRect.top + 16 : 16,
                 child: Container(
                   key: const Key('error-banner'),
                   padding: const EdgeInsets.symmetric(
@@ -6860,7 +7158,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
               ),
             if (_channelInputBuffer != null && _channelInputBuffer!.isNotEmpty)
               Positioned(
-                top: 16,
+                top: desktopWeb ? desktopGeo!.bodyRect.top + 16 : 16,
                 right: 16,
                 child: Container(
                   key: const Key('channel-input-overlay'),
@@ -6925,27 +7223,41 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
                 if (!open) {
                   return const Positioned.fill(child: SizedBox.shrink());
                 }
-                return Positioned.fill(
-                  child: EpgOverlay(
-                    key: _epgOverlayKey,
-                    channels: _channels,
-                    cache: _cache,
-                    currentChannelId: _channels[_channelIndex].id,
-                    previewRect: EpgThumbnailSetting.enabled.value
-                        ? _epgPreviewRect
-                        : null,
-                    onSelectLiveChannel: (channelId) {
+                final overlay = EpgOverlay(
+                  key: _epgOverlayKey,
+                  channels: _channels,
+                  cache: _cache,
+                  currentChannelId: _channels[_channelIndex].id,
+                  previewRect: EpgThumbnailSetting.enabled.value
+                      ? _epgPreviewRect
+                      : null,
+                  onSelectLiveChannel: (channelId) {
+                    if (desktopWeb) {
+                      _setDesktopSection(DesktopWebSection.watch);
+                    } else {
                       _epgOpenNotifier.value = false;
-                      final targetIndex = _channels.indexWhere(
-                        (c) => c.id == channelId,
-                      );
-                      if (targetIndex >= 0 && targetIndex != _channelIndex) {
-                        unawaited(_switchToChannelIndex(targetIndex));
-                      }
-                    },
-                    onClose: () => _epgOpenNotifier.value = false,
-                  ),
+                    }
+                    final targetIndex = _channels.indexWhere(
+                      (c) => c.id == channelId,
+                    );
+                    if (targetIndex >= 0 && targetIndex != _channelIndex) {
+                      unawaited(_switchToChannelIndex(targetIndex));
+                    }
+                  },
+                  onClose: () {
+                    if (desktopWeb) {
+                      _setDesktopSection(DesktopWebSection.watch);
+                    } else {
+                      _epgOpenNotifier.value = false;
+                    }
+                  },
                 );
+                return desktopWeb
+                    ? Positioned.fromRect(
+                        rect: desktopGeo!.guideRect,
+                        child: overlay,
+                      )
+                    : Positioned.fill(child: overlay);
               },
             ),
             // Tier 1 track picker (InputAction.trackSelector). Last child of
@@ -7044,7 +7356,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
             // The always-on clock sits above the dimmer (a dimmed picture is
             // exactly when you want the time) and steps aside while the OSD is
             // open, since the OSD draws it in the same corner.
-            if (!phoneUi)
+            if (!phoneUi && !desktopWeb)
               ClockOverlay(
                 osdVisible: _osdVisibleNotifier,
                 guideOpen: _epgOpenNotifier,

@@ -21,14 +21,33 @@ void main() {
       );
     });
 
-    test('a browser viewport follows the same shortest-side phone rule', () {
+    test('a browser viewport is phone below 500 and desktop web above it', () {
       expect(
-        resolveFormFactor(size: const Size(390, 844), isTelevision: false, isMobilePlatform: true),
+        resolveFormFactor(
+          size: const Size(390, 844),
+          isTelevision: false,
+          isMobilePlatform: true,
+          isWeb: true,
+        ),
         ClientFormFactor.phone,
       );
       expect(
-        resolveFormFactor(size: const Size(1280, 720), isTelevision: false, isMobilePlatform: true),
-        ClientFormFactor.tv,
+        resolveFormFactor(
+          size: const Size(1280, 720),
+          isTelevision: false,
+          isMobilePlatform: true,
+          isWeb: true,
+        ),
+        ClientFormFactor.desktopWeb,
+      );
+      expect(
+        resolveFormFactor(
+          size: const Size(800, 1280),
+          isTelevision: false,
+          isMobilePlatform: true,
+          isWeb: true,
+        ),
+        ClientFormFactor.desktopWeb,
       );
     });
 
@@ -47,6 +66,24 @@ void main() {
       expect(
         resolveFormFactor(size: const Size(500, 900), isTelevision: false, isMobilePlatform: true),
         ClientFormFactor.tv,
+      );
+      expect(
+        resolveFormFactor(
+          size: const Size(499, 900),
+          isTelevision: false,
+          isMobilePlatform: true,
+          isWeb: true,
+        ),
+        ClientFormFactor.phone,
+      );
+      expect(
+        resolveFormFactor(
+          size: const Size(500, 900),
+          isTelevision: false,
+          isMobilePlatform: true,
+          isWeb: true,
+        ),
+        ClientFormFactor.desktopWeb,
       );
     });
 
@@ -84,6 +121,30 @@ void main() {
         resolveFormFactor(size: const Size(double.infinity, double.infinity), isTelevision: false, isMobilePlatform: true),
         ClientFormFactor.tv,
       );
+      expect(
+        resolveFormFactor(
+          size: Size.zero,
+          isTelevision: false,
+          isMobilePlatform: true,
+          isWeb: true,
+        ),
+        ClientFormFactor.tv,
+      );
+    });
+
+    test('a browser window never becomes television just because it is wide', () {
+      for (final size in const [Size(1280, 720), Size(1440, 900), Size(2560, 1080), Size(900, 500)]) {
+        expect(
+          resolveFormFactor(
+            size: size,
+            isTelevision: false,
+            isMobilePlatform: true,
+            isWeb: true,
+          ),
+          ClientFormFactor.desktopWeb,
+          reason: '$size',
+        );
+      }
     });
   });
 
@@ -135,5 +196,11 @@ class _Probe extends StatelessWidget {
   const _Probe();
 
   @override
-  Widget build(BuildContext context) => Text(context.isPhone ? 'phone' : 'tv');
+  Widget build(BuildContext context) => Text(
+    switch (context.formFactor) {
+      ClientFormFactor.phone => 'phone',
+      ClientFormFactor.desktopWeb => 'desktopWeb',
+      ClientFormFactor.tv => 'tv',
+    },
+  );
 }

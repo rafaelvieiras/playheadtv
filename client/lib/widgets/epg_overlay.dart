@@ -54,6 +54,7 @@ import '../services/animation_settings.dart';
 import '../services/perf_trace.dart';
 import '../ui/form_factor.dart';
 import '../ui/guide_metrics.dart';
+import '../ui/guide_palette.dart';
 import '../ui/ui_scale.dart';
 import 'guide_row_painter.dart';
 import 'art_image.dart';
@@ -123,6 +124,11 @@ class EpgOverlayState extends State<EpgOverlay>
   // the row height. Resolved once — the form factor is decided at boot and never
   // re-derived (docs/ARCHITECTURE.md "Client form factors").
   late final GuideMetrics _m = GuideMetrics.of(
+    ClientFormFactorState.notifier.value,
+  );
+
+  // The palette of the same layout family. Resolved once, next to the metrics.
+  late final GuidePalette _p = GuidePalette.of(
     ClientFormFactorState.notifier.value,
   );
 
@@ -853,7 +859,7 @@ class EpgOverlayState extends State<EpgOverlay>
         child: IgnorePointer(
           child: ColoredBox(
             key: dimKey,
-            color: Colors.black.withValues(alpha: alpha),
+            color: _p.ink.withValues(alpha: alpha),
           ),
         ),
       ),
@@ -964,7 +970,7 @@ class EpgOverlayState extends State<EpgOverlay>
         final row = Container(
           key: Key('epg-row-${channelObj.id}'),
           height: _u(_m.rowHeight),
-          color: focusedRow ? Colors.white.withValues(alpha: 0.08) : null,
+          color: focusedRow ? _p.rowFocusBackground : null,
           child: Row(
             children: [
               SizedBox(
@@ -1028,9 +1034,10 @@ class EpgOverlayState extends State<EpgOverlay>
               scale: _scale,
               showTitles: showTitles,
               titleStyle: DefaultTextStyle.of(context).style
-                  .copyWith(color: Colors.white, fontSize: 16 * _scale),
+                  .copyWith(color: _p.textPrimary, fontSize: 16 * _scale),
               textScaler: MediaQuery.textScalerOf(context),
               generation: _boundaryGeneration,
+              palette: _p,
               now: () => _now.toUtc(),
             ),
           ),
@@ -1081,6 +1088,7 @@ class EpgOverlayState extends State<EpgOverlay>
                         cell: hit.rect.shift(-box.topLeft),
                         windowStart: () => (_hCurrent - from) * ppm - box.left,
                         spanPx: span * ppm,
+                        palette: _p,
                         repaint: _hController,
                       ),
                     ),
@@ -1101,6 +1109,7 @@ class EpgOverlayState extends State<EpgOverlay>
                   cells: painted,
                   scale: _scale,
                   now: () => _now.toUtc(),
+                  palette: _p,
                   repaint: _nowNotifier,
                 ),
               ),
@@ -1149,10 +1158,10 @@ class EpgOverlayState extends State<EpgOverlay>
     required bool playing,
   }) {
     final tint = playing
-        ? Colors.white.withValues(alpha: 0.10)
+        ? _p.channelPlayingBackground
         : focused
-        ? Colors.white.withValues(alpha: 0.06)
-        : Colors.transparent;
+        ? _p.channelFocusedBackground
+        : _p.transparent;
     return Container(
       // Keyed only on the channel on air: a test (and a reader of the tree)
       // asks "which row is playing?", and an absent key is the answer "not this
@@ -1162,8 +1171,8 @@ class EpgOverlayState extends State<EpgOverlay>
         color: tint,
         border: Border(
           left: BorderSide(
-            color: playing ? _accent : Colors.transparent,
-            width: _u(4),
+            color: playing ? _p.activeChannelEdge : _p.transparent,
+            width: _u(_p.activeChannelEdgeWidth),
           ),
         ),
       ),
@@ -1173,22 +1182,20 @@ class EpgOverlayState extends State<EpgOverlay>
     );
   }
 
-  static const _accent = Color(0xFF4FC3F7);
-
   /// The channel's identity: `[logo] number/name`, or the number alone when the
   /// family's column has no room for a name (a phone). The number never moves
   /// and the logo never replaces it, so the guide stays navigable by number and
   /// a row keeps reading as the same channel with or without an upload.
   Widget _channelLabel(PlayheadChannel channel, {required bool highlighted}) {
     final numberStyle = TextStyle(
-      color: highlighted ? Colors.white : Colors.white38,
+      color: highlighted ? _p.textPrimary : _p.textMuted,
       fontSize: _u(_m.channelName ? 13 : 16),
       fontWeight: FontWeight.w700,
       letterSpacing: 0.5,
       fontFeatures: const [FontFeature.tabularFigures()],
     );
     final style = TextStyle(
-      color: highlighted ? Colors.white : Colors.white70,
+      color: highlighted ? _p.textPrimary : _p.textSecondary,
       fontSize: _u(15),
       fontWeight: FontWeight.bold,
     );
@@ -1309,13 +1316,13 @@ class EpgOverlayState extends State<EpgOverlay>
           child: Container(
             key: Key('epg-tick-${tickTime.millisecondsSinceEpoch}'),
             padding: EdgeInsets.only(left: _u(6)),
-            decoration: const BoxDecoration(
-              border: Border(left: BorderSide(color: Colors.white24)),
+            decoration: BoxDecoration(
+              border: Border(left: BorderSide(color: _p.divider)),
             ),
             alignment: Alignment.centerLeft,
             child: Text(
               _fmtHHmm(tickTime),
-              style: TextStyle(color: Colors.white70, fontSize: _u(16)),
+              style: TextStyle(color: _p.textSecondary, fontSize: _u(16)),
             ),
           ),
         ),
@@ -1324,8 +1331,10 @@ class EpgOverlayState extends State<EpgOverlay>
     return SizedBox(
       key: const Key('epg-time-header'),
       height: _u(_m.headerHeight),
-      child: Row(
-        children: [
+      child: ColoredBox(
+        color: _p.headerBackground,
+        child: Row(
+          children: [
           SizedBox(
             width: _u(_m.channelColumnWidth),
             child: Text(
@@ -1334,7 +1343,7 @@ class EpgOverlayState extends State<EpgOverlay>
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                color: Colors.white,
+                color: _p.textPrimary,
                 fontSize: _u(16),
                 fontWeight: FontWeight.bold,
               ),
@@ -1344,6 +1353,7 @@ class EpgOverlayState extends State<EpgOverlay>
             child: ClipRect(child: Stack(children: ticks)),
           ),
         ],
+        ),
       ),
     );
   }
@@ -1419,14 +1429,14 @@ class EpgOverlayState extends State<EpgOverlay>
         margin: EdgeInsets.only(right: _u(8)),
         padding: EdgeInsets.symmetric(horizontal: _u(8), vertical: _u(3)),
         decoration: BoxDecoration(
-          color: Colors.black.withValues(alpha: 0.35),
-          border: Border.all(color: Colors.white38),
-          borderRadius: BorderRadius.circular(_u(3)),
+          color: _p.detailsChipBackground,
+          border: Border.all(color: _p.detailsChipBorder),
+          borderRadius: BorderRadius.circular(_u(_p.detailsChipRadius)),
         ),
         child: Text(
           text,
           style: TextStyle(
-            color: Colors.white,
+            color: _p.detailsChipText,
             fontSize: _u(fontSize),
             fontWeight: FontWeight.w500,
           ),
@@ -1455,7 +1465,7 @@ class EpgOverlayState extends State<EpgOverlay>
         height: h,
         child: Stack(
           children: [
-            const Positioned.fill(child: ColoredBox(color: Colors.white24)),
+            Positioned.fill(child: ColoredBox(color: _p.progressTrack)),
             if (live)
               Positioned(
                 // The filled part exists only while the program is on air: the
@@ -1467,7 +1477,7 @@ class EpgOverlayState extends State<EpgOverlay>
                 top: 0,
                 bottom: 0,
                 width: w * progress.clamp(0.0, 1.0),
-                child: const ColoredBox(color: Colors.white),
+                child: ColoredBox(color: _p.progressFill),
               ),
           ],
         ),
@@ -1488,8 +1498,8 @@ class EpgOverlayState extends State<EpgOverlay>
           width: _u(width),
           height: _u(height),
           foregroundDecoration: BoxDecoration(
-            border: Border.all(color: Colors.white24),
-            borderRadius: BorderRadius.circular(_u(6)),
+            border: Border.all(color: _p.previewBorder),
+            borderRadius: BorderRadius.circular(_u(_p.previewRadius)),
           ),
         ),
       );
@@ -1591,7 +1601,7 @@ class EpgOverlayState extends State<EpgOverlay>
                 channel.name.toUpperCase(),
                 key: const Key('epg-details-channel-name'),
                 style: TextStyle(
-                  color: Colors.white70,
+                  color: _p.textSecondary,
                   fontSize: _u(metaSize),
                   letterSpacing: 1,
                 ),
@@ -1606,7 +1616,7 @@ class EpgOverlayState extends State<EpgOverlay>
                     channel.name.toUpperCase(),
                     key: const Key('epg-details-channel-name'),
                     style: TextStyle(
-                      color: Colors.white70,
+                      color: _p.textSecondary,
                       fontSize: _u(metaSize),
                       letterSpacing: 1,
                     ),
@@ -1616,7 +1626,7 @@ class EpgOverlayState extends State<EpgOverlay>
       ),
     );
 
-    final metaStyle = TextStyle(color: Colors.white70, fontSize: _u(metaSize));
+    final metaStyle = TextStyle(color: _p.textSecondary, fontSize: _u(metaSize));
     // The panel's own padding comes from the layout family, so the preview slot
     // (measured from here) and the video the page shrinks into it cannot drift
     // apart; the expanded panel just adds a margin around the same numbers.
@@ -1650,7 +1660,7 @@ class EpgOverlayState extends State<EpgOverlay>
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      color: Colors.white,
+                      color: _p.textPrimary,
                       fontSize: _u(titleSize),
                       fontWeight: FontWeight.bold,
                     ),
@@ -1707,7 +1717,7 @@ class EpgOverlayState extends State<EpgOverlay>
                       maxLines: synopsisLines,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        color: Colors.white70,
+                        color: _p.textSecondary,
                         fontSize: _u(synopsisSize),
                         height: 1.35,
                       ),
@@ -1752,8 +1762,8 @@ class EpgOverlayState extends State<EpgOverlay>
                   clipper: HoleClipper(hole),
                   child: Stack(
                     children: [
-                      const Positioned.fill(
-                        child: ColoredBox(color: Color(0x73000000)),
+                      Positioned.fill(
+                        child: ColoredBox(color: _p.detailsPanelFill),
                       ),
                       if (backdrop != null)
                         Positioned.fill(
@@ -1781,8 +1791,8 @@ class EpgOverlayState extends State<EpgOverlay>
                                 begin: Alignment.centerLeft,
                                 end: Alignment.centerRight,
                                 colors: [
-                                  Colors.black.withValues(alpha: 0.93),
-                                  Colors.black.withValues(alpha: 0.62),
+                                  _p.detailsGradientStart,
+                                  _p.detailsGradientEnd,
                                 ],
                               ),
                             ),
@@ -1792,6 +1802,19 @@ class EpgOverlayState extends State<EpgOverlay>
                   ),
                 ),
               ),
+              if (_p.detailsPanelBorderWidth > 0)
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        border: Border.all(
+                          color: _p.detailsPanelBorder,
+                          width: _p.detailsPanelBorderWidth,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               content,
             ],
           ),
@@ -1828,7 +1851,7 @@ class EpgOverlayState extends State<EpgOverlay>
                     return header;
                   },
                 ),
-                const Divider(color: Colors.white24, height: 1),
+                Divider(color: _p.divider, height: 1),
                 Expanded(
                   child: LayoutBuilder(
                     builder: (context, rowsConstraints) {
@@ -1865,13 +1888,13 @@ class EpgOverlayState extends State<EpgOverlay>
                                     clipBehavior: Clip.none,
                                     children: [
                                       Positioned(
-                                        left: nowX - _u(1),
+                                        left: nowX - _u(_p.nowLineWidth / 2),
                                         top: 0,
                                         bottom: 0,
-                                        width: _u(2),
+                                        width: _u(_p.nowLineWidth),
                                         child: Container(
                                           key: const Key('epg-now-marker'),
-                                          color: Colors.redAccent,
+                                          color: _p.nowLine,
                                         ),
                                       ),
                                     ],
@@ -1901,7 +1924,7 @@ class EpgOverlayState extends State<EpgOverlay>
       return Center(
         child: Text(
           _error!,
-          style: TextStyle(color: Colors.white, fontSize: _u(18)),
+          style: TextStyle(color: _p.textPrimary, fontSize: _u(18)),
         ),
       );
     }
@@ -1921,7 +1944,7 @@ class EpgOverlayState extends State<EpgOverlay>
             return panel;
           },
         ),
-        const Divider(color: Colors.white24, height: 1),
+        Divider(color: _p.divider, height: 1),
         Expanded(child: _buildGrid()),
       ],
     );
@@ -1980,7 +2003,7 @@ class EpgOverlayState extends State<EpgOverlay>
         key: const Key('epg-overlay'),
         children: [
           Positioned.fill(
-            child: Container(color: Colors.black, child: body),
+            child: Container(color: _p.background, child: body),
           ),
         ],
       );
@@ -1997,7 +2020,7 @@ class EpgOverlayState extends State<EpgOverlay>
             valueListenable: _hole,
             builder: (context, hole, _) => ClipPath(
               clipper: HoleClipper(hole),
-              child: const ColoredBox(color: Color(0xE6000000)),
+              child: ColoredBox(color: _p.scrim),
             ),
           ),
         ),

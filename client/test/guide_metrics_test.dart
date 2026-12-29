@@ -62,6 +62,22 @@ void main() {
       expect(GuideMetrics.of(ClientFormFactor.phone), same(GuideMetrics.phone));
     });
 
+    test('desktop web uses the browser metrics', () {
+      const m = GuideMetrics.desktopWeb;
+      expect(m.visibleSpan, const Duration(hours: 3));
+      expect(m.channelColumnWidth, 236);
+      expect(m.rowHeight, 76);
+      expect(m.headerHeight, 44);
+      expect(m.channelName, isTrue);
+      expect(m.detailsSynopsisLines, 2);
+      expect(m.detailsScale, 1.0);
+      expect(m.detailsPaddingH, 22);
+      expect(m.detailsPaddingV, 14);
+      expect(m.detailsPreviewHeight, 168);
+      expect(m.detailsPreviewGap, 18);
+      expect(GuideMetrics.of(ClientFormFactor.desktopWeb), same(m));
+    });
+
     test('a half hour is a real touch target on a phone in both orientations', () {
       // The number that motivated the slice: with television metrics a half hour
       // on a 360 dp screen is 24 dp wide.

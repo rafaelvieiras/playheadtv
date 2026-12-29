@@ -102,8 +102,10 @@ class _MosaicPageState extends State<MosaicPage> with WidgetsBindingObserver {
   /// docs/ARCHITECTURE.md "Client form factors".
   MosaicLayoutMode _layoutMode = _modeFor(ClientFormFactorState.notifier.value);
 
-  static MosaicLayoutMode _modeFor(ClientFormFactor factor) =>
-      factor == ClientFormFactor.phone ? MosaicLayoutMode.list : MosaicLayoutMode.ring;
+  static MosaicLayoutMode _modeFor(ClientFormFactor factor) => switch (factor) {
+    ClientFormFactor.phone => MosaicLayoutMode.list,
+    ClientFormFactor.tv || ClientFormFactor.desktopWeb => MosaicLayoutMode.ring,
+  };
 
   @override
   void initState() {

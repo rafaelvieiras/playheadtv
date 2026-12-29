@@ -131,6 +131,69 @@ void main() {
     });
   });
 
+  group('desktop web scale', () {
+    test('keeps CSS pixels at 1.0 automatically at every window size', () {
+      for (final size in const [
+        Size(800, 600),
+        Size(1280, 720),
+        Size(1440, 900),
+        Size(1920, 1080),
+        Size(3840, 2160),
+      ]) {
+        expect(
+          autoUiScale(size, formFactor: ClientFormFactor.desktopWeb),
+          1.0,
+          reason: '$size',
+        );
+      }
+      expect(autoUiScale(Size.zero, formFactor: ClientFormFactor.desktopWeb), 1.0);
+    });
+
+    test('a fixed choice multiplies 1.0 and clamps inside the desktop range', () {
+      expect(
+        resolveUiScale(
+          const Size(1440, 900),
+          override: 1.0,
+          formFactor: ClientFormFactor.desktopWeb,
+        ),
+        1.0,
+      );
+      expect(
+        resolveUiScale(
+          const Size(1440, 900),
+          override: 1.3,
+          formFactor: ClientFormFactor.desktopWeb,
+        ),
+        1.3,
+      );
+      expect(
+        resolveUiScale(
+          const Size(1440, 900),
+          override: 0.85,
+          formFactor: ClientFormFactor.desktopWeb,
+        ),
+        0.85,
+      );
+      expect(
+        resolveUiScale(
+          const Size(800, 600),
+          override: 2.5,
+          formFactor: ClientFormFactor.desktopWeb,
+        ),
+        desktopWebUiScaleMax,
+      );
+      expect(maxFitUiScale(const Size(800, 600), formFactor: ClientFormFactor.desktopWeb), desktopWebUiScaleMax);
+    });
+
+    test('does not change the TV or phone branches', () {
+      expect(autoUiScale(const Size(1280, 720)), closeTo(720 / 1080, 1e-9));
+      expect(
+        autoUiScale(const Size(360, 780), formFactor: ClientFormFactor.phone),
+        closeTo(360 / 420, 1e-9),
+      );
+    });
+  });
+
   group('settings choices', () {
     test('cycle Automatic, each step, then Automatic again', () {
       double? c;

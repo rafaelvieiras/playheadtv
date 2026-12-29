@@ -11,8 +11,9 @@
 // side, which is the only size input to the decision.
 import 'package:flutter/widgets.dart';
 
-/// The two layout families the client draws.
-enum ClientFormFactor { tv, phone }
+/// The layout families the client draws: the 10-foot television layout, the
+/// handheld phone layout, and the desktop browser layout (wide web viewport).
+enum ClientFormFactor { tv, phone, desktopWeb }
 
 /// The largest shortest side, in dp, that still counts as a phone.
 ///
@@ -30,21 +31,30 @@ const double phoneMaxShortestSide = 500;
 /// whether the platform says it is a television, and whether it is a mobile
 /// operating system at all.
 ///
-/// * a television (Android TV, or any desktop) is always [ClientFormFactor.tv];
-/// * a mobile device (or a browser page, whose viewport is the only signal)
-///   is a phone only while its shortest side is under [phoneMaxShortestSide] —
-///   a tablet is a big screen, and treating it as a 10-foot display is both
-///   harmless and what the layout already does well;
+/// * a television (Android TV, or any native desktop) is always
+///   [ClientFormFactor.tv];
+/// * a browser page ([isWeb]) is phone while its shortest side is under
+///   [phoneMaxShortestSide], and desktop web otherwise; the viewport is its
+///   only signal;
+/// * a native mobile device is a phone only while its shortest side is under
+///   [phoneMaxShortestSide] — a tablet is a big screen, and treating it as a
+///   10-foot display is both harmless and what the layout already does well;
 /// * an unusable size falls back to [ClientFormFactor.tv], i.e. to today.
 ClientFormFactor resolveFormFactor({
   required Size size,
   required bool isTelevision,
   required bool isMobilePlatform,
+  bool isWeb = false,
 }) {
   if (isTelevision) return ClientFormFactor.tv;
-  if (!isMobilePlatform) return ClientFormFactor.tv;
   final side = size.shortestSide;
   if (!side.isFinite || side <= 0) return ClientFormFactor.tv;
+  if (isWeb) {
+    return side < phoneMaxShortestSide
+        ? ClientFormFactor.phone
+        : ClientFormFactor.desktopWeb;
+  }
+  if (!isMobilePlatform) return ClientFormFactor.tv;
   return side < phoneMaxShortestSide ? ClientFormFactor.phone : ClientFormFactor.tv;
 }
 
@@ -73,6 +83,8 @@ class ClientFormFactorScope extends InheritedWidget {
 extension ClientFormFactorContext on BuildContext {
   ClientFormFactor get formFactor => ClientFormFactorScope.of(this);
   bool get isPhone => ClientFormFactorScope.of(this) == ClientFormFactor.phone;
+  bool get isDesktopWeb =>
+      ClientFormFactorScope.of(this) == ClientFormFactor.desktopWeb;
 }
 
 /// Provides [ClientFormFactorScope] to everything below it. Sits ABOVE
