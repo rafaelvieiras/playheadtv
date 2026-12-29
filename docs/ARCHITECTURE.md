@@ -3774,7 +3774,8 @@ player, the desktop OSD and the phone UI.
   position, so the viewer stays behind live with the standard off-live UI.
 - **Seek.** Rewind/fast-forward moves 10 seconds bounded by the current
   `ChannelEntry` start/end. Direct and local-transcode sources seek in place;
-  a Jellyfin server-transcoded stream starts at the requested `StartTimeTicks`,
+  a Jellyfin server-transcoded stream starts at the requested `StartTimeTicks`
+  (the resolver carries it on the final stream URL, see "Client video engine"),
   so a seek outside the stream reloads the channel timeline at the target
   instant. The OSD progress and program transitions follow the virtual clock.
 - **Program skip.** Previous/next program reads the cached guide around the
@@ -5410,8 +5411,11 @@ built. The route ladder (`decidePlaybackRoute`, `lib/video/playback_plan.dart`) 
    (`JellyfinPlaybackResolver`) builds a DeviceProfile from the direct-play
    lists and calls `POST /Items/{id}/PlaybackInfo` with
    `EnableDirectPlay=false`, `EnableDirectStream=false`, `EnableTranscoding=true`,
-   `StartTimeTicks`; it resolves the returned `TranscodingUrl`. A
-   server-transcoded stream already begins at the requested position, so it
+   `StartTimeTicks`; it resolves the returned `TranscodingUrl` and appends
+   `StartTimeTicks` to that final stream URL when the server response omits it
+   (replacing it when present), because the streaming endpoint is what actually
+   seeks the encoder and some Jellyfin-compatible answers drop the position.
+   A server-transcoded stream therefore begins at the requested position and
    travels as `startOffset` like a plugin remux. This is what the web phone
    uses for HEVC/MKV when the source allows it.
 4. Local FFmpeg WASM re-encode when no server route is allowed or the offer

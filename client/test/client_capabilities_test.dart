@@ -86,6 +86,10 @@ void main() {
     );
     expect(uri.toString(), startsWith('http://jellyfin.example/videos/item-1/stream.mp4?'));
     expect(uri.queryParameters['ApiKey'], 'test');
+    // Jellyfin-compatible servers answer PlaybackInfo without echoing the
+    // requested start position on TranscodingUrl; the stream URL itself has
+    // to carry it or playback opens at the start of the file.
+    expect(uri.queryParameters['StartTimeTicks'], '${42 * 10000000}');
 
     expect(requests.map((r) => r.url.path), ['/Users', '/Items/item-1/PlaybackInfo']);
     final play = requests.last;
@@ -107,6 +111,40 @@ void main() {
     expect(transcode['AudioCodec'], 'aac');
     expect(transcode['Container'], 'mp4');
     expect(transcode['Protocol'], 'http');
+  });
+
+  test('Jellyfin resolver does not duplicate StartTimeTicks when the server echoes it', () async {
+    final client = MockClient((request) async {
+      if (request.url.path == '/Users') {
+        return http.Response(jsonEncode([{'Id': 'user-1', 'Name': 'admin'}]), 200);
+      }
+      if (request.url.path == '/Items/item-1/PlaybackInfo') {
+        return http.Response(
+          jsonEncode({
+            'MediaSources': [
+              {
+                'TranscodingUrl':
+                    '/videos/item-1/stream.mp4?ApiKey=test&MediaSourceId=item-1&StartTimeTicks=${42 * 10000000}&TranscodeReasons=VideoCodecNotSupported,AudioCodecNotSupported',
+              },
+            ],
+          }),
+          200,
+        );
+      }
+      return http.Response('not found', 404);
+    });
+    final resolver = JellyfinPlaybackResolver(
+      baseUrl: 'http://jellyfin.example/',
+      apiKey: 'test',
+      client: client,
+    );
+    final uri = await resolver.transcodedStreamUri(
+      externalId: 'item-1',
+      startAt: const Duration(seconds: 42),
+      capabilities: caps,
+    );
+    expect(uri.queryParametersAll['StartTimeTicks'], ['${42 * 10000000}']);
+    expect(uri.toString(), contains('TranscodeReasons=VideoCodecNotSupported,AudioCodecNotSupported'));
   });
 
   test('direct URL stays the media-server stream and other sources have no resolver', () {

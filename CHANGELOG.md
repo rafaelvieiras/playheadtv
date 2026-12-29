@@ -11,6 +11,11 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+## [0.11.15] - 2026-12-29 (client)
+
+### Fixed
+- **Server-transcoded channels now start at the live position instead of the beginning of the item.** Jellyfin-compatible PlaybackInfo answers can omit the requested `StartTimeTicks` from the returned `TranscodingUrl`; the client now appends it to the final stream URL when absent (and replaces it when present). This fixes tune-in, timeline seeks, Go live and program skips on HEVC/unsupported items routed through server transcode (for example channel 301).
+
 ## [0.11.14] - 2026-12-28 (client)
 
 ### Fixed
