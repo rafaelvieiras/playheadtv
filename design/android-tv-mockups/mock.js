@@ -9,7 +9,7 @@ const CHANNELS = [
     next: { title: 'Night Chase', time: '11:43' },
   },
   {
-    num: 4, name: 'Broadcast', short: '04', c1: '#1d3a44', c2: '#08161a',
+    num: 4, name: 'Broadcast', short: 'BC', c1: '#1d3a44', c2: '#08161a',
     now: { title: 'Morning Briefing', start: '10:00', end: '10:55', progress: 49, year: 2026, genre: 'News', runtime: '55 min',
       synopsis: 'Headlines, weather and the stories shaping the day, live from the studio.' },
     next: { title: 'The Exchange', time: '10:55' },
@@ -27,7 +27,7 @@ const CHANNELS = [
     next: { title: 'Moon Friends', time: '10:35' },
   },
   {
-    num: 209, name: 'Comedy', short: '209', c1: '#22334a', c2: '#090f18',
+    num: 209, name: 'Comedy', short: 'COM', c1: '#22334a', c2: '#090f18',
     now: { title: 'The Late Bunch', start: '09:55', end: '10:40', progress: 80, year: 2024, genre: 'Sitcom', runtime: '45 min',
       synopsis: 'A group of old friends keeps finding new ways to argue about the little things.' },
     next: { title: 'Corner Store', time: '10:40' },
@@ -39,7 +39,7 @@ const CHANNELS = [
     next: { title: 'Signal Lost', time: '11:05' },
   },
   {
-    num: 351, name: 'Western', short: '351', c1: '#2d3a49', c2: '#0a1017',
+    num: 351, name: 'Western', short: 'WES', c1: '#2d3a49', c2: '#0a1017',
     now: { title: 'Dust & Iron', start: '09:55', end: '10:58', progress: 51, year: 2024, genre: 'Western', runtime: '63 min',
       synopsis: 'A quiet drifter rides into a town where the railway has gone missing.' },
     next: { title: 'The Long Ride', time: '10:58' },
@@ -51,38 +51,55 @@ const CHANNELS = [
     next: { title: 'After Hours', time: '10:45' },
   },
   {
-    num: 12, name: 'Newsroom', short: '12', c1: '#18404a', c2: '#06141a',
+    num: 12, name: 'Newsroom', short: 'NEWS', c1: '#18404a', c2: '#06141a',
     now: { title: 'The Briefing', start: '10:00', end: '10:30', progress: 90, year: 2026, genre: 'News', runtime: '30 min',
       synopsis: 'A fast round of the stories moving markets and the world right now.' },
     next: { title: 'World Desk', time: '10:30' },
   },
   {
-    num: 18, name: 'Cinema', short: '18', c1: '#26394f', c2: '#080e17',
+    num: 18, name: 'Cinema', short: 'CIN', c1: '#26394f', c2: '#080e17',
     now: { title: 'Night Chase', start: '09:35', end: '11:25', progress: 39, year: 2024, genre: 'Thriller', runtime: '1h 50m',
       synopsis: 'A courier takes one last package across the city before sunrise.' },
     next: { title: 'The Courier', time: '11:25' },
   },
   {
-    num: 27, name: 'Drama', short: '27', c1: '#21324a', c2: '#080e19',
+    num: 27, name: 'Drama', short: 'DRA', c1: '#21324a', c2: '#080e19',
     now: { title: 'Cold Signal', start: '10:10', end: '11:52', progress: 18, year: 2025, genre: 'Drama', runtime: '1h 42m',
       synopsis: 'A small coastal town hears a radio signal it was never meant to receive.' },
     next: { title: 'Harbor Lights', time: '11:52' },
   },
   {
-    num: 42, name: 'Sports', short: '42', c1: '#1d3d3a', c2: '#071413',
+    num: 42, name: 'Sports', short: 'SPT', c1: '#1d3d3a', c2: '#071413',
     now: { title: 'Matchday Live', start: '09:30', end: '11:30', progress: 46, year: 2026, genre: 'Sports', runtime: '2h 00m',
       synopsis: 'Full coverage of the afternoon fixture with a studio desk at half-time.' },
     next: { title: 'The Final Whistle', time: '11:30' },
   },
   {
-    num: 68, name: 'Nature', short: '68', c1: '#173b3d', c2: '#061515',
+    num: 68, name: 'Nature', short: 'NAT', c1: '#173b3d', c2: '#061515',
     now: { title: 'Wild Frontiers', start: '10:00', end: '10:50', progress: 54, year: 2025, genre: 'Nature', runtime: '50 min',
       synopsis: 'A season above the tree line, where weather decides who stays.' },
     next: { title: 'River Delta', time: '10:50' },
   },
 ];
 
-const byNum = (num) => CHANNELS.find((c) => c.num === num);
+const EXTRA_CHANNELS = [
+  {
+    num: 301, name: "Filmes 80's", short: 'F80', c1: '#2b3048', c2: '#090d18',
+    now: { title: 'Midnight Run', start: '10:00', end: '11:45', progress: 42, year: 1988, genre: 'Action', runtime: '1h 45m',
+      synopsis: 'A bounty hunter crosses the country with one last client and a very full wallet.' },
+    next: { title: 'The Last Starfighter', time: '11:45' },
+  },
+  {
+    num: 500, name: 'History', short: 'HIS', c1: '#2a3140', c2: '#090c13',
+    now: { title: 'Empires of Steel', start: '10:00', end: '10:55', progress: 49, year: 2025, genre: 'History', runtime: '55 min',
+      synopsis: 'How railways, bridges and the telegraph redrew the map in fifty years.' },
+    next: { title: 'The Silk Road', time: '10:55' },
+  },
+];
+const WALL_CHANNELS = [...CHANNELS, ...EXTRA_CHANNELS];
+const TOTAL_CHANNELS = 52;
+
+const byNum = (num) => CHANNELS.find((c) => c.num === num) || EXTRA_CHANNELS.find((c) => c.num === num);
 const MAIN = byNum(200);
 const FOCUS_CHANNEL = byNum(304);
 const FOCUS_PROGRAM = FOCUS_CHANNEL.now;
@@ -90,46 +107,69 @@ const FOCUS_PROGRAM = FOCUS_CHANNEL.now;
 const GUIDE_ROWS = [
   {
     num: 200, progs: [
-      { start: -20, end: 103, title: 'Skyline Protocol', current: true, p: 38 },
-      { start: 103, end: 160, title: 'Night Chase' },
+      { start: -20, end: 103, title: 'Skyline Protocol', current: true },
+      { start: 103, end: 180, title: 'Night Chase' },
     ],
   },
   {
     num: 4, progs: [
-      { start: 0, end: 55, title: 'Morning Briefing', current: true, p: 49 },
+      { start: 0, end: 55, title: 'Morning Briefing', current: true },
       { start: 55, end: 90, title: 'The Exchange' },
-      { start: 90, end: 135, title: 'Market Watch' },
+      { start: 90, end: 150, title: 'Market Watch' },
+      { start: 150, end: 180, title: 'Weather Now' },
     ],
   },
   {
     num: 304, progs: [
       { start: 0, end: 15, title: 'Prelude' },
-      { start: 15, end: 65, title: 'Orbit Nine', current: true, p: 24, focus: true },
+      { start: 15, end: 65, title: 'Orbit Nine', current: true, focus: true },
       { start: 65, end: 100, title: 'Signal Lost' },
       { start: 100, end: 135, title: 'Deep Space' },
+      { start: 135, end: 180, title: 'Night Signal' },
     ],
   },
   {
     num: 55, progs: [
-      { start: 0, end: 50, title: 'Deep Ocean', current: true, p: 54 },
+      { start: 0, end: 50, title: 'Deep Ocean', current: true },
       { start: 50, end: 95, title: 'Built to Last' },
       { start: 95, end: 140, title: 'Wild Frontiers' },
+      { start: 140, end: 180, title: 'Beyond the Ridge' },
     ],
   },
   {
     num: 103, progs: [
-      { start: 0, end: 35, title: 'Rocket Club', current: true, p: 77 },
+      { start: 0, end: 35, title: 'Rocket Club', current: true },
       { start: 35, end: 65, title: 'Moon Friends' },
       { start: 65, end: 90, title: 'Pixel Pals' },
       { start: 90, end: 120, title: 'Story Time' },
+      { start: 120, end: 180, title: 'Cartoon Hour' },
     ],
   },
   {
     num: 209, progs: [
-      { start: -5, end: 40, title: 'The Late Bunch', current: true, p: 80 },
+      { start: -5, end: 40, title: 'The Late Bunch', current: true },
       { start: 40, end: 70, title: 'Corner Store' },
       { start: 70, end: 100, title: 'Roommates' },
       { start: 100, end: 130, title: 'Late Set' },
+      { start: 130, end: 180, title: 'After Hours' },
+    ],
+  },
+];
+
+const B_GUIDE_ROWS = [
+  ...GUIDE_ROWS,
+  {
+    num: 42, progs: [
+      { start: 0, end: 120, title: 'Matchday Live', current: true },
+      { start: 120, end: 180, title: 'The Final Whistle' },
+    ],
+  },
+  {
+    num: 990, progs: [
+      { start: 0, end: 45, title: 'Hall of Hits', current: true },
+      { start: 45, end: 90, title: 'After Hours' },
+      { start: 90, end: 135, title: 'Midnight Mix' },
+      { start: 135, end: 180, title: 'Rewind' },
     ],
   },
 ];
@@ -155,6 +195,12 @@ const ICONS = {
   play: '<path d="m8 5 11 7-11 7V5Z"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8v.01"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  prev: '<path d="M6 5v14M10 12l8-6v12l-8-6Z"/>',
+  next: '<path d="M18 5v14M14 12 6 6v12l8-6Z"/>',
+  rewind: '<path d="M11 7 5 12l6 5V7ZM19 7l-6 5 6 5V7Z"/>',
+  forward: '<path d="m13 7 6 5-6 5V7ZM5 7l6 5-6 5V7Z"/>',
+  live: '<circle cx="12" cy="12" r="4"/><path d="M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8"/>',
+  plugin: '<path d="M9 3v4M15 3v4M7 7h10v4a5 5 0 0 1-10 0V7ZM12 16v5"/>',
 };
 
 const icon = (name) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] || ''}</svg>`;
@@ -190,10 +236,17 @@ function progressBar(ch, vars = '') {
   </div>`;
 }
 
-function schedulePct(start, end) {
+function schedulePct(start, end, span = 120) {
   const left = Math.max(0, start);
-  const right = Math.min(120, end);
-  return { left: (left / 120) * 100, width: Math.max(2.5, ((right - left) / 120) * 100) };
+  const right = Math.min(span, end);
+  return { left: (left / span) * 100, width: Math.max(2.5, ((right - left) / span) * 100) };
+}
+
+function nowFillPct(start, end, now = 27, span = 180) {
+  const left = Math.max(0, start);
+  const right = Math.min(span, end);
+  if (right <= left) return 0;
+  return Math.max(0, Math.min(100, ((now - left) / (right - left)) * 100));
 }
 
 function fmtMin(start) {
@@ -413,7 +466,7 @@ function aSettings() {
 
 /* ============================== VARIANT B ============================== */
 
-function bTop(active) {
+function bTop(active, meta = '') {
   const tabs = [
     ['home', 'Home', 'tv'],
     ['guide', 'Guide', 'guide'],
@@ -421,10 +474,11 @@ function bTop(active) {
     ['settings', 'Settings', 'settings'],
   ];
   const tabsHtml = tabs.map(([id, label, ic]) => `<a class="b-tab${active === id ? ' active' : ''}" href="?screen=${id}">${icon(ic)}${label}</a>`).join('');
+  const metaHtml = meta ? `<span class="chip accent">${meta}</span>` : '';
   return `<header class="b-top">
     ${brandLockup()}
     <nav class="b-tabs">${tabsHtml}</nav>
-    <div class="b-top-right"><span class="chip accent">${CHANNELS.length} live</span>${clock}</div>
+    <div class="b-top-right">${metaHtml}${clock}</div>
   </header>`;
 }
 
@@ -442,7 +496,7 @@ function bHome() {
   }).join('');
   const p = ch.now.progress;
   return `<div class="screen b-home">
-    ${bTop('home')}
+    ${bTop('home', `${TOTAL_CHANNELS} channels`)}
     <main class="b-page">
       <div class="b-home-grid">
         <section class="b-preview">
@@ -475,7 +529,7 @@ function bHome() {
           </div>
         </aside>
       </div>
-      <div class="b-shelf-head"><h3>Channels</h3><span>All ${CHANNELS.length} channels</span></div>
+      <div class="b-shelf-head"><h3>Channels</h3><span>All ${TOTAL_CHANNELS} channels</span></div>
       <div class="b-shelf">${shelf}</div>
     </main>
     ${hintBar([['OK', 'Watch channel'], ['dpad', 'Move'], ['Back', 'Exit']], 'b-hints')}
@@ -487,42 +541,62 @@ function bPlayer() {
   return `<div class="screen b-player">
     ${scene(ch)}
     <div class="b-player-shade"></div>
-    <div class="scene-bug">
-      <span class="ch-num">${ch.num}</span><span class="bug-name">${ch.name}</span><span class="live-pill"><i></i>Live</span>
-    </div>
-    <div class="top-row" style="position:absolute;top:44px;left:64px;right:64px;z-index:7">
-      <span></span>${clock}
+    <div class="b-player-top">
+      <div class="scene-bug">
+        <span class="ch-logo">${ch.short}</span>
+        <span class="ch-num">${ch.num}</span>
+        <span class="bug-name">${ch.name}</span>
+        <span class="warn-pill"><i></i>Paused · 0:12 behind live</span>
+      </div>
+      ${clock}
     </div>
     <div class="b-deck">
       <div class="b-deck-top">
-        <div>
+        <div class="b-deck-main">
+          <div class="b-deck-ch"><span class="b-deck-channel">${ch.name}</span><span class="b-deck-dot"></span><span>CH ${ch.num}</span></div>
           <h2 class="b-deck-title">${ch.now.title}</h2>
-          <div class="b-deck-meta"><span>${ch.now.start} – ${ch.now.end}</span><span class="dot"></span><span>${ch.now.year}</span><span class="dot"></span><span>${ch.now.genre}</span><span class="dot"></span><span>${ch.now.runtime}</span></div>
+          <div class="b-deck-meta"><span>${ch.now.start} – ${ch.now.end}</span><span class="dot"></span><span>${ch.now.genre}</span><span class="dot"></span><span>${ch.now.runtime}</span></div>
         </div>
         <div class="b-deck-actions">
-          <button class="btn primary focus">${icon('guide')}Guide</button>
+          <button class="btn">${icon('guide')}Guide</button>
           <button class="btn">${icon('channels')}Channels</button>
           <button class="btn">${icon('cc')}Subtitles</button>
           <button class="btn">${icon('volume')}Audio</button>
+          <button class="btn">${icon('settings')}Settings</button>
         </div>
       </div>
-      <div class="b-player-progress" style="--p:${ch.now.progress}%">
-        <div class="a-progress-track"><span style="width:${ch.now.progress}%"></span></div>
+      <div class="b-transport">
+        <div class="b-transport-btns">
+          <button class="b-ts-btn" aria-label="Previous program">${icon('prev')}<span>Prev</span></button>
+          <button class="b-ts-btn" aria-label="Rewind 10 seconds">${icon('rewind')}<span>10s</span></button>
+          <button class="b-ts-btn primary focus" aria-label="Play">${icon('play')}<span>Play</span></button>
+          <button class="b-ts-btn" aria-label="Forward 10 seconds">${icon('forward')}<span>10s</span></button>
+          <button class="b-ts-btn" aria-label="Next program">${icon('next')}<span>Next</span></button>
+        </div>
+        <span class="b-ts-state"><i></i>Behind live 0:12</span>
+        <button class="b-ts-btn go-live" aria-label="Go live">${icon('live')}<span>Go live</span></button>
+      </div>
+      <div class="b-player-progress">
+        <div class="a-progress-track"><span class="buf" style="width:${Math.min(100, ch.now.progress + 18)}%"></span><span class="fill" style="width:${ch.now.progress}%"></span></div>
         <div class="times"><span>${ch.now.start}</span><span>${ch.now.end}</span></div>
       </div>
     </div>
-    ${hintBar([['OK', 'Open guide'], ['dpad', 'Channel / actions'], ['Back', 'Hide OSD']], 'b-hints')}
+    ${hintBar([['OK', 'Play'], ['dpad', 'Transport / actions'], ['Back', 'Hide OSD']], 'b-hints')}
   </div>`;
 }
 
 function bGuideRow(row) {
+  const span = 180;
+  const now = 27;
   const progs = row.progs.map((p) => {
-    const pos = schedulePct(p.start, p.end);
+    const pos = schedulePct(p.start, p.end, span);
     const cls = ['b-prog'];
     if (p.current) cls.push('now');
     if (p.focus) cls.push('focus');
-    const time = pos.width < 15 ? fmtMin(p.start) : `${fmtMin(p.start)} – ${fmtMin(p.end)}`;
-    return `<div class="${cls.join(' ')}" style="left:${pos.left}%;width:${pos.width}%;--p:${p.p || 30}%">
+    const fill = p.current ? nowFillPct(p.start, p.end, now, span) : 0;
+    const time = pos.width < 9 ? fmtMin(p.start) : `${fmtMin(p.start)} – ${fmtMin(p.end)}`;
+    return `<div class="${cls.join(' ')}" style="left:${pos.left}%;width:${pos.width}%">
+      ${p.current ? `<span class="b-fill" style="width:${fill}%"></span>` : ''}
       <div class="ttl">${p.title}</div><div class="tm">${time}</div>
     </div>`;
   }).join('');
@@ -530,143 +604,180 @@ function bGuideRow(row) {
 }
 
 function bGuide() {
-  const channelsHtml = GUIDE_ROWS.map((row) => {
+  const channelsHtml = B_GUIDE_ROWS.map((row) => {
     const ch = byNum(row.num);
-    return `<div class="b-guide-ch${row.num === 304 ? ' active' : ''}" style="--c1:${ch.c1};--c2:${ch.c2}">
+    const cls = ['b-guide-ch'];
+    if (row.num === 304) cls.push('active');
+    if (row.num === MAIN.num) cls.push('playing');
+    return `<div class="${cls.join(' ')}" style="--c1:${ch.c1};--c2:${ch.c2}">
       <span class="logo">${ch.short}</span>
-      <div><div class="nm">${ch.name}</div><div class="num">CH ${String(ch.num).padStart(2, '0')}</div></div>
+      <div class="copy"><div class="nm">${ch.name}</div><div class="num">CH ${ch.num}${row.num === MAIN.num ? '<span class="watch-dot"></span>' : ''}</div></div>
     </div>`;
   }).join('');
-  const rows = GUIDE_ROWS.map(bGuideRow).join('');
+  const rows = B_GUIDE_ROWS.map(bGuideRow).join('');
   const d = FOCUS_PROGRAM;
   return `<div class="screen b-guide">
-    ${bTop('guide')}
+    ${bTop('guide', `${B_GUIDE_ROWS.length} of ${TOTAL_CHANNELS} channels`)}
     <main class="b-page">
       <div class="b-guide-layout">
-        <section class="b-guide-col b-guide-channels">${channelsHtml}</section>
+        <section class="b-guide-col b-guide-channels">
+          <div class="th b-guide-date"><span>Wed, Dec 30</span><span class="now-ref">10:27</span></div>
+          ${channelsHtml}
+        </section>
         <section class="b-guide-col b-guide-timeline">
-          <div class="th"><span>10:00</span><span>10:30</span><span>11:00</span><span>11:30</span></div>
-          <div class="rows">${rows}<div class="a-nowline" style="left:22.5%"></div></div>
+          <div class="th"><span>10:00</span><span>10:30</span><span>11:00</span><span>11:30</span><span>12:00</span><span>12:30</span></div>
+          <div class="rows">${rows}<div class="a-nowline" style="left:15%"></div></div>
         </section>
         <aside class="b-guide-col b-guide-detail">
-          <div class="thumb">${scene(FOCUS_CHANNEL)}<span class="badge live-pill"><i></i>On now</span></div>
-          <div class="eyebrow">${FOCUS_CHANNEL.name} · ${d.start} – ${d.end}</div>
+          <div class="thumb">${scene(FOCUS_CHANNEL)}<span class="chip preview-chip">Live preview</span></div>
+          <div class="eyebrow">CH 304 · Sci-Fi · ${d.start} – ${d.end}</div>
           <h2>${d.title}</h2>
-          <div class="meta"><span class="chip">${d.year}</span><span class="chip">${d.genre}</span><span class="chip">${d.runtime}</span></div>
+          <div class="meta">
+            <span class="chip">${d.year}</span><span class="chip">TV-14</span>
+            <span class="chip">H.264 1080p</span><span class="chip">AAC 5.1</span>
+            <span class="chip">50 min</span><span class="chip">★ 8.1</span>
+          </div>
+          <div class="b-detail-progress">
+            <div class="a-progress-track"><span style="width:24%"></span></div>
+            <div class="times"><span>${d.start}</span><span>38 min left of 50 min</span><span>${d.end}</span></div>
+          </div>
           <p class="syn">${d.synopsis}</p>
           <div class="b-next">
             <div><div class="lbl">Next up</div><div class="nm">Signal Lost</div></div>
             <span class="tm">11:05</span>
           </div>
-          <div class="actions">
-            <button class="btn primary">${icon('play')}Watch channel</button>
-            <button class="btn">${icon('info')}Program details</button>
+          <div class="b-next b-later">
+            <div><div class="lbl">After that</div><div class="nm">Deep Space</div></div>
+            <span class="tm">11:40</span>
           </div>
+          <div class="b-guide-tip">${icon('info')}<span>OK watches CH 304 live · hold OK for program details</span></div>
         </aside>
       </div>
     </main>
-    ${hintBar([['OK', 'Watch channel'], ['dpad', 'Browse guide'], ['Back', 'Close guide']], 'b-hints')}
+    ${hintBar([['OK', 'Watch live'], ['dpad', 'Browse guide'], ['Back', 'Close guide']], 'b-hints')}
   </div>`;
 }
 
-function bSetCard(iconName, title, kicker, rows) {
-  const rowsHtml = rows.map((r) => {
-    const focus = r.focus ? ' focus' : '';
-    let right;
-    if (r.switch !== undefined) right = `<span class="b-switch${r.switch ? ' on' : ''}"></span>`;
-    else right = `<span class="val">${r.value}</span>`;
-    return `<div class="b-set-row${focus}">
-      <span>${r.label}${r.sub ? `<span class="sub">${r.sub}</span>` : ''}</span>${right}
-    </div>`;
-  }).join('');
-  return `<section class="b-set-card">
-    <div class="b-set-card-head"><span class="b-set-card-title">${icon(iconName)}${title}</span><span class="b-set-card-kicker">${kicker}</span></div>
-    ${rowsHtml}
+function bSetGroup(title, tiles) {
+  const tilesHtml = tiles.map((t) => `<article class="b-set-tile${t.focus ? ' focus' : ''}" tabindex="0">
+    <span class="b-set-ic">${icon(t.icon)}</span>
+    <div class="b-set-copy">
+      <div class="b-set-title">${t.title}</div>
+      <div class="b-set-sub">${t.sub}</div>
+    </div>
+  </article>`).join('');
+  return `<section class="b-set-group">
+    <h2 class="b-set-group-head">${title}</h2>
+    <div class="b-set-tiles">${tilesHtml}</div>
   </section>`;
 }
 
-function bChannels() {
-  const tiles = CHANNELS.map((ch) => {
-    const focus = ch.num === 304 ? ' focus' : '';
-    return `<article class="b-ch-tile${focus}" data-mark="${ch.short}" style="--c1:${ch.c1};--c2:${ch.c2}">
-      <div class="b-ch-bg"></div>
-      <div class="b-ch-top"><span class="num">CH ${String(ch.num).padStart(2, '0')}</span><span class="a-tile-live"><i></i>Live</span></div>
-      <div class="name">${ch.name}</div>
-      <div class="now">${ch.now.title}</div>
-      <div class="bar"><span style="width:${ch.now.progress}%"></span></div>
-    </article>`;
-  }).join('');
-  const shortcuts = `<a class="b-ch-tile b-ch-shortcut" href="?screen=guide">${icon('guide')}<span class="ttl">Full guide</span><span class="sub">Browse every channel by time.</span></a>
-    <a class="b-ch-tile b-ch-shortcut" href="?screen=settings">${icon('settings')}<span class="ttl">Settings</span><span class="sub">Playback, picture and device.</span></a>`;
-  return `<div class="screen b-channels">
-    ${bTop('channels')}
-    <main class="b-page">
-      <div class="b-channels-grid">${tiles}${shortcuts}</div>
-    </main>
-    ${hintBar([['OK', 'Watch channel'], ['dpad', 'Browse channels'], ['Back', 'Close']], 'b-hints')}
-  </div>`;
-}
-
 function bSettings() {
-  const left = [
-    bSetCard('server', 'Connection', 'Server', [
-      { label: 'Server', value: 'Connected' },
-      { label: 'Jellyfin', value: 'Connected' },
-      { label: 'Device', sub: 'Living room', value: 'Paired' },
-    ]),
-    bSetCard('play', 'Playback', 'Player', [
-      { label: 'Channel change animation', value: '', switch: true },
-      { label: 'Preload lead', value: '3.0 s' },
-      { label: 'OSD timeout', value: '5 s', focus: true },
-      { label: 'Pause under guide', value: '', switch: false },
-    ]),
-    bSetCard('download', 'Offline cache', 'Device', [
-      { label: 'Cached channels', value: String(CHANNELS.length) },
-      { label: 'Guide window', value: '7 days' },
-    ]),
-  ].join('');
-  const right = [
-    bSetCard('sun', 'Picture & overlays', 'Player', [
-      { label: 'Dim level', value: '35%' },
-      { label: 'Guide scale', value: '100%' },
-      { label: 'Guide transparency', value: '', switch: false },
-      { label: 'Log level', value: 'Info' },
-    ]),
-    bSetCard('volume', 'Sound', 'Player', [
-      { label: 'Volume', value: 'TV remote' },
-      { label: 'Loudness leveling', value: '', switch: true },
-      { label: 'Night mode', value: '', switch: false },
-    ]),
-    bSetCard('sliders', 'System', 'Device', [
-      { label: 'Updates', value: 'Automatic' },
-      { label: 'Diagnostics', value: 'Open' },
-      { label: 'Version', value: '0.11.17' },
-    ]),
-  ].join('');
+  const connection = bSetGroup('Connection', [
+    { icon: 'server', title: 'Connection', sub: 'Media server and Playhead TV addresses', focus: true },
+    { icon: 'server', title: 'Server', sub: 'Change server or pair this device again' },
+    { icon: 'plugin', title: 'Plugins', sub: 'Content sources outside the media server' },
+    { icon: 'download', title: 'Offline cache', sub: 'Saved guide and images for offline playback' },
+  ]);
+  const player = bSetGroup('Player', [
+    { icon: 'play', title: 'Playback', sub: 'Preload, channel change, guide picks and browser playback' },
+    { icon: 'sun', title: 'Picture & overlays', sub: 'Interface size, banner, clock, dimmer and animations' },
+    { icon: 'volume', title: 'Sound', sub: 'Level the channels and loudness limits' },
+  ]);
+  const device = bSetGroup('Device', [
+    { icon: 'sliders', title: 'Remap controls', sub: 'Keyboard, remote and gamepad bindings' },
+    { icon: 'settings', title: 'System', sub: 'Full screen, log level and diagnostics' },
+  ]);
   return `<div class="screen b-settings">
     ${bTop('settings')}
     <main class="b-page">
-      <div class="b-settings-grid">
-        <div class="b-set-col">${left}</div>
-        <div class="b-set-col">${right}</div>
+      <div class="b-settings-head">
+        <div><h1>Settings</h1><p>Connection, player and device options.</p></div>
+        <span class="chip accent">Version 0.11.17</span>
       </div>
+      <div class="b-settings-grid">${connection}${player}${device}</div>
     </main>
-    ${hintBar([['OK', 'Change'], ['dpad', 'Move'], ['Back', 'Close']], 'b-hints')}
+    ${hintBar([['OK', 'Open'], ['dpad', 'Move'], ['Back', 'Close']], 'b-hints')}
+  </div>`;
+}
+
+function cHome() {
+  const tiles = MOSAIC_OUTER.map(([num, row, col]) => {
+    const ch = byNum(num);
+    return `<article class="a-tile c-tile" tabindex="0" style="--c1:${ch.c1};--c2:${ch.c2};grid-row:${row};grid-column:${col}">
+      <div class="a-tile-top"><span class="a-tile-num">CH ${ch.num}</span><span class="c-tile-end">${ch.now.end}</span></div>
+      <div class="c-tile-body">
+        <span class="c-tile-logo">${ch.short}</span>
+        <div class="c-tile-copy">
+          <div class="a-tile-name">${ch.name}</div>
+          <div class="a-tile-now">${ch.now.title}</div>
+        </div>
+      </div>
+      <div class="c-tile-progress"><span style="width:${ch.now.progress}%"></span></div>
+    </article>`;
+  }).join('');
+  const feature = `<section class="a-feature c-feature focus" tabindex="0" aria-label="Focused channel ${MAIN.num} ${MAIN.name}: ${MAIN.now.title}">
+    ${scene(MAIN)}
+    <div class="a-feature-shade"></div>
+    <div class="a-feature-top"><span class="chip accent">On now</span><span class="chip">${MAIN.now.start} – ${MAIN.now.end}</span></div>
+    <div class="a-feature-body">
+      <div class="a-feature-ch"><span class="ch-num">${MAIN.num}</span><span class="name">${MAIN.name}</span></div>
+      <h2 class="a-feature-title">${MAIN.now.title}</h2>
+      <div class="a-feature-meta"><span>${MAIN.now.genre}</span><span class="dot"></span><span>${MAIN.now.runtime}</span></div>
+      ${progressBar(MAIN)}
+      <div class="c-feature-next"><span class="lbl">Next up ${MAIN.next.time}</span><span class="nm">${MAIN.next.title}</span></div>
+    </div>
+  </section>`;
+  return `<div class="screen a-home c-home">
+    ${bTop('home', '13 of 52 channels')}
+    <main class="a-mosaic c-mosaic">${tiles}${feature}</main>
+    ${hintBar([['OK', 'Watch channel'], ['dpad', 'Move'], ['Back', 'Exit…']], 'a-home-hints b-hints')}
+  </div>`;
+}
+
+function bChannels() {
+  const tiles = WALL_CHANNELS.map((ch) => {
+    const cls = ['b-ch-tile'];
+    if (ch.num === 304) cls.push('focus');
+    if (ch.num === MAIN.num) cls.push('playing');
+    return `<article class="${cls.join(' ')}" tabindex="0" aria-label="Channel ${ch.num} ${ch.name}: ${ch.now.title}, ${ch.now.start} to ${ch.now.end}" style="--c1:${ch.c1};--c2:${ch.c2}">
+      <div class="b-ch-bg"></div>
+      <div class="b-ch-top"><span class="num">CH ${ch.num}</span>${ch.num === MAIN.num ? '<span class="watching-pill">Watching</span>' : ''}</div>
+      <span class="b-ch-logo">${ch.short}</span>
+      <div class="b-ch-copy">
+        <div class="name">${ch.name}</div>
+        <div class="now">${ch.now.title}</div>
+        <div class="b-ch-times"><span>${ch.now.start} – ${ch.now.end}</span><span>${ch.now.progress}%</span></div>
+        <div class="bar"><span style="width:${ch.now.progress}%"></span></div>
+      </div>
+    </article>`;
+  }).join('');
+  return `<div class="screen b-channels">
+    ${bTop('channels', '52 channels')}
+    <main class="b-page">
+      <div class="b-channels-head">
+        <div><h1>Channels</h1><p>Page 1 of 4</p></div>
+        <div class="b-pager"><span class="chip accent">1–15 of 52</span><span class="b-pager-dots"><i class="on"></i><i></i><i></i><i></i></span></div>
+      </div>
+      <div class="b-channels-grid">${tiles}</div>
+    </main>
+    ${hintBar([['OK', 'Watch channel'], ['dpad', 'Browse channels'], ['Back', 'Close']], 'b-hints')}
   </div>`;
 }
 
 /* ================================ boot ================================ */
 
 const SCREENS = {
-  player: { label: 'Player', a: aPlayer, b: bPlayer },
-  home: { label: 'Home', a: aHome, b: bHome },
-  guide: { label: 'Guide', a: aGuide, b: bGuide },
-  channels: { label: 'Channels', a: aChannels, b: bChannels },
-  settings: { label: 'Settings', a: aSettings, b: bSettings },
+  player: { label: 'Player', a: aPlayer, b: bPlayer, c: bPlayer },
+  home: { label: 'Home', a: aHome, b: bHome, c: cHome },
+  guide: { label: 'Guide', a: aGuide, b: bGuide, c: bGuide },
+  channels: { label: 'Channels', a: aChannels, b: bChannels, c: bChannels },
+  settings: { label: 'Settings', a: aSettings, b: bSettings, c: bSettings },
 };
 
 const params = new URLSearchParams(location.search);
-const variant = document.body.dataset.variant === 'b' ? 'b' : 'a';
+const bodyVariant = document.body.dataset.variant;
+const variant = ['a', 'b', 'c'].includes(bodyVariant) ? bodyVariant : 'a';
 const screen = SCREENS[params.get('screen')] ? params.get('screen') : (params.get('screen') === 'home' ? 'home' : 'player');
 const clean = params.get('clean') === '1';
 if (clean) document.body.classList.add('clean');
@@ -674,7 +785,7 @@ if (clean) document.body.classList.add('clean');
 const tv = document.getElementById('tv');
 tv.innerHTML = SCREENS[screen][variant]();
 
-document.title = `Playhead TV — Android TV ${variant.toUpperCase()} · ${SCREENS[screen].label}`;
+document.title = `Playhead TV — Android TV ${variant.toUpperCase()}${variant === 'c' ? ' Hybrid' : ''} · ${SCREENS[screen].label}`;
 
 function fitStage() {
   const scale = Math.min(window.innerWidth / 1920, window.innerHeight / 1080);
@@ -692,6 +803,7 @@ function renderBar() {
     <span class="sep"></span>
     <a class="${variant === 'a' ? 'active' : ''}" href="variant-a.html?screen=${screen}">A · Halo</a>
     <a class="${variant === 'b' ? 'active' : ''}" href="variant-b.html?screen=${screen}">B · Desk</a>
+    <a class="${variant === 'c' ? 'active' : ''}" href="variant-c.html?screen=${screen}">C · Hybrid</a>
     <span class="sep"></span>
     <a href="index.html">Index</a>`;
 }

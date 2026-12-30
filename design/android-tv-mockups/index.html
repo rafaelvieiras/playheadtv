@@ -66,6 +66,10 @@
     .screen-link span { display:block; padding:6px 2px; font-size:9.5px; font-weight:650; color:var(--muted); }
     .screen-link:hover span { color:var(--text); }
     .card-actions { display:flex; gap:9px; margin-top:8px; }
+    .c-card { grid-column:1 / -1; display:grid; grid-template-columns:minmax(0,1.35fr) minmax(0,1fr); }
+    .c-card .shot-link { aspect-ratio:auto; min-height:360px; border-bottom:0; border-right:1px solid var(--line); }
+    .c-card .card-copy { padding:24px; }
+    @media (max-width:879px) { .c-card { display:flex; } .c-card .shot-link { aspect-ratio:16/9; min-height:0; border-right:0; border-bottom:1px solid var(--line); } }
     .btn { flex:1; display:inline-flex; align-items:center; justify-content:center; min-height:44px; padding:10px 12px; border-radius:9px; background:var(--primary); color:var(--on-primary); font-size:12px; font-weight:700; }
     .btn.ghost { flex:0 0 auto; background:var(--surface-2); border:1px solid var(--line); color:var(--text); }
     footer { margin-top:30px; padding-top:18px; border-top:1px solid var(--line); color:var(--muted); font-size:12px; line-height:1.65; }
@@ -82,10 +86,10 @@
           <img src="assets/logo-mark.png" alt="">
           <span class="lockup-copy"><span class="lockup-name">Playhead TV</span><span class="lockup-sub">Android TV redesign</span></span>
         </span>
-        <span class="pill">2 directions · 1920×1080 · admin brand</span>
+        <span class="pill">3 directions · 1920×1080 · admin brand</span>
       </div>
-      <h1>Two ways to bring the new brand to the 10-foot screen.</h1>
-      <p class="lede">Both directions use the <strong>same brand system</strong> already shipped on the phone and desktop web — ink and navy surfaces, the ice-blue beam, Geist type, the CRT ring backdrop and a clear focus frame. What changes is how the sofa viewer moves through live TV: <strong>A · Halo</strong> keeps the mosaic and the cinematic OSD; <strong>B · Desk</strong> turns the home into a guide-first dashboard with persistent tabs.</p>
+      <h1>Three ways to bring the new brand to the 10-foot screen.</h1>
+      <p class="lede">All three directions use the <strong>same brand system</strong> already shipped on the phone and desktop web — ink and navy surfaces, the ice-blue beam, Geist type, the CRT ring backdrop and a clear focus frame. What changes is how the sofa viewer moves through live TV: <strong>A · Halo</strong> keeps the mosaic and the cinematic OSD; <strong>B · Desk</strong> turns the home into a guide-first dashboard with persistent tabs; <strong>C · Hybrid</strong> keeps the Halo mosaic home and takes the Desk player, Guide, Channels and Settings.</p>
       <div class="palette" aria-label="Admin palette used by the mockups">
         <span class="swatch"><i style="background:#050b14"></i>#050b14 ink</span>
         <span class="swatch"><i style="background:#0a1421"></i>#0a1421 card</span>
@@ -98,7 +102,7 @@
       <div class="rules">
         <div><b>10-foot type and contrast</b>Large titles, 56-64 px safe margins, body copy 16 px and up, metadata never under 14 px at 1080p; muted copy stays above 4.5:1 on ink.</div>
         <div><b>Remote-first focus</b>Every focused element gets an ice-blue frame, a soft lift and a glow; the focused target is always obvious from the sofa.</div>
-        <div><b>One system, two structures</b>Same palette, radius scale, icons and CRT rings across all five screens of each direction.</div>
+        <div><b>One system, three structures</b>Same palette, radius scale, icons and CRT rings across all five screens of each direction.</div>
       </div>
     </header>
 
@@ -126,7 +130,7 @@
         <div class="card-copy">
           <div class="card-kicker"><span class="letter">B</span><span class="tag">Guide-first · squared panels</span></div>
           <h2>Desk</h2>
-          <p>The variant E idea scaled to the television. A persistent top bar holds Home, Guide, Channels and Settings; the home is a dashboard with a large preview, a now/next panel and a channel shelf. The player deck is compact and sits over the picture, Guide becomes a three-pane timeline, Channels is a 5×3 channel wall, and Settings is a two-column grid of cards.</p>
+          <p>The variant E idea scaled to the television. A persistent top bar holds Home, Guide, Channels and Settings; the home is a dashboard with a large preview, a now/next panel and a channel shelf. The player deck is compact and sits over the picture, Guide becomes a three-pane timeline, Channels is a 5×3 channel wall, and Settings is a three-section index of tiles.</p>
           <div class="tags"><span class="tag">persistent top tabs</span><span class="tag">live preview + now/next</span><span class="tag">channel shelf</span><span class="tag">3-pane guide</span><span class="tag">channel wall</span></div>
           <div class="screens">
             <a class="screen-link" href="variant-b.html?screen=player"><img src="thumbs/b-player.png" alt=""><span>Player</span></a>
@@ -138,11 +142,28 @@
           <div class="card-actions"><a class="btn" href="variant-b.html?screen=home">Open B · Desk</a><a class="btn ghost" href="variant-b.html?screen=guide">Guide</a></div>
         </div>
       </article>
+      <article class="card c-card">
+        <a class="shot-link" href="variant-c.html?screen=home"><img src="thumbs/c-home.png" alt="Variant C, Hybrid: Halo mosaic home combined with Desk player, guide and channels"><span class="shot-tag">Home · mosaic halo</span></a>
+        <div class="card-copy">
+          <div class="card-kicker"><span class="letter">C</span><span class="tag">Hybrid · A home + B shell</span></div>
+          <h2>Hybrid</h2>
+          <p>Combines the Halo mosaic home with the Desk shell and screens. The home keeps the centered mosaic ring and live preview inside the persistent top tabs; Guide is a three-hour three-pane grid, Channels a paged channel wall, Player the time-shift deck and Settings the real three-section index.</p>
+          <div class="tags"><span class="tag">A mosaic home</span><span class="tag">B tab shell</span><span class="tag">B three-pane guide</span><span class="tag">B channel wall</span><span class="tag">B settings index</span></div>
+          <div class="screens">
+            <a class="screen-link" href="variant-c.html?screen=player"><img src="thumbs/c-player.png" alt=""><span>Player</span></a>
+            <a class="screen-link" href="variant-c.html?screen=home"><img src="thumbs/c-home.png" alt=""><span>Home</span></a>
+            <a class="screen-link" href="variant-c.html?screen=guide"><img src="thumbs/c-guide.png" alt=""><span>Guide</span></a>
+            <a class="screen-link" href="variant-c.html?screen=channels"><img src="thumbs/c-channels.png" alt=""><span>Channels</span></a>
+            <a class="screen-link" href="variant-c.html?screen=settings"><img src="thumbs/c-settings.png" alt=""><span>Settings</span></a>
+          </div>
+          <div class="card-actions"><a class="btn" href="variant-c.html?screen=home">Open C · Hybrid</a><a class="btn ghost" href="variant-c.html?screen=guide">Guide</a></div>
+        </div>
+      </article>
     </main>
 
     <footer>
       Mockups only: every video surface, channel, program and setting is a placeholder; there is no playback and no backend call. Open a variant and use the floating bar (or keys <code>1</code>-<code>5</code>) to switch Player, Home, Guide, Channels and Settings; query links such as <code>?screen=guide</code> go straight to a screen. The page scales the 1920×1080 television frame to the browser window.
-      <div class="note"><span>A · Halo — closest to today's TV app</span><span>B · Desk — closest to the phone/desktop variant E</span><span>Both — same admin palette, Geist, CRT rings, focus frame</span></div>
+      <div class="note"><span>A · Halo — closest to today's TV app</span><span>B · Desk — closest to the phone/desktop variant E</span><span>C · Hybrid — A mosaic home, B player/guide/channels/settings</span><span>All — same admin palette, Geist, CRT rings, focus frame</span></div>
     </footer>
   </div>
 </body>
