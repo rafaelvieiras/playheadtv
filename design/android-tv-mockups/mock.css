@@ -665,3 +665,114 @@ body.clean .mockbar { display: none; }
 .b-ch-shortcut .ic { width: 36px; height: 36px; color: var(--accent); }
 .b-ch-shortcut .ttl { font-size: 24px; font-weight: 760; letter-spacing: -.02em; }
 .b-ch-shortcut .sub { color: var(--muted); font-size: 16px; line-height: 1.35; }
+
+/* =====================================================================
+   REVISION — channel logos, minimal C home, flat guide, player end time
+   ===================================================================== */
+
+/* ---------- channel logos (synthetic wordmarks + initials fallback) ---------- */
+.ch-brand {
+  display: inline-flex; align-items: baseline; gap: 2px;
+  color: #f4f8fa; font-weight: 850; line-height: 1; letter-spacing: -.03em;
+  white-space: nowrap; max-width: 100%;
+}
+.ch-brand .lg-accent, .ch-brand .lg-dot, .ch-brand .lg-slash { color: var(--accent); }
+.ch-brand .lg-dot { margin-left: 1px; }
+.ch-brand .lg-slash { margin: 0 1px; font-weight: 500; }
+.ch-brand.lg-docs { font-weight: 820; letter-spacing: -.055em; }
+.ch-brand.lg-kids { letter-spacing: .05em; font-weight: 880; }
+.ch-brand.lg-comedy { letter-spacing: .045em; font-weight: 760; font-style: italic; }
+.ch-brand.lg-scifi { letter-spacing: .13em; font-weight: 720; }
+.ch-brand.lg-western { letter-spacing: .1em; font-weight: 840; }
+.ch-brand.lg-music { letter-spacing: .17em; font-weight: 690; }
+.ch-brand.lg-news { letter-spacing: -.025em; }
+.ch-brand.lg-cinema { letter-spacing: .19em; font-weight: 620; }
+.ch-brand.lg-drama { letter-spacing: .04em; font-weight: 760; font-style: italic; }
+.ch-brand.lg-sports { letter-spacing: .02em; font-weight: 880; font-style: italic; }
+.ch-brand.lg-nature { letter-spacing: .1em; font-weight: 690; }
+.ch-brand.lg-history { letter-spacing: .07em; font-weight: 760; }
+.ch-brand.sm { font-size: 19px; }
+.ch-brand.md { font-size: 25px; }
+.ch-brand.tile { font-size: 27px; }
+.ch-brand.card { font-size: 30px; }
+.ch-brand-fallback {
+  display: inline-grid; place-items: center; height: 30px; min-width: 46px; padding: 0 8px;
+  border-radius: 8px; border: 1px solid var(--line-strong); background: rgba(159, 208, 230, .08);
+  color: var(--accent); font-family: var(--mono); font-size: 16px; font-weight: 800; line-height: 1;
+}
+.ch-brand-fallback.sm { height: 26px; min-width: 40px; font-size: 14px; }
+.ch-brand-fallback.tile { height: 30px; font-size: 16px; }
+.ch-brand-fallback.card { height: 34px; min-width: 56px; font-size: 18px; }
+
+/* ---------- player clock: current time + end of the current programme ---------- */
+.clock-pill .clock-time { font-variant-numeric: tabular-nums; }
+.clock-pill .clock-end {
+  display: inline-flex; align-items: center; margin-left: 2px; padding-left: 12px;
+  border-left: 1px solid var(--line-strong); color: var(--muted);
+  font-size: 17px; font-weight: 600; letter-spacing: 0; font-variant-numeric: tabular-nums;
+}
+.b-player-top .clock-pill { padding: 11px 18px; font-size: 21px; }
+.b-player-top .scene-bug { padding: 10px 16px; }
+.scene-bug .scene-bug-logo { display: flex; align-items: center; }
+.scene-bug .bug-ch { color: var(--muted); font-family: var(--mono); font-size: 15px; font-weight: 650; letter-spacing: .02em; }
+
+/* ---------- C · home: minimal tiles, giant mark, clean center image ---------- */
+.c-tile { padding: 15px 17px; justify-content: space-between; gap: 8px; }
+.c-tile::after {
+  display: block; content: attr(data-mark);
+  position: absolute; right: -10px; bottom: -28px;
+  font-size: 128px; line-height: 1; font-weight: 850; letter-spacing: -.08em;
+  color: rgba(238, 241, 243, .075); white-space: nowrap;
+  z-index: 0; pointer-events: none;
+}
+.c-tile > * { position: relative; z-index: 1; }
+.c-tile-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.c-tile-top .ch-brand, .c-tile-top .ch-brand-fallback { max-width: calc(100% - 58px); overflow: hidden; }
+.c-tile-copy { min-width: 0; max-width: 78%; }
+.c-tile .a-tile-name { font-size: 23px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.c-tile .a-tile-now { margin-top: 4px; font-size: 16px; }
+.c-feature { border-radius: 16px; border-color: rgba(159, 208, 230, .35); box-shadow: 0 20px 50px rgba(0, 0, 0, .40); }
+.c-feature .scene { inset: 0; }
+.c-feature.focus { border: 3px solid var(--focus); box-shadow: 0 0 0 5px rgba(159, 208, 230, .14), 0 0 34px rgba(159, 208, 230, .22); }
+
+/* ---------- Guide: flat contiguous cells + logos + programme artwork ---------- */
+.b-prog {
+  top: 0; bottom: 0; border-radius: 0; padding: 11px 12px;
+  background: rgba(10, 20, 33, .55); border: 0;
+  border-right: 1px solid rgba(28, 43, 61, .75);
+}
+.b-prog.focus {
+  border: 0; background: var(--surface-3); z-index: 3;
+  box-shadow: inset 0 0 0 3px var(--focus), 0 0 18px rgba(159, 208, 230, .18);
+}
+.b-guide-ch .copy { min-width: 0; flex: 1; }
+.b-guide-ch .nm.b-guide-logo { display: flex; align-items: center; height: 26px; overflow: hidden; }
+.b-guide-ch .nm.b-guide-logo .ch-brand { font-size: 19px; }
+.b-guide-ch .nm.b-guide-logo .ch-brand.lg-broadcast { letter-spacing: -.04em; }
+.b-guide-ch .num { margin-top: 5px; }
+.b-guide-detail .preview-chip { left: auto; right: 10px; top: 10px; }
+.program-art { position: relative; }
+.program-art .scene { inset: 0; }
+.program-art-shade { position: absolute; inset: 0; z-index: 1; background: linear-gradient(180deg, rgba(2, 4, 10, .04) 28%, rgba(2, 4, 10, .82) 100%); }
+.program-art-title {
+  position: absolute; left: 16px; right: 16px; bottom: 12px; z-index: 2;
+  font-size: 30px; line-height: 1; font-weight: 850; letter-spacing: -.04em;
+  text-shadow: 0 3px 18px rgba(0, 0, 0, .65);
+}
+.detail-logo {
+  position: absolute; left: 10px; top: 10px; z-index: 3;
+  display: inline-flex; align-items: center; max-width: 66%; height: 38px; padding: 0 11px;
+  border-radius: 9px; background: rgba(5, 11, 20, .62); border: 1px solid rgba(238, 241, 243, .14);
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); overflow: hidden;
+}
+
+/* ---------- Channels wall: logo instead of initials, no times/bars ---------- */
+.b-ch-tile { justify-content: flex-start; align-items: stretch; padding: 16px 18px; }
+.b-ch-tile::after { content: none; }
+.b-ch-tile .b-ch-top { position: static; left: auto; right: auto; top: auto; align-self: stretch; }
+.b-ch-logo-row { margin-top: 24px; flex: 1; display: flex; align-items: center; min-width: 0; }
+.b-ch-copy { margin-top: 0; align-self: stretch; min-width: 0; }
+.b-ch-tile .name { font-size: 25px; font-weight: 780; letter-spacing: -.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.b-ch-tile .now { margin-top: 4px; color: var(--muted); font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.c-tile .a-tile-now.only { margin-top: 0; color: rgba(238, 241, 243, .82); font-size: 17px; font-weight: 580; }
+.b-ch-tile .now.only { margin-top: 0; color: rgba(238, 241, 243, .84); font-size: 20px; font-weight: 620; }

@@ -218,7 +218,42 @@ const scene = (ch) => `<div class="scene" style="--c1:${ch.c1};--c2:${ch.c2}">
   <div class="scene-vignette"></div>
 </div>`;
 
-const clock = `<span class="clock-pill"><span class="dot"></span>10:27</span>`;
+function clockPill(end = '') {
+  return `<span class="clock-pill"><span class="dot"></span><span class="clock-time">10:27</span>${end ? `<span class="clock-end">Ends ${end}</span>` : ''}</span>`;
+}
+
+/* Synthetic channel logo wordmarks: real logos are uploaded images with any
+   aspect ratio; channels without one fall back to their initials badge. */
+const CHANNEL_LOGOS = {
+  200: { cls: 'lg-action', html: 'ACTION<span class="lg-accent">24</span>' },
+  4: { cls: 'lg-broadcast', html: 'BROADCAST' },
+  55: { cls: 'lg-docs', html: 'docs<span class="lg-dot">.</span>' },
+  103: { cls: 'lg-kids', html: 'KIDS' },
+  209: { cls: 'lg-comedy', html: 'COMEDY' },
+  304: { cls: 'lg-scifi', html: 'SCI<span class="lg-slash">/</span>FI' },
+  351: { cls: 'lg-western', html: 'WESTERN' },
+  990: { cls: 'lg-music', html: 'MUSIC<span class="lg-dot">.</span>' },
+  12: { cls: 'lg-news', html: 'NEWS<span class="lg-accent">12</span>' },
+  18: { cls: 'lg-cinema', html: 'CINEMA' },
+  27: { cls: 'lg-drama', html: 'DRAMA' },
+  42: { cls: 'lg-sports', html: 'SPORTS' },
+  68: { cls: 'lg-nature', html: 'NATURE' },
+  500: { cls: 'lg-history', html: 'HISTORY' },
+};
+
+function channelLogo(ch, cls = '') {
+  const l = CHANNEL_LOGOS[ch.num];
+  if (!l) return '';
+  return `<span class="ch-brand ${l.cls} ${cls}" role="img" aria-label="${ch.name}">${l.html}</span>`;
+}
+
+function channelLogoOrFallback(ch, cls = '') {
+  return channelLogo(ch, cls) || `<span class="ch-brand-fallback ${cls}" role="img" aria-label="${ch.name}">${ch.short}</span>`;
+}
+
+function programArt(ch, title) {
+  return `${scene(ch)}<div class="program-art-shade"></div><div class="program-art-title">${title}</div>`;
+}
 
 function hintBar(items, className = '') {
   const parts = items.map(([key, label]) => {
@@ -261,7 +296,7 @@ function fmtMin(start) {
 function aTop() {
   return `<div class="a-top top-row">
     ${brandLockup()}
-    ${clock}
+    ${clockPill()}
   </div>`;
 }
 
@@ -325,7 +360,7 @@ function aHome() {
   return `<div class="screen a-home">
     <div class="a-home-top">
       ${brandLockup()}
-      <div class="a-home-meta"><span class="chip accent">${CHANNELS.length} channels live</span>${clock}</div>
+      <div class="a-home-meta"><span class="chip accent">${CHANNELS.length} channels live</span>${clockPill()}</div>
     </div>
     <main class="a-mosaic">${tiles}${feature}</main>
     ${hintBar([['OK', 'Watch channel'], ['dpad', 'Move'], ['Back', 'Exit']], 'a-home-hints')}
@@ -478,7 +513,7 @@ function bTop(active, meta = '') {
   return `<header class="b-top">
     ${brandLockup()}
     <nav class="b-tabs">${tabsHtml}</nav>
-    <div class="b-top-right">${metaHtml}${clock}</div>
+    <div class="b-top-right">${metaHtml}${clockPill()}</div>
   </header>`;
 }
 
@@ -543,12 +578,10 @@ function bPlayer() {
     <div class="b-player-shade"></div>
     <div class="b-player-top">
       <div class="scene-bug">
-        <span class="ch-logo">${ch.short}</span>
-        <span class="ch-num">${ch.num}</span>
-        <span class="bug-name">${ch.name}</span>
-        <span class="warn-pill"><i></i>Paused · 0:12 behind live</span>
+        <span class="scene-bug-logo">${channelLogoOrFallback(ch, 'md')}</span>
+        <span class="bug-ch">CH ${ch.num}</span>
       </div>
-      ${clock}
+      ${clockPill(ch.now.end)}
     </div>
     <div class="b-deck">
       <div class="b-deck-top">
@@ -573,7 +606,7 @@ function bPlayer() {
           <button class="b-ts-btn" aria-label="Forward 10 seconds">${icon('forward')}<span>10s</span></button>
           <button class="b-ts-btn" aria-label="Next program">${icon('next')}<span>Next</span></button>
         </div>
-        <span class="b-ts-state"><i></i>Behind live 0:12</span>
+        <span class="b-ts-state"><i></i>Paused · 0:12 behind live</span>
         <button class="b-ts-btn go-live" aria-label="Go live">${icon('live')}<span>Go live</span></button>
       </div>
       <div class="b-player-progress">
@@ -610,8 +643,10 @@ function bGuide() {
     if (row.num === 304) cls.push('active');
     if (row.num === MAIN.num) cls.push('playing');
     return `<div class="${cls.join(' ')}" style="--c1:${ch.c1};--c2:${ch.c2}">
-      <span class="logo">${ch.short}</span>
-      <div class="copy"><div class="nm">${ch.name}</div><div class="num">CH ${ch.num}${row.num === MAIN.num ? '<span class="watch-dot"></span>' : ''}</div></div>
+      <div class="copy">
+        <div class="nm b-guide-logo">${channelLogoOrFallback(ch, 'sm')}</div>
+        <div class="num">CH ${ch.num}${row.num === MAIN.num ? '<span class="watch-dot"></span>' : ''}</div>
+      </div>
     </div>`;
   }).join('');
   const rows = B_GUIDE_ROWS.map(bGuideRow).join('');
@@ -629,7 +664,11 @@ function bGuide() {
           <div class="rows">${rows}<div class="a-nowline" style="left:15%"></div></div>
         </section>
         <aside class="b-guide-col b-guide-detail">
-          <div class="thumb">${scene(FOCUS_CHANNEL)}<span class="chip preview-chip">Live preview</span></div>
+          <div class="thumb program-art">
+            ${programArt(FOCUS_CHANNEL, d.title)}
+            <span class="detail-logo">${channelLogoOrFallback(FOCUS_CHANNEL, 'sm')}</span>
+            <span class="chip preview-chip">Live preview</span>
+          </div>
           <div class="eyebrow">CH 304 · Sci-Fi · ${d.start} – ${d.end}</div>
           <h2>${d.title}</h2>
           <div class="meta">
@@ -704,29 +743,20 @@ function bSettings() {
 function cHome() {
   const tiles = MOSAIC_OUTER.map(([num, row, col]) => {
     const ch = byNum(num);
-    return `<article class="a-tile c-tile" tabindex="0" style="--c1:${ch.c1};--c2:${ch.c2};grid-row:${row};grid-column:${col}">
-      <div class="a-tile-top"><span class="a-tile-num">CH ${ch.num}</span><span class="c-tile-end">${ch.now.end}</span></div>
-      <div class="c-tile-body">
-        <span class="c-tile-logo">${ch.short}</span>
-        <div class="c-tile-copy">
-          <div class="a-tile-name">${ch.name}</div>
-          <div class="a-tile-now">${ch.now.title}</div>
-        </div>
+    const hasLogo = Boolean(CHANNEL_LOGOS[ch.num]);
+    return `<article class="a-tile c-tile" tabindex="0" data-mark="${ch.short}" aria-label="Channel ${ch.num} ${ch.name}: ${ch.now.title}" style="--c1:${ch.c1};--c2:${ch.c2};grid-row:${row};grid-column:${col}">
+      <div class="c-tile-top">
+        ${channelLogoOrFallback(ch, 'tile')}
+        <span class="c-tile-end">${ch.now.end}</span>
       </div>
-      <div class="c-tile-progress"><span style="width:${ch.now.progress}%"></span></div>
+      <div class="c-tile-copy">
+        ${hasLogo ? '' : `<div class="a-tile-name">${ch.name}</div>`}
+        <div class="a-tile-now${hasLogo ? ' only' : ''}">${ch.now.title}</div>
+      </div>
     </article>`;
   }).join('');
-  const feature = `<section class="a-feature c-feature focus" tabindex="0" aria-label="Focused channel ${MAIN.num} ${MAIN.name}: ${MAIN.now.title}">
+  const feature = `<section class="a-feature c-feature focus" tabindex="0" aria-label="Focused channel ${MAIN.num} ${MAIN.name}">
     ${scene(MAIN)}
-    <div class="a-feature-shade"></div>
-    <div class="a-feature-top"><span class="chip accent">On now</span><span class="chip">${MAIN.now.start} – ${MAIN.now.end}</span></div>
-    <div class="a-feature-body">
-      <div class="a-feature-ch"><span class="ch-num">${MAIN.num}</span><span class="name">${MAIN.name}</span></div>
-      <h2 class="a-feature-title">${MAIN.now.title}</h2>
-      <div class="a-feature-meta"><span>${MAIN.now.genre}</span><span class="dot"></span><span>${MAIN.now.runtime}</span></div>
-      ${progressBar(MAIN)}
-      <div class="c-feature-next"><span class="lbl">Next up ${MAIN.next.time}</span><span class="nm">${MAIN.next.title}</span></div>
-    </div>
   </section>`;
   return `<div class="screen a-home c-home">
     ${bTop('home', '13 of 52 channels')}
@@ -740,15 +770,14 @@ function bChannels() {
     const cls = ['b-ch-tile'];
     if (ch.num === 304) cls.push('focus');
     if (ch.num === MAIN.num) cls.push('playing');
+    const hasLogo = Boolean(CHANNEL_LOGOS[ch.num]);
     return `<article class="${cls.join(' ')}" tabindex="0" aria-label="Channel ${ch.num} ${ch.name}: ${ch.now.title}, ${ch.now.start} to ${ch.now.end}" style="--c1:${ch.c1};--c2:${ch.c2}">
       <div class="b-ch-bg"></div>
       <div class="b-ch-top"><span class="num">CH ${ch.num}</span>${ch.num === MAIN.num ? '<span class="watching-pill">Watching</span>' : ''}</div>
-      <span class="b-ch-logo">${ch.short}</span>
+      <div class="b-ch-logo-row">${channelLogoOrFallback(ch, 'card')}</div>
       <div class="b-ch-copy">
-        <div class="name">${ch.name}</div>
-        <div class="now">${ch.now.title}</div>
-        <div class="b-ch-times"><span>${ch.now.start} – ${ch.now.end}</span><span>${ch.now.progress}%</span></div>
-        <div class="bar"><span style="width:${ch.now.progress}%"></span></div>
+        ${hasLogo ? '' : `<div class="name">${ch.name}</div>`}
+        <div class="now${hasLogo ? ' only' : ''}">${ch.now.title}</div>
       </div>
     </article>`;
   }).join('');
