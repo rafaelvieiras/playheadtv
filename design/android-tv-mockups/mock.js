@@ -202,6 +202,7 @@ const ICONS = {
   live: '<circle cx="12" cy="12" r="4"/><path d="M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8"/>',
   plugin: '<path d="M9 3v4M15 3v4M7 7h10v4a5 5 0 0 1-10 0V7ZM12 16v5"/>',
   check: '<path d="m5 12 4.5 4.5L19 7"/>',
+  chev: '<path d="m9 5 7 7-7 7"/>',
 };
 
 const icon = (name) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] || ''}</svg>`;
@@ -576,7 +577,10 @@ function bPlayer() {
   const ch = MAIN;
   const focusTransport = params.get('focus') === 'transport';
   const modal = params.get('modal');
+  const panel = params.get('panel') === 'settings';
   const dim = Math.max(0, Math.min(70, Number(params.get('dim') || 0)));
+  const osdRaw = Number(params.get('osd') || 5);
+  const osd = [5, 10, 30].includes(osdRaw) ? osdRaw : 5;
   const debug = params.get('debug') === '1';
   const p = ch.now.progress;
   const track = `<div class="a-progress-track"><span class="buf" style="width:${Math.min(100, p + 18)}%"></span><span class="fill" style="width:${p}%"></span></div>`;
@@ -605,7 +609,7 @@ function bPlayer() {
     <a href="?screen=channels">${icon('channels')}<span>Channels</span></a>
     <a href="?screen=player&modal=subtitles">${icon('cc')}<span>Subtitles</span></a>
     <a href="?screen=player&modal=audio">${icon('volume')}<span>Audio</span></a>
-    <a href="?screen=settings">${icon('settings')}<span>Settings</span></a>
+    <a href="?screen=player&panel=settings">${icon('settings')}<span>Settings</span></a>
   </div>`;
   const debugPanel = debug ? `<aside class="b-debug-panel" aria-label="Debug overlay">
     <div class="b-debug-head">Debug overlay</div>
@@ -614,13 +618,14 @@ function bPlayer() {
     <div class="row"><span>Audio</span><b>AAC 5.1 · 48 kHz</b></div>
     <div class="row"><span>Buffer</span><b>1.8 s · 2.4 Mbps</b></div>
     <div class="row"><span>Latency</span><b>42 ms · 0 dropped</b></div>
-    <div class="row"><span>OSD</span><b>5 s · dim ${dim}%</b></div>
+    <div class="row"><span>OSD</span><b>${osd} s · dim ${dim}%</b></div>
   </aside>` : '';
   const hints = focusTransport
     ? [['OK', 'Play'], ['dpad', 'Transport / actions'], ['Back', 'Hide OSD']]
     : [['OK', 'Guide'], ['Down', 'Timeline'], ['Back', 'Hide OSD']];
   const dimLayer = dim > 0 ? `<div class="b-player-dim" style="background:rgba(0,0,0,${(dim / 100).toFixed(2)})"></div>` : '';
   const modalHtml = (modal === 'subtitles' || modal === 'audio') ? bTrackModal(modal) : '';
+  const panelHtml = panel ? bQuickPanel(dim, osd, debug) : '';
   return `<div class="screen b-player${focusTransport ? ' timeline-open' : ''}">
     ${scene(ch)}
     <div class="b-player-shade"></div>
@@ -643,6 +648,59 @@ function bPlayer() {
     ${quietActions}
     ${hintBar(hints, 'b-hints')}
     ${modalHtml}
+    ${panelHtml}
+  </div>`;
+}
+
+function bQuickPanel(dim, osd, debug) {
+  const nextDim = dim >= 60 ? 0 : dim + 20;
+  const osdChoices = [5, 10, 30];
+  const nextOsd = osdChoices[(osdChoices.indexOf(osd) + 1) % osdChoices.length];
+  const base = '?screen=player&panel=settings';
+  const dimLabel = dim > 0 ? `${dim}%` : 'Off';
+  return `<div class="b-modal-layer b-qs-layer">
+    <a class="b-modal-scrim" href="?screen=player" aria-label="Close"></a>
+    <section class="b-track-modal b-qs-panel" role="dialog" aria-label="Quick settings">
+      <header class="b-modal-head">
+        <div>
+          <div class="eyebrow">Player controls</div>
+          <h2>Quick settings</h2>
+        </div>
+        <a class="b-modal-close" href="?screen=player">Close</a>
+      </header>
+      <div class="b-qs-list">
+        <a class="b-qs-row focus" href="?screen=player&modal=subtitles">
+          <span class="b-qs-copy"><b>Subtitles</b><span>Default subtitle track</span></span>
+          <span class="b-qs-value">English</span>
+          <span class="b-qs-chev">${icon('chev')}</span>
+        </a>
+        <a class="b-qs-row" href="?screen=player&modal=audio">
+          <span class="b-qs-copy"><b>Audio</b><span>Track for this channel</span></span>
+          <span class="b-qs-value">English 5.1</span>
+          <span class="b-qs-chev">${icon('chev')}</span>
+        </a>
+        <a class="b-qs-row" href="${base}&dim=${nextDim}&osd=${osd}" aria-label="Change dim screen, currently ${dimLabel}">
+          <span class="b-qs-copy"><b>Dim screen</b><span>Darken the video only</span></span>
+          <span class="b-qs-meter"><i style="width:${dim}%"></i></span>
+          <span class="b-qs-value">${dimLabel}</span>
+        </a>
+        <a class="b-qs-row" href="${base}&dim=${dim}&osd=${nextOsd}" aria-label="Change OSD timeout, currently ${osd} seconds">
+          <span class="b-qs-copy"><b>OSD timeout</b><span>Hide controls after idle</span></span>
+          <span class="b-qs-value">${osd} s</span>
+          <span class="b-qs-chev">${icon('chev')}</span>
+        </a>
+        <a class="b-qs-row" href="?screen=player&debug=${debug ? '0' : '1'}">
+          <span class="b-qs-copy"><b>Debug overlay</b><span>Player stats on screen</span></span>
+          <span class="b-qs-switch${debug ? ' on' : ''}"><i></i></span>
+          <span class="b-qs-value">${debug ? 'On' : 'Off'}</span>
+        </a>
+      </div>
+      <a class="b-qs-all" href="?screen=settings">
+        <span class="b-qs-all-ic">${icon('settings')}</span>
+        <span class="b-qs-copy"><b>All settings</b><span>Connection, playback, picture, sound and device</span></span>
+        <span class="b-qs-chev">${icon('chev')}</span>
+      </a>
+    </section>
   </div>`;
 }
 
@@ -780,7 +838,7 @@ function bSetGroup(title, tiles) {
 
 function bSettings() {
   const connection = bSetGroup('Connection', [
-    { icon: 'server', title: 'Connection', sub: 'Media server and Playhead TV addresses' },
+    { icon: 'server', title: 'Connection', sub: 'Media server and Playhead TV addresses', focus: true },
     { icon: 'server', title: 'Server', sub: 'Change server or pair this device again' },
     { icon: 'plugin', title: 'Plugins', sub: 'Content sources outside the media server' },
     { icon: 'download', title: 'Offline cache', sub: 'Saved guide and images for offline playback' },
@@ -801,36 +859,6 @@ function bSettings() {
         <div><h1>Settings</h1><p>Connection, player and device options.</p></div>
         <span class="chip accent">Version 0.11.17</span>
       </div>
-      <section class="b-quick-panel">
-        <div class="b-quick-head"><span>Quick player</span><span>Change without leaving what you are watching</span></div>
-        <div class="b-quick-grid">
-          <a class="b-quick-item focus" href="?screen=player&modal=subtitles">
-            <span class="b-quick-label">Subtitles</span>
-            <span class="b-quick-val">English</span>
-            <span class="b-quick-sub">Default subtitle track</span>
-          </a>
-          <a class="b-quick-item" href="?screen=player&modal=audio">
-            <span class="b-quick-label">Audio</span>
-            <span class="b-quick-val">English 5.1</span>
-            <span class="b-quick-sub">Track for this channel</span>
-          </a>
-          <div class="b-quick-item">
-            <span class="b-quick-label">OSD timeout</span>
-            <span class="b-quick-val">5 s</span>
-            <span class="b-quick-sub">Hide after no input</span>
-          </div>
-          <a class="b-quick-item" href="?screen=player&dim=40">
-            <span class="b-quick-label">Dim screen</span>
-            <span class="b-quick-val">40%</span>
-            <span class="b-quick-meter"><i style="width:40%"></i></span>
-          </a>
-          <a class="b-quick-item" href="?screen=player&debug=1">
-            <span class="b-quick-label">Debug overlay</span>
-            <span class="b-quick-val">Off</span>
-            <span class="b-quick-sub">Show player stats on screen</span>
-          </a>
-        </div>
-      </section>
       <div class="b-settings-grid">${connection}${player}${device}</div>
     </main>
     ${hintBar([['OK', 'Open'], ['dpad', 'Move'], ['Back', 'Close']], 'b-hints')}
