@@ -208,6 +208,9 @@
   .s3-tv { position: absolute; left: 64px; top: 452px; width: 952px; height: 536px; border-radius: 28px; }
   .s3-tv .shot-frame { width: 100%; height: 100%; border-color: rgba(159, 208, 230, .34); }
   .s3-tv .shot-frame img { object-position: center 45%; }
+  .s3-tv .shot-frame img.s3-shot { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; }
+  .s3-tv .shot-frame img.s3-shot.on { opacity: 1; }
+  .s3-zap { position: absolute; inset: 0; border-radius: 28px; background: #c9ecff; opacity: 0; pointer-events: none; z-index: 9; }
   .s3-tv .scan { opacity: .36; }
   .s3-channel { position: absolute; left: 96px; top: 480px; z-index: 46; display: flex; align-items: baseline; gap: 12px; padding: 12px 16px; border-radius: 12px; background: rgba(3,8,15,.78); border: 1px solid rgba(159,208,230,.32); backdrop-filter: blur(8px); }
   .s3-channel b { font: 820 54px/1 var(--mono); color: var(--accent); letter-spacing: -.04em; }
@@ -504,7 +507,7 @@
     </article>
 
     <!-- 03 -->
-    <article class="board" data-start="10" data-dur="5" data-title="Feature 1 — your own TV channel" data-copy="Your library, as a 90s TV channel. / A guide. Channel numbers. Bumpers between shows.">
+    <article class="board" data-start="10" data-dur="5" data-title="Feature 1 — your own TV channel" data-copy="Your library, as a 90s TV channel. / Instant switching. Channel numbers. Bumpers between shows.">
       <div class="board-head">
         <div style="display:flex;align-items:center;gap:10px"><span class="num">03</span><h2>Feature 1 — your own TV channel</h2></div>
         <span class="time">00:10 — 00:15</span>
@@ -515,18 +518,18 @@
           <div class="feature-top"><span class="kicker">01 — 90s TV</span><span class="chip">FEATURE</span></div>
           <div class="s3-head">
             <h1>Your library, as a <span>90s TV channel.</span></h1>
-            <div class="sub">A guide. Channel numbers. Bumpers between shows.</div>
+            <div class="sub">Instant switching. Channel numbers. Bumpers between shows.</div>
           </div>
-          <div class="s3-tv"><div class="shot-frame"><img src="assets/tv-guide.png" alt="Playhead TV guide"></div><div class="scan"></div></div>
+          <div class="s3-tv"><div class="shot-frame"><img class="s3-shot on" src="assets/tv-player-200.jpg" alt="Playhead TV player — Action 24"><img class="s3-shot" src="assets/tv-player-4.jpg" alt="Playhead TV player — Broadcast"><img class="s3-shot" src="assets/tv-player-304.jpg" alt="Playhead TV player — Sci-Fi"><img class="s3-shot" src="assets/tv-player-42.jpg" alt="Playhead TV player — Sports"><img class="s3-shot" src="assets/tv-player-209.jpg" alt="Playhead TV player — Comedy"><img class="s3-shot" src="assets/tv-player-103.jpg" alt="Playhead TV player — Kids"><img class="s3-shot" src="assets/tv-player-990.jpg" alt="Playhead TV player — Music"><img class="s3-shot" src="assets/tv-player-68.jpg" alt="Playhead TV player — Nature"><img class="s3-shot" src="assets/tv-player-12.jpg" alt="Playhead TV player — Newsroom"><img class="s3-shot" src="assets/tv-player-55.jpg" alt="Playhead TV player — Docs"></div><div class="s3-zap"></div><div class="scan"></div></div>
           <div class="s3-channel"><b>200</b><span>Action 24</span></div>
           <div class="s3-badge"><span class="chip">YOUR OWN CHANNELS</span></div>
-          <div class="s3-strip"><span class="chip">Guide</span><span class="chip">Channel numbers</span><span class="chip">Logos</span><span class="chip">Bumpers</span></div>
+          <div class="s3-strip"><span class="chip">Instant switching</span><span class="chip">Channel numbers</span><span class="chip">Logos</span><span class="chip">Bumpers</span></div>
         </section>
       </div>
       <div class="board-notes">
-        <div class="note"><b>Motion</b><span>Camera glides into the guide; channel number flips into 200; scanline sweep; logos pop in on the beat.</span></div>
-        <div class="note"><b>Text</b><span>“Your library, as a 90s TV channel.” / “A guide. Channel numbers. Bumpers between shows.”</span></div>
-        <div class="note"><b>Audio</b><span>Beat continues; subtle channel-flip clicks on the cuts.</span></div>
+        <div class="note"><b>Motion</b><span>Hard cut every 0.5 s on the beat through 10 channels: Action 24 → Broadcast → Sci-Fi → Sports → Comedy → Kids → Music → Nature → Newsroom → Docs. No fade, no spinner, no loading. Channel badge snaps with the picture; a 0.075 s flash marks the switch.</span></div>
+        <div class="note"><b>Text</b><span>“Your library, as a 90s TV channel.” / “Instant switching. Channel numbers. Bumpers between shows.”</span></div>
+        <div class="note"><b>Audio</b><span>Beat continues; no silence or delay between channels.</span></div>
       </div>
     </article>
 

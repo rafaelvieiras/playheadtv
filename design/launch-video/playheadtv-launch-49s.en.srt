@@ -13,7 +13,7 @@ Your Jellyfin library, turned into live TV channels.
 3
 00:00:10,300 --> 00:00:14,900
 Your library, as a 90s TV channel.
-A guide. Channel numbers. Bumpers between shows.
+Instant switching. Channel numbers. Bumpers between shows.
 
 4
 00:00:15,300 --> 00:00:19,900

@@ -208,6 +208,9 @@
   .s3-tv { position: absolute; left: 64px; top: 452px; width: 952px; height: 536px; border-radius: 28px; }
   .s3-tv .shot-frame { width: 100%; height: 100%; border-color: rgba(159, 208, 230, .34); }
   .s3-tv .shot-frame img { object-position: center 45%; }
+  .s3-tv .shot-frame img.s3-shot { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; }
+  .s3-tv .shot-frame img.s3-shot.on { opacity: 1; }
+  .s3-zap { position: absolute; inset: 0; border-radius: 28px; background: #c9ecff; opacity: 0; pointer-events: none; z-index: 9; }
   .s3-tv .scan { opacity: .36; }
   .s3-channel { position: absolute; left: 96px; top: 480px; z-index: 46; display: flex; align-items: baseline; gap: 12px; padding: 12px 16px; border-radius: 12px; background: rgba(3,8,15,.78); border: 1px solid rgba(159,208,230,.32); backdrop-filter: blur(8px); }
   .s3-channel b { font: 820 54px/1 var(--mono); color: var(--accent); letter-spacing: -.04em; }
@@ -443,12 +446,12 @@
           <div class="feature-top"><span class="kicker">01 — 90s TV</span><span class="chip">FEATURE</span></div>
           <div class="s3-head">
             <h1>Your library, as a <span>90s TV channel.</span></h1>
-            <div class="sub">A guide. Channel numbers. Bumpers between shows.</div>
+            <div class="sub">Instant switching. Channel numbers. Bumpers between shows.</div>
           </div>
-          <div class="s3-tv"><div class="shot-frame"><img src="assets/tv-guide.png" alt="Playhead TV guide"></div><div class="scan"></div></div>
+          <div class="s3-tv"><div class="shot-frame"><img class="s3-shot on" src="assets/tv-player-200.jpg" alt="Playhead TV player — Action 24"><img class="s3-shot" src="assets/tv-player-4.jpg" alt="Playhead TV player — Broadcast"><img class="s3-shot" src="assets/tv-player-304.jpg" alt="Playhead TV player — Sci-Fi"><img class="s3-shot" src="assets/tv-player-42.jpg" alt="Playhead TV player — Sports"><img class="s3-shot" src="assets/tv-player-209.jpg" alt="Playhead TV player — Comedy"><img class="s3-shot" src="assets/tv-player-103.jpg" alt="Playhead TV player — Kids"><img class="s3-shot" src="assets/tv-player-990.jpg" alt="Playhead TV player — Music"><img class="s3-shot" src="assets/tv-player-68.jpg" alt="Playhead TV player — Nature"><img class="s3-shot" src="assets/tv-player-12.jpg" alt="Playhead TV player — Newsroom"><img class="s3-shot" src="assets/tv-player-55.jpg" alt="Playhead TV player — Docs"></div><div class="s3-zap"></div><div class="scan"></div></div>
           <div class="s3-channel"><b>200</b><span>Action 24</span></div>
           <div class="s3-badge"><span class="chip">YOUR OWN CHANNELS</span></div>
-          <div class="s3-strip"><span class="chip">Guide</span><span class="chip">Channel numbers</span><span class="chip">Logos</span><span class="chip">Bumpers</span></div>
+          <div class="s3-strip"><span class="chip">Instant switching</span><span class="chip">Channel numbers</span><span class="chip">Logos</span><span class="chip">Bumpers</span></div>
         </section>
 <section class="scene s4">
           <div class="rings"></div>
@@ -679,10 +682,30 @@ function animS3(t) {
   const e = easeOut(seg(t, 0.18, 0.62));
   set(q(root, '.s3-tv'), { opacity: String(e), transform: `translateY(${(1 - e) * 46}px) scale(${lerp(0.90, 1, e) + 0.035 * p})` });
   set(q(root, '.s3-tv .shot-frame img'), { transform: `scale(${1.03 + 0.02 * p}) translateX(${-8 + 10 * p}px)` });
-  const c = easeOut(seg(t, 0.55, 0.4));
-  set(q(root, '.s3-channel'), { opacity: String(c), transform: `translateX(${(1 - c) * -52}px) scale(${lerp(0.92, 1, c)})` });
-  const b = q(root, '.s3-channel b');
-  if (b) b.textContent = t < 0.8 ? String(190 + Math.floor((t / 0.8) * 10)) : '200';
+  const shuffle = [
+    { t: 0.0, num: '200', name: 'Action 24', img: 0 },
+    { t: 0.5, num: '4', name: 'Broadcast', img: 1 },
+    { t: 1.0, num: '304', name: 'Sci-Fi', img: 2 },
+    { t: 1.5, num: '42', name: 'Sports', img: 3 },
+    { t: 2.0, num: '209', name: 'Comedy', img: 4 },
+    { t: 2.5, num: '103', name: 'Kids', img: 5 },
+    { t: 3.0, num: '990', name: 'Music', img: 6 },
+    { t: 3.5, num: '68', name: 'Nature', img: 7 },
+    { t: 4.0, num: '12', name: 'Newsroom', img: 8 },
+    { t: 4.5, num: '55', name: 'Docs', img: 9 },
+  ];
+  let si = 0;
+  for (let i = 0; i < shuffle.length; i++) if (t >= shuffle[i].t) si = i;
+  const cur = shuffle[si];
+  const dtCut = t - cur.t;
+  setAll(qa(root, '.s3-shot'), (el, i) => ({ opacity: i === cur.img ? '1' : '0' }));
+  set(q(root, '.s3-zap'), { opacity: String(si > 0 && dtCut < 0.075 ? (1 - dtCut / 0.075) * 0.34 : 0) });
+  const c = easeOut(seg(t, 0.2, 0.3));
+  const kick = si > 0 ? 1 + 0.055 * Math.max(0, 1 - dtCut / 0.14) : 1;
+  set(q(root, '.s3-channel'), { opacity: String(c), transform: `translateX(${(1 - c) * -52}px) scale(${lerp(0.92, 1, c) * kick})` });
+  const b = q(root, '.s3-channel b'), sp = q(root, '.s3-channel span');
+  if (b) b.textContent = cur.num;
+  if (sp) sp.textContent = cur.name;
   set(q(root, '.s3-badge'), { opacity: String(easeOut(seg(t, 0.85, 0.35))), transform: `translateY(${(1 - easeOut(seg(t, 0.85, 0.35))) * -16}px)` });
   setAll(qa(root, '.s3-strip .chip'), (el, i) => {
     const x = easeOut(seg(t, 1.05 + i * 0.11, 0.32));
