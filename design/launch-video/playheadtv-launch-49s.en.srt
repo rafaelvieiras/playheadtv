@@ -23,7 +23,7 @@ Pick the shows. Add breaks. Let it run.
 5
 00:00:20,300 --> 00:00:24,900
 No dead air.
-Empty hours fill in automatically with bumpers and shows.
+A show ends at 20:28. Commercials and idents fill to 20:30.
 
 6
 00:00:25,300 --> 00:00:30,900

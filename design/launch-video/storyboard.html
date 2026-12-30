@@ -286,6 +286,39 @@
   .fill-cell.empty { border-style: dashed; border-color: rgba(144, 164, 184, .35); background: rgba(5, 11, 20, .25); align-items: center; color: rgba(144,164,184,.55); font: 700 11px/1 var(--mono); }
   .fill-cell.fill { border-color: rgba(127, 224, 165, .35); background: linear-gradient(160deg, #173a35, #0d2625); }
   .fill-cell.fill span { color: #9fd8bc; }
+  .hour-ruler { position: relative; height: 22px; margin: 13px 0 7px; font: 600 10px/1 var(--mono); color: var(--muted); letter-spacing: .04em; }
+  .hour-ruler span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
+  .hour-ruler span.r0 { left: 0; transform: none; }
+  .hour-ruler span.r10 { left: 33.333%; }
+  .hour-ruler span.r20 { left: 66.667%; }
+  .hour-ruler span.r28 { left: 93.333%; color: #ffb3ad; font-weight: 750; }
+  .hour-ruler span.r30 { left: auto; right: 0; transform: none; }
+  .hour-track { display: grid; grid-template-columns: 28fr 2fr; gap: 4px; height: 118px; }
+  .hour-program { position: relative; border-radius: 10px; border: 1px solid rgba(159, 208, 230, .25); background: linear-gradient(160deg, #173248, #0d2234); padding: 13px 14px; display: flex; flex-direction: column; justify-content: flex-end; gap: 4px; overflow: hidden; }
+  .hour-program b { font-size: 22px; line-height: 1.05; font-weight: 800; color: var(--text); letter-spacing: -.02em; }
+  .hour-program span { font: 600 11px/1 var(--mono); color: var(--muted); letter-spacing: .02em; }
+  .hour-program em { position: absolute; right: 12px; top: 12px; font: 750 9px/1 var(--mono); font-style: normal; color: #ffd6d2; border: 1px solid rgba(255, 91, 82, .42); background: rgba(68, 22, 22, .45); border-radius: 999px; padding: 5px 8px; letter-spacing: .09em; }
+  .hour-gap { border-radius: 10px; border: 1px dashed rgba(255, 91, 82, .55); background: rgba(255, 91, 82, .07); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: #ffd6d2; overflow: hidden; }
+  .hour-gap b { font: 750 20px/1 var(--mono); letter-spacing: -.04em; }
+  .hour-gap > span { font: 700 8px/1 var(--mono); letter-spacing: .07em; text-transform: uppercase; color: rgba(255, 214, 210, .82); }
+  .hour-gap .gap-segs { display: flex; gap: 2px; width: 72%; margin-top: 3px; }
+  .hour-gap .gap-segs i { flex: 1; height: 4px; border-radius: 2px; background: #7fe0a5; box-shadow: 0 0 8px rgba(127, 224, 165, .55); transform-origin: left center; }
+  .hour-gap.filled { border-style: solid; border-color: rgba(127, 224, 165, .55); background: linear-gradient(160deg, #173a35, #0d2625); color: #c9f2dd; }
+  .hour-gap.filled > span { color: #9fd8bc; }
+  .gap-zoom { margin-top: 14px; border-top: 1px solid rgba(28, 43, 61, .75); padding-top: 12px; }
+  .gap-zoom-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; color: var(--muted); font: 700 11px/1 var(--mono); letter-spacing: .05em; margin-bottom: 9px; }
+  .gap-zoom-head b { color: var(--text); }
+  .gap-zoom-head .gap-eq b { font-weight: 800; }
+  .gap-zoom-head .gap-eq .eq-fill { color: #9fe3bd; }
+  .gap-cards { display: grid; grid-template-columns: 1fr 1fr 1fr 1.18fr; gap: 8px; height: 136px; }
+  .gap-card { border-radius: 10px; border: 1px solid rgba(127, 224, 165, .32); background: linear-gradient(160deg, #173a35, #0d2625); padding: 11px 12px; display: flex; flex-direction: column; }
+  .gap-card .gc-kind { font: 700 9px/1.2 var(--mono); color: #9fd8bc; text-transform: uppercase; letter-spacing: .08em; }
+  .gap-card b { margin-top: 9px; font: 800 25px/1 var(--mono); color: var(--text); letter-spacing: -.04em; }
+  .gap-card .gc-tag, .next-card .gc-tag { margin-top: auto; align-self: flex-start; font: 700 10px/1 var(--mono); padding: 4px 7px; border-radius: 999px; border: 1px solid rgba(127, 224, 165, .3); background: rgba(15, 52, 33, .45); color: #9fd8bc; }
+  .next-card { border-radius: 10px; border: 1px solid rgba(159, 208, 230, .36); background: linear-gradient(160deg, #1d3a52, #0d2032); padding: 11px 12px; display: flex; flex-direction: column; }
+  .next-card .gc-kind { font: 700 9px/1.2 var(--mono); color: var(--accent); text-transform: uppercase; letter-spacing: .08em; }
+  .next-card b { margin-top: 9px; font: 800 20px/1.05 'Geist', sans-serif; color: var(--text); letter-spacing: -.02em; }
+  .next-card .gc-tag { border-color: rgba(159, 208, 230, .3); background: rgba(20, 43, 61, .5); color: #bfe3f4; }
   .s5-foot { position: absolute; left: 64px; right: 64px; bottom: 42px; z-index: 45; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
   .s5-foot .chip { font-size: 13px; padding: 7px 10px; }
   .fill-note { position: absolute; right: 64px; top: 139px; z-index: 45; }
@@ -560,7 +593,7 @@
     </article>
 
     <!-- 05 -->
-    <article class="board" data-start="20" data-dur="5" data-title="Feature 3 — no dead air" data-copy="No dead air. / Empty hours fill in automatically with bumpers and shows.">
+    <article class="board" data-start="20" data-dur="5" data-title="Feature 3 — no dead air" data-copy="No dead air. / A show ends at 20:28. Commercials and idents fill to 20:30.">
       <div class="board-head">
         <div style="display:flex;align-items:center;gap:10px"><span class="num">05</span><h2>Feature 3 — no dead air</h2></div>
         <span class="time">00:20 — 00:25</span>
@@ -571,62 +604,32 @@
           <div class="feature-top"><span class="kicker">03 — No dead air</span><span class="chip">FEATURE</span></div>
           <div class="s5-head">
             <h1>No <span>dead air.</span></h1>
-            <div class="sub">Empty hours fill in automatically with bumpers and shows.</div>
+            <div class="sub">A show ends at 20:28. Commercials and idents fill to 20:30.</div>
           </div>
           <div class="fill-board">
-            <div class="fill-head"><span><b>Action 24</b> · Today</span><span class="autofill"><i></i>AUTO-FILL ON</span></div>
-            <div class="fill-row">
-              <div class="fill-ch"><b>20:00</b>Prime time</div>
-              <div class="fill-track">
-                <div class="fill-cell"><b>Skyline Protocol</b><span>20:00</span></div>
-                <div class="fill-cell"><b>Skyline Protocol</b><span>20:30</span></div>
-                <div class="fill-cell"><b>Night Chase</b><span>21:00</span></div>
-                <div class="fill-cell"><b>Night Chase</b><span>21:30</span></div>
-                <div class="fill-cell"><b>Orbit Nine</b><span>22:00</span></div>
-                <div class="fill-cell"><b>Signal Lost</b><span>22:30</span></div>
-              </div>
+            <div class="fill-head"><span><b>Action 24</b> · 20:00 — 20:30</span><span class="autofill"><i></i>AUTO-FILL ON</span></div>
+            <div class="hour-ruler"><span class="r0">20:00</span><span class="r10">20:10</span><span class="r20">20:20</span><span class="r28">20:28</span><span class="r30">20:30</span></div>
+            <div class="hour-track">
+              <div class="hour-program"><b>Skyline Protocol</b><span>20:00 — 20:28 · 28 min</span><em>ENDS 20:28</em></div>
+              <div class="hour-gap filled"><b>2:00</b><span>auto-fill</span><div class="gap-segs"><i></i><i></i><i></i></div></div>
             </div>
-            <div class="fill-row">
-              <div class="fill-ch"><b>23:00</b>Overnight</div>
-              <div class="fill-track">
-                <div class="fill-cell"><b>Deep Space</b><span>23:00</span></div>
-                <div class="fill-cell empty">EMPTY</div>
-                <div class="fill-cell empty">EMPTY</div>
-                <div class="fill-cell fill"><b>+ The Courier</b><span>auto</span></div>
-                <div class="fill-cell fill"><b>+ Break</b><span>auto</span></div>
-                <div class="fill-cell fill"><b>+ Night Signal</b><span>auto</span></div>
-              </div>
-            </div>
-            <div class="fill-row">
-              <div class="fill-ch"><b>02:00</b>Late night</div>
-              <div class="fill-track">
-                <div class="fill-cell fill"><b>+ Rally</b><span>auto</span></div>
-                <div class="fill-cell fill"><b>+ Bumper</b><span>auto</span></div>
-                <div class="fill-cell fill"><b>+ The Exchange</b><span>auto</span></div>
-                <div class="fill-cell fill"><b>+ Late Set</b><span>auto</span></div>
-                <div class="fill-cell fill"><b>+ After Hours</b><span>auto</span></div>
-                <div class="fill-cell fill"><b>+ Rewind</b><span>auto</span></div>
-              </div>
-            </div>
-            <div class="fill-row">
-              <div class="fill-ch"><b>05:00</b>Early</div>
-              <div class="fill-track">
-                <div class="fill-cell fill"><b>+ Morning Brief</b><span>auto</span></div>
-                <div class="fill-cell fill"><b>+ The Exchange</b><span>auto</span></div>
-                <div class="fill-cell fill"><b>+ Corner Store</b><span>auto</span></div>
-                <div class="fill-cell fill"><b>+ Rocket Club</b><span>auto</span></div>
-                <div class="fill-cell fill"><b>+ Moon Friends</b><span>auto</span></div>
-                <div class="fill-cell fill"><b>+ Pixel Pals</b><span>auto</span></div>
+            <div class="gap-zoom">
+              <div class="gap-zoom-head"><span><b>20:28 → 20:30</b> · auto-fill 2:00</span><span class="gap-eq"><b>28:00</b> + <b class="eq-fill">2:00</b> = <b>30:00</b></span></div>
+              <div class="gap-cards">
+                <div class="gap-card"><span class="gc-kind">Commercials</span><b>1:00</b><span class="gc-tag">+ auto</span></div>
+                <div class="gap-card"><span class="gc-kind">Station ident</span><b>0:30</b><span class="gc-tag">+ auto</span></div>
+                <div class="gap-card"><span class="gc-kind">Channel promo</span><b>0:30</b><span class="gc-tag">+ auto</span></div>
+                <div class="next-card"><span class="gc-kind">Next · 20:30</span><b>Night Chase</b><span class="gc-tag">starts on time</span></div>
               </div>
             </div>
           </div>
-          <div class="s5-foot"><span class="chip">Movies</span><span class="chip">Episodes</span><span class="chip">Breaks</span><span class="chip">Bumpers</span></div>
+          <div class="s5-foot"><span class="chip">Auto-fill</span><span class="chip">Commercials</span><span class="chip">Station idents</span><span class="chip">Promos</span></div>
         </section>
       </div>
       <div class="board-notes">
-        <div class="note"><b>Motion</b><span>Empty slots blink; program cards drop in one by one on the beat; green “auto” badges light up.</span></div>
-        <div class="note"><b>Text</b><span>“No dead air.” / “Empty hours fill in automatically with bumpers and shows.”</span></div>
-        <div class="note"><b>Audio</b><span>Soft slot ticks, one satisfying thump as the gaps close.</span></div>
+        <div class="note"><b>Motion</b><span>Show runs 20:00–20:28; the 2:00 gap pulses. Auto-fill lands on the beat: Commercials 1:00, Station ident 0:30, Channel promo 0:30. The gap turns green, the equation lights 28:00 + 2:00 = 30:00, and Night Chase arrives at 20:30.</span></div>
+        <div class="note"><b>Text</b><span>“No dead air.” / “A show ends at 20:28. Commercials and idents fill to 20:30.”</span></div>
+        <div class="note"><b>Audio</b><span>Beat continues; three soft slot ticks, one thump when the gap closes and the next show starts on time.</span></div>
       </div>
     </article>
 
