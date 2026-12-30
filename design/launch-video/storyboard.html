@@ -191,7 +191,7 @@
   .s2-new { clip-path: inset(0 100% 0 0); }
   .s2-wipe { position: absolute; top: 0; bottom: 0; width: 5px; left: 0; z-index: 8; background: #c9ecff; box-shadow: 0 0 32px 7px rgba(159,208,230,.75), 0 0 0 1px rgba(255,255,255,.5); opacity: 0; pointer-events: none; }
   .s2-tags { position: absolute; left: 84px; top: 160px; z-index: 46; display: flex; gap: 8px; }
-  .s2-tag { display: inline-flex; align-items: center; gap: 7px; padding: 8px 12px; border-radius: 8px; font: 800 12px/1 var(--mono); letter-spacing: .11em; text-transform: uppercase; background: rgba(3,8,15,.86); border: 1px solid rgba(159,208,230,.32); color: var(--accent); }
+  .s2-tag { display: inline-flex; align-items: center; gap: 7px; padding: 8px 12px; border-radius: 8px; font: 800 12px/1 var(--mono); letter-spacing: .11em; text-transform: uppercase; white-space: nowrap; background: rgba(3,8,15,.86); border: 1px solid rgba(159,208,230,.32); color: var(--accent); }
   .s2-tag.before { color: #ffd6d2; border-color: rgba(255,91,82,.42); }
   .s2-tag.after { position: absolute; left: 0; top: 0; color: #cfefdd; border-color: rgba(105,201,145,.45); opacity: 0; }
   .s2-copy { position: absolute; left: 64px; right: 64px; top: 704px; z-index: 45; }
@@ -406,7 +406,7 @@
       <div>
         <div class="eyebrow">Launch film · pre-production</div>
         <h1 class="page-title">Playhead TV — 49s storyboard</h1>
-        <p class="page-sub">English, no voice, music-driven. Square 1:1 master for LinkedIn and Twitter. Slower opening: 5 s on the real old app grid, then a wipe to the new UI, the product, and an invite to try it.</p>
+        <p class="page-sub">English, no voice, music-driven. Square 1:1 master for LinkedIn and Twitter. Slower opening: 5 s on the real Jellyfin library grid, then a wipe to Playhead TV, the product, and an invite to try it.</p>
       </div>
     </div>
     <div class="spec">
@@ -443,18 +443,18 @@
   <main class="boards" id="boards">
 
     <!-- 01 -->
-    <article class="board" data-start="0" data-dur="5" data-title="Hook — the old app" data-copy="Your library isn't TV. / A grid of files. Still nothing to watch.">
+    <article class="board" data-start="0" data-dur="5" data-title="Hook — Jellyfin library" data-copy="Your library isn't TV. / A grid of files. Still nothing to watch.">
       <div class="board-head">
-        <div style="display:flex;align-items:center;gap:10px"><span class="num">01</span><h2>Hook — the old app UI</h2></div>
+        <div style="display:flex;align-items:center;gap:10px"><span class="num">01</span><h2>Hook — Jellyfin library</h2></div>
         <span class="time">00:00 — 00:05</span>
       </div>
       <div class="frame">
         <section class="scene s1">
           <div class="rings"></div>
-          <div class="s1-meta"><span class="tag red">Before</span><span class="chip">OLD APP UI</span></div>
-          <div class="s1-old-badge"><b>Previous app</b>channel grid capture</div>
-          <div class="s1-screen"><div class="shot-frame"><img src="assets/before-old-app.png" alt="Previous Playhead TV interface"><div class="s1-glitch"></div><div class="scan"></div></div></div>
-          <div class="s1-screen-tag"><b>Old app</b> grid view</div>
+          <div class="s1-meta"><span class="tag red">Before</span><span class="chip">JELLYFIN LIBRARY</span></div>
+          <div class="s1-old-badge"><b>Jellyfin</b>library grid capture</div>
+          <div class="s1-screen"><div class="shot-frame"><img src="assets/jellyfin-library.png" alt="Jellyfin library grid"><div class="s1-glitch"></div><div class="scan"></div></div></div>
+          <div class="s1-screen-tag"><b>Jellyfin</b> movie grid</div>
           <div class="s1-copy">
             <div class="kicker">The old way</div>
             <h1>Your library <em>isn't TV.</em></h1>
@@ -463,26 +463,26 @@
         </section>
       </div>
       <div class="board-notes">
-        <div class="note"><b>Motion</b><span>0.0 s old app grid frame settles · 0.5 s headline rises · 0.9 s subline · slow push-in holds old capture until 5.0 s.</span></div>
+        <div class="note"><b>Motion</b><span>0.0 s Jellyfin library frame settles · 0.5 s headline rises · 0.9 s subline · slow push-in holds the Jellyfin grid until 5.0 s.</span></div>
         <div class="note"><b>Text</b><span>“Your library isn't TV.” / “A grid of files. Still nothing to watch.”</span></div>
         <div class="note"><b>Audio</b><span>Low synth drone + CRT ticks; riser at 4.3 s leads into the 5.0 s impact.</span></div>
       </div>
     </article>
 
     <!-- 02 -->
-    <article class="board" data-start="5" data-dur="5" data-title="Reveal — old UI to new UI" data-copy="Meet Playhead TV. / Your Jellyfin library, turned into live TV channels.">
+    <article class="board" data-start="5" data-dur="5" data-title="Reveal — Jellyfin to Playhead TV" data-copy="Meet Playhead TV. / Your Jellyfin library, turned into live TV channels.">
       <div class="board-head">
-        <div style="display:flex;align-items:center;gap:10px"><span class="num">02</span><h2>Reveal — old UI to new UI</h2></div>
+        <div style="display:flex;align-items:center;gap:10px"><span class="num">02</span><h2>Reveal — Jellyfin to Playhead TV</h2></div>
         <span class="time">00:05 — 00:10</span>
       </div>
       <div class="frame">
         <section class="scene s2">
           <div class="rings"></div>
           <div class="brand-corner"><img src="assets/logo.png" alt=""><span>Playhead TV</span></div>
-          <div class="s2-tags"><span class="s2-tag before">Before · old app</span><span class="s2-tag after" style="position:static;opacity:1">After · new UI</span></div>
+          <div class="s2-tags"><span class="s2-tag before">Before · Jellyfin</span><span class="s2-tag after" style="position:static;opacity:1">After · Playhead TV</span></div>
           <div class="s2-screen">
             <div class="shot-frame">
-              <img class="s2-old" src="assets/before-old-app.png" alt="Previous Playhead TV interface">
+              <img class="s2-old" src="assets/jellyfin-library.png" alt="Jellyfin library grid">
               <img class="s2-new" src="assets/tv-home.png" alt="Playhead TV home" style="clip-path: inset(0 50% 0 0)">
               <div class="s2-wipe" style="left:50%;opacity:1"></div>
             </div>
@@ -497,7 +497,7 @@
         </section>
       </div>
       <div class="board-notes">
-        <div class="note"><b>Motion</b><span>0.0 s old capture holds with “Before” tag · 0.8–1.8 s horizontal wipe swaps old grid to new UI · “After” tag · 1.8 s “Meet Playhead TV.” lands · 2.6 s pills.</span></div>
+        <div class="note"><b>Motion</b><span>0.0 s Jellyfin grid holds with “Before · Jellyfin” tag · 0.8–1.8 s horizontal wipe swaps to Playhead TV · “After · Playhead TV” tag · 1.8 s “Meet Playhead TV.” lands · 2.6 s pills.</span></div>
         <div class="note"><b>Text</b><span>“Meet Playhead TV.” / “Your Jellyfin library, turned into live TV channels.”</span></div>
         <div class="note"><b>Audio</b><span>Impact at 5.0 s + first beat drop; warm 90s arpeggio enters under the wipe.</span></div>
       </div>

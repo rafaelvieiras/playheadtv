@@ -191,7 +191,7 @@
   .s2-new { clip-path: inset(0 100% 0 0); }
   .s2-wipe { position: absolute; top: 0; bottom: 0; width: 5px; left: 0; z-index: 8; background: #c9ecff; box-shadow: 0 0 32px 7px rgba(159,208,230,.75), 0 0 0 1px rgba(255,255,255,.5); opacity: 0; pointer-events: none; }
   .s2-tags { position: absolute; left: 84px; top: 160px; z-index: 46; display: flex; gap: 8px; }
-  .s2-tag { display: inline-flex; align-items: center; gap: 7px; padding: 8px 12px; border-radius: 8px; font: 800 12px/1 var(--mono); letter-spacing: .11em; text-transform: uppercase; background: rgba(3,8,15,.86); border: 1px solid rgba(159,208,230,.32); color: var(--accent); }
+  .s2-tag { display: inline-flex; align-items: center; gap: 7px; padding: 8px 12px; border-radius: 8px; font: 800 12px/1 var(--mono); letter-spacing: .11em; text-transform: uppercase; white-space: nowrap; background: rgba(3,8,15,.86); border: 1px solid rgba(159,208,230,.32); color: var(--accent); }
   .s2-tag.before { color: #ffd6d2; border-color: rgba(255,91,82,.42); }
   .s2-tag.after { position: absolute; left: 0; top: 0; color: #cfefdd; border-color: rgba(105,201,145,.45); opacity: 0; }
   .s2-copy { position: absolute; left: 64px; right: 64px; top: 704px; z-index: 45; }
@@ -409,12 +409,12 @@
 <div id="filmStage">
 <section class="scene s1">
           <div class="rings"></div>
-          <div class="s1-meta"><span class="tag red">Before</span><span class="chip">OLD APP UI</span></div>
-          <div class="s1-old-badge"><b>Previous app</b>channel grid capture</div>
-          <div class="s1-screen"><div class="shot-frame"><img src="assets/before-old-app.png" alt="Previous Playhead TV interface"><div class="s1-glitch"></div><div class="scan"></div></div></div>
-          <div class="s1-screen-tag"><b>Old app</b> grid view</div>
+          <div class="s1-meta"><span class="tag red">Before</span><span class="chip">JELLYFIN LIBRARY</span></div>
+          <div class="s1-old-badge"><b>Jellyfin</b>library grid capture</div>
+          <div class="s1-screen"><div class="shot-frame"><img src="assets/jellyfin-library.png" alt="Jellyfin library grid"><div class="s1-glitch"></div><div class="scan"></div></div></div>
+          <div class="s1-screen-tag"><b>Jellyfin</b> movie grid</div>
           <div class="s1-copy">
-            <div class="kicker">The old way</div>
+            <div class="kicker">Before Playhead TV</div>
             <h1>Your library <em>isn't TV.</em></h1>
             <div class="sub">A grid of files. Still nothing to watch.</div>
           </div>
@@ -422,10 +422,10 @@
 <section class="scene s2">
           <div class="rings"></div>
           <div class="brand-corner"><img src="assets/logo.png" alt=""><span>Playhead TV</span></div>
-          <div class="s2-tags"><span class="s2-tag before">Before · old app</span><span class="s2-tag after">After · new UI</span></div>
+          <div class="s2-tags"><span class="s2-tag before">Before · Jellyfin</span><span class="s2-tag after">After · Playhead TV</span></div>
           <div class="s2-screen">
             <div class="shot-frame">
-              <img class="s2-old" src="assets/before-old-app.png" alt="Previous Playhead TV interface">
+              <img class="s2-old" src="assets/jellyfin-library.png" alt="Jellyfin library grid">
               <img class="s2-new" src="assets/tv-home.png" alt="Playhead TV home">
               <div class="s2-wipe"></div>
             </div>

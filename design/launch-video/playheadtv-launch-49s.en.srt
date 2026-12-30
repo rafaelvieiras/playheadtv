@@ -1,12 +1,12 @@
 1
 00:00:00,400 --> 00:00:04,900
-[Old app grid]
+[Jellyfin library grid]
 Your library isn't TV.
 A grid of files. Still nothing to watch.
 
 2
 00:00:05,400 --> 00:00:09,900
-[Old app → new UI]
+[Jellyfin → Playhead TV]
 Meet Playhead TV.
 Your Jellyfin library, turned into live TV channels.
 
