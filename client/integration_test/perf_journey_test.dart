@@ -399,9 +399,11 @@ void main() {
       await probe.end();
 
       // 10. Track picker: OSD -> audio button -> picker list -> select second track.
+      // The first OSD row is the transport row (play/pause and seek), so one
+      // Down enters focus mode on play/pause and moves to the audio button.
       await probe.begin('track_picker_open');
       await showOsd(tester);
-      await tapKey(tester, LogicalKeyboardKey.arrowLeft);
+      await tapKey(tester, LogicalKeyboardKey.arrowDown);
       await tapKey(tester, LogicalKeyboardKey.enter);
       await pumpUntil(
         tester,
@@ -426,9 +428,10 @@ void main() {
       await probe.end();
 
       // 11. Dimmer toggle, level dialog, cancel and off again through the OSD.
+      // From the transport row: Down focuses audio, Right reaches the dimmer.
       await probe.begin('dimmer_toggle');
       await showOsd(tester);
-      await tapKey(tester, LogicalKeyboardKey.arrowLeft);
+      await tapKey(tester, LogicalKeyboardKey.arrowDown);
       await tapKey(tester, LogicalKeyboardKey.arrowRight);
       await tapKey(tester, LogicalKeyboardKey.enter);
       await pumpUntil(
@@ -457,7 +460,7 @@ void main() {
       await probe.begin('dimmer_off');
       await hideOsd(tester);
       await showOsd(tester);
-      await tapKey(tester, LogicalKeyboardKey.arrowLeft);
+      await tapKey(tester, LogicalKeyboardKey.arrowDown);
       await tapKey(tester, LogicalKeyboardKey.arrowRight);
       await tapKey(tester, LogicalKeyboardKey.enter);
       await pumpUntil(
@@ -665,7 +668,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 150));
 
       // 18. Settings -> Offline cache (open, toggle, back).
-      await moveFocusTo(tester, const Key('settings-offline-tile'));
+      await moveFocusUpTo(tester, const Key('settings-offline-tile'));
       await probe.begin('offline_cache_open');
       await tapKey(tester, LogicalKeyboardKey.enter);
       await pumpUntil(
@@ -681,7 +684,7 @@ void main() {
       await backToSettings(tester, 'offline-cache-page');
 
       // 19. Settings -> Plugins (open and back; fixture has no plugin registry).
-      await moveFocusTo(tester, const Key('settings-plugins-tile'));
+      await moveFocusUpTo(tester, const Key('settings-plugins-tile'));
       await probe.begin('plugins_open');
       await tapKey(tester, LogicalKeyboardKey.enter);
       await pumpUntil(
@@ -764,7 +767,7 @@ void main() {
 
       // 21. A real settings action: toggle Animations off and back on.
       await probe.begin('settings_toggle');
-      await moveFocusTo(tester, const Key('settings-picture-tile'));
+      await moveFocusUpTo(tester, const Key('settings-picture-tile'));
       await tapKey(tester, LogicalKeyboardKey.enter);
       await pumpUntil(
         tester,

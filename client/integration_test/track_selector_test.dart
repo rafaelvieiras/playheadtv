@@ -147,7 +147,7 @@ void main() {
 
     Future<void> openTrackSelector(WidgetTester tester) async {
       await showOsd(tester);
-      await pressKey(tester, LogicalKeyboardKey.arrowLeft); // first arrow after Select enters OSD focus mode and is applied as a move; Left stays on the first control (audio), Right would reach the dimmer
+      await pressKey(tester, LogicalKeyboardKey.arrowDown); // first arrow after Select enters OSD focus mode on the transport row; Down moves to the audio button
       await tester.pump();
       await pressKey(tester, LogicalKeyboardKey.enter); // activate the focused audio button
       await tester.pump();
