@@ -18,6 +18,7 @@ import 'package:flutter/material.dart';
 
 import '../clock.dart';
 import '../ui/ui_scale.dart';
+import 'app_icons.dart';
 
 /// How often the clock recomputes the time. It only shows hours and minutes, so
 /// a tick one second apart leaves at most a second of lag on the minute flip
@@ -106,18 +107,31 @@ class _ClockOverlayState extends State<ClockOverlay> {
                         valueListenable: ClockOverlaySettings.opacityPct,
                         builder: (context, opacityPct, _) => Opacity(
                           opacity: opacityPct / 100,
-                          child: Text(
-                            _shown,
-                            key: const Key('always-on-clock'),
-                            style: TextStyle(
-                              color: Colors.white,
-                              // The OSD's own size, scaled by the user's choice.
-                              fontSize: context.ui(28) * scale,
-                              fontWeight: FontWeight.w500,
-                              // A dark shadow keeps the time readable over a
-                              // bright picture at low opacity, without a box.
-                              shadows: const [Shadow(color: Colors.black54, blurRadius: 6)],
-                            ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                AppIcons.clock,
+                                color: Colors.white,
+                                // The OSD's own size, scaled by the user's choice.
+                                size: context.ui(28) * scale,
+                                shadows: const [Shadow(color: Colors.black54, blurRadius: 6)],
+                              ),
+                              SizedBox(width: context.ui(8) * scale),
+                              Text(
+                                _shown,
+                                key: const Key('always-on-clock'),
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  // The OSD's own size, scaled by the user's choice.
+                                  fontSize: context.ui(28) * scale,
+                                  fontWeight: FontWeight.w500,
+                                  // A dark shadow keeps the time readable over a
+                                  // bright picture at low opacity, without a box.
+                                  shadows: const [Shadow(color: Colors.black54, blurRadius: 6)],
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ),

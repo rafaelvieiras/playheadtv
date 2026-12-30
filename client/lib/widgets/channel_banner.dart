@@ -163,10 +163,19 @@ class ChannelBanner extends StatelessWidget {
         ],
         if (span != null) ...[
           SizedBox(height: u(4)),
-          Text(
-            span,
-            key: const Key('channel-banner-times'),
-            style: TextStyle(color: Colors.white60, fontSize: u(15)),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(AppIcons.clock, color: Colors.white60, size: u(15)),
+              SizedBox(width: u(6)),
+              Flexible(
+                child: Text(
+                  span,
+                  key: const Key('channel-banner-times'),
+                  style: TextStyle(color: Colors.white60, fontSize: u(15)),
+                ),
+              ),
+            ],
           ),
         ],
         if (data.description != null && data.description!.isNotEmpty) ...[

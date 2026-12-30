@@ -478,14 +478,21 @@ class _DesktopClockPillState extends State<DesktopClockPill> {
         borderRadius: BorderRadius.circular(999),
         border: Border.all(color: AdminColors.line),
       ),
-      child: Text(
-        _label,
-        style: TextStyle(
-          color: AdminColors.text,
-          fontSize: desktopFont(12, s),
-          fontWeight: FontWeight.w700,
-          fontFeatures: const [FontFeature.tabularFigures()],
-        ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(AppIcons.clock, size: 16 * s, color: AdminColors.text),
+          SizedBox(width: 5 * s),
+          Text(
+            _label,
+            style: TextStyle(
+              color: AdminColors.text,
+              fontSize: desktopFont(12, s),
+              fontWeight: FontWeight.w700,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ],
       ),
     );
   }

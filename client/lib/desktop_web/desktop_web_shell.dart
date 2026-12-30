@@ -555,14 +555,25 @@ class _AgendaCard extends StatelessWidget {
               ),
             if (rangeStart != null && rangeEnd != null) ...[
               SizedBox(height: 3 * s),
-              Text(
-                '${phoneHhmm(rangeStart)} – ${phoneHhmm(rangeEnd)}',
-                style: TextStyle(
-                  color: AdminColors.muted,
-                  fontSize: desktopFont(11.5, s),
-                  fontWeight: FontWeight.w500,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(AppIcons.clock, size: 15 * s, color: AdminColors.muted),
+                  SizedBox(width: 5 * s),
+                  Flexible(
+                    child: Text(
+                      '${phoneHhmm(rangeStart)} – ${phoneHhmm(rangeEnd)}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: AdminColors.muted,
+                        fontSize: desktopFont(11.5, s),
+                        fontWeight: FontWeight.w500,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ],
             SizedBox(height: 10 * s),
@@ -913,26 +924,52 @@ class _ChannelRowState extends State<_ChannelRow> {
                           DesktopProgressBar(value: current.progress, height: 2.5),
                         ] else if (showNext) ...[
                           SizedBox(height: 2 * s),
-                          Text(
-                            schedule.nextTitle!,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: AdminColors.muted,
-                              fontSize: desktopFont(11, s),
-                            ),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                AppIcons.skipNext,
+                                size: 14 * s,
+                                color: AdminColors.muted,
+                              ),
+                              SizedBox(width: 5 * s),
+                              Flexible(
+                                child: Text(
+                                  schedule.nextTitle!,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: AdminColors.muted,
+                                    fontSize: desktopFont(11, s),
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ],
                         if (!widget.dense && showNext) ...[
                           SizedBox(height: 2 * s),
-                          Text(
-                            '${phoneHhmm(schedule.nextStart!)} · ${schedule.nextTitle!}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: AdminColors.muted,
-                              fontSize: desktopFont(10.5, s),
-                            ),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                AppIcons.clock,
+                                size: 13 * s,
+                                color: AdminColors.muted,
+                              ),
+                              SizedBox(width: 4 * s),
+                              Flexible(
+                                child: Text(
+                                  '${phoneHhmm(schedule.nextStart!)} · ${schedule.nextTitle!}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: AdminColors.muted,
+                                    fontSize: desktopFont(10.5, s),
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ],
                       ],
@@ -962,13 +999,26 @@ class _ChannelRowState extends State<_ChannelRow> {
                         ),
                       )
                     else
-                      Text(
-                        current != null ? phoneHhmm(current.end) : '',
-                        style: TextStyle(
-                          color: AdminColors.muted,
-                          fontSize: desktopFont(11, s),
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (current != null) ...[
+                            Icon(
+                              AppIcons.clock,
+                              size: 14 * s,
+                              color: AdminColors.muted,
+                            ),
+                            SizedBox(width: 4 * s),
+                          ],
+                          Text(
+                            current != null ? phoneHhmm(current.end) : '',
+                            style: TextStyle(
+                              color: AdminColors.muted,
+                              fontSize: desktopFont(11, s),
+                              fontFeatures: const [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                        ],
                       ),
                   ],
                 ],

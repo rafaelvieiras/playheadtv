@@ -59,6 +59,7 @@ import '../ui/ui_scale.dart';
 import 'guide_row_painter.dart';
 import 'art_image.dart';
 import 'channel_logo.dart';
+import 'app_icons.dart';
 
 // How much time the grid shows at once; pixels per minute follow from the
 // available width.
@@ -1422,26 +1423,43 @@ class EpgOverlayState extends State<EpgOverlay>
   }
 
   /// One bordered label in the details panel (`2015`, `PG-13`, `AAC Stereo`):
-  /// the reference guides put a program's facts in a row of these.
-  Widget _detailChip(String text, {double fontSize = 13, Key? key}) =>
-      Container(
-        key: key,
-        margin: EdgeInsets.only(right: _u(8)),
-        padding: EdgeInsets.symmetric(horizontal: _u(8), vertical: _u(3)),
-        decoration: BoxDecoration(
-          color: _p.detailsChipBackground,
-          border: Border.all(color: _p.detailsChipBorder),
-          borderRadius: BorderRadius.circular(_u(_p.detailsChipRadius)),
-        ),
-        child: Text(
-          text,
-          style: TextStyle(
-            color: _p.detailsChipText,
-            fontSize: _u(fontSize),
-            fontWeight: FontWeight.w500,
-          ),
-        ),
-      );
+  /// the reference guides put a program's facts in a row of these, with an
+  /// optional leading icon naming the fact where one exists.
+  Widget _detailChip(
+    String text, {
+    double fontSize = 13,
+    Key? key,
+    IconData? icon,
+  }) {
+    final label = Text(
+      text,
+      style: TextStyle(
+        color: _p.detailsChipText,
+        fontSize: _u(fontSize),
+        fontWeight: FontWeight.w500,
+      ),
+    );
+    return Container(
+      key: key,
+      margin: EdgeInsets.only(right: _u(8)),
+      padding: EdgeInsets.symmetric(horizontal: _u(8), vertical: _u(3)),
+      decoration: BoxDecoration(
+        color: _p.detailsChipBackground,
+        border: Border.all(color: _p.detailsChipBorder),
+        borderRadius: BorderRadius.circular(_u(_p.detailsChipRadius)),
+      ),
+      child: icon == null
+          ? label
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: _u(fontSize + 1), color: _p.detailsChipText),
+                SizedBox(width: _u(5)),
+                label,
+              ],
+            ),
+    );
+  }
 
   /// The program's own progress, drawn where the dash between its two times
   /// used to be: an empty track for a program that has not started yet, filled
@@ -1550,6 +1568,7 @@ class EpgOverlayState extends State<EpgOverlay>
           '${entry.productionYear}',
           fontSize: chipSize,
           key: const Key('epg-details-year'),
+          icon: AppIcons.calendarDays,
         ),
       if (!cell.noProgramming &&
           entry.contentRating != null &&
@@ -1564,6 +1583,7 @@ class EpgOverlayState extends State<EpgOverlay>
           videoLabel(entry.videoCodec, entry.height)!,
           fontSize: chipSize,
           key: const Key('epg-details-video'),
+          icon: AppIcons.monitorPlay,
         ),
       if (!cell.noProgramming &&
           audioLabel(entry.audioCodec, entry.audioChannels) != null)
@@ -1571,11 +1591,13 @@ class EpgOverlayState extends State<EpgOverlay>
           audioLabel(entry.audioCodec, entry.audioChannels)!,
           fontSize: chipSize,
           key: const Key('epg-details-audio'),
+          icon: AppIcons.audioLines,
         ),
       _detailChip(
         humanDuration(total),
         fontSize: chipSize,
         key: const Key('epg-details-duration'),
+        icon: AppIcons.timer,
       ),
       if (!cell.noProgramming &&
           entry.communityRating != null &&

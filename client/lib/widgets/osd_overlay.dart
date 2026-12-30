@@ -663,16 +663,30 @@ class ChannelOsdState extends State<ChannelOsd> {
         builder: (context, _, _) => Column(
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
-            Text(
-              _hhmm(widget.now()),
-              key: const Key('osd-clock'),
-              style: TextStyle(color: Colors.white, fontSize: _u(_m.clockFontSize), fontWeight: FontWeight.w500),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(AppIcons.clock, color: Colors.white, size: _u(_m.clockFontSize)),
+                SizedBox(width: _u(6)),
+                Text(
+                  _hhmm(widget.now()),
+                  key: const Key('osd-clock'),
+                  style: TextStyle(color: Colors.white, fontSize: _u(_m.clockFontSize), fontWeight: FontWeight.w500),
+                ),
+              ],
             ),
             if (!channelOnly)
-              Text(
-                'Ends ${_hhmm(endAt)}',
-                key: const Key('osd-ends-at'),
-                style: TextStyle(color: Colors.white70, fontSize: _u(_m.endsAtFontSize)),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(AppIcons.clock, color: Colors.white70, size: _u(_m.endsAtFontSize)),
+                  SizedBox(width: _u(4)),
+                  Text(
+                    'Ends ${_hhmm(endAt)}',
+                    key: const Key('osd-ends-at'),
+                    style: TextStyle(color: Colors.white70, fontSize: _u(_m.endsAtFontSize)),
+                  ),
+                ],
               ),
           ],
         ),
@@ -735,10 +749,21 @@ class ChannelOsdState extends State<ChannelOsd> {
                               Text(' · ', style: TextStyle(color: Colors.white70, fontSize: _u(_m.metaFontSize))),
                               Flexible(child: _channelName(logoUrl)),
                               if (!channelOnly)
-                              Text(
-                                ' · ${_hhmm(startAt)}–${_hhmm(endAt)}',
-                                key: const Key('osd-program-times'),
-                                style: TextStyle(color: Colors.white70, fontSize: _u(_m.metaFontSize)),
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(AppIcons.clock, color: Colors.white70, size: _u(_m.metaFontSize)),
+                                  SizedBox(width: _u(4)),
+                                  Flexible(
+                                    child: Text(
+                                      ' · ${_hhmm(startAt)}–${_hhmm(endAt)}',
+                                      key: const Key('osd-program-times'),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(color: Colors.white70, fontSize: _u(_m.metaFontSize)),
+                                    ),
+                                  ),
+                                ],
                               ),
                               for (final c in chips) _chip(c),
                             ],
@@ -931,15 +956,24 @@ class ChannelOsdState extends State<ChannelOsd> {
                     if (nextItemLabel != null) ...[
                       SizedBox(width: _u(_m.upNextGap)),
                       Flexible(
-                        child: Text(
-                          'Up next: $nextItemLabel',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: Colors.white60,
-                            fontSize: _u(_m.upNextFontSize),
-                            fontStyle: FontStyle.italic,
-                          ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(AppIcons.skipNext, color: Colors.white60, size: _u(_m.upNextFontSize)),
+                            SizedBox(width: _u(4)),
+                            Flexible(
+                              child: Text(
+                                'Up next: $nextItemLabel',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: Colors.white60,
+                                  fontSize: _u(_m.upNextFontSize),
+                                  fontStyle: FontStyle.italic,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ],

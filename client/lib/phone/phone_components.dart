@@ -114,14 +114,21 @@ class _PhoneClockState extends State<PhoneClock> {
         borderRadius: BorderRadius.circular(999),
         border: Border.all(color: PhoneColors.line),
       ),
-      child: Text(
-        _label,
-        style: TextStyle(
-          color: PhoneColors.text,
-          fontSize: phoneFont(12, scale),
-          fontWeight: FontWeight.w700,
-          fontFeatures: const [FontFeature.tabularFigures()],
-        ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(AppIcons.clock, size: 16 * scale, color: PhoneColors.text),
+          SizedBox(width: 5 * scale),
+          Text(
+            _label,
+            style: TextStyle(
+              color: PhoneColors.text,
+              fontSize: phoneFont(12, scale),
+              fontWeight: FontWeight.w700,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -249,6 +256,7 @@ class PhoneScreenHeader extends StatelessWidget {
   final String title;
   final String subtitle;
   final String? badge;
+  final IconData? badgeIcon;
   final VoidCallback onBack;
 
   const PhoneScreenHeader({
@@ -258,6 +266,7 @@ class PhoneScreenHeader extends StatelessWidget {
     required this.subtitle,
     required this.onBack,
     this.badge,
+    this.badgeIcon,
   });
 
   @override
@@ -337,13 +346,22 @@ class PhoneScreenHeader extends StatelessWidget {
                   borderRadius: BorderRadius.circular(999),
                   border: Border.all(color: PhoneColors.line),
                 ),
-                child: Text(
-                  badge!,
-                  style: TextStyle(
-                    color: PhoneColors.muted,
-                    fontSize: phoneFont(11, s, min: 11),
-                    fontWeight: FontWeight.w700,
-                  ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (badgeIcon != null) ...[
+                      Icon(badgeIcon!, size: 14 * s, color: PhoneColors.muted),
+                      SizedBox(width: 4 * s),
+                    ],
+                    Text(
+                      badge!,
+                      style: TextStyle(
+                        color: PhoneColors.muted,
+                        fontSize: phoneFont(11, s, min: 11),
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],

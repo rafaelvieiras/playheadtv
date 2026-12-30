@@ -51,4 +51,8 @@ abstract final class AppIcons {
   static const IconData server = Symbols.dns;
   static const IconData sliders = Symbols.tune;
   static const IconData openInApp = Symbols.open_in_new;
+  static const IconData calendarDays = Symbols.calendar_month;
+  static const IconData monitorPlay = Symbols.smart_display;
+  static const IconData audioLines = Symbols.graphic_eq;
+  static const IconData timer = Symbols.timer;
 }

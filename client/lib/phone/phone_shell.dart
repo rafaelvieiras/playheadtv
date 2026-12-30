@@ -543,13 +543,24 @@ class _PhoneHomeTabState extends State<PhoneHomeTab> {
                 ),
                 if (range.isNotEmpty) ...[
                   SizedBox(width: 8 * s),
-                  Text(
-                    range,
-                    style: TextStyle(
-                      color: PhoneColors.muted,
-                      fontSize: phoneFont(11, s, min: 11.5),
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        AppIcons.clock,
+                        size: 14 * s,
+                        color: PhoneColors.muted,
+                      ),
+                      SizedBox(width: 4 * s),
+                      Text(
+                        range,
+                        style: TextStyle(
+                          color: PhoneColors.muted,
+                          fontSize: phoneFont(11, s, min: 11.5),
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ],
@@ -912,6 +923,7 @@ class _PhoneGuideTabState extends State<PhoneGuideTab> {
           title: 'Guide',
           subtitle: '${widget.channels.length} channels · now & next',
           badge: 'Today ${phoneClockLabel(_now)}',
+          badgeIcon: AppIcons.calendarDays,
           onBack: () => widget.onSelectTab(0),
         ),
         Expanded(
@@ -1050,14 +1062,29 @@ class _PhoneGuideTabState extends State<PhoneGuideTab> {
                         ),
                       ),
                       SizedBox(height: 2 * s),
-                      Text(
-                        subParts.join(' · '),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: PhoneColors.muted,
-                          fontSize: phoneFont(11.5, s),
-                        ),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (info.nextTitle != null) ...[
+                            Icon(
+                              AppIcons.skipNext,
+                              size: 13 * s,
+                              color: PhoneColors.muted,
+                            ),
+                            SizedBox(width: 4 * s),
+                          ],
+                          Flexible(
+                            child: Text(
+                              subParts.join(' · '),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: PhoneColors.muted,
+                                fontSize: phoneFont(11.5, s),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                       if (row != null) ...[
                         SizedBox(height: 6 * s),
@@ -1078,14 +1105,25 @@ class _PhoneGuideTabState extends State<PhoneGuideTab> {
                           fontSize: phoneFont(10, s, min: 10.5),
                         ),
                       ),
-                      Text(
-                        phoneHhmm(row.end),
-                        style: TextStyle(
-                          color: PhoneColors.muted,
-                          fontSize: phoneFont(11, s, min: 11),
-                          fontWeight: FontWeight.w700,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            AppIcons.clock,
+                            size: 13 * s,
+                            color: PhoneColors.muted,
+                          ),
+                          SizedBox(width: 3 * s),
+                          Text(
+                            phoneHhmm(row.end),
+                            style: TextStyle(
+                              color: PhoneColors.muted,
+                              fontSize: phoneFont(11, s, min: 11),
+                              fontWeight: FontWeight.w700,
+                              fontFeatures: const [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
