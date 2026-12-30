@@ -339,7 +339,8 @@
   .s9-logo { width: 196px; height: 196px; object-fit: cover; border-radius: 38px; position: relative; z-index: 45; box-shadow: 0 24px 60px rgba(0,0,0,.45), 0 0 0 1px rgba(159,208,230,.25); }
   .s9-word { position: relative; z-index: 45; margin-top: 26px; font-size: 112px; line-height: .92; letter-spacing: -.07em; font-weight: 840; }
   .s9-tag { position: relative; z-index: 45; margin-top: 22px; color: #c5d3df; font-size: 34px; line-height: 1.2; font-weight: 500; letter-spacing: -.02em; }
-  .s9-url { position: relative; z-index: 45; margin-top: 38px; display: inline-flex; align-items: center; gap: 14px; padding: 18px 25px; border-radius: 16px; border: 1px solid rgba(159,208,230,.44); background: rgba(5,11,20,.78); color: var(--text); font: 760 27px/1 var(--mono); letter-spacing: -.02em; box-shadow: 0 16px 40px rgba(0,0,0,.32); }
+  .s9-cta { position: relative; z-index: 45; margin-top: 18px; color: var(--accent); font-size: 30px; line-height: 1.2; font-weight: 700; letter-spacing: -.02em; }
+  .s9-url { position: relative; z-index: 45; margin-top: 30px; display: inline-flex; align-items: center; gap: 14px; padding: 18px 25px; border-radius: 16px; border: 1px solid rgba(159,208,230,.44); background: rgba(5,11,20,.78); color: var(--text); font: 760 27px/1 var(--mono); letter-spacing: -.02em; box-shadow: 0 16px 40px rgba(0,0,0,.32); }
   .s9-url svg { width: 28px; height: 28px; color: var(--accent); flex: 0 0 auto; }
   .s9-url b { color: var(--accent); font-weight: 760; }
   .s9-foot { position: relative; z-index: 45; margin-top: 28px; color: var(--muted); font: 700 15px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; }
@@ -385,7 +386,7 @@
       <div>
         <div class="eyebrow">Launch film · pre-production</div>
         <h1 class="page-title">Playhead TV — 45s storyboard</h1>
-        <p class="page-sub">English, no voice, music-driven. Square 1:1 master for LinkedIn and Twitter. Nine boards, real app UI as the hero, clean motion around it.</p>
+        <p class="page-sub">English, no voice, music-driven. Square 1:1 master for LinkedIn and Twitter. A launch film to introduce Playhead TV to new users: problem, product, invite to try it.</p>
       </div>
     </div>
     <div class="spec">
@@ -400,15 +401,15 @@
     <div class="timeline-summary">
       <div style="display:flex;justify-content:space-between;gap:12px;align-items:baseline;flex-wrap:wrap">
         <span class="eyebrow">Timeline</span>
-        <span style="color:var(--muted);font:650 11px/1 var(--mono)">HOOK → REVEAL → 6 FEATURES → CTA</span>
+        <span style="color:var(--muted);font:650 11px/1 var(--mono)">HOOK → REVEAL → WHAT YOU GET → CTA</span>
       </div>
       <div class="timeline-strip" aria-hidden="true">
         <i style="flex:3"></i><i style="flex:3"></i><i style="flex:5"></i><i style="flex:5"></i>
         <i style="flex:5"></i><i style="flex:6"></i><i style="flex:5"></i><i style="flex:5"></i><i style="flex:8"></i>
       </div>
       <div class="timeline-legend">
-        <span>00:00 Hook</span><span>00:03 Reveal</span><span>00:06 90s TV</span><span>00:11 Authoring</span>
-        <span>00:16 Auto-fill</span><span>00:21 Multi-device</span><span>00:27 Client-side</span><span>00:32 Low memory</span><span>00:37 CTA</span>
+        <span>00:00 Hook</span><span>00:03 Reveal</span><span>00:06 90s TV</span><span>00:11 Your channel</span>
+        <span>00:16 No dead air</span><span>00:21 Every screen</span><span>00:27 Your server</span><span>00:32 Fast &amp; light</span><span>00:37 Try it</span>
       </div>
     </div>
     <div class="toolbar-actions">
@@ -422,7 +423,7 @@
   <main class="boards" id="boards">
 
     <!-- 01 -->
-    <article class="board" data-start="0" data-dur="3" data-title="Hook — the old way" data-copy="Your library still feels like this? / Dense grid. No guide. No soul.">
+    <article class="board" data-start="0" data-dur="3" data-title="Hook — the old way" data-copy="Your library isn't TV. / A grid of files. Still nothing to watch.">
       <div class="board-head">
         <div style="display:flex;align-items:center;gap:10px"><span class="num">01</span><h2>Hook — the old way</h2></div>
         <span class="time">00:00 — 00:03</span>
@@ -433,24 +434,24 @@
           <div class="s1-shade"></div>
           <div class="s1-glitch"></div>
           <div class="scan"></div>
-          <div class="s1-meta"><span class="tag red">Before</span><span class="chip">OLD BUILD</span></div>
+          <div class="s1-meta"><span class="tag red">Before</span><span class="chip">JUST A GRID</span></div>
           <div class="s1-copy">
             <div class="kicker">The old way</div>
-            <h1>Your library still feels like <em>this?</em></h1>
-            <div class="sub">Dense grid. No guide. No soul.</div>
+            <h1>Your library <em>isn't TV.</em></h1>
+            <div class="sub">A grid of files. Still nothing to watch.</div>
           </div>
           <div class="s1-before"><b>Previous app UI</b>real capture in the final cut</div>
         </section>
       </div>
       <div class="board-notes">
         <div class="note"><b>Motion</b><span>0.0 s glitch/RGB hit on the old grid · 0.6 s headline slams in · 2.6 s hard whip cut to white flash.</span></div>
-        <div class="note"><b>Text</b><span>“Your library still feels like this?” / “Dense grid. No guide. No soul.”</span></div>
+        <div class="note"><b>Text</b><span>“Your library isn't TV.” / “A grid of files. Still nothing to watch.”</span></div>
         <div class="note"><b>Audio</b><span>Single low synth hit + CRT buzz; cut on the hit.</span></div>
       </div>
     </article>
 
     <!-- 02 -->
-    <article class="board" data-start="3" data-dur="3" data-title="Reveal — Meet Playhead TV" data-copy="Meet Playhead TV. / Your own live TV channels. On every screen.">
+    <article class="board" data-start="3" data-dur="3" data-title="Reveal — Meet Playhead TV" data-copy="Meet Playhead TV. / Your Jellyfin library, turned into live TV channels.">
       <div class="board-head">
         <div style="display:flex;align-items:center;gap:10px"><span class="num">02</span><h2>Reveal — Meet Playhead TV</h2></div>
         <span class="time">00:03 — 00:06</span>
@@ -462,60 +463,60 @@
           <div class="s2-screen"><div class="shot-frame"><img src="../android-tv-mockups/thumbs/c-home.png" alt="New Playhead TV home"></div></div>
           <div class="s2-copy">
             <h1>Meet Playhead TV.</h1>
-            <div class="sub">Your own live TV channels. On every screen.</div>
+            <div class="sub">Your Jellyfin library, turned into live TV channels.</div>
           </div>
           <div class="s2-pills">
-            <span class="chip">Self-hosted</span><span class="chip">Open source</span><span class="chip">Built for your library</span>
+            <span class="chip">Self-hosted</span><span class="chip">Open source</span><span class="chip">Works with Jellyfin</span>
           </div>
         </section>
       </div>
       <div class="board-notes">
         <div class="note"><b>Motion</b><span>White flash resolves into new UI · 0.2 s UI scale lands · logo rises · 1.2 s copy reveals word by word.</span></div>
-        <div class="note"><b>Text</b><span>“Meet Playhead TV.” / “Your own live TV channels. On every screen.”</span></div>
+        <div class="note"><b>Text</b><span>“Meet Playhead TV.” / “Your Jellyfin library, turned into live TV channels.”</span></div>
         <div class="note"><b>Audio</b><span>Synth stab + first beat drop; warm 90s arpeggio enters.</span></div>
       </div>
     </article>
 
     <!-- 03 -->
-    <article class="board" data-start="6" data-dur="5" data-title="Feature 1 — 90s TV experience" data-copy="Your library, as a 90s TV channel. / Channels, guide, bumpers, schedules.">
+    <article class="board" data-start="6" data-dur="5" data-title="Feature 1 — your own TV channel" data-copy="Your library, as a 90s TV channel. / A guide. Channel numbers. Bumpers between shows.">
       <div class="board-head">
-        <div style="display:flex;align-items:center;gap:10px"><span class="num">03</span><h2>Feature 1 — 90s TV experience</h2></div>
+        <div style="display:flex;align-items:center;gap:10px"><span class="num">03</span><h2>Feature 1 — your own TV channel</h2></div>
         <span class="time">00:06 — 00:11</span>
       </div>
       <div class="frame">
         <section class="scene s3">
           <div class="rings"></div>
-          <div class="feature-top"><span class="kicker">01 — 90s TV experience</span><span class="chip">FEATURE</span></div>
+          <div class="feature-top"><span class="kicker">01 — 90s TV</span><span class="chip">FEATURE</span></div>
           <div class="s3-head">
             <h1>Your library, as a <span>90s TV channel.</span></h1>
-            <div class="sub">Channels, guide, bumpers, schedules.</div>
+            <div class="sub">A guide. Channel numbers. Bumpers between shows.</div>
           </div>
           <div class="s3-tv"><div class="shot-frame"><img src="../android-tv-mockups/thumbs/c-guide.png" alt="New TV guide"></div><div class="scan"></div></div>
           <div class="s3-channel"><b>200</b><span>Action 24</span></div>
-          <div class="s3-badge"><span class="chip">CHANNEL IDENTITY</span></div>
-          <div class="s3-strip"><span class="chip">Guide</span><span class="chip">Channel IDs</span><span class="chip">Logos</span><span class="chip">Bumpers</span></div>
+          <div class="s3-badge"><span class="chip">YOUR OWN CHANNELS</span></div>
+          <div class="s3-strip"><span class="chip">Guide</span><span class="chip">Channel numbers</span><span class="chip">Logos</span><span class="chip">Bumpers</span></div>
         </section>
       </div>
       <div class="board-notes">
         <div class="note"><b>Motion</b><span>Camera glides into the guide; channel number flips into 200; scanline sweep; logos pop in on the beat.</span></div>
-        <div class="note"><b>Text</b><span>“Your library, as a 90s TV channel.” / “Channels, guide, bumpers, schedules.”</span></div>
+        <div class="note"><b>Text</b><span>“Your library, as a 90s TV channel.” / “A guide. Channel numbers. Bumpers between shows.”</span></div>
         <div class="note"><b>Audio</b><span>Beat continues; subtle channel-flip clicks on the cuts.</span></div>
       </div>
     </article>
 
     <!-- 04 -->
-    <article class="board" data-start="11" data-dur="5" data-title="Feature 2 — programming authoring" data-copy="Build the schedule yourself. / Blocks. Breaks. Seasons.">
+    <article class="board" data-start="11" data-dur="5" data-title="Feature 2 — make your own channel" data-copy="Make your own channel. / Pick the shows. Add breaks. Let it run.">
       <div class="board-head">
-        <div style="display:flex;align-items:center;gap:10px"><span class="num">04</span><h2>Feature 2 — programming authoring</h2></div>
+        <div style="display:flex;align-items:center;gap:10px"><span class="num">04</span><h2>Feature 2 — make your own channel</h2></div>
         <span class="time">00:11 — 00:16</span>
       </div>
       <div class="frame">
         <section class="scene s4">
           <div class="rings"></div>
-          <div class="feature-top"><span class="kicker">02 — Programming authoring</span><span class="chip">FEATURE</span></div>
+          <div class="feature-top"><span class="kicker">02 — Your channel</span><span class="chip">FEATURE</span></div>
           <div class="s4-head">
-            <h1>Build the schedule <span>yourself.</span></h1>
-            <div class="sub">Blocks. Breaks. Seasons.</div>
+            <h1>Make your own <span>channel.</span></h1>
+            <div class="sub">Pick the shows. Add breaks. Let it run.</div>
           </div>
           <div class="admin">
             <div class="admin-top">
@@ -566,24 +567,24 @@
       </div>
       <div class="board-notes">
         <div class="note"><b>Motion</b><span>Schedule grid slides in; block snaps into place; focus ring travels; break and series tags pop on the beat.</span></div>
-        <div class="note"><b>Text</b><span>“Build the schedule yourself.” / “Blocks. Breaks. Seasons.”</span></div>
+        <div class="note"><b>Text</b><span>“Make your own channel.” / “Pick the shows. Add breaks. Let it run.”</span></div>
         <div class="note"><b>Audio</b><span>UI clicks, soft magnetic snap, beat keeps driving.</span></div>
       </div>
     </article>
 
     <!-- 05 -->
-    <article class="board" data-start="16" data-dur="5" data-title="Feature 3 — auto-fill" data-copy="Never leave dead air. / Empty hours? Auto-fill fills them.">
+    <article class="board" data-start="16" data-dur="5" data-title="Feature 3 — no dead air" data-copy="No dead air. / Empty hours fill in automatically with bumpers and shows.">
       <div class="board-head">
-        <div style="display:flex;align-items:center;gap:10px"><span class="num">05</span><h2>Feature 3 — auto-fill</h2></div>
+        <div style="display:flex;align-items:center;gap:10px"><span class="num">05</span><h2>Feature 3 — no dead air</h2></div>
         <span class="time">00:16 — 00:21</span>
       </div>
       <div class="frame">
         <section class="scene s5">
           <div class="rings"></div>
-          <div class="feature-top"><span class="kicker">03 — Auto-fill</span><span class="chip">FEATURE</span></div>
+          <div class="feature-top"><span class="kicker">03 — No dead air</span><span class="chip">FEATURE</span></div>
           <div class="s5-head">
-            <h1>Never leave <span>dead air.</span></h1>
-            <div class="sub">Empty hours? Auto-fill fills them.</div>
+            <h1>No <span>dead air.</span></h1>
+            <div class="sub">Empty hours fill in automatically with bumpers and shows.</div>
           </div>
           <div class="fill-board">
             <div class="fill-head"><span><b>Action 24</b> · Today</span><span class="autofill"><i></i>AUTO-FILL ON</span></div>
@@ -637,24 +638,24 @@
       </div>
       <div class="board-notes">
         <div class="note"><b>Motion</b><span>Empty slots blink; program cards drop in one by one on the beat; green “auto” badges light up.</span></div>
-        <div class="note"><b>Text</b><span>“Never leave dead air.” / “Empty hours? Auto-fill fills them.”</span></div>
+        <div class="note"><b>Text</b><span>“No dead air.” / “Empty hours fill in automatically with bumpers and shows.”</span></div>
         <div class="note"><b>Audio</b><span>Soft slot ticks, one satisfying thump as the gaps close.</span></div>
       </div>
     </article>
 
     <!-- 06 -->
-    <article class="board" data-start="21" data-dur="6" data-title="Feature 4 — multi-device" data-copy="One library. Every screen. / TV. Phone. Web. Same channels.">
+    <article class="board" data-start="21" data-dur="6" data-title="Feature 4 — every screen" data-copy="One library. Every screen. / TV. Phone. Desktop. Same channels.">
       <div class="board-head">
-        <div style="display:flex;align-items:center;gap:10px"><span class="num">06</span><h2>Feature 4 — multi-device</h2></div>
+        <div style="display:flex;align-items:center;gap:10px"><span class="num">06</span><h2>Feature 4 — every screen</h2></div>
         <span class="time">00:21 — 00:27</span>
       </div>
       <div class="frame">
         <section class="scene s6">
           <div class="rings"></div>
-          <div class="feature-top"><span class="kicker">04 — Multi-device</span><span class="chip">FEATURE</span></div>
+          <div class="feature-top"><span class="kicker">04 — Every screen</span><span class="chip">FEATURE</span></div>
           <div class="s6-head">
             <h1>One library. <span>Every screen.</span></h1>
-            <div class="sub">TV. Phone. Web. Same channels.</div>
+            <div class="sub">TV. Phone. Desktop. Same channels.</div>
           </div>
           <div class="s6-line"></div>
           <div class="device dev-tv"><span class="label">TV</span><img src="../android-tv-mockups/thumbs/c-home.png" alt="Playhead TV on TV"></div>
@@ -665,24 +666,24 @@
       </div>
       <div class="board-notes">
         <div class="note"><b>Motion</b><span>TV screen lands · web window slides in · phone pops up on beat · labels track each device.</span></div>
-        <div class="note"><b>Text</b><span>“One library. Every screen.” / “TV. Phone. Web. Same channels.”</span></div>
+        <div class="note"><b>Text</b><span>“One library. Every screen.” / “TV. Phone. Desktop. Same channels.”</span></div>
         <div class="note"><b>Audio</b><span>Three rising plucks, one per device; beat opens up.</span></div>
       </div>
     </article>
 
     <!-- 07 -->
-    <article class="board" data-start="27" data-dur="5" data-title="Feature 5 — client-side processing" data-copy="Heavy lifting? On your device. / Playback and processing stay on the client. Less load on your server.">
+    <article class="board" data-start="27" data-dur="5" data-title="Feature 5 — easy on your server" data-copy="Your server can relax. / The channel is built on your device, not on your server.">
       <div class="board-head">
-        <div style="display:flex;align-items:center;gap:10px"><span class="num">07</span><h2>Feature 5 — client-side processing</h2></div>
+        <div style="display:flex;align-items:center;gap:10px"><span class="num">07</span><h2>Feature 5 — easy on your server</h2></div>
         <span class="time">00:27 — 00:32</span>
       </div>
       <div class="frame">
         <section class="scene s7">
           <div class="rings"></div>
-          <div class="feature-top"><span class="kicker">05 — Client-side processing</span><span class="chip">FEATURE</span></div>
+          <div class="feature-top"><span class="kicker">05 — Easy on your server</span><span class="chip">FEATURE</span></div>
           <div class="s7-head">
-            <h1>Heavy lifting? <span>On your device.</span></h1>
-            <div class="sub">Playback and processing stay on the client. Less load on your server.</div>
+            <h1>Your server can <span>relax.</span></h1>
+            <div class="sub">The channel is built on your device, not on your server.</div>
           </div>
           <div class="s7-badge">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1.5"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg>
@@ -701,24 +702,24 @@
       </div>
       <div class="board-notes">
         <div class="note"><b>Motion</b><span>Pulse travels along Library → Your device → Picture; chip locks in; subtle CPU ring pulses behind the browser frame.</span></div>
-        <div class="note"><b>Text</b><span>“Heavy lifting? On your device.” / “Playback and processing stay on the client. Less load on your server.”</span></div>
+        <div class="note"><b>Text</b><span>“Your server can relax.” / “The channel is built on your device, not on your server.”</span></div>
         <div class="note"><b>Audio</b><span>Digital shimmer, clean click on the “On-device” lock.</span></div>
       </div>
     </article>
 
     <!-- 08 -->
-    <article class="board" data-start="32" data-dur="5" data-title="Feature 6 — low memory" data-copy="Small footprint. Big picture. / Fast startup. Low memory use.">
+    <article class="board" data-start="32" data-dur="5" data-title="Feature 6 — fast and light" data-copy="Starts fast. Stays light. / Low memory use. Smooth on modest hardware.">
       <div class="board-head">
-        <div style="display:flex;align-items:center;gap:10px"><span class="num">08</span><h2>Feature 6 — low memory</h2></div>
+        <div style="display:flex;align-items:center;gap:10px"><span class="num">08</span><h2>Feature 6 — fast and light</h2></div>
         <span class="time">00:32 — 00:37</span>
       </div>
       <div class="frame">
         <section class="scene s8">
           <div class="rings"></div>
-          <div class="feature-top"><span class="kicker">06 — Low memory</span><span class="chip">FEATURE</span></div>
+          <div class="feature-top"><span class="kicker">06 — Fast and light</span><span class="chip">FEATURE</span></div>
           <div class="s8-copy">
-            <h1>Small footprint. <span>Big picture.</span></h1>
-            <div class="sub">Fast startup. Low memory use.</div>
+            <h1>Starts fast. <span>Stays light.</span></h1>
+            <div class="sub">Low memory use. Smooth on modest hardware.</div>
           </div>
           <div class="s8-chip"><span class="chip">BUILT TO RUN LEAN</span></div>
           <div class="mem-panel">
@@ -726,7 +727,7 @@
             <div class="mem-bar" aria-hidden="true">
               <i class="on"></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
             </div>
-            <div class="mem-foot"><b>Low memory.</b> Smooth on modest hardware.</div>
+            <div class="mem-foot"><b>Low memory.</b> Built for small devices.</div>
           </div>
           <div class="s8-phone"><img src="../mobile-web-mockups/thumbs/e.png" alt="Playhead TV mobile UI"></div>
           <div class="s8-rail"><span class="chip">Fast start</span><span class="chip">Light footprint</span><span class="chip">No bloat</span></div>
@@ -734,15 +735,15 @@
       </div>
       <div class="board-notes">
         <div class="note"><b>Motion</b><span>Memory bar stays low; three bars light up and hold; phone tilts in; text ticks in word by word.</span></div>
-        <div class="note"><b>Text</b><span>“Small footprint. Big picture.” / “Fast startup. Low memory use.” Final number comes from a real profile measurement.</span></div>
+        <div class="note"><b>Text</b><span>“Starts fast. Stays light.” / “Low memory use. Smooth on modest hardware.” Final number comes from a real profile measurement.</span></div>
         <div class="note"><b>Audio</b><span>Minimal pulse, short clean tick on each lit bar.</span></div>
       </div>
     </article>
 
     <!-- 09 -->
-    <article class="board" data-start="37" data-dur="8" data-title="CTA — repo" data-copy="Playhead TV. / Turn your media library into live TV. / github.com/rafaelvieiras/playheadtv">
+    <article class="board" data-start="37" data-dur="8" data-title="CTA — try it now" data-copy="Playhead TV. / Turn your Jellyfin library into live TV. / Try it free. Self-host it today. / github.com/rafaelvieiras/playheadtv">
       <div class="board-head">
-        <div style="display:flex;align-items:center;gap:10px"><span class="num">09</span><h2>CTA — repo</h2></div>
+        <div style="display:flex;align-items:center;gap:10px"><span class="num">09</span><h2>CTA — try it now</h2></div>
         <span class="time">00:37 — 00:45</span>
       </div>
       <div class="frame">
@@ -751,17 +752,18 @@
           <div class="s9-scan"></div>
           <img class="s9-logo" src="assets/logo.png" alt="Playhead TV logo">
           <div class="s9-word">Playhead TV</div>
-          <div class="s9-tag">Turn your media library into live TV.</div>
+          <div class="s9-tag">Turn your Jellyfin library into live TV.</div>
+          <div class="s9-cta">Try it free. Self-host it today.</div>
           <div class="s9-url">
             <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .3a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2.2c-3.3.7-4-1.4-4-1.4-.6-1.4-1.4-1.8-1.4-1.8-1.1-.8.1-.8.1-.8 1.2.1 1.9 1.2 1.9 1.2 1.1 1.9 2.9 1.3 3.6 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.5.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0c2.3-1.5 3.3-1.2 3.3-1.2.6 1.7.2 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .3z"/></svg>
             <span><b>github.com/</b>rafaelvieiras/playheadtv</span>
           </div>
-          <div class="s9-foot">Open source · Self-hosted · Built for your library</div>
+          <div class="s9-foot">Free &amp; open source · Self-hosted · Built for Jellyfin</div>
         </section>
       </div>
       <div class="board-notes">
         <div class="note"><b>Motion</b><span>Logo settles · wordmark rises · URL pill locks in early and holds to the end · slow ring drift only.</span></div>
-        <div class="note"><b>Text</b><span>“Playhead TV” / “Turn your media library into live TV.” / repo URL.</span></div>
+        <div class="note"><b>Text</b><span>“Playhead TV” / “Turn your Jellyfin library into live TV.” / “Try it free. Self-host it today.” / repo URL.</span></div>
         <div class="note"><b>Audio</b><span>Last beat resolves into warm synth tail; final chime on the URL.</span></div>
       </div>
     </article>
