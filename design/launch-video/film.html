@@ -355,6 +355,33 @@
   .vs-eq b.vs-fill { color: #9fe3bd; }
   .vs-check { margin-left: auto; display: inline-flex; align-items: center; gap: 7px; padding: 7px 10px; border-radius: 999px; border: 1px solid rgba(127, 224, 165, .36); background: rgba(15, 52, 33, .45); color: #bde7d0; letter-spacing: .06em; font-size: 9px; }
   .vs-check i { width: 7px; height: 7px; border-radius: 50%; background: #7fe0a5; box-shadow: 0 0 8px rgba(127, 224, 165, .7); }
+  .epg-board { position: absolute; left: 40px; top: 430px; width: 1000px; height: 400px; z-index: 40; border: 1px solid rgba(159, 208, 230, .22); border-radius: 10px; background: rgba(7, 17, 29, .94); overflow: hidden; display: grid; grid-template-columns: 92px 1fr; grid-template-rows: 38px 1fr; box-shadow: 0 30px 80px rgba(0, 0, 0, .5); }
+  .epg-corner { border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; background: rgba(4, 10, 17, .86); font: 700 8px/1 var(--mono); color: var(--muted); letter-spacing: .05em; text-transform: uppercase; }
+  .epg-corner b { font-size: 14px; line-height: 1; color: var(--accent); }
+  .epg-ruler { position: relative; border-bottom: 1px solid var(--line); background: rgba(4, 10, 17, .86); }
+  .epg-ruler span { position: absolute; top: 13px; transform: translateX(-50%); white-space: nowrap; font: 700 10px/1 var(--mono); letter-spacing: .04em; color: var(--muted); }
+  .epg-ruler .t0 { left: 0; transform: none; }
+  .epg-ruler .t28 { left: 40%; color: #ffb3ad; }
+  .epg-ruler .t30 { left: 60%; color: #9fe3bd; }
+  .epg-ruler .t34 { left: auto; right: 0; transform: none; }
+  .epg-gutter { border-right: 1px solid var(--line); background: rgba(5, 11, 20, .66); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 9px; }
+  .epg-gutter img { width: 42px; height: auto; display: block; filter: drop-shadow(0 0 10px rgba(159, 208, 230, .35)); }
+  .epg-gutter span { font: 700 9px/1 var(--mono); color: var(--muted); letter-spacing: .08em; }
+  .epg-row { position: relative; display: grid; grid-template-columns: 40fr 10fr 5fr 5fr 40fr; height: 100%; background: #050b14; }
+  .epg-cell { position: relative; overflow: hidden; border-right: 1px solid rgba(28, 43, 61, .9); background: #050b14; }
+  .epg-cell:last-of-type { border-right: 0; }
+  .epg-cell img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .epg-cell.prog1 img { object-position: center 46%; }
+  .epg-cell.next img { filter: hue-rotate(145deg) saturate(1.35) brightness(.92); }
+  .epg-cell.fill.ad { background: linear-gradient(135deg, #6b2c18 0%, #b5541e 48%, #2a120b 100%); }
+  .epg-cell.fill.ad .ad-art { width: 100%; height: 100%; background: radial-gradient(circle at 78% 22%, rgba(255, 217, 168, .55) 0%, rgba(255, 217, 168, 0) 36%), repeating-linear-gradient(135deg, rgba(255, 255, 255, .08) 0 9px, rgba(255, 255, 255, 0) 9px 18px); }
+  .epg-cell.fill.ident { background: radial-gradient(circle at 50% 46%, #123a55 0%, #07131f 64%, #03080f 100%); display: flex; align-items: center; justify-content: center; }
+  .epg-cell.fill.ident img { width: 72%; height: auto; object-fit: contain; filter: drop-shadow(0 0 10px rgba(159, 208, 230, .4)); }
+  .epg-cell.fill.promo img { object-position: 84% 42%; filter: brightness(1.1) saturate(1.25); }
+  .epg-cell .dur { position: absolute; right: 4px; bottom: 5px; font: 800 7px/1 var(--mono); letter-spacing: .02em; padding: 3px 4px; border-radius: 3px; background: rgba(3, 8, 15, .78); border: 1px solid rgba(159, 208, 230, .18); color: #eef1f3; white-space: nowrap; }
+  .epg-cell.fill.ident .dur, .epg-cell.fill.promo .dur { right: 50%; transform: translateX(50%); bottom: 6px; }
+  .epg-cut { position: absolute; left: 40%; top: 0; bottom: 0; width: 1px; background: rgba(255, 91, 82, .9); box-shadow: 0 0 8px rgba(255, 91, 82, .5); z-index: 6; pointer-events: none; opacity: 0; }
+  .epg-fill-glow { position: absolute; left: 40%; width: 20%; top: 0; bottom: 0; z-index: 5; pointer-events: none; opacity: 0; border-left: 1px solid rgba(127, 224, 165, .75); border-right: 1px solid rgba(127, 224, 165, .75); background: linear-gradient(180deg, rgba(127, 224, 165, .10), rgba(127, 224, 165, 0) 55%); box-shadow: inset 0 0 22px rgba(127, 224, 165, .12); }
   .s5-foot { position: absolute; left: 64px; right: 64px; bottom: 42px; z-index: 45; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
   .s5-foot .chip { font-size: 13px; padding: 7px 10px; }
   .fill-note { position: absolute; right: 64px; top: 139px; z-index: 45; }
@@ -540,37 +567,20 @@
             <h1>No <span>dead air.</span></h1>
             <div class="sub">A video ends at 20:28. Commercials and idents fill to 20:30.</div>
           </div>
-          <div class="vid-board">
-            <div class="fill-head"><span><b>Action 24</b> · 20:00 — 20:30</span><span class="autofill"><i></i>AUTO-FILL ON</span></div>
-            <div class="vid-cards">
-              <div class="vid-card now">
-                <div class="vthumb"><img src="assets/video-skyline.jpg" alt="Skyline Protocol video still"><span class="v-play"></span><span class="v-tag">VIDEO</span><span class="v-dur">28:00</span><span class="v-bar"><i></i></span></div>
-                <div class="v-body"><span class="v-kind">NOW PLAYING · 20:00</span><b>Skyline Protocol</b><span class="v-meta">ENDS 20:28</span></div>
-              </div>
-              <div class="vid-card fill">
-                <div class="vthumb ad"><div class="ad-art"><span>AD BREAK</span></div><span class="v-play"></span><span class="v-tag">FILL</span><span class="v-dur">1:00</span></div>
-                <div class="v-body"><span class="v-kind">COMMERCIALS</span><b>1:00</b><span class="v-meta">20:28 — 20:29</span></div>
-              </div>
-              <div class="vid-card fill">
-                <div class="vthumb ident"><img src="assets/logo.png" alt="Playhead TV station ident"><span class="v-tag">FILL</span><span class="v-dur">0:30</span></div>
-                <div class="v-body"><span class="v-kind">STATION IDENT</span><b>0:30</b><span class="v-meta">20:29 — 20:29:30</span></div>
-              </div>
-              <div class="vid-card fill">
-                <div class="vthumb"><img src="assets/video-promo.jpg" alt="Channel promo video still"><span class="v-play"></span><span class="v-tag">FILL</span><span class="v-dur">0:30</span></div>
-                <div class="v-body"><span class="v-kind">CHANNEL PROMO</span><b>0:30</b><span class="v-meta">20:29:30 — 20:30</span></div>
-              </div>
-              <div class="vid-card next">
-                <div class="vthumb"><img src="assets/video-nightchase.jpg" alt="Night Chase video still"><span class="v-play"></span><span class="v-tag">NEXT</span><span class="v-dur">20:30</span></div>
-                <div class="v-body"><span class="v-kind">NEXT VIDEO · 20:30</span><b>Night Chase</b><span class="v-meta">STARTS ON TIME</span></div>
-              </div>
-            </div>
-            <div class="vid-sum">
-              <span class="vs-label">30:00 SLOT</span>
-              <span class="vs-eq"><b>28:00</b><i>+</i><b class="vs-fill">1:00</b><i>+</i><b class="vs-fill">0:30</b><i>+</i><b class="vs-fill">0:30</b><i>=</i><b>30:00</b></span>
-              <span class="vs-check"><i></i>2:00 FILLED · NEXT VIDEO 20:30</span>
+          <div class="epg-board">
+            <div class="epg-corner"><b>200</b><span>Action 24</span></div>
+            <div class="epg-ruler"><span class="t0">20:24</span><span class="t28">20:28</span><span class="t30">20:30</span><span class="t34">20:34</span></div>
+            <div class="epg-gutter"><img src="assets/logo.png" alt=""><span>CH 200</span></div>
+            <div class="epg-row">
+              <div class="epg-cell prog1"><img src="assets/video-skyline.jpg" alt=""></div>
+              <div class="epg-cell fill ad"><div class="ad-art"></div><span class="dur">1:00</span></div>
+              <div class="epg-cell fill ident"><img src="assets/logo.png" alt=""><span class="dur">0:30</span></div>
+              <div class="epg-cell fill promo"><img src="assets/video-promo.jpg" alt=""><span class="dur">0:30</span></div>
+              <div class="epg-cell next"><img src="assets/video-nightchase.jpg" alt=""></div>
+              <div class="epg-cut"></div>
+              <div class="epg-fill-glow"></div>
             </div>
           </div>
-          <div class="s5-foot"><span class="chip">Video</span><span class="chip">Commercials</span><span class="chip">Station idents</span><span class="chip">Next video</span></div>
         </section>
 <section class="scene s6">
           <div class="rings"></div>
@@ -793,41 +803,27 @@ function animS5(t) {
   set(q(root, '.feature-top'), { opacity: String(easeOut(seg(t, 0, 0.25))) });
   set(q(root, '.s5-head'), { opacity: String(head), transform: `translateY(${(1 - head) * 34}px)` });
   const board = easeOut(seg(t, 0.16, 0.5));
-  set(q(root, '.vid-board'), { opacity: String(board), transform: `translateY(${(1 - board) * 34}px) scale(${lerp(0.97, 1, board)})` });
-  const cards = qa(root, '.vid-card');
-  const times = [0.30, 1.10, 1.50, 1.90, 2.45];
-  cards.forEach((el, i) => {
+  set(q(root, '.epg-board'), { opacity: String(board), transform: `translateY(${(1 - board) * 24}px)` });
+  const ruler = easeOut(seg(t, 0.25, 0.4));
+  set(q(root, '.epg-ruler'), { opacity: String(ruler) });
+  const cells = qa(root, '.epg-cell');
+  const times = [0.30, 1.05, 1.45, 1.85, 2.45];
+  cells.forEach((el, i) => {
     const x = easeOut(seg(t, times[i], 0.38));
     el.style.opacity = String(x);
-    el.style.transform = `translateY(${(1 - x) * 18}px) scale(${lerp(0.95, 1, x)})`;
-    el.style.filter = x < 1 ? `brightness(${1 + (1 - x) * 0.35})` : '';
+    if (i === 4) el.style.transform = `translateX(${(1 - x) * 14}px)`;
+    else el.style.transform = `translateY(${(1 - x) * 8}px)`;
+    el.style.filter = x < 1 ? `brightness(${1 + (1 - x) * 0.3})` : '';
   });
-  const bar = q(root, '.vid-card.now .v-bar i');
-  if (bar) bar.style.width = `${93.33 * easeOut(seg(t, 0.5, 0.7))}%`;
-  setAll(qa(root, '.vid-card.fill .vthumb'), (el, i) => {
-    const x = easeOut(seg(t, times[1 + i], 0.3));
-    return { boxShadow: `0 0 ${14 * x}px rgba(127,224,165,.28)` };
-  });
-  const next = q(root, '.vid-card.next');
-  if (next) {
-    const glow = 0.5 + 0.5 * Math.sin(t * 5);
-    next.style.boxShadow = `0 0 ${10 + 8 * glow}px rgba(159,208,230,.20)`;
-  }
-  const sum = easeOut(seg(t, 2.45, 0.35));
-  set(q(root, '.vid-sum'), { opacity: String(sum), transform: `translateY(${(1 - sum) * 12}px)` });
-  const check = easeOut(seg(t, 2.65, 0.35));
-  set(q(root, '.vs-check'), { opacity: String(check), transform: `scale(${lerp(0.92, 1, check)})` });
-  setAll(qa(root, '.vs-eq .vs-fill'), (el, i) => {
-    const x = easeOut(seg(t, times[1 + i] + 0.05, 0.28));
-    return { opacity: String(0.35 + 0.65 * x), textShadow: `0 0 ${10 * x}px rgba(127,224,165,.5)` };
-  });
-  const dot = q(root, '.autofill i');
-  if (dot) dot.style.boxShadow = `0 0 ${8 + 10 * (0.5 + 0.5 * Math.sin(t * 6))}px rgba(127,224,165,.9)`;
-  qa(root, '.s5-foot .chip').forEach((el, i) => {
-    const x = easeOut(seg(t, 3.0 + i * 0.1, 0.3));
-    el.style.opacity = String(x);
-    el.style.transform = `translateY(${(1 - x) * 16}px)`;
-  });
+  const cut = easeOut(seg(t, 0.55, 0.3));
+  set(q(root, '.epg-cut'), { opacity: String(cut) });
+  const glow = easeOut(seg(t, 1.85, 0.55));
+  set(q(root, '.epg-fill-glow'), { opacity: String(glow) });
+  const p = clamp(t / 5);
+  set(q(root, '.epg-cell.prog1 img'), { transform: `scale(${1.01 + 0.04 * p})` });
+  set(q(root, '.epg-cell.next img'), { transform: `scale(${1.01 + 0.04 * p})` });
+  const fade = easeOut(seg(t, 2.45, 0.35));
+  set(q(root, '.epg-cell.next'), { boxShadow: `inset 0 0 ${18 * fade}px rgba(159,208,230,.16)` });
 }
 
 function animS6(t) {
