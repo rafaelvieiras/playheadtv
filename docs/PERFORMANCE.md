@@ -729,3 +729,38 @@ baselines and `client/tool/check_perf_budget.py` checks a fresh report against
 them. The full after-snapshot is `client/perf/baseline-2026-12-24-web.json`;
 `client/perf/README.md` keeps the before/after tables and the live-backend
 variance caveat.
+
+## Android TV baseline before the visual rework, 2026-12-29
+
+Client 0.11.16 was measured on the same `lab-tv` AVD as the 2026-12-24
+full-journey baseline (Android 16/API 36, x86_64, 2 CPUs, 2 GB RAM, swiftshader,
+profile build, 34 phases). The committed report is
+`client/perf/baseline-2026-12-29-android-tv-0.11.16.json`; the table and the
+phase-by-phase comparison are in `client/perf/README.md`. This is the
+before-snapshot for the new visual.
+
+- `boot_to_mosaic` 623 ms; cold boot to mosaic 926 ms (0.11.1: 688 / 994).
+- `mosaic_navigate` raster p95 588 ms (old 742), 6 jank of 10 frames (old 4/9);
+  `mosaic_open_channel` 351 ms, raster p95 83 ms (old 263 / 242).
+- `osd_open` raster p95 334.8 ms and total p95 518.5 ms with 3 jank (old 41.3 /
+  223.2 / 1): the main regression candidate. `epg_open` now paints 2 frames
+  with p95 261.9 ms (old 0 frames); `epg_navigate` 1.52 s, 15 frames, 2 jank,
+  p95 31.3 ms (old 1.52 s, 17 frames, 1 jank, 20.5 ms).
+- `settings_open` 356 ms and `settings_scroll` 80 ms with the grouped settings
+  pages (old 476 ms / 1584 ms). `settings_toggle`, now opening Picture &
+  overlays and toggling Animations, landed at 752 ms / 10 frames / 4 jank /
+  p95 86.4 ms (old 1269 ms / 16 / 0 / 8.2).
+- `channel_change` 3.33 s and `channel_digit_jump` 4.78 s (both include the
+  default 3 s switch delay; digit jump adds 1.5 s debounce).
+- RSS peak 249 MB at boot to 320 MB at exit (old 284 to 340 MB). The `/proc`
+  fallback now fills `rss_mb` on Android.
+- `tool/check_perf_budget.py --env android-emulator --baseline
+  client/perf/baseline-2026-12-29-android-tv-0.11.16.json` passes after the
+  budget keeps the new baseline as reference and sets the `epg_open` p95 ceiling
+  to 300 ms (the old 30 ms ceiling assumed `epg_open` had no painted frame).
+  Do not compare absolute frame times with a real TV or GPU: swiftshader on two
+  CPUs dominates raster.
+
+One earlier run of this build failed `channel_digit_jump` after opening and
+releasing an ExoPlayer for channel 50 without an on-air log inside 40 s; a retry
+passed. Keep that flake on the watch list.

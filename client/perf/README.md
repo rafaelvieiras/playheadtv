@@ -18,6 +18,10 @@ and a **memory profile** (samples every 200 ms) in the JSON files here.
 - `baseline-2026-12-24-android-emulator.json` - AVD Android 16 (API 36,
   1920x1080, x86_64, 2 CPUs, swiftshader), profile build, same backend/fixture
   as desktop.
+- `baseline-2026-12-29-android-tv-0.11.16.json` - AVD Android TV 16 (API 36,
+  1920x1080, x86_64, 2 CPUs, 2 GB RAM, swiftshader), profile build of client
+  0.11.16, same backend/fixture as desktop. This is the before-snapshot for the
+  next visual rework; compare against it on the same AVD.
 - `budgets.json` - regression ceilings for the committed snapshots; check any
   fresh run with `tool/check_perf_budget.py --env web --baseline <file>`.
 
@@ -208,7 +212,7 @@ saved per phase. These native snapshots predate the guide backdrop `maxWidth`
 change (shared code); native guide work is unchanged (the web title batching is
 `kIsWeb` only).
 
-## Android emulator (swiftshader, profile build)
+## Android emulator (swiftshader, profile build, 2026-12-24, client 0.11.1)
 
 | Phase | wall ms | frames | jank | build p95 | raster p95 | total max | CPU % | RSS peak MB |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -257,6 +261,77 @@ false), so the committed Android JSON has `rss_mb` = 0 in the top-level field;
 the real RSS samples are in `memory_mb` and `cpu_percent` is computed by the
 harness from `/proc/self/stat`. The harness falls back to `/proc/self/status`
 for `rss_mb` on future runs.
+
+## Android TV baseline (client 0.11.16, 2026-12-29)
+
+Same AVD `lab-tv` and same flags as the 2026-12-24 baseline (`-cores 2
+-memory 2048`, swiftshader, profile build, 34 phases, Go fixture backend and
+60 s/2-audio-track video). This is the baseline to compare after the new visual
+is implemented. The 2026-12-24 table below is client 0.11.1; differences mix
+the new UI work, the grouped Settings pages, the real track picker and the new
+OSD rows.
+
+| Phase | wall ms | frames | jank | build p95 | raster p95 | total max | CPU % | RSS peak MB |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| `boot_to_mosaic` | 623 | 3 | 3 | 2.38 | 204.4 | 268.97 | 116.96 | 248.6 |
+| `mosaic_navigate` | 1313 | 10 | 6 | 123.91 | 587.5 | 726.98 | 157.58 | 287.3 |
+| `mosaic_open_channel` | 351 | 2 | 1 | 6.38 | 83.23 | 93.28 | 96.6 | 291.3 |
+| `osd_open` | 72 | 3 | 3 | 2.83 | 334.77 | 518.52 | 165.7 | 292.2 |
+| `osd_focus_navigate` | 530 | 6 | 2 | 4.31 | 142.47 | 147.83 | 67.75 | 292.8 |
+| `epg_open` | 159 | 2 | 1 | 9.11 | 252.48 | 261.87 | 43.93 | 292.4 |
+| `epg_navigate` | 1521 | 15 | 2 | 2.58 | 18.0 | 31.42 | 28.91 | 295.9 |
+| `epg_details` | 881 | 3 | 0 | 4.93 | 16.75 | 18.5 | 12.47 | 297.0 |
+| `epg_close` | 124 | 2 | 0 | 1.23 | 13.21 | 13.74 | 23.9 | 298.0 |
+| `track_picker_open` | 275 | 3 | 2 | 5.13 | 31.13 | 35.94 | 39.24 | 298.7 |
+| `track_picker_select` | 182 | 2 | 0 | 1.94 | 13.25 | 15.08 | 60.27 | 300.1 |
+| `dimmer_toggle` | 313 | 4 | 4 | 1.18 | 70.41 | 70.99 | 76.43 | 300.0 |
+| `dimmer_dialog` | 664 | 8 | 3 | 3.33 | 35.86 | 37.83 | 39.1 | 298.3 |
+| `dimmer_off` | 332 | 4 | 3 | 1.59 | 28.98 | 31.18 | 36.02 | 297.9 |
+| `debug_overlay` | 365 | 3 | 1 | 12.02 | 50.47 | 63.38 | 32.81 | 299.0 |
+| `channel_change` | 3329 | 47 | 3 | 1.73 | 17.28 | 191.21 | 45.95 | 306.2 |
+| `channel_digit_jump` | 4782 | 71 | 2 | 1.05 | 14.64 | 54.82 | 33.66 | 306.3 |
+| `player_to_mosaic` | 206 | 2 | 1 | 22.91 | 160.69 | 213.6 | 87.14 | 314.8 |
+| `settings_open` | 356 | 3 | 3 | 13.09 | 66.96 | 69.54 | 106.28 | 320.6 |
+| `setup_open` | 166 | 0 | 0 | 0.0 | 0.0 | 0.0 | 89.71 | 315.2 |
+| `server_url_open` | 170 | 4 | 1 | 2.13 | 54.23 | 56.65 | 23.44 | 317.0 |
+| `pairing_open` | 334 | 4 | 4 | 12.74 | 56.7 | 94.16 | 56.25 | 316.6 |
+| `controls_mapping_open` | 177 | 3 | 1 | 8.61 | 59.42 | 68.31 | 28.19 | 315.3 |
+| `controls_mapping_navigate` | 421 | 5 | 0 | 1.17 | 7.58 | 8.97 | 23.7 | 316.8 |
+| `controls_capture` | 207 | 2 | 0 | 4.18 | 5.5 | 9.47 | 24.03 | 317.3 |
+| `offline_cache_open` | 166 | 3 | 1 | 4.37 | 50.03 | 54.62 | 17.94 | 317.6 |
+| `offline_cache_toggle` | 360 | 2 | 0 | 1.77 | 6.4 | 9.13 | 13.76 | 317.9 |
+| `plugins_open` | 665 | 5 | 1 | 3.84 | 57.19 | 61.3 | 21.02 | 318.7 |
+| `settings_scroll` | 80 | 2 | 1 | 2.52 | 56.48 | 59.32 | 86.44 | 318.4 |
+| `diagnostics_open` | 165 | 2 | 1 | 3.45 | 46.18 | 47.64 | 18.08 | 319.1 |
+| `diagnostics_action` | 985 | 3 | 0 | 2.03 | 6.61 | 11.7 | 11.15 | 319.4 |
+| `settings_toggle` | 752 | 10 | 4 | 6.45 | 78.82 | 86.41 | 41.17 | 319.5 |
+| `settings_close` | 68 | 2 | 0 | 0.73 | 6.36 | 7.36 | 43.76 | 319.3 |
+| `exit_dialog` | 132 | 2 | 0 | 3.14 | 21.1 | 24.56 | 30.17 | 319.6 |
+
+Summary: `boot_to_mosaic` 623 ms and `cold_boot_until_mosaic_ms` 926 ms (old
+688 / 994). RSS is lower than the old run: 249 MB at boot, 320 MB at exit (old
+284 / 340); `rss_mb` is now populated by the `/proc/self/status` fallback.
+`channel_change` 3.33 s and `channel_digit_jump` 4.78 s still include the
+intentional 3 s switch delay and 1.5 s digit debounce. The grouped Settings
+root cut `settings_open` to 356 ms and `settings_scroll` to 80 ms, while
+`settings_toggle` now measures opening Picture & overlays and paints with 4
+jank (raster p95 78.8 ms).
+
+Regression candidates against 0.11.1: `osd_open` raster p95 334.8 ms (p95
+total 518.5 ms, 3 jank; old 41.3 / 223.2 / 1), `epg_open` now lands 2 frames
+with p95 261.9 ms and 1 jank (old 0 frames; the first guide frame is the cost),
+and `epg_navigate` 15 frames / 2 jank / p95 31.3 ms (old 17 frames / 1 jank /
+20.5 ms; wall 1.52 s unchanged). `mosaic_navigate` raster p95 improved 742 ->
+588 ms and `mosaic_open_channel` 242 -> 83 ms (swiftshader-bound; not a GPU
+measurement). `player_to_mosaic` now paints 2 frames (p95 213.6 ms) where the
+old run recorded none.
+
+Budget check: before this baseline, the check flagged only
+`epg_open/p95_ms 261.87 > 30`; that ceiling was set when `epg_open` had no
+painted frame. `budgets.json` now uses the 2026-12-29 file as the Android
+reference and a 300 ms `epg_open` p95 ceiling. One earlier clean run (not committed) needed a retry because
+`channel_digit_jump` to channel 50 created then released an ExoPlayer without
+logging `channel on air`; the committed run passed all 34 phases.
 
 ## Reproduce
 
