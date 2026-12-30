@@ -181,6 +181,7 @@ const MOSAIC_OUTER = [
   [18, 4, 1], [27, 4, 2], [42, 4, 3], [68, 4, 4],
 ];
 
+/* Icon paths adapted from Lucide (https://lucide.dev), ISC License. */
 const ICONS = {
   tv: '<rect x="3" y="5" width="18" height="13" rx="2.5"/><path d="M8 21h8M12 18v3"/>',
   guide: '<rect x="3" y="5" width="18" height="15" rx="2"/><path d="M3 10h18M8 5v15M13 10v10"/>',
@@ -202,7 +203,19 @@ const ICONS = {
   live: '<circle cx="12" cy="12" r="4"/><path d="M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8"/>',
   plugin: '<path d="M9 3v4M15 3v4M7 7h10v4a5 5 0 0 1-10 0V7ZM12 16v5"/>',
   check: '<path d="m5 12 4.5 4.5L19 7"/>',
-  chev: '<path d="m9 5 7 7-7 7"/>',
+  chev: '<path d="m9 18 6-6-6-6"/>',
+  captions: '<rect width="18" height="14" x="3" y="5" rx="2" ry="2"/><path d="M7 15h4m4 0h2M7 11h2m4 0h4"/>',
+  'audio-lines': '<path d="M2 10v3"/><path d="M6 6v11"/><path d="M10 3v18"/><path d="M14 8v7"/><path d="M18 5v13"/><path d="M22 10v3"/>',
+  'sun-dim': '<circle cx="12" cy="12" r="4"/><path d="M12 4h.01"/><path d="M20 12h.01"/><path d="M12 20h.01"/><path d="M4 12h.01"/><path d="M17.657 6.343h.01"/><path d="M17.657 17.657h.01"/><path d="M6.343 17.657h.01"/><path d="M6.343 6.343h.01"/>',
+  timer: '<line x1="10" x2="14" y1="2" y2="2"/><line x1="12" x2="15" y1="14" y2="11"/><circle cx="12" cy="14" r="8"/>',
+  bug: '<path d="M12 20v-9"/><path d="M14 7a4 4 0 0 1 4 4v3a6 6 0 0 1-12 0v-3a4 4 0 0 1 4-4z"/><path d="M14.12 3.88 16 2"/><path d="M21 21a4 4 0 0 0-3.81-4"/><path d="M21 5a4 4 0 0 1-3.55 3.97"/><path d="M22 13h-4"/><path d="M3 21a4 4 0 0 1 3.81-4"/><path d="M3 5a4 4 0 0 0 3.55 3.97"/><path d="M6 13H2"/><path d="m8 2 1.88 1.88"/><path d="M9 7.13V6a3 3 0 1 1 6 0v1.13"/>',
+  'skip-forward': '<path d="M21 4v16"/><path d="M6.029 4.285A2 2 0 0 0 3 6v12a2 2 0 0 0 3.029 1.715l9.997-5.998a2 2 0 0 0 .003-3.432z"/>',
+  'fast-forward': '<path d="M12 6a2 2 0 0 1 3.414-1.414l6 6a2 2 0 0 1 0 2.828l-6 6A2 2 0 0 1 12 18z"/><path d="M2 6a2 2 0 0 1 3.414-1.414l6 6a2 2 0 0 1 0 2.828l-6 6A2 2 0 0 1 2 18z"/>',
+  eye: '<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/>',
+  clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+  clapperboard: '<path d="m12.296 3.464 3.02 3.956"/><path d="M20.2 6 3 11l-.9-2.4c-.3-1.1.3-2.2 1.3-2.5l13.5-4c1.1-.3 2.2.3 2.5 1.3z"/><path d="M3 11h18v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="m6.18 5.276 3.1 3.899"/>',
+  'calendar-days': '<path d="M8 2v3"/><path d="M16 2v3"/><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M8 13h.01"/><path d="M12 13h.01"/><path d="M16 13h.01"/><path d="M8 17h.01"/><path d="M12 17h.01"/><path d="M16 17h.01"/>',
+  'monitor-play': '<path d="M15.033 9.44a.647.647 0 0 1 0 1.12l-4.065 2.352a.645.645 0 0 1-.968-.56V7.648a.645.645 0 0 1 .967-.56z"/><path d="M12 17v4"/><path d="M8 21h8"/><rect x="2" y="3" width="20" height="14" rx="2"/>',
 };
 
 const icon = (name) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] || ''}</svg>`;
@@ -221,7 +234,7 @@ const scene = (ch) => `<div class="scene" style="--c1:${ch.c1};--c2:${ch.c2}">
 </div>`;
 
 function clockPill(end = '') {
-  return `<span class="clock-pill"><span class="dot"></span><span class="clock-time">10:27</span>${end ? `<span class="clock-end">Ends ${end}</span>` : ''}</span>`;
+  return `<span class="clock-pill"><span class="clock-ic">${icon('clock')}</span><span class="clock-time">10:27</span>${end ? `<span class="clock-end">Ends ${end}</span>` : ''}</span>`;
 }
 
 /* Synthetic channel logo wordmarks: real logos are uploaded images with any
@@ -557,8 +570,8 @@ function bHome() {
             <div class="times"><span>${ch.now.start}</span><span>${ch.now.end}</span></div>
           </div>
           <div class="b-next">
-            <div><div class="lbl">Next up</div><div class="nm">${ch.next.title}</div></div>
-            <span class="tm">${ch.next.time}</span>
+            <div class="b-next-main"><span class="b-next-ic">${icon('skip-forward')}</span><div><div class="lbl">Next up</div><div class="nm">${ch.next.title}</div></div></div>
+            <span class="tm">${icon('clock')}${ch.next.time}</span>
           </div>
           <div class="b-info-actions">
             <button class="btn primary focus">${icon('play')}Watch</button>
@@ -641,7 +654,11 @@ function bPlayer() {
     <div class="b-deck">
       <div class="b-deck-main">
         <h2 class="b-deck-title">${ch.now.title}</h2>
-        <div class="b-deck-meta"><span>${ch.now.start} – ${ch.now.end}</span><span class="dot"></span><span>${ch.now.genre}</span><span class="dot"></span><span>${ch.now.runtime}</span></div>
+        <div class="b-deck-meta">
+          <span class="b-meta-item">${icon('clock')}${ch.now.start} – ${ch.now.end}</span>
+          <span class="b-meta-item">${icon('clapperboard')}${ch.now.genre}</span>
+          <span class="b-meta-item">${icon('timer')}${ch.now.runtime}</span>
+        </div>
       </div>
       <div class="b-timeline">${focusTransport ? expandedTimeline : compactTimeline}</div>
     </div>
@@ -670,26 +687,31 @@ function bQuickPanel(dim, osd, debug) {
       </header>
       <div class="b-qs-list">
         <a class="b-qs-row focus" href="?screen=player&modal=subtitles">
+          <span class="b-qs-row-ic">${icon('captions')}</span>
           <span class="b-qs-copy"><b>Subtitles</b><span>Default subtitle track</span></span>
           <span class="b-qs-value">English</span>
           <span class="b-qs-chev">${icon('chev')}</span>
         </a>
         <a class="b-qs-row" href="?screen=player&modal=audio">
+          <span class="b-qs-row-ic">${icon('audio-lines')}</span>
           <span class="b-qs-copy"><b>Audio</b><span>Track for this channel</span></span>
           <span class="b-qs-value">English 5.1</span>
           <span class="b-qs-chev">${icon('chev')}</span>
         </a>
         <a class="b-qs-row" href="${base}&dim=${nextDim}&osd=${osd}" aria-label="Change dim screen, currently ${dimLabel}">
+          <span class="b-qs-row-ic">${icon('sun-dim')}</span>
           <span class="b-qs-copy"><b>Dim screen</b><span>Darken the video only</span></span>
           <span class="b-qs-meter"><i style="width:${dim}%"></i></span>
           <span class="b-qs-value">${dimLabel}</span>
         </a>
         <a class="b-qs-row" href="${base}&dim=${dim}&osd=${nextOsd}" aria-label="Change OSD timeout, currently ${osd} seconds">
+          <span class="b-qs-row-ic">${icon('timer')}</span>
           <span class="b-qs-copy"><b>OSD timeout</b><span>Hide controls after idle</span></span>
           <span class="b-qs-value">${osd} s</span>
           <span class="b-qs-chev">${icon('chev')}</span>
         </a>
         <a class="b-qs-row" href="?screen=player&debug=${debug ? '0' : '1'}">
+          <span class="b-qs-row-ic">${icon('bug')}</span>
           <span class="b-qs-copy"><b>Debug overlay</b><span>Player stats on screen</span></span>
           <span class="b-qs-switch${debug ? ' on' : ''}"><i></i></span>
           <span class="b-qs-value">${debug ? 'On' : 'Off'}</span>
@@ -781,7 +803,7 @@ function bGuide() {
     <main class="b-page">
       <div class="b-guide-layout">
         <section class="b-guide-col b-guide-channels">
-          <div class="th b-guide-date"><span>Wed, Dec 30</span><span class="now-ref">10:27</span></div>
+          <div class="th b-guide-date"><span class="b-guide-date-main">${icon('calendar-days')}Wed, Dec 30</span><span class="now-ref">${icon('clock')}10:27</span></div>
           ${channelsHtml}
         </section>
         <section class="b-guide-col b-guide-timeline">
@@ -792,14 +814,14 @@ function bGuide() {
           <div class="thumb program-art">
             ${programArt(FOCUS_CHANNEL, d.title)}
             <span class="detail-logo">${channelLogoOrFallback(FOCUS_CHANNEL, 'sm')}</span>
-            <span class="chip preview-chip">Live preview</span>
+            <span class="chip preview-chip">${icon('eye')}Live preview</span>
           </div>
           <div class="eyebrow">CH 304 · Sci-Fi · ${d.start} – ${d.end}</div>
           <h2>${d.title}</h2>
           <div class="meta">
-            <span class="chip">${d.year}</span><span class="chip">TV-14</span>
-            <span class="chip">H.264 1080p</span><span class="chip">AAC 5.1</span>
-            <span class="chip">50 min</span><span class="chip">★ 8.1</span>
+            <span class="chip">${icon('calendar-days')}${d.year}</span><span class="chip">TV-14</span>
+            <span class="chip">${icon('monitor-play')}H.264 1080p</span><span class="chip">${icon('audio-lines')}AAC 5.1</span>
+            <span class="chip">${icon('timer')}50 min</span><span class="chip">★ 8.1</span>
           </div>
           <div class="b-detail-progress">
             <div class="a-progress-track"><span style="width:24%"></span></div>
@@ -807,12 +829,12 @@ function bGuide() {
           </div>
           <p class="syn">${d.synopsis}</p>
           <div class="b-next">
-            <div><div class="lbl">Next up</div><div class="nm">Signal Lost</div></div>
-            <span class="tm">11:05</span>
+            <div class="b-next-main"><span class="b-next-ic">${icon('skip-forward')}</span><div><div class="lbl">Next up</div><div class="nm">Signal Lost</div></div></div>
+            <span class="tm">${icon('clock')}11:05</span>
           </div>
           <div class="b-next b-later">
-            <div><div class="lbl">After that</div><div class="nm">Deep Space</div></div>
-            <span class="tm">11:40</span>
+            <div class="b-next-main"><span class="b-next-ic">${icon('fast-forward')}</span><div><div class="lbl">After that</div><div class="nm">Deep Space</div></div></div>
+            <span class="tm">${icon('clock')}11:40</span>
           </div>
           <div class="b-guide-tip">${icon('info')}<span>OK watches CH 304 live · hold OK for program details</span></div>
         </aside>
