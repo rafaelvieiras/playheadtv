@@ -319,6 +319,42 @@
   .next-card .gc-kind { font: 700 9px/1.2 var(--mono); color: var(--accent); text-transform: uppercase; letter-spacing: .08em; }
   .next-card b { margin-top: 9px; font: 800 20px/1.05 'Geist', sans-serif; color: var(--text); letter-spacing: -.02em; }
   .next-card .gc-tag { border-color: rgba(159, 208, 230, .3); background: rgba(20, 43, 61, .5); color: #bfe3f4; }
+  .vid-board { position: absolute; left: 64px; top: 426px; width: 952px; height: 404px; z-index: 40; border-radius: 18px; border: 1px solid rgba(159, 208, 230, .22); background: rgba(7, 17, 29, .92); padding: 18px 18px 16px; box-shadow: 0 30px 80px rgba(0, 0, 0, .5); display: flex; flex-direction: column; }
+  .vid-cards { display: grid; grid-template-columns: repeat(5, 1fr); gap: 9px; margin-top: 14px; }
+  .vid-card { border-radius: 12px; border: 1px solid rgba(159, 208, 230, .18); background: rgba(10, 20, 33, .75); padding: 7px; display: flex; flex-direction: column; overflow: hidden; }
+  .vid-card.fill { border-color: rgba(127, 224, 165, .30); background: linear-gradient(170deg, rgba(23, 58, 53, .55), rgba(8, 20, 22, .7)); }
+  .vid-card.next { border-color: rgba(159, 208, 230, .42); background: linear-gradient(170deg, rgba(29, 58, 82, .60), rgba(8, 18, 30, .8)); }
+  .vthumb { position: relative; width: 100%; height: 140px; border-radius: 8px; overflow: hidden; background: #050b14; border: 1px solid rgba(159, 208, 230, .16); flex: none; }
+  .vthumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .vid-card.next .vthumb img { filter: hue-rotate(145deg) saturate(1.35) brightness(.92); }
+  .vthumb.ad { background: linear-gradient(135deg, #6b2c18 0%, #b5541e 48%, #2a120b 100%); }
+  .vthumb.ad .ad-art { height: 100%; display: flex; align-items: flex-end; justify-content: flex-start; padding: 10px; color: #fff1dd; background: radial-gradient(circle at 78% 22%, rgba(255, 217, 168, .55) 0%, rgba(255, 217, 168, 0) 36%), repeating-linear-gradient(135deg, rgba(255, 255, 255, .06) 0 8px, rgba(255, 255, 255, 0) 8px 16px); }
+  .vthumb.ad .ad-art span { font: 800 11px/1 var(--mono); letter-spacing: .18em; opacity: .9; }
+  .vthumb.ident { background: radial-gradient(circle at 50% 44%, #123a55 0%, #07131f 62%, #03080f 100%); display: flex; align-items: center; justify-content: center; }
+  .vthumb.ident img { width: 46%; height: auto; object-fit: contain; filter: drop-shadow(0 0 12px rgba(159, 208, 230, .45)); }
+  .v-play { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 28px; height: 28px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, .45); background: rgba(3, 8, 15, .55); display: flex; align-items: center; justify-content: center; }
+  .v-play::before { content: ''; width: 0; height: 0; border-top: 5px solid transparent; border-bottom: 5px solid transparent; border-left: 8px solid #eef1f3; margin-left: 2px; }
+  .v-tag { position: absolute; left: 6px; top: 6px; font: 800 7px/1 var(--mono); letter-spacing: .09em; padding: 4px 5px; border-radius: 4px; background: rgba(3, 8, 15, .82); border: 1px solid rgba(159, 208, 230, .28); color: var(--accent); }
+  .vid-card.fill .v-tag { color: #9fe3bd; border-color: rgba(127, 224, 165, .4); }
+  .v-dur { position: absolute; right: 6px; top: 6px; font: 800 8px/1 var(--mono); letter-spacing: .03em; padding: 4px 5px; border-radius: 4px; background: rgba(3, 8, 15, .82); border: 1px solid rgba(255, 255, 255, .16); color: #eef1f3; }
+  .v-bar { position: absolute; left: 6px; right: 6px; bottom: 6px; height: 3px; background: rgba(255, 255, 255, .22); border-radius: 2px; overflow: hidden; }
+  .v-bar i { display: block; height: 100%; width: 0; background: var(--accent); border-radius: 2px; }
+  .v-body { padding: 9px 2px 2px; display: flex; flex-direction: column; gap: 4px; }
+  .v-kind { font: 700 8px/1.2 var(--mono); letter-spacing: .07em; color: var(--muted); text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .vid-card.fill .v-kind { color: #9fd8bc; }
+  .vid-card.next .v-kind { color: var(--accent); }
+  .v-body b { font-size: 15px; line-height: 1.05; font-weight: 800; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .v-body .v-meta { font: 700 9px/1.25 var(--mono); color: var(--muted); letter-spacing: .02em; }
+  .vid-card.fill .v-body b { font: 800 21px/1 var(--mono); letter-spacing: -.04em; }
+  .vid-card.next .v-meta { color: #bfe3f4; }
+  .vid-sum { margin-top: auto; border-top: 1px solid rgba(28, 43, 61, .75); padding-top: 13px; display: flex; align-items: center; gap: 12px; font: 700 10px/1 var(--mono); letter-spacing: .05em; color: var(--muted); }
+  .vs-label { font-size: 9px; color: var(--muted); letter-spacing: .09em; }
+  .vs-eq { display: inline-flex; align-items: baseline; gap: 6px; color: var(--muted); font-size: 11px; }
+  .vs-eq b { font-size: 15px; color: var(--text); font-weight: 800; letter-spacing: -.02em; }
+  .vs-eq i { font-style: normal; color: rgba(144, 164, 184, .65); }
+  .vs-eq b.vs-fill { color: #9fe3bd; }
+  .vs-check { margin-left: auto; display: inline-flex; align-items: center; gap: 7px; padding: 7px 10px; border-radius: 999px; border: 1px solid rgba(127, 224, 165, .36); background: rgba(15, 52, 33, .45); color: #bde7d0; letter-spacing: .06em; font-size: 9px; }
+  .vs-check i { width: 7px; height: 7px; border-radius: 50%; background: #7fe0a5; box-shadow: 0 0 8px rgba(127, 224, 165, .7); }
   .s5-foot { position: absolute; left: 64px; right: 64px; bottom: 42px; z-index: 45; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
   .s5-foot .chip { font-size: 13px; padding: 7px 10px; }
   .fill-note { position: absolute; right: 64px; top: 139px; z-index: 45; }
@@ -593,7 +629,7 @@
     </article>
 
     <!-- 05 -->
-    <article class="board" data-start="20" data-dur="5" data-title="Feature 3 — no dead air" data-copy="No dead air. / A show ends at 20:28. Commercials and idents fill to 20:30.">
+    <article class="board" data-start="20" data-dur="5" data-title="Feature 3 — no dead air" data-copy="No dead air. / A video ends at 20:28. Commercials and idents fill to 20:30.">
       <div class="board-head">
         <div style="display:flex;align-items:center;gap:10px"><span class="num">05</span><h2>Feature 3 — no dead air</h2></div>
         <span class="time">00:20 — 00:25</span>
@@ -604,32 +640,45 @@
           <div class="feature-top"><span class="kicker">03 — No dead air</span><span class="chip">FEATURE</span></div>
           <div class="s5-head">
             <h1>No <span>dead air.</span></h1>
-            <div class="sub">A show ends at 20:28. Commercials and idents fill to 20:30.</div>
+            <div class="sub">A video ends at 20:28. Commercials and idents fill to 20:30.</div>
           </div>
-          <div class="fill-board">
+          <div class="vid-board">
             <div class="fill-head"><span><b>Action 24</b> · 20:00 — 20:30</span><span class="autofill"><i></i>AUTO-FILL ON</span></div>
-            <div class="hour-ruler"><span class="r0">20:00</span><span class="r10">20:10</span><span class="r20">20:20</span><span class="r28">20:28</span><span class="r30">20:30</span></div>
-            <div class="hour-track">
-              <div class="hour-program"><b>Skyline Protocol</b><span>20:00 — 20:28 · 28 min</span><em>ENDS 20:28</em></div>
-              <div class="hour-gap filled"><b>2:00</b><span>auto-fill</span><div class="gap-segs"><i></i><i></i><i></i></div></div>
-            </div>
-            <div class="gap-zoom">
-              <div class="gap-zoom-head"><span><b>20:28 → 20:30</b> · auto-fill 2:00</span><span class="gap-eq"><b>28:00</b> + <b class="eq-fill">2:00</b> = <b>30:00</b></span></div>
-              <div class="gap-cards">
-                <div class="gap-card"><span class="gc-kind">Commercials</span><b>1:00</b><span class="gc-tag">+ auto</span></div>
-                <div class="gap-card"><span class="gc-kind">Station ident</span><b>0:30</b><span class="gc-tag">+ auto</span></div>
-                <div class="gap-card"><span class="gc-kind">Channel promo</span><b>0:30</b><span class="gc-tag">+ auto</span></div>
-                <div class="next-card"><span class="gc-kind">Next · 20:30</span><b>Night Chase</b><span class="gc-tag">starts on time</span></div>
+            <div class="vid-cards">
+              <div class="vid-card now">
+                <div class="vthumb"><img src="assets/video-skyline.jpg" alt="Skyline Protocol video still"><span class="v-play"></span><span class="v-tag">VIDEO</span><span class="v-dur">28:00</span><span class="v-bar"><i></i></span></div>
+                <div class="v-body"><span class="v-kind">NOW PLAYING · 20:00</span><b>Skyline Protocol</b><span class="v-meta">ENDS 20:28</span></div>
+              </div>
+              <div class="vid-card fill">
+                <div class="vthumb ad"><div class="ad-art"><span>AD BREAK</span></div><span class="v-play"></span><span class="v-tag">FILL</span><span class="v-dur">1:00</span></div>
+                <div class="v-body"><span class="v-kind">COMMERCIALS</span><b>1:00</b><span class="v-meta">20:28 — 20:29</span></div>
+              </div>
+              <div class="vid-card fill">
+                <div class="vthumb ident"><img src="assets/logo.png" alt="Playhead TV station ident"><span class="v-tag">FILL</span><span class="v-dur">0:30</span></div>
+                <div class="v-body"><span class="v-kind">STATION IDENT</span><b>0:30</b><span class="v-meta">20:29 — 20:29:30</span></div>
+              </div>
+              <div class="vid-card fill">
+                <div class="vthumb"><img src="assets/video-promo.jpg" alt="Channel promo video still"><span class="v-play"></span><span class="v-tag">FILL</span><span class="v-dur">0:30</span></div>
+                <div class="v-body"><span class="v-kind">CHANNEL PROMO</span><b>0:30</b><span class="v-meta">20:29:30 — 20:30</span></div>
+              </div>
+              <div class="vid-card next">
+                <div class="vthumb"><img src="assets/video-nightchase.jpg" alt="Night Chase video still"><span class="v-play"></span><span class="v-tag">NEXT</span><span class="v-dur">20:30</span></div>
+                <div class="v-body"><span class="v-kind">NEXT VIDEO · 20:30</span><b>Night Chase</b><span class="v-meta">STARTS ON TIME</span></div>
               </div>
             </div>
+            <div class="vid-sum">
+              <span class="vs-label">30:00 SLOT</span>
+              <span class="vs-eq"><b>28:00</b><i>+</i><b class="vs-fill">1:00</b><i>+</i><b class="vs-fill">0:30</b><i>+</i><b class="vs-fill">0:30</b><i>=</i><b>30:00</b></span>
+              <span class="vs-check"><i></i>2:00 FILLED · NEXT VIDEO 20:30</span>
+            </div>
           </div>
-          <div class="s5-foot"><span class="chip">Auto-fill</span><span class="chip">Commercials</span><span class="chip">Station idents</span><span class="chip">Promos</span></div>
+          <div class="s5-foot"><span class="chip">Video</span><span class="chip">Commercials</span><span class="chip">Station idents</span><span class="chip">Next video</span></div>
         </section>
       </div>
       <div class="board-notes">
-        <div class="note"><b>Motion</b><span>Show runs 20:00–20:28; the 2:00 gap pulses. Auto-fill lands on the beat: Commercials 1:00, Station ident 0:30, Channel promo 0:30. The gap turns green, the equation lights 28:00 + 2:00 = 30:00, and Night Chase arrives at 20:30.</span></div>
-        <div class="note"><b>Text</b><span>“No dead air.” / “A show ends at 20:28. Commercials and idents fill to 20:30.”</span></div>
-        <div class="note"><b>Audio</b><span>Beat continues; three soft slot ticks, one thump when the gap closes and the next show starts on time.</span></div>
+        <div class="note"><b>Motion</b><span>Video cards land left to right on the beat: Skyline Protocol (ends 20:28, 28:00 progress), Commercials (1:00), Station ident (0:30), Channel promo (0:30), Night Chase (next video, 20:30). The three fill cards light green; the equation reads 28:00 + 1:00 + 0:30 + 0:30 = 30:00 and the next video lands on time.</span></div>
+        <div class="note"><b>Text</b><span>“No dead air.” / “A video ends at 20:28. Commercials and idents fill to 20:30.”</span></div>
+        <div class="note"><b>Audio</b><span>Beat continues; four soft card ticks, one thump when the three fill cards close the gap and Night Chase starts on time.</span></div>
       </div>
     </article>
 
