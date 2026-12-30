@@ -8,6 +8,7 @@
 // app-wide UiScale. Nothing here calls setState, and the featured background
 // keeps its place in the tree across resizes, so the preview's texture is only
 // ever re-laid-out, never recreated (AGENTS.md, GL-texture gotcha).
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../mosaic_layout.dart';
@@ -62,6 +63,10 @@ class MosaicFrameView extends StatelessWidget {
   final List<MosaicTileSpec> tiles;
   final List<FocusNode> focusNodes;
   final int focusedIndex;
+  /// Live focus, when the caller keeps the page still: each tile listens for
+  /// its own bool, so moving the ring rebuilds and repaints one tile, not the
+  /// whole mosaic. Null keeps the static [focusedIndex] used by tests/goldens.
+  final ValueListenable<int>? focus;
 
   /// The featured tile's picture (the preview video, or its art/placeholder).
   final Widget featuredBackground;
@@ -72,6 +77,7 @@ class MosaicFrameView extends StatelessWidget {
     required this.tiles,
     required this.focusNodes,
     required this.focusedIndex,
+    this.focus,
     required this.featuredBackground,
     this.safeMargin = defaultMosaicSafeMargin,
   });
@@ -105,6 +111,13 @@ class MosaicFrameView extends StatelessWidget {
     });
   }
 
+  // Tests/goldens use the static [focusedIndex] and keep the single layer the
+  // original frame had; the live page passes a focus notifier and gets one
+  // repaint boundary per tile so moving the ring repaints two tiles, not the
+  // whole mosaic. The boundary is a rasterisation hint only (a layer around a
+  // fractional tile rect can round antialias coverage by a few levels), which
+  // is why the static path does not carry it.
+  Widget _liveBoundary({required Widget child}) => focus == null ? child : RepaintBoundary(child: child);
   BoxDecoration _decoration(BuildContext context, bool focused, {Color? color}) => BoxDecoration(
         color: color,
         border: Border.all(
@@ -113,66 +126,78 @@ class MosaicFrameView extends StatelessWidget {
         ),
         borderRadius: BorderRadius.circular(context.ui(10)),
       );
-
   Widget _featuredTile(BuildContext context) {
     final t = tiles[0];
-    final focused = focusedIndex == 0;
+    final content = Stack(
+      fit: StackFit.expand,
+      children: [
+        // Positioned.fill (not the bare widget): a Stack child without
+        // Positioned breaks the fvp/libmdk GL texture composition on some
+        // GPU/driver combinations — see the comment on the EPG's
+        // ValueListenableBuilder in main.dart.
+        Positioned.fill(child: featuredBackground),
+        Positioned(
+          left: context.ui(14),
+          right: context.ui(14),
+          bottom: context.ui(14),
+          child: Row(
+            children: [
+              Flexible(child: featuredLabel(context, t)),
+            ],
+          ),
+        ),
+      ],
+    );
     return Focus(
       focusNode: focusNodes[0],
-      child: Container(
-        key: t.key,
-        width: double.infinity,
-        height: double.infinity,
-        clipBehavior: Clip.antiAlias,
-        decoration: _decoration(context, focused),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            // Positioned.fill (not the bare widget): a Stack child without
-            // Positioned breaks the fvp/libmdk GL texture composition on some
-            // GPU/driver combinations — see the comment on the EPG's
-            // ValueListenableBuilder in main.dart.
-            Positioned.fill(child: featuredBackground),
-            Positioned(
-              left: context.ui(14),
-              right: context.ui(14),
-              bottom: context.ui(14),
-              child: Row(
-                children: [
-                  Flexible(child: featuredLabel(context, t)),
-                ],
-              ),
-            ),
-          ],
+      child: MosaicTileFocus(
+        focus: focus,
+        index: 0,
+        focusedIndex: focusedIndex,
+        child: content,
+        builder: (context, focused, child) => Container(
+          key: t.key,
+          width: double.infinity,
+          height: double.infinity,
+          clipBehavior: Clip.antiAlias,
+          decoration: _decoration(context, focused),
+          child: child,
         ),
       ),
     );
   }
-
   Widget _smallTile(BuildContext context, int idx) {
     final t = tiles[idx];
-    final focused = focusedIndex == idx;
     if (t.isSettings) {
+      final content = FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Padding(
+          padding: EdgeInsets.all(context.ui(6)),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(AppIcons.settings, color: Colors.white, size: context.ui(48)),
+              SizedBox(height: context.ui(6)),
+              Text('Settings', style: TextStyle(color: Colors.white, fontSize: context.ui(22))),
+            ],
+          ),
+        ),
+      );
       return Focus(
         focusNode: focusNodes[idx],
-        child: Container(
-          key: t.key,
-          width: double.infinity,
-          height: double.infinity,
-          alignment: Alignment.center,
-          decoration: _decoration(context, focused, color: Colors.grey.shade900),
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Padding(
-              padding: EdgeInsets.all(context.ui(6)),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(AppIcons.settings, color: Colors.white, size: context.ui(48)),
-                  SizedBox(height: context.ui(6)),
-                  Text('Settings', style: TextStyle(color: Colors.white, fontSize: context.ui(22))),
-                ],
-              ),
+        child: _liveBoundary(
+          child: MosaicTileFocus(
+            focus: focus,
+            index: idx,
+            focusedIndex: focusedIndex,
+            child: content,
+            builder: (context, focused, child) => Container(
+              key: t.key,
+              width: double.infinity,
+              height: double.infinity,
+              alignment: Alignment.center,
+              decoration: _decoration(context, focused, color: Colors.grey.shade900),
+              child: child,
             ),
           ),
         ),
@@ -180,16 +205,81 @@ class MosaicFrameView extends StatelessWidget {
     }
     return Focus(
       focusNode: focusNodes[idx],
-      child: Container(
-        key: t.key,
-        width: double.infinity,
-        height: double.infinity,
-        clipBehavior: Clip.antiAlias,
-        decoration: _decoration(context, focused),
-        child: MosaicTileArt(spec: t),
+      child: _liveBoundary(
+        child: MosaicTileFocus(
+          focus: focus,
+          index: idx,
+          focusedIndex: focusedIndex,
+          child: MosaicTileArt(spec: t),
+          builder: (context, focused, child) => Container(
+            key: t.key,
+            width: double.infinity,
+            height: double.infinity,
+            clipBehavior: Clip.antiAlias,
+            decoration: _decoration(context, focused),
+            child: child,
+          ),
+        ),
       ),
     );
   }
+}
+
+/// Rebuilds one tile's decoration only when its own focused bool changes.
+class MosaicTileFocus extends StatefulWidget {
+  final ValueListenable<int>? focus;
+  final int index;
+  final int focusedIndex;
+  final Widget Function(BuildContext context, bool focused, Widget? child) builder;
+  final Widget? child;
+
+  const MosaicTileFocus({
+    super.key,
+    required this.focus,
+    required this.index,
+    required this.focusedIndex,
+    required this.builder,
+    this.child,
+  });
+
+  @override
+  State<MosaicTileFocus> createState() => _MosaicTileFocusState();
+}
+
+class _MosaicTileFocusState extends State<MosaicTileFocus> {
+  late bool _focused = _resolve();
+
+  bool _resolve() => (widget.focus?.value ?? widget.focusedIndex) == widget.index;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.focus?.addListener(_onFocus);
+  }
+
+  @override
+  void didUpdateWidget(MosaicTileFocus old) {
+    super.didUpdateWidget(old);
+    if (old.focus != widget.focus) {
+      old.focus?.removeListener(_onFocus);
+      widget.focus?.addListener(_onFocus);
+    }
+    _focused = _resolve();
+  }
+
+  @override
+  void dispose() {
+    widget.focus?.removeListener(_onFocus);
+    super.dispose();
+  }
+
+  void _onFocus() {
+    final next = _resolve();
+    if (next != _focused && mounted) setState(() => _focused = next);
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(context, _focused, widget.child);
 }
 
 /// A channel tile's picture: its art, or the number and name as a placeholder.

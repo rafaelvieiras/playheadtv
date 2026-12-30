@@ -37,6 +37,7 @@ import '../services/perf_trace.dart';
 import '../services/loudness_probe.dart';
 import '../services/loudness_service.dart';
 import '../ui/form_factor.dart';
+import '../ui/app_routes.dart';
 import '../ui/ui_scale.dart';
 import '../mosaic_nav.dart';
 import '../mosaic_tiles.dart';
@@ -79,12 +80,17 @@ class _MosaicPageState extends State<MosaicPage> with WidgetsBindingObserver {
   PlayheadChannel? _featured;
   List<MosaicTile> _tiles = [];
   List<FocusNode> _focusNodes = [];
-  int _focusedIndex = 0;
+  // Live focus: the frame/column listens per tile, so moving the ring does not
+  // rebuild the page (or every tile's widget tree) on every arrow.
+  final ValueNotifier<int> _focus = ValueNotifier<int>(0);
   // The previous arrow move (where it came from and which way), so the exact
   // opposite arrow returns to the origin (mosaic_nav.dart, `returnTo`).
   ({int from, MosaicDirection direction})? _lastMove;
 
-  VideoPlayback? _previewController;
+  // The preview arrives asynchronously: a notifier lets the featured tile
+  // rebuild alone instead of rebuilding the whole mosaic when it becomes ready.
+  final ValueNotifier<VideoPlayback?> _preview = ValueNotifier<VideoPlayback?>(null);
+  final ValueNotifier<int> _previewPulse = ValueNotifier<int>(0);
   // Bumped whenever the preview is torn down because the app left the screen,
   // so a preview still opening at that moment is discarded when it finishes.
   int _previewGeneration = 0;
@@ -127,7 +133,7 @@ class _MosaicPageState extends State<MosaicPage> with WidgetsBindingObserver {
     _layoutMode = mode;
     if (_allChannels.isEmpty) return;
     setState(_resolveTiles);
-    if (_focusNodes.isNotEmpty) _focusNodes[_focusedIndex.clamp(0, _focusNodes.length - 1)].requestFocus();
+    if (_focusNodes.isNotEmpty) _focusNodes[_focus.value.clamp(0, _focusNodes.length - 1)].requestFocus();
   }
 
   // The preview plays with audio, so it must stop when the app is hidden or
@@ -156,19 +162,19 @@ class _MosaicPageState extends State<MosaicPage> with WidgetsBindingObserver {
     } else if (state == AppLifecycleState.resumed) {
       if (!_appHidden) return;
       _appHidden = false;
-      if (mounted && !_loading && _previewController == null) unawaited(_startPreview());
+      if (mounted && !_loading && _preview.value == null) unawaited(_startPreview());
     }
   }
 
   Future<void> _stopPreview() async {
-    final preview = _previewController;
+    final preview = _preview.value;
     if (preview == null) return;
     Log.info('mosaic', 'app hidden: stopping the preview');
     // Muted before the tree drops its surface: `disposeController` waits for a
     // frame, and a hidden app draws none, so the bound below is the real delay —
     // long enough to keep hearing the featured channel after Home went down.
     unawaited(preview.setVolume(0).catchError((_) {}));
-    if (mounted) setState(() => _previewController = null);
+    if (mounted) _preview.value = null;
     // Let the tree drop the surface first. A hidden app draws no frames, so
     // this wait would never end without the bound (and the preview would stay
     // alive, audible, behind the user's back).
@@ -281,7 +287,7 @@ class _MosaicPageState extends State<MosaicPage> with WidgetsBindingObserver {
     _featured = built.tiles.isEmpty ? null : built.tiles[0].channel;
     _tiles = built.tiles;
     _focusNodes = List.generate(_tiles.length, (_) => FocusNode());
-    _focusedIndex = 0;
+    if (_focus.value != 0) _focus.value = 0;
   }
 
   // Decorative preview of the featured tile: a single VideoPlayerController
@@ -422,7 +428,7 @@ class _MosaicPageState extends State<MosaicPage> with WidgetsBindingObserver {
         unawaited(discardController(controller));
         return;
       }
-      setState(() => _previewController = controller);
+      _preview.value = controller;
       unawaited(_levelPreview(controller, entry.id, source, previewAt, itemEnd.difference(itemStart), generation));
     } catch (_) {
       // decorative — no handling beyond leaving the placeholder in place.
@@ -448,7 +454,7 @@ class _MosaicPageState extends State<MosaicPage> with WidgetsBindingObserver {
     if (!LoudnessProbe.available) return;
     final target = settings.loudnessTargetLufs ?? AppConfig.loudnessTargetLufs;
     final maxBoost = settings.loudnessMaxBoostDb ?? AppConfig.loudnessMaxBoostDb;
-    bool stillCurrent() => mounted && !_appHidden && identical(_previewController, controller) &&
+    bool stillCurrent() => mounted && !_appHidden && identical(_preview.value, controller) &&
         generation == _previewGeneration;
     try {
       var level = (await LoudnessService.create()).itemLevel(itemId);
@@ -503,8 +509,8 @@ class _MosaicPageState extends State<MosaicPage> with WidgetsBindingObserver {
   void _repaintOnceThePictureIsThere(VideoPlayback controller) {
     for (final delay in const [Duration(milliseconds: 300), Duration(milliseconds: 1200)]) {
       Timer(delay, () {
-        if (!mounted || !identical(_previewController, controller)) return;
-        setState(() {});
+        if (!mounted || !identical(_preview.value, controller)) return;
+        _previewPulse.value++;
       });
     }
   }
@@ -516,17 +522,17 @@ class _MosaicPageState extends State<MosaicPage> with WidgetsBindingObserver {
     final target = mosaicMove(
       mode: _layoutMode,
       tileCount: _tiles.length,
-      focused: _focusedIndex,
+      focused: _focus.value,
       direction: direction,
       returnTo: last != null && last.direction == direction.opposite ? last.from : null,
     );
-    if (target == _focusedIndex) return;
-    _lastMove = (from: _focusedIndex, direction: direction);
+    if (target == _focus.value) return;
+    _lastMove = (from: _focus.value, direction: direction);
     _focusIndex(target);
   }
 
   void _focusIndex(int idx) {
-    setState(() => _focusedIndex = idx);
+    if (_focus.value != idx) _focus.value = idx;
     _focusNodes[idx].requestFocus();
   }
 
@@ -542,7 +548,7 @@ class _MosaicPageState extends State<MosaicPage> with WidgetsBindingObserver {
   // on the EPG's ValueListenableBuilder there, isolated by reverse
   // bisection). This await was never confirmed as necessary to reproduce or
   // fix that specific bug.
-  Future<void> _activateFocused() => _activate(_focusedIndex);
+  Future<void> _activateFocused() => _activate(_focus.value);
 
   /// A tap on a row is the same outcome as Select on it: focus, then open.
   void _tapTile(int index) {
@@ -554,15 +560,15 @@ class _MosaicPageState extends State<MosaicPage> with WidgetsBindingObserver {
   Future<void> _activate(int index) async {
     final tile = _tiles[index];
     if (tile.isSettings) {
-      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SettingsPage()));
+      await Navigator.of(context).push(playheadRoute(builder: (_) => const SettingsPage()));
       if (!mounted) return;
       await _reloadAfterSettings();
       return;
     }
     final channelId = tile.channel!.id;
     Log.info('mosaic', 'opening channel ${tile.channel!.number} from the mosaic');
-    final preview = _previewController;
-    _previewController = null;
+    final preview = _preview.value;
+    _preview.value = null;
     if (preview != null) {
       // Native teardown is queued by the engine (see gl_serial.dart): this await
       // alone isn't enough once the channel player's own controllers start
@@ -573,7 +579,7 @@ class _MosaicPageState extends State<MosaicPage> with WidgetsBindingObserver {
     }
     if (!mounted) return;
     Navigator.of(context)
-        .pushReplacement(MaterialPageRoute(builder: (_) => ChannelPlayerPage(initialChannelId: channelId)));
+        .pushReplacement(playheadRoute(builder: (_) => ChannelPlayerPage(initialChannelId: channelId)));
   }
 
   // "Exit Playhead TV?": Cancel is focused; Back (remappable) or Cancel closes
@@ -607,9 +613,9 @@ class _MosaicPageState extends State<MosaicPage> with WidgetsBindingObserver {
   Future<void> _exitApp() {
     return AppExitController(steps: [
       () async {
-        final preview = _previewController;
+        final preview = _preview.value;
         if (preview == null) return;
-        if (mounted) setState(() => _previewController = null);
+        if (mounted) _preview.value = null;
         await WidgetsBinding.instance.endOfFrame;
         await disposeController(preview);
       },
@@ -645,12 +651,15 @@ class _MosaicPageState extends State<MosaicPage> with WidgetsBindingObserver {
   void dispose() {
     ClientFormFactorState.notifier.removeListener(_onFormFactorChanged);
     WidgetsBinding.instance.removeObserver(this);
-    final preview = _previewController;
+    final preview = _preview.value;
     if (preview != null) unawaited(disposeController(preview));
     for (final node in _focusNodes) {
       node.dispose();
     }
     _pageFocusNode.dispose();
+    _focus.dispose();
+    _preview.dispose();
+    _previewPulse.dispose();
     super.dispose();
   }
 
@@ -681,21 +690,30 @@ class _MosaicPageState extends State<MosaicPage> with WidgetsBindingObserver {
   }
 
   // The featured tile's picture: the preview video once it is playing, else
-  // the channel's art or a placeholder.
+  // the channel's art or a placeholder. Only this builder rebuilds when the
+  // preview arrives (or the two post-open repaint pulses fire).
   Widget _featuredBackground() {
-    final controller = _previewController;
-    final state = controller?.state;
-    if (controller != null && state != null && state.isInitialized && state.position > const Duration(milliseconds: 200)) {
-      return FittedBox(
-        fit: BoxFit.cover,
-        child: SizedBox(
-          width: state.size.width,
-          height: state.size.height,
-          child: VideoSurface(controller),
-        ),
-      );
-    }
-    return MosaicTileArt(spec: _specFor(_tiles[0]));
+    return ListenableBuilder(
+      listenable: Listenable.merge([_preview, _previewPulse]),
+      builder: (context, _) {
+        final controller = _preview.value;
+        final state = controller?.state;
+        if (controller != null &&
+            state != null &&
+            state.isInitialized &&
+            state.position > const Duration(milliseconds: 200)) {
+          return FittedBox(
+            fit: BoxFit.cover,
+            child: SizedBox(
+              width: state.size.width,
+              height: state.size.height,
+              child: VideoSurface(controller),
+            ),
+          );
+        }
+        return MosaicTileArt(spec: _specFor(_tiles[0]));
+      },
+    );
   }
 
   @override
@@ -738,14 +756,16 @@ class _MosaicPageState extends State<MosaicPage> with WidgetsBindingObserver {
               ? PhoneMosaicView(
                   tiles: [for (final t in _tiles) _specFor(t)],
                   focusNodes: _focusNodes,
-                  focusedIndex: _focusedIndex,
+                  focusedIndex: _focus.value,
+                  focus: _focus,
                   featuredBackground: _featuredBackground(),
                   onSelect: _tapTile,
                 )
               : MosaicFrameView(
                   tiles: [for (final t in _tiles) _specFor(t)],
                   focusNodes: _focusNodes,
-                  focusedIndex: _focusedIndex,
+                  focusedIndex: _focus.value,
+                  focus: _focus,
                   featuredBackground: _featuredBackground(),
                   safeMargin: AppConfig.mosaicSafeMargin,
                 ),

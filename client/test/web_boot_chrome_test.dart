@@ -39,6 +39,9 @@ void main() {
 
     await app.main();
     await _waitFor(tester, find.byKey(const Key('server-url-page')));
+    // The route is instant; the page still loads its settings before it draws
+    // the form, so wait for the field instead of assuming the same frame.
+    await _waitFor(tester, find.byKey(const Key('server-url-field')));
     expect(find.byKey(const Key('server-url-field')), findsOneWidget);
     expect(find.byKey(const Key('server-url-continue-button')), findsOneWidget);
 

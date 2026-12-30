@@ -15,6 +15,7 @@
 // Focus is the page's, not the list's: every row is built eagerly (a phone list
 // of channels is short, and a row that is not built cannot hold focus at all),
 // and a move scrolls the focused row into view instead of relying on traversal.
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../ui/ui_scale.dart';
@@ -26,6 +27,8 @@ class PhoneMosaicView extends StatefulWidget {
   final List<MosaicTileSpec> tiles;
   final List<FocusNode> focusNodes;
   final int focusedIndex;
+  /// Live focus, when the page keeps itself still; null keeps [focusedIndex].
+  final ValueListenable<int>? focus;
 
   /// The featured tile's picture (the preview video, or its art/placeholder).
   final Widget featuredBackground;
@@ -39,6 +42,7 @@ class PhoneMosaicView extends StatefulWidget {
     required this.tiles,
     required this.focusNodes,
     required this.focusedIndex,
+    this.focus,
     required this.featuredBackground,
     required this.onSelect,
   });
@@ -56,8 +60,15 @@ class PhoneMosaicView extends StatefulWidget {
 
 class _PhoneMosaicViewState extends State<PhoneMosaicView> {
   late List<GlobalKey> _rowKeys = _keysFor(widget.tiles.length);
+  int get _focused => widget.focus?.value ?? widget.focusedIndex;
 
   static List<GlobalKey> _keysFor(int n) => List.generate(n, (_) => GlobalKey());
+
+  @override
+  void initState() {
+    super.initState();
+    widget.focus?.addListener(_onFocusChanged);
+  }
 
   @override
   void didUpdateWidget(PhoneMosaicView old) {
@@ -65,15 +76,27 @@ class _PhoneMosaicViewState extends State<PhoneMosaicView> {
     if (old.tiles.length != widget.tiles.length) {
       _rowKeys = _keysFor(widget.tiles.length);
     }
-    if (old.focusedIndex != widget.focusedIndex) _revealFocused();
+    if (old.focus != widget.focus) {
+      old.focus?.removeListener(_onFocusChanged);
+      widget.focus?.addListener(_onFocusChanged);
+    }
+    if (old.focusedIndex != widget.focusedIndex || old.focus != widget.focus) _revealFocused();
   }
+
+  @override
+  void dispose() {
+    widget.focus?.removeListener(_onFocusChanged);
+    super.dispose();
+  }
+
+  void _onFocusChanged() => _revealFocused();
 
   // The page moves the focus with the arrows; the list follows it. Without this
   // a move past the bottom of the screen would move an off-screen focus ring.
   void _revealFocused() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      final index = widget.focusedIndex;
+      final index = _focused;
       if (index < 0 || index >= _rowKeys.length) return;
       final ctx = _rowKeys[index].currentContext;
       if (ctx == null) return;
@@ -108,37 +131,45 @@ class _PhoneMosaicViewState extends State<PhoneMosaicView> {
     );
   }
 
+  Widget _liveBoundary({required Widget child}) => widget.focus == null ? child : RepaintBoundary(child: child);
+
   Widget _featured(BuildContext context) {
     final t = widget.tiles[0];
-    final focused = widget.focusedIndex == 0;
+    final content = Stack(
+      fit: StackFit.expand,
+      children: [
+        // Positioned.fill, never the bare widget: a Stack child without
+        // Positioned breaks the fvp/libmdk GL texture composition on some
+        // driver combinations (see main.dart's EPG comment).
+        Positioned.fill(child: widget.featuredBackground),
+        Positioned(
+          left: context.ui(12),
+          right: context.ui(12),
+          bottom: context.ui(12),
+          child: Row(
+            children: [
+              Flexible(
+                child: featuredLabel(context, t, fontSize: 22, padH: 10, padV: 4),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
     return Focus(
       focusNode: widget.focusNodes[0],
       child: GestureDetector(
         onTap: () => widget.onSelect(0),
-        child: Container(
-          key: t.key,
-          clipBehavior: Clip.antiAlias,
-          decoration: _decoration(context, focused),
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              // Positioned.fill, never the bare widget: a Stack child without
-              // Positioned breaks the fvp/libmdk GL texture composition on some
-              // driver combinations (see main.dart's EPG comment).
-              Positioned.fill(child: widget.featuredBackground),
-              Positioned(
-                left: context.ui(12),
-                right: context.ui(12),
-                bottom: context.ui(12),
-                child: Row(
-                  children: [
-                    Flexible(
-                      child: featuredLabel(context, t, fontSize: 22, padH: 10, padV: 4),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+        child: MosaicTileFocus(
+          focus: widget.focus,
+          index: 0,
+          focusedIndex: widget.focusedIndex,
+          child: content,
+          builder: (context, focused, child) => Container(
+            key: t.key,
+            clipBehavior: Clip.antiAlias,
+            decoration: _decoration(context, focused),
+            child: child,
           ),
         ),
       ),
@@ -147,24 +178,32 @@ class _PhoneMosaicViewState extends State<PhoneMosaicView> {
 
   Widget _row(BuildContext context, int index) {
     final t = widget.tiles[index];
-    final focused = widget.focusedIndex == index;
     final numberWidth = context.ui(48);
+    final content = Row(
+      children: t.isSettings
+          ? _settingsRow(context, numberWidth)
+          : t.logoUrl != null
+              ? _logoRow(context, t)
+              : _namedRow(context, t, numberWidth),
+    );
     return Focus(
       focusNode: widget.focusNodes[index],
       child: GestureDetector(
         onTap: () => widget.onSelect(index),
-        child: Container(
-          key: t.key,
-          constraints: BoxConstraints(minHeight: context.ui(56)),
-          margin: EdgeInsets.only(top: context.ui(6)),
-          padding: EdgeInsets.symmetric(horizontal: context.ui(12), vertical: context.ui(8)),
-          decoration: _decoration(context, focused, color: Colors.grey.shade900),
-          child: Row(
-            children: t.isSettings
-                ? _settingsRow(context, numberWidth)
-                : t.logoUrl != null
-                    ? _logoRow(context, t)
-                    : _namedRow(context, t, numberWidth),
+        child: _liveBoundary(
+          child: MosaicTileFocus(
+            focus: widget.focus,
+            index: index,
+            focusedIndex: widget.focusedIndex,
+            child: content,
+            builder: (context, focused, child) => Container(
+              key: t.key,
+              constraints: BoxConstraints(minHeight: context.ui(56)),
+              margin: EdgeInsets.only(top: context.ui(6)),
+              padding: EdgeInsets.symmetric(horizontal: context.ui(12), vertical: context.ui(8)),
+              decoration: _decoration(context, focused, color: Colors.grey.shade900),
+              child: child,
+            ),
           ),
         ),
       ),

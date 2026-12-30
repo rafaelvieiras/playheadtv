@@ -53,6 +53,7 @@ import 'widgets/unplayable_notice.dart';
 import 'widgets/update_overlay.dart';
 import 'mosaic_layout.dart' show defaultMosaicSafeMargin;
 import 'ui/form_factor.dart';
+import 'ui/app_routes.dart';
 import 'ui/desktop_web_layout.dart';
 import 'ui/desktop_web_theme.dart';
 import 'ui/phone_layout.dart';
@@ -1176,13 +1177,13 @@ class _InitialRouteResolverState extends State<_InitialRouteResolver> {
     );
     if (route == BootRoute.pairing) {
       Navigator.of(context).pushReplacement(
-        MaterialPageRoute(
+        playheadRoute(
           builder: (_) => PairingPage(
             serverUrl: serverUrl,
             // Clear the stack: the pairing page may have a secondary screen above it.
             onDone: (doneContext) => Navigator.of(doneContext)
                 .pushAndRemoveUntil(
-                  MaterialPageRoute(builder: (_) => _homePage(settings)),
+                  playheadRoute(builder: (_) => _homePage(settings)),
                   (route) => false,
                 ),
           ),
@@ -1192,13 +1193,13 @@ class _InitialRouteResolverState extends State<_InitialRouteResolver> {
     }
     if (route == BootRoute.serverUrl) {
       Navigator.of(context).pushReplacement(
-        MaterialPageRoute(builder: (_) => const ServerUrlPage()),
+        playheadRoute(builder: (_) => const ServerUrlPage()),
       );
       return;
     }
     Navigator.of(
       context,
-    ).pushReplacement(MaterialPageRoute(builder: (_) => _homePage(settings)));
+    ).pushReplacement(playheadRoute(builder: (_) => _homePage(settings)));
   }
 
   // The layout family for the whole process, decided before any page builds
@@ -6434,7 +6435,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     }
     // Same as Back with nothing open (`home`): the mosaic is one Back away.
     Navigator.of(context)
-        .pushReplacement(MaterialPageRoute(builder: (_) => const MosaicPage()));
+        .pushReplacement(playheadRoute(builder: (_) => const MosaicPage()));
     return true;
   }
 
@@ -6939,7 +6940,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
             // here from is the mosaic (channel selection) or a direct boot
             // into the last channel.
             Navigator.of(context).pushReplacement(
-              MaterialPageRoute(builder: (_) => const MosaicPage()),
+              playheadRoute(builder: (_) => const MosaicPage()),
             );
           default:
             break;
@@ -7367,25 +7368,22 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
                 ),
               ),
             if (!phoneUi && !desktopWeb && hasSubject)
-              // Full-screen so the clock (top-right) and the bar (bottom) share
-              // one fade. ValueListenableBuilder (not an AnimatedOpacity
-              // reading a State bool directly): showing/hiding the OSD must
-              // not call setState on the parent at all — not even once.
-              // `child` is the already-built ChannelOsd, passed in from
+              // The fade lives inside ChannelOsd, on the clock and the bottom
+              // panel separately: one full-screen opacity layer was the frame
+              // the software-rasterised TV lost. ValueListenableBuilder (not an
+              // AnimatedOpacity reading a State bool directly): showing/hiding
+              // the OSD must not call setState on the parent at all — not even
+              // once. `child` is the already-built ChannelOsd, passed in from
               // outside the `builder`, so it isn't rebuilt for nothing on each
-              // visibility toggle either. See the `_osdVisibleNotifier`
-              // comment for why this really matters (a real texture artifact
-              // on 1080p+ video).
+              // visibility toggle. See the `_osdVisibleNotifier` comment for
+              // why this really matters (a real texture artifact on 1080p+
+              // video).
               Positioned.fill(
                 child: ValueListenableBuilder<bool>(
                   valueListenable: _osdVisibleNotifier,
                   builder: (context, visible, child) => IgnorePointer(
                     ignoring: !visible,
-                    child: AnimatedOpacity(
-                      opacity: visible ? 1 : 0,
-                      duration: const Duration(milliseconds: 300),
-                      child: child,
-                    ),
+                    child: child,
                   ),
                   // While the channel has no picture the OSD is the one drawn
                   // over the spinner: it keeps the `loading-osd` key it had, so
@@ -7402,6 +7400,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
                       builder: (context, _, _) => ChannelOsd(
                         key: _osdKey,
                         visible: _osdVisibleNotifier,
+                        guideOpen: _epgOpenNotifier,
                         channelNumber: announced?.number ?? 0,
                         channelName: announced?.name ?? '',
                         channelArtUrl: announced?.guideArtUrl,

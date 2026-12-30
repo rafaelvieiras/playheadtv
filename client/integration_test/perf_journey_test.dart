@@ -146,10 +146,7 @@ void main() {
         .evaluate()
         .isNotEmpty;
     bool osdVisible(WidgetTester tester) {
-      final finder = find.ancestor(
-        of: find.byKey(const Key('channel-osd')),
-        matching: find.byType(AnimatedOpacity),
-      );
+      final finder = find.byKey(const Key('osd-clock-fade'));
       if (finder.evaluate().isEmpty) return false;
       return tester.widget<AnimatedOpacity>(finder).opacity == 1;
     }
