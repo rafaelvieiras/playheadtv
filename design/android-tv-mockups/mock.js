@@ -201,6 +201,7 @@ const ICONS = {
   forward: '<path d="m13 7 6 5-6 5V7ZM5 7l6 5-6 5V7Z"/>',
   live: '<circle cx="12" cy="12" r="4"/><path d="M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8"/>',
   plugin: '<path d="M9 3v4M15 3v4M7 7h10v4a5 5 0 0 1-10 0V7ZM12 16v5"/>',
+  check: '<path d="m5 12 4.5 4.5L19 7"/>',
 };
 
 const icon = (name) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] || ''}</svg>`;
@@ -573,9 +574,57 @@ function bHome() {
 
 function bPlayer() {
   const ch = MAIN;
-  return `<div class="screen b-player">
+  const focusTransport = params.get('focus') === 'transport';
+  const modal = params.get('modal');
+  const dim = Math.max(0, Math.min(70, Number(params.get('dim') || 0)));
+  const debug = params.get('debug') === '1';
+  const p = ch.now.progress;
+  const track = `<div class="a-progress-track"><span class="buf" style="width:${Math.min(100, p + 18)}%"></span><span class="fill" style="width:${p}%"></span></div>`;
+  const compactTimeline = `<a class="b-timeline-compact" href="?screen=player&focus=transport" aria-label="Focus playback timeline">
+    <span class="b-tl-play">${icon('play')}</span>
+    <span class="b-tl-track">${track}</span>
+  </a>`;
+  const expandedTimeline = `<div class="b-timeline-expanded">
+    <div class="b-transport">
+      <div class="b-transport-btns">
+        <button class="b-ts-btn" aria-label="Previous program">${icon('prev')}<span>Prev</span></button>
+        <button class="b-ts-btn" aria-label="Rewind 10 seconds">${icon('rewind')}<span>10s</span></button>
+        <button class="b-ts-btn primary focus" aria-label="Play">${icon('play')}<span>Play</span></button>
+        <button class="b-ts-btn" aria-label="Forward 10 seconds">${icon('forward')}<span>10s</span></button>
+        <button class="b-ts-btn" aria-label="Next program">${icon('next')}<span>Next</span></button>
+      </div>
+      <span class="b-ts-state"><i></i>Paused · 0:12 behind live</span>
+      <a class="b-ts-btn go-live" href="?screen=player" aria-label="Go live">${icon('live')}<span>Go live</span></a>
+    </div>
+    <div class="b-player-progress">
+      ${track}
+      <div class="times"><span>${ch.now.start}</span><span>${p}% · 1h 16m left</span><span>${ch.now.end}</span></div>
+    </div>
+  </div>`;
+  const quietActions = `<div class="b-quiet-actions">
+    <a href="?screen=channels">${icon('channels')}<span>Channels</span></a>
+    <a href="?screen=player&modal=subtitles">${icon('cc')}<span>Subtitles</span></a>
+    <a href="?screen=player&modal=audio">${icon('volume')}<span>Audio</span></a>
+    <a href="?screen=settings">${icon('settings')}<span>Settings</span></a>
+  </div>`;
+  const debugPanel = debug ? `<aside class="b-debug-panel" aria-label="Debug overlay">
+    <div class="b-debug-head">Debug overlay</div>
+    <div class="row"><span>Engine</span><b>Media3 · server transcode</b></div>
+    <div class="row"><span>Video</span><b>H.264 High · 1920×1080 · 60</b></div>
+    <div class="row"><span>Audio</span><b>AAC 5.1 · 48 kHz</b></div>
+    <div class="row"><span>Buffer</span><b>1.8 s · 2.4 Mbps</b></div>
+    <div class="row"><span>Latency</span><b>42 ms · 0 dropped</b></div>
+    <div class="row"><span>OSD</span><b>5 s · dim ${dim}%</b></div>
+  </aside>` : '';
+  const hints = focusTransport
+    ? [['OK', 'Play'], ['dpad', 'Transport / actions'], ['Back', 'Hide OSD']]
+    : [['OK', 'Guide'], ['Down', 'Timeline'], ['Back', 'Hide OSD']];
+  const dimLayer = dim > 0 ? `<div class="b-player-dim" style="background:rgba(0,0,0,${(dim / 100).toFixed(2)})"></div>` : '';
+  const modalHtml = (modal === 'subtitles' || modal === 'audio') ? bTrackModal(modal) : '';
+  return `<div class="screen b-player${focusTransport ? ' timeline-open' : ''}">
     ${scene(ch)}
     <div class="b-player-shade"></div>
+    ${dimLayer}
     <div class="b-player-top">
       <div class="scene-bug">
         <span class="scene-bug-logo">${channelLogoOrFallback(ch, 'md')}</span>
@@ -583,38 +632,56 @@ function bPlayer() {
       </div>
       ${clockPill(ch.now.end)}
     </div>
+    ${debugPanel}
     <div class="b-deck">
-      <div class="b-deck-top">
-        <div class="b-deck-main">
-          <div class="b-deck-ch"><span class="b-deck-channel">${ch.name}</span><span class="b-deck-dot"></span><span>CH ${ch.num}</span></div>
-          <h2 class="b-deck-title">${ch.now.title}</h2>
-          <div class="b-deck-meta"><span>${ch.now.start} – ${ch.now.end}</span><span class="dot"></span><span>${ch.now.genre}</span><span class="dot"></span><span>${ch.now.runtime}</span></div>
-        </div>
-        <div class="b-deck-actions">
-          <button class="btn">${icon('guide')}Guide</button>
-          <button class="btn">${icon('channels')}Channels</button>
-          <button class="btn">${icon('cc')}Subtitles</button>
-          <button class="btn">${icon('volume')}Audio</button>
-          <button class="btn">${icon('settings')}Settings</button>
-        </div>
+      <div class="b-deck-main">
+        <h2 class="b-deck-title">${ch.now.title}</h2>
+        <div class="b-deck-meta"><span>${ch.now.start} – ${ch.now.end}</span><span class="dot"></span><span>${ch.now.genre}</span><span class="dot"></span><span>${ch.now.runtime}</span></div>
       </div>
-      <div class="b-transport">
-        <div class="b-transport-btns">
-          <button class="b-ts-btn" aria-label="Previous program">${icon('prev')}<span>Prev</span></button>
-          <button class="b-ts-btn" aria-label="Rewind 10 seconds">${icon('rewind')}<span>10s</span></button>
-          <button class="b-ts-btn primary focus" aria-label="Play">${icon('play')}<span>Play</span></button>
-          <button class="b-ts-btn" aria-label="Forward 10 seconds">${icon('forward')}<span>10s</span></button>
-          <button class="b-ts-btn" aria-label="Next program">${icon('next')}<span>Next</span></button>
-        </div>
-        <span class="b-ts-state"><i></i>Paused · 0:12 behind live</span>
-        <button class="b-ts-btn go-live" aria-label="Go live">${icon('live')}<span>Go live</span></button>
-      </div>
-      <div class="b-player-progress">
-        <div class="a-progress-track"><span class="buf" style="width:${Math.min(100, ch.now.progress + 18)}%"></span><span class="fill" style="width:${ch.now.progress}%"></span></div>
-        <div class="times"><span>${ch.now.start}</span><span>${ch.now.end}</span></div>
-      </div>
+      <div class="b-timeline">${focusTransport ? expandedTimeline : compactTimeline}</div>
     </div>
-    ${hintBar([['OK', 'Play'], ['dpad', 'Transport / actions'], ['Back', 'Hide OSD']], 'b-hints')}
+    ${quietActions}
+    ${hintBar(hints, 'b-hints')}
+    ${modalHtml}
+  </div>`;
+}
+
+function bTrackModal(kind) {
+  const ch = MAIN;
+  const isAudio = kind === 'audio';
+  const options = isAudio ? [
+    { label: 'English 5.1', sub: 'AAC · 5.1 · Channel default', current: true },
+    { label: 'English Stereo', sub: 'AAC · 2.0' },
+    { label: 'Portuguese (BR)', sub: 'AAC · 2.0' },
+  ] : [
+    { label: 'Off', sub: 'No subtitles' },
+    { label: 'English', sub: 'SRT · Default', current: true },
+    { label: 'English (SDH)', sub: 'Closed captions · CC' },
+    { label: 'Spanish', sub: 'SRT' },
+    { label: 'Portuguese (BR)', sub: 'SRT' },
+  ];
+  const rows = options.map((o) => `<div class="b-track-row${o.current ? ' current focus' : ''}" tabindex="0">
+      <span class="b-track-check">${o.current ? icon('check') : ''}</span>
+      <span class="b-track-copy"><b>${o.label}</b><span>${o.sub}</span></span>
+      ${o.current ? '<span class="chip">Selected</span>' : ''}
+    </div>`).join('');
+  const title = isAudio ? 'Audio' : 'Subtitles';
+  const note = isAudio
+    ? 'Audio follows the channel default. A manual pick stays for this channel until it changes.'
+    : 'Subtitles stay on for this channel until you change them.';
+  return `<div class="b-modal-layer">
+    <a class="b-modal-scrim" href="?screen=player" aria-label="Close"></a>
+    <section class="b-track-modal" role="dialog" aria-label="${title}">
+      <header class="b-modal-head">
+        <div>
+          <div class="eyebrow">${ch.name} · ${ch.now.title}</div>
+          <h2>${title}</h2>
+        </div>
+        <a class="b-modal-close" href="?screen=player">Close</a>
+      </header>
+      <div class="b-track-list">${rows}</div>
+      <footer class="b-modal-foot">${icon('info')}<span>${note}</span></footer>
+    </section>
   </div>`;
 }
 
@@ -713,7 +780,7 @@ function bSetGroup(title, tiles) {
 
 function bSettings() {
   const connection = bSetGroup('Connection', [
-    { icon: 'server', title: 'Connection', sub: 'Media server and Playhead TV addresses', focus: true },
+    { icon: 'server', title: 'Connection', sub: 'Media server and Playhead TV addresses' },
     { icon: 'server', title: 'Server', sub: 'Change server or pair this device again' },
     { icon: 'plugin', title: 'Plugins', sub: 'Content sources outside the media server' },
     { icon: 'download', title: 'Offline cache', sub: 'Saved guide and images for offline playback' },
@@ -734,6 +801,36 @@ function bSettings() {
         <div><h1>Settings</h1><p>Connection, player and device options.</p></div>
         <span class="chip accent">Version 0.11.17</span>
       </div>
+      <section class="b-quick-panel">
+        <div class="b-quick-head"><span>Quick player</span><span>Change without leaving what you are watching</span></div>
+        <div class="b-quick-grid">
+          <a class="b-quick-item focus" href="?screen=player&modal=subtitles">
+            <span class="b-quick-label">Subtitles</span>
+            <span class="b-quick-val">English</span>
+            <span class="b-quick-sub">Default subtitle track</span>
+          </a>
+          <a class="b-quick-item" href="?screen=player&modal=audio">
+            <span class="b-quick-label">Audio</span>
+            <span class="b-quick-val">English 5.1</span>
+            <span class="b-quick-sub">Track for this channel</span>
+          </a>
+          <div class="b-quick-item">
+            <span class="b-quick-label">OSD timeout</span>
+            <span class="b-quick-val">5 s</span>
+            <span class="b-quick-sub">Hide after no input</span>
+          </div>
+          <a class="b-quick-item" href="?screen=player&dim=40">
+            <span class="b-quick-label">Dim screen</span>
+            <span class="b-quick-val">40%</span>
+            <span class="b-quick-meter"><i style="width:40%"></i></span>
+          </a>
+          <a class="b-quick-item" href="?screen=player&debug=1">
+            <span class="b-quick-label">Debug overlay</span>
+            <span class="b-quick-val">Off</span>
+            <span class="b-quick-sub">Show player stats on screen</span>
+          </a>
+        </div>
+      </section>
       <div class="b-settings-grid">${connection}${player}${device}</div>
     </main>
     ${hintBar([['OK', 'Open'], ['dpad', 'Move'], ['Back', 'Close']], 'b-hints')}
