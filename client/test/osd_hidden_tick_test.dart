@@ -79,26 +79,31 @@ void main() {
     return tester.state<ChannelOsdState>(find.byKey(const Key('osd')));
   }
 
-  testWidgets('a hidden OSD does not rebuild on its tick', (tester) async {
+  testWidgets('a hidden OSD does not rebuild or tick', (tester) async {
     final visible = ValueNotifier<bool>(false);
     addTearDown(visible.dispose);
     final state = await pump(tester, visible);
-    final before = state.debugBuildCount;
+    final beforeBuild = state.debugBuildCount;
+    final beforeTick = state.debugTickCount;
     for (var i = 0; i < 6; i++) {
       await tester.pump(const Duration(milliseconds: 500));
     }
-    expect(state.debugBuildCount, before,
-        reason: 'three seconds hidden and it built ${state.debugBuildCount - before} time(s)');
+    expect(state.debugBuildCount, beforeBuild,
+        reason: 'three seconds hidden and it built ${state.debugBuildCount - beforeBuild} time(s)');
+    expect(state.debugTickCount, beforeTick, reason: 'a hidden OSD kept its ticker running');
   });
 
-  testWidgets('a visible OSD keeps rebuilding, so the progress bar moves', (tester) async {
+  testWidgets('a visible OSD ticks its clock and progress without rebuilding the statics', (tester) async {
     final visible = ValueNotifier<bool>(true);
     addTearDown(visible.dispose);
     final state = await pump(tester, visible);
-    final before = state.debugBuildCount;
+    final beforeBuild = state.debugBuildCount;
+    final beforeTick = state.debugTickCount;
     for (var i = 0; i < 6; i++) {
       await tester.pump(const Duration(milliseconds: 500));
     }
-    expect(state.debugBuildCount, greaterThan(before), reason: 'a shown OSD stopped ticking');
+    expect(state.debugTickCount, greaterThan(beforeTick), reason: 'a shown OSD stopped ticking');
+    expect(state.debugBuildCount, beforeBuild,
+        reason: 'an ordinary tick rebuilt the whole overlay ${state.debugBuildCount - beforeBuild} time(s)');
   });
 }

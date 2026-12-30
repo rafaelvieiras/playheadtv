@@ -22,6 +22,9 @@ and a **memory profile** (samples every 200 ms) in the JSON files here.
   1920x1080, x86_64, 2 CPUs, 2 GB RAM, swiftshader), profile build of client
   0.11.16, same backend/fixture as desktop. This is the before-snapshot for the
   next visual rework; compare against it on the same AVD.
+- `baseline-2026-12-30-android-tv-0.11.17.json` - same AVD/backend/fixture as
+  the 0.11.16 baseline, profile build of client 0.11.17 after the rendering
+  optimization round (OSD, mosaic, instant page routes, image decode bounds).
 - `budgets.json` - regression ceilings for the committed snapshots; check any
   fresh run with `tool/check_perf_budget.py --env web --baseline <file>`.
 
@@ -332,6 +335,49 @@ painted frame. `budgets.json` now uses the 2026-12-29 file as the Android
 reference and a 300 ms `epg_open` p95 ceiling. One earlier clean run (not committed) needed a retry because
 `channel_digit_jump` to channel 50 created then released an ExoPlayer without
 logging `channel on air`; the committed run passed all 34 phases.
+
+## Android TV optimization round (client 0.11.17, 2026-12-30)
+
+Same AVD `lab-tv`, flags (`-cores 2 -memory 2048`, swiftshader, profile build), backend and 60 s/2-audio-track fixture as the 2026-12-29 baseline above. Compare phase by phase; swiftshader raster time is not a real GPU measurement.
+
+| Phase | wall ms | frames | jank | build p95 | raster p95 | total p95 | CPU % | RSS MB |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| `boot_to_mosaic` | 508 | 5 | 4 | 71.24 | 159.8 | 209.24 | 108.0 | 280.45 |
+| `mosaic_navigate` | 923 | 8 | 3 | 0.48 | 132.24 | 132.89 | 106.1 | 302.99 |
+| `mosaic_open_channel` | 331 | 4 | 1 | 13.66 | 20.7 | 116.1 | 57.28 | 315.71 |
+| `osd_open` | 65 | 1 | 0 | 0.41 | 9.78 | 10.38 | 30.45 | 311.63 |
+| `osd_focus_navigate` | 483 | 6 | 2 | 1.32 | 108.28 | 109.74 | 45.51 | 311.55 |
+| `epg_open` | 158 | 2 | 0 | 8.92 | 13.63 | 22.73 | 25.24 | 315.55 |
+| `epg_navigate` | 1521 | 15 | 0 | 2.73 | 14.15 | 15.31 | 24.31 | 319.5 |
+| `epg_details` | 881 | 3 | 0 | 2.39 | 13.98 | 15.66 | 12.47 | 320.48 |
+| `epg_close` | 130 | 2 | 0 | 0.68 | 16.45 | 16.91 | 30.65 | 321.36 |
+| `track_picker_open` | 233 | 0 | 0 | 0.0 | 0.0 | 0.0 | 51.28 | 322.36 |
+| `track_picker_select` | 414 | 5 | 3 | 1.69 | 687.86 | 689.1 | 105.92 | 326.75 |
+| `dimmer_toggle` | 334 | 4 | 1 | 1.08 | 58.41 | 59.25 | 62.79 | 324.15 |
+| `dimmer_dialog` | 696 | 8 | 1 | 3.55 | 32.02 | 34.28 | 31.59 | 324.9 |
+| `dimmer_off` | 315 | 4 | 0 | 0.83 | 19.39 | 20.46 | 25.35 | 324.04 |
+| `debug_overlay` | 366 | 3 | 1 | 6.09 | 28.25 | 34.48 | 24.53 | 325.26 |
+| `channel_change` | 3349 | 47 | 3 | 1.15 | 14.08 | 71.06 | 38.51 | 335.12 |
+| `channel_digit_jump` | 4863 | 71 | 2 | 1.28 | 12.58 | 13.83 | 31.46 | 328.35 |
+| `player_to_mosaic` | 290 | 3 | 1 | 6.13 | 8.66 | 104.61 | 61.86 | 329.01 |
+| `settings_open` | 186 | 2 | 1 | 11.45 | 13.98 | 25.58 | 32.1 | 330.83 |
+| `setup_open` | 159 | 2 | 0 | 4.86 | 16.77 | 21.87 | 31.27 | 329.08 |
+| `server_url_open` | 169 | 3 | 1 | 1.83 | 49.91 | 51.99 | 17.63 | 333.87 |
+| `pairing_open` | 260 | 4 | 2 | 6.55 | 160.68 | 296.89 | 67.32 | 335.85 |
+| `controls_mapping_open` | 165 | 3 | 0 | 13.94 | 8.5 | 22.78 | 30.12 | 337.81 |
+| `controls_mapping_navigate` | 416 | 5 | 0 | 1.09 | 4.53 | 5.7 | 19.21 | 338.43 |
+| `controls_capture` | 185 | 2 | 0 | 2.75 | 4.54 | 7.44 | 21.58 | 339.06 |
+| `offline_cache_open` | 152 | 3 | 0 | 2.79 | 4.69 | 7.64 | 19.6 | 340.56 |
+| `offline_cache_toggle` | 361 | 2 | 0 | 1.12 | 4.96 | 6.64 | 8.3 | 341.93 |
+| `plugins_open` | 602 | 4 | 0 | 2.15 | 5.17 | 7.63 | 13.28 | 344.38 |
+| `settings_scroll` | 81 | 2 | 0 | 1.45 | 3.86 | 5.22 | 12.2 | 344.5 |
+| `diagnostics_open` | 150 | 2 | 1 | 2.37 | 27.71 | 28.92 | 19.92 | 344.63 |
+| `diagnostics_action` | 980 | 3 | 0 | 1.94 | 8.01 | 8.64 | 10.2 | 345.0 |
+| `settings_toggle` | 737 | 10 | 0 | 3.07 | 6.39 | 9.53 | 17.63 | 345.75 |
+| `settings_close` | 68 | 2 | 0 | 0.76 | 10.52 | 11.46 | 29.13 | 346.43 |
+| `exit_dialog` | 132 | 2 | 0 | 1.46 | 10.7 | 12.72 | 15.11 | 346.68 |
+
+Summary vs 0.11.16: `boot_to_mosaic` 623 -> 508 ms (cold boot 926 -> 813 ms); `mosaic_navigate` wall 1313 -> 923 ms, build p95 123.9 -> 0.5 ms, raster p95 587.5 -> 132.2 ms, jank 6 -> 3; `osd_open` raster p95 334.8 -> 9.8 ms, jank 3 -> 0; `epg_open` raster p95 252.5 -> 13.6 ms, jank 1 -> 0; `epg_navigate` jank 2 -> 0, total p95 31.3 -> 15.3 ms; `settings_open` 356 -> 186 ms, jank 3 -> 1; `settings_toggle` jank 4 -> 0, raster p95 78.8 -> 6.4 ms; `pairing_open` jank 4 -> 2. RSS runs 280 MB at boot and 347 MB at exit (0.11.16: 249 / 320 MB); the fixture has no uploaded logos or artwork, so the image-decode memory win is covered by `test/art_image_decode_test.dart` rather than this run. One 688 ms raster outlier landed in `track_picker_select` in this run; the two earlier runs measured the picker open/select at 65-71 / 13-18 ms. `tool/check_perf_budget.py --env android-emulator --baseline client/perf/baseline-2026-12-30-android-tv-0.11.17.json` passes all 14 checks.
 
 ## Reproduce
 

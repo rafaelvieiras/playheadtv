@@ -11,6 +11,14 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+## [0.11.17] - 2026-12-30 (client)
+
+### Changed
+- **OSD updates no longer rebuild the whole overlay twice a second.** The 500 ms tick now updates only the clock, progress and off-live status through a notifier; the timer stops while the OSD is hidden; disabled buttons no longer pay for an opacity layer; and the fade runs on the clock and bottom panel separately instead of creating a full-screen opacity layer. On the Android TV benchmark, `osd_open` raster p95 fell from 334.8 ms to 9.8 ms and its 3 jank frames to 0. The OSD also hides in the same frame when the guide opens, instead of fading behind the guide's scrim (`epg_open` raster p95 252.5 -> 13.6 ms; `epg_navigate` jank 2 -> 0).
+- **Mosaic focus and preview updates are isolated per tile.** Focus lives in a notifier that each tile listens to, so an arrow rebuilds the two tiles whose look changes instead of the whole page; the preview readiness and repaint pulses use their own notifiers, and the live ring tiles get a repaint boundary. `mosaic_navigate` build p95 fell from 123.9 ms to 0.5 ms, raster p95 from 587.5 ms to 132.2 ms, wall time from 1313 ms to 923 ms, and jank from 6 to 3.
+- **In-app page changes settle without the full-screen Material transition on Android.** The filter is the same; Settings and the tools open directly, cutting `settings_toggle` from 4 jank frames to 0 and `settings_open` wall time from 356 ms to 186 ms.
+- **Channel logos are decoded at the size they are drawn** (logical size times device pixel ratio) instead of at their source resolution, bounding image-cache memory on logo-heavy screens.
+
 ## [0.11.16] - 2026-12-29 (client)
 
 ### Added

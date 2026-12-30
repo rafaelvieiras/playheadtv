@@ -123,6 +123,11 @@ class ChannelOsd extends StatefulWidget {
   /// once a second. Null means always (the tests and the embedded uses).
   final ValueListenable<bool>? visible;
 
+  /// Whether the full-screen guide is open. The guide covers the OSD (90%
+  /// scrim), so fading two layers out behind it is work nobody sees; when this
+  /// flips true while the guide opens, the OSD hides in the same frame.
+  final ValueListenable<bool>? guideOpen;
+
   const ChannelOsd({
     required Key key,
     required this.channelNumber,
@@ -151,6 +156,7 @@ class ChannelOsd extends StatefulWidget {
     required this.onToggleDimmer,
     required this.onOpenDimmerLevel,
     this.visible,
+    this.guideOpen,
     this.showDebugLogButton = false,
     this.debugLogVisible,
     this.onToggleDebugLog,
@@ -195,20 +201,62 @@ class ChannelOsdState extends State<ChannelOsd> {
   Timer? _tickTimer;
   String? _focused;
 
+  // The clock, progress and status are the only things that change every tick.
+  // They listen to this counter, so a 2 Hz tick does not rebuild the header,
+  // the transport, the channel cards or their images (the whole overlay used
+  // to rebuild twice a second while visible, which cost the TV a frame).
+  final ValueNotifier<int> _tick = ValueNotifier<int>(0);
+  String _stateSignature = '';
+
   @override
   void initState() {
     super.initState();
-    _tickTimer = Timer.periodic(const Duration(milliseconds: 500), (_) {
-      if (!mounted) return;
-      final shown = widget.visible?.value ?? true;
-      if (!shown) return;
-      setState(() {});
-    });
     widget.focusMode.addListener(_onFocusModeChanged);
     widget.timeshift?.addListener(_onTimeshiftChanged);
     Dimmer.active.addListener(_onDimmerChanged);
     Dimmer.level.addListener(_onDimmerChanged);
+    widget.visible?.addListener(_onVisibilityChanged);
+    if (widget.visible?.value ?? true) _startTicker();
   }
+
+  void _startTicker() {
+    _tickTimer?.cancel();
+    _tickTimer = Timer.periodic(const Duration(milliseconds: 500), (_) => _onTick());
+  }
+
+  void _onVisibilityChanged() {
+    if (widget.visible?.value ?? true) {
+      _startTicker();
+      _onTick();
+    } else {
+      _tickTimer?.cancel();
+      _tickTimer = null;
+    }
+  }
+
+  void _onTick() {
+    if (!mounted) return;
+    final next = _currentSignature();
+    if (next != _stateSignature) {
+      setState(() => _stateSignature = next);
+    } else {
+      _tick.value++;
+    }
+  }
+
+  String _signatureOf(OsdSubject? subject, List<List<String>> rows, List<String> chips) =>
+      '${subject?.channelOnly}|${subject?.key}|${subject?.program.displayTitle}|'
+      '${subject?.start.millisecondsSinceEpoch}|${subject?.end.millisecondsSinceEpoch}|'
+      '${subject?.next?.displayTitle}|${rows.map((r) => r.join(',')).join(';')}|${chips.join(',')}|'
+      '${widget.debugLogVisible?.value}|$_offLive';
+
+  String _currentSignature() {
+    final subject = widget.resolveSubject?.call();
+    return _signatureOf(subject, _rows(), _chips());
+  }
+
+  @visibleForTesting
+  int get debugTickCount => _tick.value;
 
   // Repaints the dimmer button/chip. Only this widget rebuilds, never the page.
   void _onDimmerChanged() {
@@ -230,6 +278,16 @@ class ChannelOsdState extends State<ChannelOsd> {
       oldWidget.timeshift?.removeListener(_onTimeshiftChanged);
       widget.timeshift?.addListener(_onTimeshiftChanged);
     }
+    if (oldWidget.visible != widget.visible) {
+      oldWidget.visible?.removeListener(_onVisibilityChanged);
+      widget.visible?.addListener(_onVisibilityChanged);
+      if (widget.visible?.value ?? true) {
+        _startTicker();
+      } else {
+        _tickTimer?.cancel();
+        _tickTimer = null;
+      }
+    }
   }
 
   @override
@@ -238,7 +296,9 @@ class ChannelOsdState extends State<ChannelOsd> {
     widget.timeshift?.removeListener(_onTimeshiftChanged);
     Dimmer.active.removeListener(_onDimmerChanged);
     Dimmer.level.removeListener(_onDimmerChanged);
+    widget.visible?.removeListener(_onVisibilityChanged);
     _tickTimer?.cancel();
+    _tick.dispose();
     super.dispose();
   }
 
@@ -348,6 +408,49 @@ class ChannelOsdState extends State<ChannelOsd> {
     return h > 0 ? '$h:$m:$s' : '${d.inMinutes}:$s';
   }
 
+  ({Duration position, Duration duration, double progress, double bufferedFraction}) _progressParts({
+    required bool channelOnly,
+    required bool progressByClock,
+    required DateTime startAt,
+    required DateTime endAt,
+  }) {
+    final Duration position;
+    final Duration duration;
+    if (channelOnly) {
+      position = Duration.zero;
+      duration = Duration.zero;
+    } else if (progressByClock) {
+      duration = endAt.difference(startAt);
+      final elapsed = (widget.playhead?.call() ?? widget.now()).toUtc().difference(startAt);
+      position = elapsed.isNegative ? Duration.zero : (elapsed > duration ? duration : elapsed);
+    } else {
+      position = osdPosition(
+        engine: widget.controller?.state.position ?? Duration.zero,
+        offset: widget.positionOffset?.call() ?? Duration.zero,
+        duration: widget.controller?.state.duration ?? Duration.zero,
+      );
+      duration = widget.controller?.state.duration ?? Duration.zero;
+    }
+    final progress =
+        duration.inMilliseconds > 0 ? (position.inMilliseconds / duration.inMilliseconds).clamp(0.0, 1.0) : 0.0;
+    // How much of the program is already on disk/in the engine's buffer, drawn
+    // from the playhead to the furthest buffered instant: a picture that stops
+    // with a healthy buffer is a decode/render problem, one that stops at the
+    // edge of the buffer is the network — that is the difference the bar makes
+    // visible. `bufferedUntil` is on the engine's own timeline; what matters is
+    // how far ahead of the playhead it is, which needs no offset.
+    final engineState = widget.controller?.state;
+    final enginePosition = engineState?.position ?? Duration.zero;
+    final engineBuffered = engineState?.bufferedUntil;
+    final bufferedAhead =
+        (engineBuffered != null && engineBuffered > enginePosition) ? engineBuffered - enginePosition : Duration.zero;
+    final bufferedUntil = position + bufferedAhead;
+    final bufferedFraction = duration.inMilliseconds > 0
+        ? (bufferedUntil.inMilliseconds / duration.inMilliseconds).clamp(0.0, 1.0)
+        : 0.0;
+    return (position: position, duration: duration, progress: progress, bufferedFraction: bufferedFraction);
+  }
+
   List<String> _chips() {
     final tracks = widget.controller == null
         ? MediaTracks.none
@@ -397,33 +500,32 @@ class ChannelOsdState extends State<ChannelOsd> {
     bool focused = false,
     VoidCallback? onTap,
   }) {
-    final box = Opacity(
-      opacity: enabled ? 1 : 0.3,
-      child: Container(
-        key: key,
-        constraints: BoxConstraints(minWidth: _tap(0), minHeight: _tap(0)),
-        padding: EdgeInsets.symmetric(
-          horizontal: _u(label == null ? _m.buttonPaddingH : _m.buttonPaddingHLabel),
-          vertical: _u(_m.buttonPaddingV),
-        ),
-        decoration: BoxDecoration(
-          color: focused ? Colors.white24 : Colors.transparent,
-          border: Border.all(color: focused ? Colors.white : Colors.transparent, width: _u(_m.buttonBorder)),
-          borderRadius: BorderRadius.circular(_u(_m.buttonRadius)),
-        ),
-        alignment: Alignment.center,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, color: Colors.white, size: _u(_m.buttonIconSize)),
-            if (label != null) ...[
-              SizedBox(width: _u(_m.buttonGap)),
-              Text(label, style: TextStyle(color: Colors.white, fontSize: _u(_m.buttonLabelSize))),
-            ],
+    Widget box = Container(
+      key: key,
+      constraints: BoxConstraints(minWidth: _tap(0), minHeight: _tap(0)),
+      padding: EdgeInsets.symmetric(
+        horizontal: _u(label == null ? _m.buttonPaddingH : _m.buttonPaddingHLabel),
+        vertical: _u(_m.buttonPaddingV),
+      ),
+      decoration: BoxDecoration(
+        color: focused ? Colors.white24 : Colors.transparent,
+        border: Border.all(color: focused ? Colors.white : Colors.transparent, width: _u(_m.buttonBorder)),
+        borderRadius: BorderRadius.circular(_u(_m.buttonRadius)),
+      ),
+      alignment: Alignment.center,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, color: Colors.white, size: _u(_m.buttonIconSize)),
+          if (label != null) ...[
+            SizedBox(width: _u(_m.buttonGap)),
+            Text(label, style: TextStyle(color: Colors.white, fontSize: _u(_m.buttonLabelSize))),
           ],
-        ),
+        ],
       ),
     );
+    // An enabled button needs no opacity layer; only the disabled look does.
+    if (!enabled) box = Opacity(opacity: 0.3, child: box);
     // A tap activates the same thing Select does on the focused control. On a
     // television it is an extra path, never a replacement.
     if (onTap == null || !enabled) return box;
@@ -545,41 +647,9 @@ class ChannelOsdState extends State<ChannelOsd> {
     final startAt = subject?.start ?? widget.startAt;
     final endAt = subject?.end ?? widget.endAt;
     final progressByClock = subject != null || widget.progressByClock;
-    final Duration position;
-    final Duration duration;
-    if (channelOnly) {
-      position = Duration.zero;
-      duration = Duration.zero;
-    } else if (progressByClock) {
-      duration = endAt.difference(startAt);
-      final elapsed = (widget.playhead?.call() ?? widget.now()).toUtc().difference(startAt);
-      position = elapsed.isNegative ? Duration.zero : (elapsed > duration ? duration : elapsed);
-    } else {
-      position = osdPosition(
-        engine: widget.controller?.state.position ?? Duration.zero,
-        offset: widget.positionOffset?.call() ?? Duration.zero,
-        duration: widget.controller?.state.duration ?? Duration.zero,
-      );
-      duration = widget.controller?.state.duration ?? Duration.zero;
-    }
-    final progress =
-        duration.inMilliseconds > 0 ? (position.inMilliseconds / duration.inMilliseconds).clamp(0.0, 1.0) : 0.0;
-    // How much of the program is already on disk/in the engine's buffer, drawn
-    // from the playhead to the furthest buffered instant: a picture that stops
-    // with a healthy buffer is a decode/render problem, one that stops at the
-    // edge of the buffer is the network — that is the difference the bar makes
-    // visible. `bufferedUntil` is on the engine's own timeline; what matters is
-    // how far ahead of the playhead it is, which needs no offset.
-    final engineState = widget.controller?.state;
-    final enginePosition = engineState?.position ?? Duration.zero;
-    final engineBuffered = engineState?.bufferedUntil;
-    final bufferedAhead =
-        (engineBuffered != null && engineBuffered > enginePosition) ? engineBuffered - enginePosition : Duration.zero;
-    final bufferedUntil = position + bufferedAhead;
-    final bufferedFraction = duration.inMilliseconds > 0
-        ? (bufferedUntil.inMilliseconds / duration.inMilliseconds).clamp(0.0, 1.0)
-        : 0.0;
     final rows = _rows();
+    final chips = _chips();
+    _stateSignature = _signatureOf(subject, rows, chips);
     bool has(String i) => rows.any((r) => r.contains(i));
 
     // The OSD is the surface most exposed to a cutout: its clock sits in the
@@ -587,34 +657,29 @@ class ChannelOsdState extends State<ChannelOsd> {
     // immersive — the bars are hidden while the notch and the gesture handle
     // are still there.
     final insets = MediaQuery.viewPaddingOf(context);
-    return Stack(
-      key: const Key('channel-osd'),
-      children: [
-        Positioned(
-          top: _u(_m.clockTop) + insets.top,
-          right: _u(_m.clockRight) + insets.right,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
+    final clock = RepaintBoundary(
+      child: ValueListenableBuilder<int>(
+        valueListenable: _tick,
+        builder: (context, _, _) => Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Text(
+              _hhmm(widget.now()),
+              key: const Key('osd-clock'),
+              style: TextStyle(color: Colors.white, fontSize: _u(_m.clockFontSize), fontWeight: FontWeight.w500),
+            ),
+            if (!channelOnly)
               Text(
-                _hhmm(widget.now()),
-                key: const Key('osd-clock'),
-                style: TextStyle(color: Colors.white, fontSize: _u(_m.clockFontSize), fontWeight: FontWeight.w500),
+                'Ends ${_hhmm(endAt)}',
+                key: const Key('osd-ends-at'),
+                style: TextStyle(color: Colors.white70, fontSize: _u(_m.endsAtFontSize)),
               ),
-              if (!channelOnly)
-                Text(
-                  'Ends ${_hhmm(endAt)}',
-                  key: const Key('osd-ends-at'),
-                  style: TextStyle(color: Colors.white70, fontSize: _u(_m.endsAtFontSize)),
-                ),
-            ],
-          ),
+          ],
         ),
-        Positioned(
-          left: 0,
-          right: 0,
-          bottom: 0,
-          child: Container(
+      ),
+    );
+    final panel = RepaintBoundary(
+      child: Container(
             padding: EdgeInsets.fromLTRB(
               _u(_m.panelLeft) + insets.left,
               _u(_m.panelTop),
@@ -675,7 +740,7 @@ class ChannelOsdState extends State<ChannelOsd> {
                                 key: const Key('osd-program-times'),
                                 style: TextStyle(color: Colors.white70, fontSize: _u(_m.metaFontSize)),
                               ),
-                              for (final c in _chips()) _chip(c),
+                              for (final c in chips) _chip(c),
                             ],
                           ),
                         ],
@@ -727,18 +792,21 @@ class ChannelOsdState extends State<ChannelOsd> {
                       if (offLive && widget.timeshift != null) ...[
                         SizedBox(width: _u(_m.buttonGap)),
                         Expanded(
-                          child: Text(
-                            timeshiftStatusLabel(
-                              timeshiftState,
-                              widget.now().toUtc(),
-                            ),
-                            key: const Key('osd-timeshift-status'),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: Colors.amberAccent,
-                              fontSize: _u(_m.buttonLabelSize),
-                              fontWeight: FontWeight.bold,
+                          child: ValueListenableBuilder<int>(
+                            valueListenable: _tick,
+                            builder: (context, _, _) => Text(
+                              timeshiftStatusLabel(
+                                timeshiftState,
+                                widget.now().toUtc(),
+                              ),
+                              key: const Key('osd-timeshift-status'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: Colors.amberAccent,
+                                fontSize: _u(_m.buttonLabelSize),
+                                fontWeight: FontWeight.bold,
+                              ),
                             ),
                           ),
                         ),
@@ -754,58 +822,71 @@ class ChannelOsdState extends State<ChannelOsd> {
                     ],
                   ),
                 if (_m.transportRow) SizedBox(height: _u(_m.transportGap)),
-                Row(
-                  children: [
-                    Expanded(
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(_u(_m.progressRadius)),
-                        child: SizedBox(
-                          height: _u(_m.progressHeight),
-                          child: Stack(
-                            fit: StackFit.expand,
-                            children: [
-                              const ColoredBox(color: Colors.white24),
-                              // What is buffered: the track from the start of the
-                              // program up to the buffer's edge, under the played
-                              // portion, so the gap between the two reads as "this
-                              // much is ready ahead".
-                              Align(
-                                alignment: Alignment.centerLeft,
-                                child: FractionallySizedBox(
-                                  widthFactor: bufferedFraction,
-                                  heightFactor: 1,
-                                  child: const ColoredBox(
-                                    key: Key('osd-buffered'),
-                                    color: Colors.white30,
+                ValueListenableBuilder<int>(
+                  valueListenable: _tick,
+                  builder: (context, _, _) {
+                    final parts = _progressParts(
+                      channelOnly: channelOnly,
+                      progressByClock: progressByClock,
+                      startAt: startAt,
+                      endAt: endAt,
+                    );
+                    final position = parts.position;
+                    final duration = parts.duration;
+                    return Row(
+                      children: [
+                        Expanded(
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(_u(_m.progressRadius)),
+                            child: SizedBox(
+                              height: _u(_m.progressHeight),
+                              child: Stack(
+                                fit: StackFit.expand,
+                                children: [
+                                  const ColoredBox(color: Colors.white24),
+                                  // What is buffered: the track from the start of the
+                                  // program up to the buffer's edge, under the played
+                                  // portion, so the gap between the two reads as "this
+                                  // much is ready ahead".
+                                  Align(
+                                    alignment: Alignment.centerLeft,
+                                    child: FractionallySizedBox(
+                                      widthFactor: parts.bufferedFraction,
+                                      heightFactor: 1,
+                                      child: const ColoredBox(
+                                        key: Key('osd-buffered'),
+                                        color: Colors.white30,
+                                      ),
+                                    ),
                                   ),
-                                ),
+                                  LinearProgressIndicator(
+                                    key: const Key('osd-progress'),
+                                    value: parts.progress,
+                                    minHeight: _u(_m.progressHeight),
+                                    backgroundColor: Colors.transparent,
+                                    valueColor: const AlwaysStoppedAnimation<Color>(Colors.lightBlueAccent),
+                                  ),
+                                ],
                               ),
-                              LinearProgressIndicator(
-                                key: const Key('osd-progress'),
-                                value: progress,
-                                minHeight: _u(_m.progressHeight),
-                                backgroundColor: Colors.transparent,
-                                valueColor: const AlwaysStoppedAnimation<Color>(Colors.lightBlueAccent),
-                              ),
-                            ],
+                            ),
                           ),
                         ),
-                      ),
-                    ),
-                    if (!channelOnly) ...[
-                      SizedBox(width: _u(_m.elapsedGap)),
-                      Text(
-                        // A length the engine could not be believed about (a
-                        // stream still being produced) is left out rather than
-                        // shown as a total of zero.
-                        duration > Duration.zero
-                            ? '${_fmtDuration(position)} / ${_fmtDuration(duration)}'
-                            : _fmtDuration(position),
-                        key: const Key('osd-elapsed'),
-                        style: TextStyle(color: Colors.white70, fontSize: _u(_m.elapsedFontSize)),
-                      ),
-                    ],
-                  ],
+                        if (!channelOnly) ...[
+                          SizedBox(width: _u(_m.elapsedGap)),
+                          Text(
+                            // A length the engine could not be believed about (a
+                            // stream still being produced) is left out rather than
+                            // shown as a total of zero.
+                            duration > Duration.zero
+                                ? '${_fmtDuration(position)} / ${_fmtDuration(duration)}'
+                                : _fmtDuration(position),
+                            key: const Key('osd-elapsed'),
+                            style: TextStyle(color: Colors.white70, fontSize: _u(_m.elapsedFontSize)),
+                          ),
+                        ],
+                      ],
+                    );
+                  },
                 ),
                 SizedBox(height: _u(_m.controlsGap)),
                 Row(
@@ -892,6 +973,39 @@ class ChannelOsdState extends State<ChannelOsd> {
               ],
             ),
           ),
+    );
+    Widget fade(Widget child, Key key) {
+      final visible = widget.visible;
+      if (visible == null) return child;
+      final guide = widget.guideOpen;
+      final listenable = guide == null ? visible : Listenable.merge([visible, guide]);
+      return ListenableBuilder(
+        listenable: listenable,
+        builder: (context, fadeChild) {
+          final instant = guide?.value ?? false;
+          return AnimatedOpacity(
+            key: key,
+            opacity: visible.value ? 1 : 0,
+            duration: instant ? Duration.zero : const Duration(milliseconds: 300),
+            child: fadeChild,
+          );
+        },
+        child: child,
+      );
+    }
+    return Stack(
+      key: const Key('channel-osd'),
+      children: [
+        Positioned(
+          top: _u(_m.clockTop) + insets.top,
+          right: _u(_m.clockRight) + insets.right,
+          child: fade(clock, const Key('osd-clock-fade')),
+        ),
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          child: fade(panel, const Key('osd-panel-fade')),
         ),
       ],
     );

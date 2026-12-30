@@ -1356,6 +1356,18 @@ behind ports (rationale: `ARCHITECTURE.md` "Client platform ports").
       `canonical_tracks_osd_test.dart`, `client_capabilities_test.dart`,
       `media3_engine_test.dart`, `transcoder_window_test.cjs`; VM, Chrome and
       Node suites.
+- [x] Android TV rendering optimization (2026-12-30, client 0.11.17):
+      OSD ticks update only clock/progress/status and the fade is split per
+      region; the OSD hides instantly when the guide opens; mosaic focus,
+      preview readiness and repaint boundaries are per tile; Android in-app
+      pages open without the Material transition; channel logos decode at the
+      drawn size. Android TV benchmark (`lab-tv`, 34 phases): `osd_open` raster
+      p95 334.8 -> 9.8 ms (3 -> 0 jank), `mosaic_navigate` build p95 123.9 ->
+      0.5 ms / raster 587.5 -> 132.2 ms / wall 1313 -> 923 ms, `epg_open`
+      raster p95 252.5 -> 13.6 ms, `settings_toggle` jank 4 -> 0. Tests:
+      `osd_hidden_tick_test.dart`, `art_image_decode_test.dart`, golden suites;
+      VM 1087 passed / 8 skipped, Chrome 45 + boot, Node 2/2.
+
 ## Codec support and transcode fallback (2026-12-25)
 
 - [x] Client capability abstraction (`ClientCapabilities`) reported to the

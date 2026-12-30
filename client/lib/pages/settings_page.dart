@@ -5,6 +5,7 @@
 import 'package:flutter/material.dart';
 
 import '../widgets/app_icons.dart';
+import '../ui/app_routes.dart';
 import 'controls_mapping_page.dart';
 import 'offline_cache_page.dart';
 import 'plugins_page.dart';
@@ -25,7 +26,7 @@ class SettingsPage extends StatefulWidget {
 
 class _SettingsPageState extends State<SettingsPage> with SettingsPageState {
   void _open(Widget page) {
-    Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
+    Navigator.of(context).push(playheadRoute(builder: (_) => page));
   }
 
   @override
