@@ -78,7 +78,7 @@
       }
     },
     "android-emulator": {
-      "baseline": "baseline-2026-12-29-android-tv-0.11.16.json",
+      "baseline": "baseline-2026-12-30-android-tv-0.11.17.json",
       "phases": {
         "boot_to_mosaic": {
           "wall_ms": 3000,

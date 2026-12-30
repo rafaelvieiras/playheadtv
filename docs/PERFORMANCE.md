@@ -764,3 +764,28 @@ before-snapshot for the new visual.
 One earlier run of this build failed `channel_digit_jump` after opening and
 releasing an ExoPlayer for channel 50 without an on-air log inside 40 s; a retry
 passed. Keep that flake on the watch list.
+
+## Android TV rendering optimization (client 0.11.17, 2026-12-30)
+
+Same AVD, flags and fixture as the 2026-12-29 baseline. The committed report is
+`client/perf/baseline-2026-12-30-android-tv-0.11.17.json`; the full table is in
+`client/perf/README.md`.
+
+- OSD: clock/progress/status update through a notifier, the ticker stops when
+  hidden, disabled buttons skip the opacity layer, and the fade runs on the
+  clock and bottom panel separately. `osd_open` raster p95 334.8 -> 9.8 ms,
+  jank 3 -> 0; `osd_focus_navigate` raster p95 142.5 -> 108.3 ms.
+- Guide: the OSD hides in the same frame when the guide opens instead of
+  fading behind the scrim. `epg_open` raster p95 252.5 -> 13.6 ms, jank 1 -> 0;
+  `epg_navigate` jank 2 -> 0, total p95 31.3 -> 15.3 ms.
+- Mosaic: per-tile focus notifier, preview notifier and live ring repaint
+  boundaries. `mosaic_navigate` build p95 123.9 -> 0.5 ms, raster p95 587.5 ->
+  132.2 ms, wall 1313 -> 923 ms, jank 6 -> 3.
+- Page routes: Android in-app routes settle with no transition animation;
+  `settings_open` 356 -> 186 ms (jank 3 -> 1), `settings_toggle` jank 4 -> 0,
+  raster p95 78.8 -> 6.4 ms, `pairing_open` jank 4 -> 2.
+- Images: logos decode at the drawn size (logical size x device pixel ratio);
+  the fixture has no uploaded logos/art, so the pixel result is pinned by the
+  goldens and `test/art_image_decode_test.dart`.
+- RSS: 280 MB at boot, 347 MB at exit (0.11.16: 249 / 320 MB on this AVD); the
+  committed baseline is now the Android reference in `client/perf/budgets.json`.
