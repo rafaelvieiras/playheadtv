@@ -1,0 +1,915 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Playhead TV — 45s launch film</title>
+<style>
+
+  @font-face {
+    font-family: 'Geist';
+    src: url('../android-tv-mockups/assets/geist-latin-wght-normal.woff2') format('woff2');
+    font-weight: 100 900;
+    font-style: normal;
+    font-display: swap;
+  }
+  :root {
+    --bg: #03080f;
+    --deep: #02060c;
+    --panel: #07111d;
+    --surface: #0a1421;
+    --line: #1c2b3d;
+    --line-strong: #2c425a;
+    --text: #eef1f3;
+    --muted: #90a4b8;
+    --accent: #9fd0e6;
+    --accent-strong: #6fa9c4;
+    --danger: #ff5b52;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html { color-scheme: dark; }
+  body {
+    margin: 0;
+    background:
+      radial-gradient(circle at 50% 0%, rgba(159, 208, 230, .09), transparent 50%),
+      var(--bg);
+    color: var(--text);
+    font-family: 'Geist', system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  button { font: inherit; color: inherit; }
+
+  /* ── page chrome ─────────────────────────────────────────────────────── */
+  .page { max-width: 1480px; margin: 0 auto; padding: 28px 28px 72px; }
+  .masthead {
+    display: flex; align-items: flex-start; justify-content: space-between; gap: 24px;
+    flex-wrap: wrap; margin-bottom: 24px;
+  }
+  .brand-lockup { display: flex; align-items: center; gap: 14px; }
+  .brand-lockup img { width: 52px; height: 52px; border-radius: 12px; object-fit: cover; }
+  .eyebrow { font: 700 11px/1 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--accent); }
+  h1.page-title { margin: 6px 0 6px; font-size: clamp(26px, 3.4vw, 44px); line-height: 1; letter-spacing: -.04em; font-weight: 800; }
+  .page-sub { margin: 0; color: var(--muted); font-size: 15px; line-height: 1.45; max-width: 720px; }
+  .spec { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; max-width: 520px; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 7px; padding: 7px 11px;
+    border: 1px solid var(--line); border-radius: 999px; background: rgba(10, 20, 33, .72);
+    color: var(--muted); font: 650 12px/1 var(--mono); letter-spacing: .02em; white-space: nowrap;
+  }
+  .pill b { color: var(--text); font-weight: 750; }
+  .pill.accent { color: var(--accent); border-color: rgba(159, 208, 230, .32); }
+
+  .toolbar {
+    display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+    padding: 14px 16px; margin-bottom: 20px; border: 1px solid var(--line); border-radius: 16px;
+    background: rgba(7, 17, 29, .82);
+  }
+  .timeline-summary { flex: 1; min-width: 300px; }
+  .timeline-strip { display: flex; gap: 3px; height: 14px; margin-top: 9px; border-radius: 99px; overflow: hidden; }
+  .timeline-strip i { display: block; background: rgba(159, 208, 230, .25); border-radius: 3px; }
+  .timeline-strip i:nth-child(odd) { background: rgba(159, 208, 230, .40); }
+  .timeline-legend { display: flex; justify-content: space-between; margin-top: 7px; color: var(--muted); font: 600 10px/1.2 var(--mono); gap: 10px; flex-wrap: wrap; }
+  .toolbar-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 8px; padding: 10px 14px; border-radius: 10px;
+    border: 1px solid var(--line-strong); background: var(--surface); color: var(--text);
+    font-size: 13px; font-weight: 700; cursor: pointer; transition: .16s ease;
+  }
+  .btn:hover { border-color: var(--accent); background: rgba(159, 208, 230, .09); }
+  .btn.primary { background: var(--accent); color: #051019; border-color: var(--accent); }
+  .btn.primary:hover { background: #b8e0ef; }
+  .btn svg { width: 15px; height: 15px; }
+
+  /* ── board grid ──────────────────────────────────────────────────────── */
+  .boards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; }
+  @media (max-width: 1000px) { .boards { grid-template-columns: 1fr; } }
+  .board {
+    border: 1px solid var(--line); border-radius: 18px; background: rgba(7, 17, 29, .86);
+    overflow: hidden; display: flex; flex-direction: column; scroll-margin-top: 18px;
+  }
+  .board-head {
+    display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+    padding: 15px 18px 13px; border-bottom: 1px solid var(--line);
+  }
+  .board-head .num {
+    font: 800 11px/1 var(--mono); color: var(--accent); letter-spacing: .1em;
+    border: 1px solid rgba(159, 208, 230, .28); padding: 5px 7px; border-radius: 7px;
+  }
+  .board-head h2 { margin: 0; font-size: 17px; letter-spacing: -.02em; font-weight: 780; }
+  .board-head .time { font: 700 12px/1 var(--mono); color: var(--muted); white-space: nowrap; }
+  .frame { position: relative; width: 100%; aspect-ratio: 1 / 1; overflow: hidden; background: var(--bg); }
+  .scene {
+    position: absolute; top: 0; left: 0; width: 1080px; height: 1080px; overflow: hidden;
+    transform-origin: top left; background: var(--bg); color: var(--text);
+    font-family: 'Geist', system-ui, sans-serif;
+  }
+  .board-notes { padding: 14px 18px 17px; border-top: 1px solid var(--line); display: grid; gap: 6px; }
+  .note { display: grid; grid-template-columns: 74px 1fr; gap: 10px; font-size: 12.5px; line-height: 1.42; color: var(--muted); }
+  .note b { color: var(--text); font: 700 10px/1.6 var(--mono); letter-spacing: .1em; text-transform: uppercase; }
+
+  /* ── shared scene language ───────────────────────────────────────────── */
+  .scene::after {
+    content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 30;
+    background: radial-gradient(circle at 50% 45%, transparent 52%, rgba(0, 0, 0, .55) 100%);
+  }
+  .rings {
+    position: absolute; inset: 0; pointer-events: none; opacity: .55;
+    background:
+      radial-gradient(circle at 50% 42%, transparent 0 210px, rgba(159, 208, 230, .10) 211px 212px, transparent 213px),
+      radial-gradient(circle at 50% 42%, transparent 0 330px, rgba(159, 208, 230, .07) 331px 332px, transparent 333px),
+      radial-gradient(circle at 50% 42%, transparent 0 460px, rgba(159, 208, 230, .05) 461px 462px, transparent 463px);
+  }
+  .scan {
+    position: absolute; inset: 0; pointer-events: none; z-index: 20; opacity: .26;
+    background: repeating-linear-gradient(180deg, rgba(255,255,255,.10) 0 1px, transparent 1px 4px);
+    mix-blend-mode: overlay;
+  }
+  .brand-corner {
+    position: absolute; left: 56px; top: 48px; z-index: 40; display: flex; align-items: center; gap: 12px;
+    font-size: 21px; font-weight: 750; letter-spacing: -.02em;
+  }
+  .brand-corner img { width: 38px; height: 38px; border-radius: 9px; object-fit: cover; }
+  .brand-corner span { color: var(--muted); font: 700 13px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; }
+  .tag {
+    position: absolute; z-index: 40; top: 50px; right: 56px; padding: 9px 13px; border-radius: 8px;
+    font: 800 14px/1 var(--mono); letter-spacing: .13em; text-transform: uppercase;
+    border: 1px solid var(--line-strong); background: rgba(7, 17, 29, .85); color: var(--accent);
+  }
+  .tag.red { color: #ffd6d2; border-color: rgba(255, 91, 82, .55); background: rgba(92, 17, 14, .76); }
+  .tag.green { color: #cfefdd; border-color: rgba(105, 201, 145, .45); background: rgba(15, 52, 33, .75); }
+  .kicker { font: 750 18px/1 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--accent); }
+  .kicker.dim { color: var(--muted); }
+  .scene h1 {
+    margin: 0; font-size: 92px; line-height: .94; letter-spacing: -.065em; font-weight: 840;
+  }
+  .scene h1 em { font-style: normal; color: var(--danger); }
+  .scene h1 span { color: var(--accent); }
+  .scene .sub { color: var(--muted); font-size: 27px; line-height: 1.25; font-weight: 500; letter-spacing: -.02em; }
+  .shot-frame {
+    position: relative; overflow: hidden; border-radius: 22px; border: 1px solid rgba(159, 208, 230, .22);
+    background: var(--deep); box-shadow: 0 30px 80px rgba(0,0,0,.55), 0 0 0 1px rgba(255,255,255,.03) inset;
+  }
+  .shot-frame img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .shot-frame::after {
+    content: ''; position: absolute; inset: 0; pointer-events: none;
+    background: linear-gradient(180deg, rgba(255,255,255,.05), transparent 22%, transparent 78%, rgba(0,0,0,.26));
+  }
+  .chip {
+    display: inline-flex; align-items: center; gap: 7px; padding: 8px 12px; border-radius: 999px;
+    border: 1px solid rgba(159, 208, 230, .26); background: rgba(7, 17, 29, .86);
+    font: 700 14px/1 var(--mono); letter-spacing: .02em; color: var(--accent); white-space: nowrap;
+  }
+  .feature-top { position: absolute; top: 48px; left: 56px; right: 56px; z-index: 40; display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+  .feature-top .kicker { font-size: 16px; }
+
+  /* ── 01 hook ─────────────────────────────────────────────────────────── */
+  .s1 .bgimg { position: absolute; inset: 0; width: 1080px; height: 1080px; object-fit: cover; filter: saturate(.65) contrast(1.08) brightness(.72); transform: scale(1.04); }
+  .s1-shade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(3,8,15,.12) 0%, rgba(3,8,15,.28) 40%, rgba(3,8,15,.96) 86%); }
+  .s1-glitch { position: absolute; inset: 0; background: repeating-linear-gradient(180deg, transparent 0 74px, rgba(255, 91, 82, .10) 74px 77px, transparent 77px 132px, rgba(159, 208, 230, .08) 132px 135px, transparent 135px 240px); mix-blend-mode: screen; }
+  .s1-copy { position: absolute; left: 60px; right: 60px; bottom: 64px; z-index: 45; }
+  .s1-copy .kicker { color: #ffb8b2; margin-bottom: 18px; }
+  .s1-copy h1 { font-size: 106px; max-width: 960px; text-shadow: 0 10px 44px rgba(0,0,0,.8); }
+  .s1-copy .sub { margin-top: 20px; color: #c7d2dc; font-size: 29px; }
+  .s1-meta { position: absolute; left: 60px; top: 56px; z-index: 45; display: flex; align-items: center; gap: 10px; }
+  .s1-meta .tag { position: static; }
+  .s1-meta .chip { color: #ffd1cc; border-color: rgba(255, 91, 82, .32); background: rgba(63, 14, 11, .72); }
+  .s1-before { position: absolute; right: 56px; bottom: 68px; z-index: 46; text-align: right; color: rgba(255,255,255,.52); font: 700 14px/1.4 var(--mono); letter-spacing: .08em; text-transform: uppercase; }
+  .s1-before b { display: block; color: #ffb8b2; font-size: 17px; }
+
+  /* ── 02 reveal ───────────────────────────────────────────────────────── */
+  .s2 { background: radial-gradient(circle at 50% 34%, #102239 0%, #07111d 48%, #03080f 100%); }
+  .s2 .brand-corner { top: 52px; }
+  .s2-screen { position: absolute; left: 70px; top: 205px; width: 940px; height: 529px; transform: rotate(-1.4deg); }
+  .s2-screen .shot-frame { width: 100%; height: 100%; }
+  .s2-copy { position: absolute; left: 64px; right: 64px; top: 704px; z-index: 45; }
+  .s2-copy h1 { font-size: 108px; letter-spacing: -.07em; }
+  .s2-copy .sub { margin-top: 18px; font-size: 30px; color: #c5d2de; }
+  .s2-pills { position: absolute; right: 64px; bottom: 64px; z-index: 45; display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; max-width: 590px; }
+  .s2-pills .chip { font-size: 13px; padding: 7px 10px; }
+  .s2-live { position: absolute; left: 88px; top: 222px; z-index: 46; display: inline-flex; align-items: center; gap: 8px; padding: 7px 11px; border-radius: 8px; background: rgba(5,11,20,.82); border: 1px solid rgba(159,208,230,.28); font: 750 13px/1 var(--mono); color: var(--accent); letter-spacing: .07em; text-transform: uppercase; }
+  .s2-live i { width: 8px; height: 8px; border-radius: 50%; background: var(--danger); box-shadow: 0 0 12px rgba(255,91,82,.9); }
+
+  /* ── 03 90s tv ───────────────────────────────────────────────────────── */
+  .s3 { background: linear-gradient(160deg, #07111d 0%, #03080f 65%, #071a2b 100%); }
+  .s3-head { position: absolute; left: 64px; top: 138px; right: 64px; z-index: 45; }
+  .s3-head h1 { font-size: 86px; max-width: 850px; }
+  .s3-head .sub { margin-top: 16px; }
+  .s3-tv { position: absolute; left: 64px; top: 452px; width: 952px; height: 536px; border-radius: 28px; }
+  .s3-tv .shot-frame { width: 100%; height: 100%; border-color: rgba(159, 208, 230, .34); }
+  .s3-tv .shot-frame img { object-position: center 45%; }
+  .s3-tv .scan { opacity: .36; }
+  .s3-channel { position: absolute; left: 96px; top: 480px; z-index: 46; display: flex; align-items: baseline; gap: 12px; padding: 12px 16px; border-radius: 12px; background: rgba(3,8,15,.78); border: 1px solid rgba(159,208,230,.32); backdrop-filter: blur(8px); }
+  .s3-channel b { font: 820 54px/1 var(--mono); color: var(--accent); letter-spacing: -.04em; }
+  .s3-channel span { font: 750 17px/1 var(--mono); color: var(--text); letter-spacing: .1em; text-transform: uppercase; }
+  .s3-badge { position: absolute; right: 94px; top: 474px; z-index: 46; }
+  .s3-badge .chip { background: rgba(3,8,15,.78); }
+  .s3-strip { position: absolute; left: 64px; right: 64px; bottom: 44px; z-index: 46; display: flex; gap: 9px; flex-wrap: wrap; }
+  .s3-strip .chip { font-size: 13px; padding: 7px 10px; }
+
+  /* ── 04 programming authoring ────────────────────────────────────────── */
+  .s4 { background: linear-gradient(170deg, #08131f 0%, #03080f 100%); }
+  .s4-head { position: absolute; left: 64px; top: 138px; right: 64px; z-index: 45; }
+  .s4-head h1 { font-size: 84px; }
+  .s4-head .sub { margin-top: 15px; }
+  .admin {
+    position: absolute; left: 64px; top: 426px; width: 952px; height: 588px; z-index: 40;
+    border-radius: 18px; border: 1px solid rgba(159, 208, 230, .22); background: #08131f; overflow: hidden;
+    box-shadow: 0 30px 80px rgba(0,0,0,.50);
+  }
+  .admin-top { height: 58px; display: flex; align-items: center; justify-content: space-between; padding: 0 20px; border-bottom: 1px solid var(--line); background: rgba(10,20,33,.72); }
+  .admin-top .path { font: 700 15px/1 var(--mono); color: var(--muted); letter-spacing: .04em; }
+  .admin-top .path b { color: var(--text); }
+  .admin-top .actions { display: flex; gap: 8px; }
+  .admin-btn { padding: 8px 11px; border-radius: 8px; border: 1px solid var(--line-strong); background: rgba(10,20,33,.9); color: var(--muted); font: 700 12px/1 var(--mono); }
+  .admin-btn.hot { color: #051019; background: var(--accent); border-color: var(--accent); }
+  .admin-body { display: grid; grid-template-columns: 186px 1fr; height: calc(100% - 58px); }
+  .admin-side { border-right: 1px solid var(--line); padding: 14px 12px; background: rgba(3,8,15,.4); }
+  .admin-side .lbl { font: 700 10px/1 var(--mono); letter-spacing: .14em; color: var(--muted); text-transform: uppercase; margin: 4px 7px 12px; }
+  .adm-ch { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 9px; border-radius: 8px; color: var(--muted); font-size: 14px; font-weight: 650; }
+  .adm-ch.active { color: var(--text); background: rgba(159, 208, 230, .11); border: 1px solid rgba(159, 208, 230, .9); }
+  .adm-ch small { font: 650 11px/1 var(--mono); color: var(--muted); }
+  .adm-ch.active small { color: var(--accent); }
+  .admin-main { padding: 15px 16px 12px; overflow: hidden; }
+  .time-row { display: grid; grid-template-columns: repeat(6, 1fr); margin-left: 0; padding-bottom: 8px; border-bottom: 1px solid rgba(28,43,61,.85); color: var(--muted); font: 700 11px/1 var(--mono); }
+  .time-row span { padding-left: 10px; border-left: 1px solid rgba(28,43,61,.82); }
+  .time-row span:first-child { border-left: 0; padding-left: 0; }
+  .sched-row { position: relative; height: 92px; margin-top: 8px; border-radius: 8px; border: 1px solid rgba(28,43,61,.72); background: rgba(5,11,20,.38); overflow: hidden; }
+  .sched-row .blk { position: absolute; top: 8px; bottom: 8px; border-radius: 8px; padding: 8px 10px; border: 1px solid rgba(159,208,230,.24); background: linear-gradient(160deg, #183349, #0e2234); display: flex; flex-direction: column; justify-content: center; gap: 4px; overflow: hidden; }
+  .sched-row .blk b { font-size: 13px; line-height: 1.1; font-weight: 750; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sched-row .blk span { font: 650 10px/1 var(--mono); color: var(--muted); }
+  .sched-row .blk.alt { background: linear-gradient(160deg, #213a44, #10252d); }
+  .sched-row .blk.break { background: rgba(159, 208, 230, .08); border-style: dashed; flex-direction: row; align-items: center; justify-content: center; padding: 0 8px; }
+  .sched-row .blk.break span { color: var(--accent); }
+  .sched-row .blk.focus { border: 2px solid var(--accent); box-shadow: 0 0 0 4px rgba(159,208,230,.15), 0 0 28px rgba(159,208,230,.18); }
+  .sched-row .blk.focus b { color: #fff; }
+  .cursor-tag { position: absolute; z-index: 50; left: 604px; top: 602px; padding: 8px 11px; border-radius: 8px; background: var(--accent); color: #041019; font: 800 12px/1 var(--mono); box-shadow: 0 8px 24px rgba(0,0,0,.4); }
+  .cursor-tag::before { content: ''; position: absolute; left: -7px; top: 13px; width: 14px; height: 14px; background: var(--accent); transform: rotate(45deg); border-radius: 2px; }
+  .s4-note { position: absolute; left: 64px; bottom: 24px; z-index: 45; font: 650 12px/1 var(--mono); color: rgba(144,164,184,.66); letter-spacing: .04em; }
+
+  /* ── 05 auto-fill ────────────────────────────────────────────────────── */
+  .s5 { background: radial-gradient(circle at 72% 38%, #0c2337 0%, #050d17 55%, #03080f 100%); }
+  .s5-head { position: absolute; left: 64px; top: 138px; right: 64px; z-index: 45; }
+  .s5-head h1 { font-size: 88px; }
+  .s5-head .sub { margin-top: 15px; }
+  .fill-board {
+    position: absolute; left: 64px; top: 426px; width: 952px; height: 470px; z-index: 40;
+    border-radius: 18px; border: 1px solid rgba(159, 208, 230, .22); background: rgba(7, 17, 29, .92);
+    padding: 20px; box-shadow: 0 30px 80px rgba(0,0,0,.5);
+  }
+  .fill-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding-bottom: 13px; border-bottom: 1px solid var(--line); color: var(--muted); font: 700 12px/1 var(--mono); letter-spacing: .06em; }
+  .fill-head b { color: var(--text); }
+  .fill-head .autofill { display: inline-flex; align-items: center; gap: 7px; color: #bde7d0; border: 1px solid rgba(105,201,145,.38); background: rgba(15,52,33,.5); border-radius: 999px; padding: 6px 11px; letter-spacing: .08em; }
+  .fill-head .autofill i { width: 7px; height: 7px; border-radius: 50%; background: #7fe0a5; box-shadow: 0 0 10px rgba(127,224,165,.8); }
+  .fill-row { display: grid; grid-template-columns: 116px 1fr; gap: 12px; align-items: center; padding: 11px 0; border-bottom: 1px solid rgba(28,43,61,.70); }
+  .fill-row:last-child { border-bottom: 0; }
+  .fill-ch { font: 750 13px/1.25 var(--mono); color: var(--muted); }
+  .fill-ch b { display: block; color: var(--text); font: 750 15px/1.2 'Geist', sans-serif; margin-bottom: 4px; }
+  .fill-track { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; height: 54px; }
+  .fill-cell { border-radius: 8px; border: 1px solid rgba(159, 208, 230, .2); background: linear-gradient(160deg, #173248, #0d2234); padding: 7px 8px; overflow: hidden; display: flex; flex-direction: column; justify-content: center; gap: 3px; }
+  .fill-cell b { font-size: 12px; line-height: 1.05; font-weight: 750; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .fill-cell span { font: 600 9px/1 var(--mono); color: var(--muted); white-space: nowrap; }
+  .fill-cell.empty { border-style: dashed; border-color: rgba(144, 164, 184, .35); background: rgba(5, 11, 20, .25); align-items: center; color: rgba(144,164,184,.55); font: 700 11px/1 var(--mono); }
+  .fill-cell.fill { border-color: rgba(127, 224, 165, .35); background: linear-gradient(160deg, #173a35, #0d2625); }
+  .fill-cell.fill span { color: #9fd8bc; }
+  .s5-foot { position: absolute; left: 64px; right: 64px; bottom: 42px; z-index: 45; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .s5-foot .chip { font-size: 13px; padding: 7px 10px; }
+  .fill-note { position: absolute; right: 64px; top: 139px; z-index: 45; }
+
+  /* ── 06 multi-device ─────────────────────────────────────────────────── */
+  .s6 { background: radial-gradient(circle at 48% 48%, #10233a 0%, #07111d 46%, #03080f 100%); }
+  .s6-head { position: absolute; left: 64px; top: 132px; right: 64px; z-index: 45; }
+  .s6-head h1 { font-size: 86px; }
+  .s6-head .sub { margin-top: 14px; }
+  .device { position: absolute; z-index: 40; border-radius: 18px; border: 1px solid rgba(159, 208, 230, .32); background: #050b14; box-shadow: 0 26px 60px rgba(0,0,0,.55); overflow: hidden; }
+  .device img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .device .label { position: absolute; left: 12px; top: 10px; z-index: 4; padding: 5px 8px; border-radius: 6px; background: rgba(3,8,15,.8); border: 1px solid rgba(159,208,230,.3); color: var(--accent); font: 750 11px/1 var(--mono); letter-spacing: .09em; text-transform: uppercase; }
+  .dev-tv { left: 64px; top: 388px; width: 616px; height: 347px; border-radius: 22px; }
+  .dev-tv img { object-position: center; }
+  .dev-web { right: 64px; top: 330px; width: 388px; height: 219px; }
+  .dev-web img { object-position: top left; }
+  .dev-phone { right: 172px; top: 592px; width: 188px; height: 407px; border-radius: 28px; border-width: 5px; border-color: #0e1c2b; background: #0b1622; }
+  .dev-phone img { object-position: top center; }
+  .dev-phone .label { left: 10px; top: 10px; }
+  .s6-rail { position: absolute; left: 64px; bottom: 42px; z-index: 45; display: flex; gap: 9px; flex-wrap: wrap; }
+  .s6-rail .chip { font-size: 13px; padding: 7px 10px; }
+  .s6-line { position: absolute; left: 364px; top: 738px; width: 290px; height: 1px; border-top: 1px dashed rgba(159,208,230,.32); z-index: 35; transform: rotate(9deg); }
+
+  /* ── 07 client-side processing ───────────────────────────────────────── */
+  .s7 { background: linear-gradient(155deg, #07111d 0%, #03080f 58%, #0a1e2e 100%); }
+  .s7-head { position: absolute; left: 64px; top: 132px; right: 64px; z-index: 45; }
+  .s7-head h1 { font-size: 84px; }
+  .s7-head .sub { margin-top: 15px; max-width: 840px; }
+  .browser-shot { position: absolute; left: 92px; top: 420px; width: 896px; height: 504px; z-index: 40; border-radius: 16px; border: 1px solid rgba(159,208,230,.28); overflow: hidden; background: #07111d; box-shadow: 0 30px 80px rgba(0,0,0,.55); }
+  .browser-bar { height: 36px; display: flex; align-items: center; gap: 7px; padding: 0 13px; border-bottom: 1px solid var(--line); background: #0a1421; }
+  .browser-bar i { width: 8px; height: 8px; border-radius: 50%; background: #294158; }
+  .browser-bar span { margin-left: 7px; font: 650 11px/1 var(--mono); color: var(--muted); }
+  .browser-shot img { display: block; width: 100%; height: calc(100% - 36px); object-fit: cover; object-position: top left; }
+  .s7-badge { position: absolute; right: 64px; top: 384px; z-index: 46; display: inline-flex; align-items: center; gap: 9px; padding: 11px 15px; border-radius: 12px; background: var(--accent); color: #041019; font: 820 14px/1 var(--mono); letter-spacing: .08em; }
+  .s7-badge svg { width: 16px; height: 16px; }
+  .s7-flow { position: absolute; left: 64px; right: 64px; bottom: 46px; z-index: 46; display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+  .s7-flow .chip { font-size: 13px; padding: 7px 10px; }
+  .s7-flow .arr { color: var(--accent); font: 800 20px/1 var(--mono); }
+  .s7-flow .chip.on { color: #041019; background: var(--accent); border-color: var(--accent); }
+  .s7-pulse { position: absolute; right: 338px; top: 836px; z-index: 47; width: 9px; height: 9px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 8px rgba(159,208,230,.12), 0 0 24px rgba(159,208,230,.8); }
+
+  /* ── 08 low memory ───────────────────────────────────────────────────── */
+  .s8 { background: radial-gradient(circle at 76% 46%, #0f2439 0%, #050d17 55%, #03080f 100%); }
+  .s8-copy { position: absolute; left: 64px; top: 142px; width: 610px; z-index: 45; }
+  .s8-copy h1 { font-size: 96px; }
+  .s8-copy .sub { margin-top: 18px; max-width: 520px; }
+  .mem-panel { position: absolute; left: 64px; top: 540px; width: 560px; z-index: 45; border: 1px solid rgba(159,208,230,.22); border-radius: 18px; background: rgba(7,17,29,.86); padding: 22px 24px; box-shadow: 0 24px 60px rgba(0,0,0,.4); }
+  .mem-top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; color: var(--muted); font: 700 13px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; }
+  .mem-top b { color: var(--accent); font-size: 15px; }
+  .mem-bar { display: grid; grid-template-columns: repeat(12, 1fr); gap: 4px; margin-top: 15px; height: 22px; }
+  .mem-bar i { border-radius: 4px; background: rgba(144,164,184,.14); border: 1px solid rgba(144,164,184,.16); }
+  .mem-bar i.on { background: linear-gradient(180deg, #bfe8f7, #6fa9c4); border-color: rgba(159,208,230,.85); box-shadow: 0 0 16px rgba(159,208,230,.25); }
+  .mem-foot { margin-top: 12px; color: var(--muted); font-size: 17px; line-height: 1.3; }
+  .mem-foot b { color: var(--text); font-weight: 650; }
+  .s8-phone { position: absolute; right: 96px; top: 300px; width: 300px; height: 648px; z-index: 40; border-radius: 38px; border: 6px solid #0e1c2b; overflow: hidden; background: #07111d; box-shadow: 0 38px 90px rgba(0,0,0,.65); }
+  .s8-phone img { width: 100%; height: 100%; object-fit: cover; object-position: top center; }
+  .s8-phone::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(255,255,255,.06), transparent 16%, transparent 74%, rgba(0,0,0,.5)); pointer-events: none; }
+  .s8-chip { position: absolute; right: 80px; top: 240px; z-index: 46; }
+  .s8-chip .chip { font-size: 13px; padding: 7px 10px; }
+  .s8-rail { position: absolute; left: 64px; bottom: 48px; z-index: 45; display: flex; gap: 9px; flex-wrap: wrap; }
+  .s8-rail .chip { font-size: 13px; padding: 7px 10px; }
+
+  /* ── 09 CTA ──────────────────────────────────────────────────────────── */
+  .s9 { background: radial-gradient(circle at 50% 42%, #122a42 0%, #07111d 48%, #03080f 100%); display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+  .s9 .rings { opacity: .85; }
+  .s9-logo { width: 196px; height: 196px; object-fit: cover; border-radius: 38px; position: relative; z-index: 45; box-shadow: 0 24px 60px rgba(0,0,0,.45), 0 0 0 1px rgba(159,208,230,.25); }
+  .s9-word { position: relative; z-index: 45; margin-top: 26px; font-size: 112px; line-height: .92; letter-spacing: -.07em; font-weight: 840; }
+  .s9-tag { position: relative; z-index: 45; margin-top: 22px; color: #c5d3df; font-size: 34px; line-height: 1.2; font-weight: 500; letter-spacing: -.02em; }
+  .s9-url { position: relative; z-index: 45; margin-top: 38px; display: inline-flex; align-items: center; gap: 14px; padding: 18px 25px; border-radius: 16px; border: 1px solid rgba(159,208,230,.44); background: rgba(5,11,20,.78); color: var(--text); font: 760 27px/1 var(--mono); letter-spacing: -.02em; box-shadow: 0 16px 40px rgba(0,0,0,.32); }
+  .s9-url svg { width: 28px; height: 28px; color: var(--accent); flex: 0 0 auto; }
+  .s9-url b { color: var(--accent); font-weight: 760; }
+  .s9-foot { position: relative; z-index: 45; margin-top: 28px; color: var(--muted); font: 700 15px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; }
+  .s9-scan { position: absolute; inset: 0; pointer-events: none; z-index: 20; opacity: .08; background: repeating-linear-gradient(180deg, #fff 0 1px, transparent 1px 5px); }
+
+  /* ── animatic overlay ────────────────────────────────────────────────── */
+  .player {
+    position: fixed; inset: 0; z-index: 200; display: none; flex-direction: column;
+    background: rgba(2, 6, 12, .97); backdrop-filter: blur(8px); padding: 18px 22px 20px;
+  }
+  .player.open { display: flex; }
+  .player-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; max-width: 1380px; margin: 0 auto 12px; }
+  .player-head .title { display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 700; }
+  .player-head .title span { color: var(--muted); font: 650 12px/1 var(--mono); }
+  .player-body { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 0; }
+  .player-frame { position: relative; overflow: hidden; border-radius: 18px; border: 1px solid var(--line-strong); background: #000; box-shadow: 0 40px 100px rgba(0,0,0,.65); }
+  .player-stage { position: absolute; top: 0; left: 0; width: 1080px; height: 1080px; transform-origin: top left; }
+  .player-scene { display: none; }
+  .player-scene.active { display: block; animation: sceneIn .35s ease both; }
+  .player-scene.active .shot-frame img, .player-scene.active .bgimg, .player-scene.active .device img, .player-scene.active .s8-phone img { animation: drift 7s linear both; }
+  .player-bar { width: 100%; max-width: 1380px; margin: 14px auto 0; display: grid; gap: 11px; }
+  .player-progress { height: 8px; border-radius: 99px; background: rgba(144,164,184,.18); overflow: hidden; cursor: pointer; }
+  .player-progress i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--accent-strong), var(--accent)); border-radius: inherit; }
+  .player-controls { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
+  .player-controls .left, .player-controls .right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .player-time { color: var(--muted); font: 700 12px/1 var(--mono); white-space: nowrap; }
+  .player-story { color: var(--muted); font-size: 13px; line-height: 1.35; flex: 1; min-width: 180px; text-align: right; }
+  @keyframes sceneIn { from { opacity: 0; transform: scale(1.015); } to { opacity: 1; transform: scale(1); } }
+  @keyframes drift { from { transform: scale(1); } to { transform: scale(1.045); } }
+
+  @media (max-width: 720px) {
+    .page { padding: 16px 14px 44px; }
+    .note { grid-template-columns: 1fr; gap: 2px; }
+    .spec { justify-content: flex-start; }
+  }
+
+
+  html, body { margin: 0; padding: 0; background: #03080f; overflow: hidden; }
+  #filmStage { position: relative; width: 1080px; height: 1080px; overflow: hidden; }
+  #filmStage .scene { display: none; position: absolute; top: 0; left: 0; width: 1080px; height: 1080px; }
+  #flash { position: absolute; inset: 0; z-index: 100; pointer-events: none; background: #eaf7ff; opacity: 0; }
+
+</style>
+</head>
+<body>
+<div id="filmStage">
+<section class="scene s1">
+          <img class="bgimg" src="assets/before-old-app.png" alt="Previous Playhead TV interface">
+          <div class="s1-shade"></div>
+          <div class="s1-glitch"></div>
+          <div class="scan"></div>
+          <div class="s1-meta"><span class="tag red">Before</span><span class="chip">OLD BUILD</span></div>
+          <div class="s1-copy">
+            <div class="kicker">The old way</div>
+            <h1>Your library still feels like <em>this?</em></h1>
+            <div class="sub">Dense grid. No guide. No soul.</div>
+          </div>
+        </section>
+<section class="scene s2">
+          <div class="rings"></div>
+          <div class="brand-corner"><img src="assets/logo.png" alt=""><span>Playhead TV</span></div>
+          <div class="s2-screen"><div class="shot-frame"><img src="../android-tv-mockups/thumbs/c-home.png" alt="New Playhead TV home"></div></div>
+          <div class="s2-copy">
+            <h1>Meet Playhead TV.</h1>
+            <div class="sub">Your own live TV channels. On every screen.</div>
+          </div>
+          <div class="s2-pills">
+            <span class="chip">Self-hosted</span><span class="chip">Open source</span><span class="chip">Built for your library</span>
+          </div>
+        </section>
+<section class="scene s3">
+          <div class="rings"></div>
+          <div class="feature-top"><span class="kicker">01 — 90s TV experience</span><span class="chip">FEATURE</span></div>
+          <div class="s3-head">
+            <h1>Your library, as a <span>90s TV channel.</span></h1>
+            <div class="sub">Channels, guide, bumpers, schedules.</div>
+          </div>
+          <div class="s3-tv"><div class="shot-frame"><img src="../android-tv-mockups/thumbs/c-guide.png" alt="New TV guide"></div><div class="scan"></div></div>
+          <div class="s3-channel"><b>200</b><span>Action 24</span></div>
+          <div class="s3-badge"><span class="chip">CHANNEL IDENTITY</span></div>
+          <div class="s3-strip"><span class="chip">Guide</span><span class="chip">Channel IDs</span><span class="chip">Logos</span><span class="chip">Bumpers</span></div>
+        </section>
+<section class="scene s4">
+          <div class="rings"></div>
+          <div class="feature-top"><span class="kicker">02 — Programming authoring</span><span class="chip">FEATURE</span></div>
+          <div class="s4-head">
+            <h1>Build the schedule <span>yourself.</span></h1>
+            <div class="sub">Blocks. Breaks. Seasons.</div>
+          </div>
+          <div class="admin">
+            <div class="admin-top">
+              <div class="path"><b>Action 24</b> / Schedule / Week 52</div>
+              <div class="actions"><span class="admin-btn">Series</span><span class="admin-btn hot">+ New block</span></div>
+            </div>
+            <div class="admin-body">
+              <aside class="admin-side">
+                <div class="lbl">Channels</div>
+                <div class="adm-ch active"><span>Action 24</span><small>CH 200</small></div>
+                <div class="adm-ch"><span>Comedy</span><small>CH 209</small></div>
+                <div class="adm-ch"><span>Kids</span><small>CH 103</small></div>
+                <div class="adm-ch"><span>Docs</span><small>CH 55</small></div>
+                <div class="adm-ch"><span>Sci-Fi</span><small>CH 304</small></div>
+                <div class="adm-ch"><span>Music</span><small>CH 990</small></div>
+              </aside>
+              <div class="admin-main">
+                <div class="time-row"><span>20:00</span><span>20:30</span><span>21:00</span><span>21:30</span><span>22:00</span><span>22:30</span></div>
+                <div class="sched-row">
+                  <div class="blk" style="left:0;width:46%"><b>Skyline Protocol</b><span>Movie · 2h 03m</span></div>
+                  <div class="blk break" style="left:47%;width:9%"><span>Break</span></div>
+                  <div class="blk alt" style="left:57%;width:43%"><b>Night Chase</b><span>Movie · 1h 50m</span></div>
+                </div>
+                <div class="sched-row">
+                  <div class="blk alt" style="left:0;width:36%"><b>Orbit Nine</b><span>Series · S02E04</span></div>
+                  <div class="blk focus" style="left:37%;width:34%"><b>Signal Lost</b><span>Series · S02E05</span></div>
+                  <div class="blk break" style="left:72%;width:8%"><span>Ad</span></div>
+                  <div class="blk" style="left:81%;width:19%"><b>Deep Space</b><span>S01E12</span></div>
+                </div>
+                <div class="sched-row">
+                  <div class="blk" style="left:0;width:29%"><b>The Exchange</b><span>News · 30m</span></div>
+                  <div class="blk alt" style="left:30%;width:29%"><b>Corner Store</b><span>Sitcom · 30m</span></div>
+                  <div class="blk" style="left:60%;width:40%"><b>Late Set</b><span>Talk · 1h</span></div>
+                </div>
+                <div class="sched-row">
+                  <div class="blk alt" style="left:0;width:23%"><b>After Hours</b><span>S01E08</span></div>
+                  <div class="blk" style="left:24%;width:23%"><b>Midnight Mix</b><span>Music · 1h</span></div>
+                  <div class="blk alt" style="left:48%;width:25%"><b>Rewind</b><span>Movie · 1h 20m</span></div>
+                  <div class="blk break" style="left:74%;width:8%"><span>Ad</span></div>
+                  <div class="blk" style="left:83%;width:17%"><b>Deep Space</b><span>S01E12</span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="cursor-tag">Drag block</div>
+        </section>
+<section class="scene s5">
+          <div class="rings"></div>
+          <div class="feature-top"><span class="kicker">03 — Auto-fill</span><span class="chip">FEATURE</span></div>
+          <div class="s5-head">
+            <h1>Never leave <span>dead air.</span></h1>
+            <div class="sub">Empty hours? Auto-fill fills them.</div>
+          </div>
+          <div class="fill-board">
+            <div class="fill-head"><span><b>Action 24</b> · Today</span><span class="autofill"><i></i>AUTO-FILL ON</span></div>
+            <div class="fill-row">
+              <div class="fill-ch"><b>20:00</b>Prime time</div>
+              <div class="fill-track">
+                <div class="fill-cell"><b>Skyline Protocol</b><span>20:00</span></div>
+                <div class="fill-cell"><b>Skyline Protocol</b><span>20:30</span></div>
+                <div class="fill-cell"><b>Night Chase</b><span>21:00</span></div>
+                <div class="fill-cell"><b>Night Chase</b><span>21:30</span></div>
+                <div class="fill-cell"><b>Orbit Nine</b><span>22:00</span></div>
+                <div class="fill-cell"><b>Signal Lost</b><span>22:30</span></div>
+              </div>
+            </div>
+            <div class="fill-row">
+              <div class="fill-ch"><b>23:00</b>Overnight</div>
+              <div class="fill-track">
+                <div class="fill-cell"><b>Deep Space</b><span>23:00</span></div>
+                <div class="fill-cell empty">EMPTY</div>
+                <div class="fill-cell empty">EMPTY</div>
+                <div class="fill-cell fill"><b>+ The Courier</b><span>auto</span></div>
+                <div class="fill-cell fill"><b>+ Break</b><span>auto</span></div>
+                <div class="fill-cell fill"><b>+ Night Signal</b><span>auto</span></div>
+              </div>
+            </div>
+            <div class="fill-row">
+              <div class="fill-ch"><b>02:00</b>Late night</div>
+              <div class="fill-track">
+                <div class="fill-cell fill"><b>+ Rally</b><span>auto</span></div>
+                <div class="fill-cell fill"><b>+ Bumper</b><span>auto</span></div>
+                <div class="fill-cell fill"><b>+ The Exchange</b><span>auto</span></div>
+                <div class="fill-cell fill"><b>+ Late Set</b><span>auto</span></div>
+                <div class="fill-cell fill"><b>+ After Hours</b><span>auto</span></div>
+                <div class="fill-cell fill"><b>+ Rewind</b><span>auto</span></div>
+              </div>
+            </div>
+            <div class="fill-row">
+              <div class="fill-ch"><b>05:00</b>Early</div>
+              <div class="fill-track">
+                <div class="fill-cell fill"><b>+ Morning Brief</b><span>auto</span></div>
+                <div class="fill-cell fill"><b>+ The Exchange</b><span>auto</span></div>
+                <div class="fill-cell fill"><b>+ Corner Store</b><span>auto</span></div>
+                <div class="fill-cell fill"><b>+ Rocket Club</b><span>auto</span></div>
+                <div class="fill-cell fill"><b>+ Moon Friends</b><span>auto</span></div>
+                <div class="fill-cell fill"><b>+ Pixel Pals</b><span>auto</span></div>
+              </div>
+            </div>
+          </div>
+          <div class="s5-foot"><span class="chip">Movies</span><span class="chip">Episodes</span><span class="chip">Breaks</span><span class="chip">Bumpers</span></div>
+        </section>
+<section class="scene s6">
+          <div class="rings"></div>
+          <div class="feature-top"><span class="kicker">04 — Multi-device</span><span class="chip">FEATURE</span></div>
+          <div class="s6-head">
+            <h1>One library. <span>Every screen.</span></h1>
+            <div class="sub">TV. Phone. Web. Same channels.</div>
+          </div>
+          <div class="s6-line"></div>
+          <div class="device dev-tv"><span class="label">TV</span><img src="../android-tv-mockups/thumbs/c-home.png" alt="Playhead TV on TV"></div>
+          <div class="device dev-web"><span class="label">Web</span><img src="assets/desktop-web.png" alt="Playhead TV desktop web"></div>
+          <div class="device dev-phone"><span class="label">Phone</span><img src="../mobile-web-mockups/thumbs/e.png" alt="Playhead TV on phone"></div>
+          <div class="s6-rail"><span class="chip">Android TV</span><span class="chip">Phone</span><span class="chip">Desktop web</span><span class="chip">One library</span></div>
+        </section>
+<section class="scene s7">
+          <div class="rings"></div>
+          <div class="feature-top"><span class="kicker">05 — Client-side processing</span><span class="chip">FEATURE</span></div>
+          <div class="s7-head">
+            <h1>Heavy lifting? <span>On your device.</span></h1>
+            <div class="sub">Playback and processing stay on the client. Less load on your server.</div>
+          </div>
+          <div class="s7-badge">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1.5"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg>
+            ON-DEVICE
+          </div>
+          <div class="browser-shot">
+            <div class="browser-bar"><i></i><i></i><i></i><span>Playhead TV — playing in the browser</span></div>
+            <img src="assets/desktop-web.png" alt="Playhead TV desktop web player">
+          </div>
+          <div class="s7-flow">
+            <span class="chip">Library</span><span class="arr">→</span>
+            <span class="chip on">Your device</span><span class="arr">→</span>
+            <span class="chip">Picture</span>
+          </div>
+        </section>
+<section class="scene s8">
+          <div class="rings"></div>
+          <div class="feature-top"><span class="kicker">06 — Low memory</span><span class="chip">FEATURE</span></div>
+          <div class="s8-copy">
+            <h1>Small footprint. <span>Big picture.</span></h1>
+            <div class="sub">Fast startup. Low memory use.</div>
+          </div>
+          <div class="s8-chip"><span class="chip">BUILT TO RUN LEAN</span></div>
+          <div class="mem-panel">
+            <div class="mem-top"><span>Runtime footprint</span><b>LEAN</b></div>
+            <div class="mem-bar" aria-hidden="true">
+              <i class="on"></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+            </div>
+            <div class="mem-foot"><b>Low memory.</b> Smooth on modest hardware.</div>
+          </div>
+          <div class="s8-phone"><img src="../mobile-web-mockups/thumbs/e.png" alt="Playhead TV mobile UI"></div>
+          <div class="s8-rail"><span class="chip">Fast start</span><span class="chip">Light footprint</span><span class="chip">No bloat</span></div>
+        </section>
+<section class="scene s9">
+          <div class="rings"></div>
+          <div class="s9-scan"></div>
+          <img class="s9-logo" src="assets/logo.png" alt="Playhead TV logo">
+          <div class="s9-word">Playhead TV</div>
+          <div class="s9-tag">Turn your media library into live TV.</div>
+          <div class="s9-url">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .3a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2.2c-3.3.7-4-1.4-4-1.4-.6-1.4-1.4-1.8-1.4-1.8-1.1-.8.1-.8.1-.8 1.2.1 1.9 1.2 1.9 1.2 1.1 1.9 2.9 1.3 3.6 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.5.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0c2.3-1.5 3.3-1.2 3.3-1.2.6 1.7.2 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .3z"/></svg>
+            <span><b>github.com/</b>rafaelvieiras/playheadtv</span>
+          </div>
+          <div class="s9-foot">Open source · Self-hosted · Built for your library</div>
+        </section>
+<div id="flash"></div>
+</div>
+<script>
+const DURATION = 45;
+const CHAPTERS = [
+  { start: 0, dur: 3 },
+  { start: 3, dur: 3 },
+  { start: 6, dur: 5 },
+  { start: 11, dur: 5 },
+  { start: 16, dur: 5 },
+  { start: 21, dur: 6 },
+  { start: 27, dur: 5 },
+  { start: 32, dur: 5 },
+  { start: 37, dur: 8 },
+];
+const sceneEls = [...document.querySelectorAll('#filmStage > .scene')];
+const flash = document.getElementById('flash');
+const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const easeOut = (t) => 1 - Math.pow(1 - clamp(t), 3);
+const easeInOut = (t) => { t = clamp(t); return t < .5 ? 4*t*t*t : 1 - Math.pow(-2*t+2,3)/2; };
+const easeIn = (t) => { t = clamp(t); return t*t*t; };
+const seg = (t, start, dur) => clamp((t - start) / dur);
+const lerp = (a, b, p) => a + (b - a) * p;
+const q = (root, sel) => root.querySelector(sel);
+const qa = (root, sel) => [...root.querySelectorAll(sel)];
+const set = (el, obj) => { if (el) Object.assign(el.style, obj); };
+const setAll = (els, fn) => els.forEach((el, i) => { const s = fn(el, i); if (s) Object.assign(el.style, s); });
+
+// Cache a few controls
+const s5 = sceneEls[4];
+const fillCells = qa(s5, '.fill-cell.fill');
+const s5Empties = qa(s5, '.fill-cell.empty');
+const fillRows = qa(s5, '.s5-head, .fill-board');
+const s4 = sceneEls[3];
+const schedBlocks = qa(s4, '.sched-row .blk');
+const schedSide = qa(s4, '.adm-ch');
+const schedRows = qa(s4, '.sched-row');
+const schedFocus = q(s4, '.blk.focus');
+const schedCursor = q(s4, '.cursor-tag');
+const s6 = sceneEls[5];
+const s7 = sceneEls[6];
+const s8 = sceneEls[7];
+const memBars = qa(s8, '.mem-bar i');
+const s9 = sceneEls[8];
+
+function animS1(t) {
+  const root = sceneEls[0];
+  const p = t / 3;
+  const hit = t < 0.55 ? (1 - t / 0.55) : 0;
+  const jx = Math.sin(t * 97) * 11 * hit + Math.sin(t * 31) * 2.5;
+  const jy = Math.cos(t * 73) * 5 * hit;
+  set(q(root, '.bgimg'), { transform: `scale(${1.06 + 0.10 * p}) translate(${jx}px, ${jy}px)` });
+  set(q(root, '.s1-glitch'), { opacity: String(0.32 + hit * 0.45 + 0.12 * Math.sin(t * 19)) });
+  const enter = easeOut(seg(t, 0.35, 0.42));
+  const off = (1 - enter) * 55;
+  const txt = q(root, '.s1-copy');
+  set(txt, { opacity: String(enter), transform: `translateY(${off}px) scale(${lerp(1.07, 1, enter)})` });
+  const sub = easeOut(seg(t, 0.78, 0.32));
+  set(q(root, '.s1-copy .sub'), { opacity: String(sub), transform: `translateY(${(1 - sub) * 18}px)` });
+  set(q(root, '.s1-meta'), { opacity: String(easeOut(seg(t, 0.15, 0.3))), transform: `translateY(${(1 - easeOut(seg(t, 0.15, 0.3))) * -14}px)` });
+}
+
+function animS2(t) {
+  const root = sceneEls[1];
+  const e = easeOut(seg(t, 0, 0.62));
+  const slow = t / 3;
+  set(q(root, '.brand-corner'), { opacity: String(easeOut(seg(t, 0.08, 0.4))), transform: `translateY(${(1 - easeOut(seg(t, 0.08, 0.4))) * -16}px)` });
+  set(q(root, '.s2-screen'), { transform: `translateY(${lerp(28, 0, e)}px) scale(${lerp(1.09, 1, e) + 0.022 * slow}) rotate(${lerp(-2.1, -1.4, e)}deg)` });
+  const h = easeOut(seg(t, 0.32, 0.52));
+  set(q(root, '.s2-copy h1'), { opacity: String(h), transform: `translateY(${(1 - h) * 46}px) scale(${lerp(1.04, 1, h)})` });
+  const s = easeOut(seg(t, 0.62, 0.4));
+  set(q(root, '.s2-copy .sub'), { opacity: String(s), transform: `translateY(${(1 - s) * 22}px)` });
+  setAll(qa(root, '.s2-pills .chip'), (el, i) => {
+    const p = easeOut(seg(t, 0.9 + i * 0.1, 0.35));
+    return { opacity: String(p), transform: `translateY(${(1 - p) * 18}px)` };
+  });
+}
+
+function animS3(t) {
+  const root = sceneEls[2];
+  const p = t / 5;
+  const head = easeOut(seg(t, 0.05, 0.45));
+  set(q(root, '.feature-top'), { opacity: String(easeOut(seg(t, 0.0, 0.3))) });
+  set(q(root, '.s3-head'), { opacity: String(head), transform: `translateY(${(1 - head) * 34}px)` });
+  const e = easeOut(seg(t, 0.18, 0.62));
+  set(q(root, '.s3-tv'), { opacity: String(e), transform: `translateY(${(1 - e) * 46}px) scale(${lerp(0.90, 1, e) + 0.035 * p})` });
+  set(q(root, '.s3-tv .shot-frame img'), { transform: `scale(${1.03 + 0.02 * p}) translateX(${-8 + 10 * p}px)` });
+  const c = easeOut(seg(t, 0.55, 0.4));
+  set(q(root, '.s3-channel'), { opacity: String(c), transform: `translateX(${(1 - c) * -52}px) scale(${lerp(0.92, 1, c)})` });
+  const b = q(root, '.s3-channel b');
+  if (b) b.textContent = t < 0.8 ? String(190 + Math.floor((t / 0.8) * 10)) : '200';
+  set(q(root, '.s3-badge'), { opacity: String(easeOut(seg(t, 0.85, 0.35))), transform: `translateY(${(1 - easeOut(seg(t, 0.85, 0.35))) * -16}px)` });
+  setAll(qa(root, '.s3-strip .chip'), (el, i) => {
+    const x = easeOut(seg(t, 1.05 + i * 0.11, 0.32));
+    return { opacity: String(x), transform: `translateY(${(1 - x) * 20}px)` };
+  });
+  const scan = q(root, '.s3-tv .scan');
+  if (scan) scan.style.backgroundPositionY = `${-((t * 90) % 4)}px`;
+}
+
+function animS4(t) {
+  const root = sceneEls[3];
+  const head = easeOut(seg(t, 0.02, 0.45));
+  set(q(root, '.feature-top'), { opacity: String(easeOut(seg(t, 0, 0.25))) });
+  set(q(root, '.s4-head'), { opacity: String(head), transform: `translateY(${(1 - head) * 34}px)` });
+  const ad = easeOut(seg(t, 0.14, 0.55));
+  set(q(root, '.admin'), { opacity: String(ad), transform: `translateY(${(1 - ad) * 44}px) scale(${lerp(0.965, 1, ad)})` });
+  setAll(schedSide, (el, i) => {
+    const x = easeOut(seg(t, 0.35 + i * 0.055, 0.3));
+    return { opacity: String(x), transform: `translateX(${(1 - x) * -16}px)` };
+  });
+  setAll(schedRows, (el, i) => {
+    const x = easeOut(seg(t, 0.34 + i * 0.09, 0.4));
+    return { opacity: String(x), transform: `translateY(${(1 - x) * 18}px)` };
+  });
+  setAll(schedBlocks, (el, i) => {
+    const x = easeOut(seg(t, 0.55 + i * 0.045, 0.36));
+    let tr = `translateY(${(1 - x) * 12}px) scale(${lerp(0.96, 1, x)})`;
+    if (el === schedFocus) {
+      const pulse = 1 + 0.018 * Math.sin((t - 2.0) * 7.5) * clamp(seg(t, 2.0, 0.2));
+      tr += ` scale(${pulse})`;
+    }
+    return { opacity: String(x), transform: tr };
+  });
+  const btn = q(root, '.admin-btn.hot');
+  if (btn) {
+    const p = 1 + 0.05 * Math.sin(t * 8) * clamp(seg(t, 1.4, 0.3));
+    btn.style.transform = `scale(${p})`;
+    btn.style.boxShadow = `0 0 ${12 + 8 * Math.sin(t * 8)}px rgba(159,208,230,.28)`;
+  }
+  const cur = schedCursor;
+  if (cur) {
+    const appear = easeOut(seg(t, 1.55, 0.35));
+    const move = easeInOut(seg(t, 1.75, 0.85));
+    const l = lerp(780, 604, move);
+    const top = lerp(470, 602, move);
+    set(cur, { opacity: String(appear), left: `${l}px`, top: `${top}px`, transform: `rotate(${lerp(-6, 0, appear)}deg) scale(${lerp(0.9, 1, appear)})` });
+  }
+  if (schedFocus) {
+    const glow = clamp(seg(t, 2.0, 0.35));
+    schedFocus.style.boxShadow = `0 0 0 ${4 + 2 * Math.sin(t * 7.5) * glow}px rgba(159,208,230,.15), 0 0 ${20 + 12 * glow}px rgba(159,208,230,.22)`;
+  }
+}
+
+function animS5(t) {
+  const root = sceneEls[4];
+  const head = easeOut(seg(t, 0.02, 0.45));
+  set(q(root, '.feature-top'), { opacity: String(easeOut(seg(t, 0, 0.25))) });
+  set(q(root, '.s5-head'), { opacity: String(head), transform: `translateY(${(1 - head) * 34}px)` });
+  const board = easeOut(seg(t, 0.16, 0.5));
+  set(q(root, '.fill-board'), { opacity: String(board), transform: `translateY(${(1 - board) * 34}px) scale(${lerp(0.97, 1, board)})` });
+  qa(root, '.fill-row').forEach((el, i) => {
+    const x = easeOut(seg(t, 0.32 + i * 0.08, 0.38));
+    el.style.opacity = String(x);
+    el.style.transform = `translateY(${(1 - x) * 14}px)`;
+  });
+  s5Empties.forEach((el, i) => {
+    const start = 1.35 + i * 0.22;
+    if (t < start) {
+      el.className = 'fill-cell empty';
+      el.innerHTML = 'EMPTY';
+      delete el.dataset.filled;
+      el.style.opacity = String(0.45 + 0.42 * Math.sin(t * 7 + i));
+      el.style.transform = '';
+      el.style.filter = '';
+      return;
+    }
+    el.className = 'fill-cell fill';
+    if (!el.dataset.filled) {
+      el.dataset.filled = '1';
+      el.innerHTML = i === 0 ? '<b>+ Bumper</b><span>auto</span>' : '<b>+ Rewind</b><span>auto</span>';
+    }
+    const x = easeOut(seg(t, start, 0.32));
+    el.style.opacity = String(x);
+    el.style.transform = `translateY(${(1 - x) * -16}px) scale(${lerp(0.92, 1, x)})`;
+    el.style.filter = x < 1 ? `brightness(${1 + (1 - x) * 0.5})` : '';
+  });
+  fillCells.forEach((el, i) => {
+    const start = 0.95 + i * 0.105;
+    const x = easeOut(seg(t, start, 0.34));
+    el.style.opacity = String(x);
+    el.style.transform = `translateY(${(1 - x) * -16}px) scale(${lerp(0.92, 1, x)})`;
+    if (x > 0 && x < 1) el.style.filter = `brightness(${1 + (1 - x) * 0.5})`;
+    else el.style.filter = '';
+  });
+  const dot = q(root, '.autofill i');
+  if (dot) dot.style.boxShadow = `0 0 ${8 + 10 * (0.5 + 0.5 * Math.sin(t * 6))}px rgba(127,224,165,.9)`;
+  qa(root, '.s5-foot .chip').forEach((el, i) => {
+    const x = easeOut(seg(t, 2.0 + i * 0.1, 0.3));
+    el.style.opacity = String(x);
+    el.style.transform = `translateY(${(1 - x) * 16}px)`;
+  });
+}
+
+function animS6(t) {
+  const root = sceneEls[5];
+  const head = easeOut(seg(t, 0.02, 0.45));
+  set(q(root, '.feature-top'), { opacity: String(easeOut(seg(t, 0, 0.25))) });
+  set(q(root, '.s6-head'), { opacity: String(head), transform: `translateY(${(1 - head) * 34}px)` });
+  const float = Math.sin(t * 1.4) * 3;
+  const tv = easeOut(seg(t, 0.25, 0.55));
+  set(q(root, '.dev-tv'), { opacity: String(tv), transform: `translateX(${(1 - tv) * -80}px) translateY(${float * 0.5}px) rotate(${lerp(-2, 0, tv)}deg)` });
+  const web = easeOut(seg(t, 0.45, 0.55));
+  set(q(root, '.dev-web'), { opacity: String(web), transform: `translateX(${(1 - web) * 70}px) translateY(${-float * 0.5}px) rotate(${lerp(1.8, 0, web)}deg)` });
+  const phone = easeOut(seg(t, 0.7, 0.55));
+  set(q(root, '.dev-phone'), { opacity: String(phone), transform: `translateY(${(1 - phone) * 80 + float}px) rotate(${lerp(3.5, 0, phone)}deg)` });
+  const line = q(root, '.s6-line');
+  if (line) {
+    const l = easeOut(seg(t, 0.8, 0.6));
+    line.style.transform = `scaleX(${l}) rotate(9deg)`;
+    line.style.transformOrigin = 'left center';
+  }
+  qa(root, '.s6-rail .chip').forEach((el, i) => {
+    const x = easeOut(seg(t, 1.15 + i * 0.1, 0.3));
+    el.style.opacity = String(x);
+    el.style.transform = `translateY(${(1 - x) * 18}px)`;
+  });
+}
+
+function animS7(t) {
+  const root = sceneEls[6];
+  const head = easeOut(seg(t, 0.02, 0.45));
+  set(q(root, '.feature-top'), { opacity: String(easeOut(seg(t, 0, 0.25))) });
+  set(q(root, '.s7-head'), { opacity: String(head), transform: `translateY(${(1 - head) * 34}px)` });
+  const b = easeOut(seg(t, 0.15, 0.55));
+  set(q(root, '.browser-shot'), { opacity: String(b), transform: `translateY(${(1 - b) * 38}px) scale(${lerp(0.95, 1, b) + 0.02 * (t / 5)})` });
+  set(q(root, '.browser-shot img'), { transform: `scale(${1.04 + 0.02 * (t / 5)}) translateX(${-10 + 14 * (t / 5)}px)` });
+  const badge = easeOut(seg(t, 0.75, 0.38));
+  set(q(root, '.s7-badge'), { opacity: String(badge), transform: `translateY(${(1 - badge) * -18}px) scale(${lerp(0.86, 1, badge)})` });
+  qa(root, '.s7-flow .chip, .s7-flow .arr').forEach((el, i) => {
+    const x = easeOut(seg(t, 0.95 + i * 0.14, 0.3));
+    el.style.opacity = String(x);
+    el.style.transform = `translateY(${(1 - x) * 14}px)`;
+  });
+  const device = qa(root, '.s7-flow .chip')[1];
+  if (device) {
+    const pulse = 0.5 + 0.5 * Math.sin(t * 7);
+    device.style.boxShadow = `0 0 ${10 + 14 * pulse}px rgba(159,208,230,.35)`;
+  }
+  const pulseDot = qa(root, '.s7-flow .chip')[0];
+  if (pulseDot && t > 0.95 && t < 2.4) {
+    pulseDot.style.background = `rgba(159,208,230,${0.1 + 0.18 * (0.5 + 0.5 * Math.sin(t * 9))})`;
+  }
+}
+
+function animS8(t) {
+  const root = sceneEls[7];
+  const head = easeOut(seg(t, 0.02, 0.45));
+  set(q(root, '.feature-top'), { opacity: String(easeOut(seg(t, 0, 0.25))) });
+  set(q(root, '.s8-copy'), { opacity: String(head), transform: `translateY(${(1 - head) * 34}px)` });
+  const panel = easeOut(seg(t, 0.25, 0.5));
+  set(q(root, '.mem-panel'), { opacity: String(panel), transform: `translateY(${(1 - panel) * 32}px) scale(${lerp(0.97, 1, panel)})` });
+  memBars.forEach((el, i) => {
+    const on = (i === 0 && t > 0.85) || (i === 1 && t > 1.15);
+    el.classList.toggle('on', on);
+    if (on) el.style.opacity = String(0.9 + 0.1 * Math.sin(t * 4 + i));
+  });
+  const chip = easeOut(seg(t, 0.95, 0.35));
+  set(q(root, '.s8-chip'), { opacity: String(chip), transform: `translateY(${(1 - chip) * -14}px)` });
+  const phone = easeOut(seg(t, 0.4, 0.65));
+  const float = Math.sin(t * 1.5) * 3;
+  set(q(root, '.s8-phone'), { opacity: String(phone), transform: `translateY(${(1 - phone) * 70 + float}px) rotate(${lerp(4, 0.6, phone)}deg)` });
+  qa(root, '.s8-rail .chip').forEach((el, i) => {
+    const x = easeOut(seg(t, 1.15 + i * 0.1, 0.3));
+    el.style.opacity = String(x);
+    el.style.transform = `translateY(${(1 - x) * 16}px)`;
+  });
+}
+
+function animS9(t) {
+  const root = sceneEls[8];
+  const logo = easeOut(seg(t, 0.05, 0.7));
+  set(q(root, '.s9-logo'), { opacity: String(logo), transform: `translateY(${(1 - logo) * -34}px) scale(${lerp(0.78, 1, logo)}) rotate(${lerp(-4, 0, logo)}deg)` });
+  const word = easeOut(seg(t, 0.35, 0.65));
+  set(q(root, '.s9-word'), { opacity: String(word), transform: `translateY(${(1 - word) * 40}px)` });
+  const tag = easeOut(seg(t, 0.7, 0.55));
+  set(q(root, '.s9-tag'), { opacity: String(tag), transform: `translateY(${(1 - tag) * 22}px)` });
+  const url = easeOut(seg(t, 1.05, 0.55));
+  const pulse = 0.5 + 0.5 * Math.sin(t * 3);
+  set(q(root, '.s9-url'), { opacity: String(url), transform: `translateY(${(1 - url) * 26}px) scale(${lerp(0.9, 1, url)})`, boxShadow: `0 16px 40px rgba(0,0,0,.32), 0 0 ${18 + 12 * pulse}px rgba(159,208,230,.14)` });
+  const foot = easeOut(seg(t, 1.4, 0.5));
+  set(q(root, '.s9-foot'), { opacity: String(foot), transform: `translateY(${(1 - foot) * 16}px)` });
+  const rings = q(root, '.rings');
+  if (rings) rings.style.transform = `scale(${1 + 0.015 * Math.sin(t * 0.5)}) rotate(${t * 0.8}deg)`;
+}
+
+const animators = [animS1, animS2, animS3, animS4, animS5, animS6, animS7, animS8, animS9];
+
+function setTime(time) {
+  const t = clamp(time, 0, DURATION - 0.0001);
+  let idx = 0;
+  for (let i = 0; i < CHAPTERS.length; i++) {
+    if (t >= CHAPTERS[i].start && t < CHAPTERS[i].start + CHAPTERS[i].dur) { idx = i; break; }
+    if (i === CHAPTERS.length - 1) idx = i;
+  }
+  sceneEls.forEach((el, i) => {
+    el.style.display = i === idx ? (i === 8 ? 'flex' : 'block') : 'none';
+  });
+  const local = t - CHAPTERS[idx].start;
+  animators[idx](local, t);
+  // subtle flash on the main reveal cut (at 3s)
+  let fl = 0;
+  if (t > 2.88 && t < 3.18) {
+    const mid = 3.03;
+    const d = Math.abs(t - mid);
+    fl = clamp(1 - d / 0.15) * 0.9;
+  }
+  flash.style.opacity = String(fl);
+}
+
+window.__film = {
+  duration: DURATION,
+  setTime,
+  ready: Promise.all([...document.images].map(img => img.complete ? Promise.resolve() : new Promise(resolve => { img.onload = resolve; img.onerror = resolve; }))).then(() => document.fonts.ready),
+};
+setTime(0);
+</script>
+</body>
+</html>

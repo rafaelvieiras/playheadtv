@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Playhead TV — 45s launch film preview</title>
+<style>
+  @font-face { font-family: 'Geist'; src: url('../android-tv-mockups/assets/geist-latin-wght-normal.woff2') format('woff2'); font-weight: 100 900; }
+  :root { --bg:#03080f; --panel:#07111d; --line:#1c2b3d; --text:#eef1f3; --muted:#90a4b8; --accent:#9fd0e6; --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
+  * { box-sizing: border-box; }
+  body { margin:0; background: radial-gradient(circle at 50% 0%, rgba(159,208,230,.10), transparent 46%), var(--bg); color:var(--text); font-family:'Geist',system-ui,sans-serif; -webkit-font-smoothing:antialiased; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 30px 24px 64px; display: grid; grid-template-columns: minmax(0, 620px) minmax(280px, 1fr); gap: 34px; align-items: start; }
+  @media (max-width: 940px) { .wrap { grid-template-columns: 1fr; } }
+  video { display:block; width:100%; aspect-ratio:1/1; border-radius:20px; border:1px solid rgba(159,208,230,.28); background:#000; box-shadow:0 34px 80px rgba(0,0,0,.55); }
+  .eyebrow { font:700 11px/1 var(--mono); letter-spacing:.16em; text-transform:uppercase; color:var(--accent); }
+  h1 { margin:10px 0 10px; font-size:clamp(28px,4vw,46px); line-height:1; letter-spacing:-.05em; font-weight:820; }
+  .sub { color:var(--muted); font-size:15px; line-height:1.5; margin:0 0 20px; }
+  .pills { display:flex; flex-wrap:wrap; gap:8px; margin:0 0 22px; }
+  .pill { border:1px solid var(--line); border-radius:999px; padding:7px 11px; background:rgba(10,20,33,.72); color:var(--muted); font:650 12px/1 var(--mono); }
+  .pill b { color:var(--text); }
+  .card { border:1px solid var(--line); border-radius:16px; background:rgba(7,17,29,.8); padding:16px 18px; margin-bottom:14px; }
+  .card h2 { margin:0 0 8px; font-size:15px; letter-spacing:-.01em; }
+  .card p, .card li { color:var(--muted); font-size:13px; line-height:1.5; margin:0; }
+  .card ul { margin:0; padding-left:18px; }
+  .card li + li { margin-top:4px; }
+  .btn { display:inline-flex; align-items:center; gap:8px; text-decoration:none; padding:10px 14px; border-radius:10px; border:1px solid var(--line); background:var(--panel); color:var(--text); font-size:13px; font-weight:700; margin-right:8px; margin-top:6px; }
+  .btn:hover { border-color:var(--accent); color:var(--accent); }
+  code { color:var(--accent); font-family:var(--mono); font-size:12px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div>
+    <video controls autoplay muted loop playsinline poster="assets/poster.jpg" src="preview.mp4"></video>
+  </div>
+  <div>
+    <div class="eyebrow">Preview · 45 seconds</div>
+    <h1>Playhead TV launch film</h1>
+    <p class="sub">Real motion preview rendered locally from the approved storyboard. English, no voice, square 1:1 for LinkedIn and Twitter.</p>
+    <div class="pills">
+      <span class="pill"><b>1080 × 1080</b> · 1:1</span>
+      <span class="pill"><b>45 s</b> · 30 fps</span>
+      <span class="pill"><b>No voice</b> · original synth bed</span>
+      <span class="pill">H.264 + AAC</span>
+    </div>
+    <div class="card">
+      <h2>What is in this cut</h2>
+      <ul>
+        <li>Old interface capture → glitch hook → new interface reveal.</li>
+        <li>90s TV experience, programming authoring, auto-fill, multi-device, client-side processing and low memory.</li>
+        <li>CTA to github.com/rafaelvieiras/playheadtv.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h2>Notes</h2>
+      <p>Music is an original synthesized track generated for this preview. The admin schedule scene is animated from the storyboard mock; the final cut can swap in a capture of the live WebUI. No paid generation was used.</p>
+      <a class="btn" href="storyboard.html">Storyboard</a>
+      <a class="btn" href="preview.mp4" download>Download MP4</a>
+    </div>
+    <div class="card">
+      <h2>Files</h2>
+      <p><code>design/launch-video/film.html</code> · <code>render_preview.py</code> · <code>preview.mp4</code></p>
+    </div>
+  </div>
+</div>
+</body>
+</html>
