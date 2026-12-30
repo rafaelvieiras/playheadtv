@@ -1,0 +1,46 @@
+1
+00:00:00,350 --> 00:00:02,950
+Your library isn't TV.
+A grid of files. Still nothing to watch.
+
+2
+00:00:03,300 --> 00:00:05,950
+Meet Playhead TV.
+Your Jellyfin library, turned into live TV channels.
+
+3
+00:00:06,200 --> 00:00:10,900
+Your library, as a 90s TV channel.
+A guide. Channel numbers. Bumpers between shows.
+
+4
+00:00:11,200 --> 00:00:15,900
+Make your own channel.
+Pick the shows. Add breaks. Let it run.
+
+5
+00:00:16,200 --> 00:00:20,900
+No dead air.
+Empty hours fill in automatically with bumpers and shows.
+
+6
+00:00:21,200 --> 00:00:26,900
+One library. Every screen.
+TV. Phone. Desktop. Same channels.
+
+7
+00:00:27,200 --> 00:00:31,900
+Your server can relax.
+The channel is built on your device, not on your server.
+
+8
+00:00:32,200 --> 00:00:36,900
+Starts fast. Stays light.
+Low memory use. Smooth on modest hardware.
+
+9
+00:00:37,700 --> 00:00:44,500
+Playhead TV. Turn your Jellyfin library into live TV.
+Try it free. Self-host it today.
+Jellyfin available now. Plex and more providers coming soon.
+github.com/rafaelvieiras/playheadtv

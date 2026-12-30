@@ -15,7 +15,7 @@ def main():
     ap.add_argument('--fps', type=int, default=30)
     ap.add_argument('--size', type=int, default=1080)
     ap.add_argument('--frames', default='/tmp/ptv-film/frames')
-    ap.add_argument('--out', default=str(HERE / 'preview.mp4'))
+    ap.add_argument('--out', default=str(HERE / 'playheadtv-launch-45s.mp4'))
     ap.add_argument('--audio', default=str(HERE / 'assets/music.wav'))
     ap.add_argument('--skip-frames', action='store_true')
     ap.add_argument('--skip-encode', action='store_true')

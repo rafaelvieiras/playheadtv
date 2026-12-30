@@ -211,6 +211,7 @@
   .s4-head { position: absolute; left: 64px; top: 138px; right: 64px; z-index: 45; }
   .s4-head h1 { font-size: 84px; }
   .s4-head .sub { margin-top: 15px; }
+  .admin img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center; transform-origin: 52% 50%; }
   .admin {
     position: absolute; left: 64px; top: 426px; width: 952px; height: 588px; z-index: 40;
     border-radius: 18px; border: 1px solid rgba(159, 208, 230, .22); background: #08131f; overflow: hidden;
@@ -340,10 +341,18 @@
   .s9-word { position: relative; z-index: 45; margin-top: 26px; font-size: 112px; line-height: .92; letter-spacing: -.07em; font-weight: 840; }
   .s9-tag { position: relative; z-index: 45; margin-top: 22px; color: #c5d3df; font-size: 34px; line-height: 1.2; font-weight: 500; letter-spacing: -.02em; }
   .s9-cta { position: relative; z-index: 45; margin-top: 18px; color: var(--accent); font-size: 30px; line-height: 1.2; font-weight: 700; letter-spacing: -.02em; }
+  .s9-providers { position: relative; z-index: 45; margin-top: 22px; display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap; }
+  .provider { display: inline-flex; align-items: center; gap: 10px; padding: 9px 13px; border-radius: 10px; border: 1px solid rgba(159,208,230,.26); background: rgba(5,11,20,.78); color: var(--text); font: 700 16px/1 'Geist', sans-serif; letter-spacing: -.01em; }
+  .provider img { display: block; flex: 0 0 auto; }
+  .provider-mark { width: 22px; height: 22px; }
+  .provider-word { height: 12px; width: auto; }
+  .provider em { font: 750 11px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: #9fd8bc; font-style: normal; }
+  .provider.soon { border-style: dashed; border-color: rgba(144,164,184,.34); color: #c3d0dc; }
+  .provider.soon em { color: var(--muted); }
   .s9-url { position: relative; z-index: 45; margin-top: 30px; display: inline-flex; align-items: center; gap: 14px; padding: 18px 25px; border-radius: 16px; border: 1px solid rgba(159,208,230,.44); background: rgba(5,11,20,.78); color: var(--text); font: 760 27px/1 var(--mono); letter-spacing: -.02em; box-shadow: 0 16px 40px rgba(0,0,0,.32); }
   .s9-url svg { width: 28px; height: 28px; color: var(--accent); flex: 0 0 auto; }
   .s9-url b { color: var(--accent); font-weight: 760; }
-  .s9-foot { position: relative; z-index: 45; margin-top: 28px; color: var(--muted); font: 700 15px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; }
+  .s9-foot { position: relative; z-index: 45; margin-top: 18px; color: var(--muted); font: 700 14px/1.25 var(--mono); letter-spacing: .08em; text-transform: uppercase; text-align: center; }
   .s9-scan { position: absolute; inset: 0; pointer-events: none; z-index: 20; opacity: .08; background: repeating-linear-gradient(180deg, #fff 0 1px, transparent 1px 5px); }
 
   /* ── animatic overlay ────────────────────────────────────────────────── */
@@ -402,7 +411,7 @@
 <section class="scene s2">
           <div class="rings"></div>
           <div class="brand-corner"><img src="assets/logo.png" alt=""><span>Playhead TV</span></div>
-          <div class="s2-screen"><div class="shot-frame"><img src="../android-tv-mockups/thumbs/c-home.png" alt="New Playhead TV home"></div></div>
+          <div class="s2-screen"><div class="shot-frame"><img src="assets/tv-home.png" alt="Playhead TV home"></div></div>
           <div class="s2-copy">
             <h1>Meet Playhead TV.</h1>
             <div class="sub">Your Jellyfin library, turned into live TV channels.</div>
@@ -418,7 +427,7 @@
             <h1>Your library, as a <span>90s TV channel.</span></h1>
             <div class="sub">A guide. Channel numbers. Bumpers between shows.</div>
           </div>
-          <div class="s3-tv"><div class="shot-frame"><img src="../android-tv-mockups/thumbs/c-guide.png" alt="New TV guide"></div><div class="scan"></div></div>
+          <div class="s3-tv"><div class="shot-frame"><img src="assets/tv-guide.png" alt="Playhead TV guide"></div><div class="scan"></div></div>
           <div class="s3-channel"><b>200</b><span>Action 24</span></div>
           <div class="s3-badge"><span class="chip">YOUR OWN CHANNELS</span></div>
           <div class="s3-strip"><span class="chip">Guide</span><span class="chip">Channel numbers</span><span class="chip">Logos</span><span class="chip">Bumpers</span></div>
@@ -431,49 +440,8 @@
             <div class="sub">Pick the shows. Add breaks. Let it run.</div>
           </div>
           <div class="admin">
-            <div class="admin-top">
-              <div class="path"><b>Action 24</b> / Schedule / Week 52</div>
-              <div class="actions"><span class="admin-btn">Series</span><span class="admin-btn hot">+ New block</span></div>
-            </div>
-            <div class="admin-body">
-              <aside class="admin-side">
-                <div class="lbl">Channels</div>
-                <div class="adm-ch active"><span>Action 24</span><small>CH 200</small></div>
-                <div class="adm-ch"><span>Comedy</span><small>CH 209</small></div>
-                <div class="adm-ch"><span>Kids</span><small>CH 103</small></div>
-                <div class="adm-ch"><span>Docs</span><small>CH 55</small></div>
-                <div class="adm-ch"><span>Sci-Fi</span><small>CH 304</small></div>
-                <div class="adm-ch"><span>Music</span><small>CH 990</small></div>
-              </aside>
-              <div class="admin-main">
-                <div class="time-row"><span>20:00</span><span>20:30</span><span>21:00</span><span>21:30</span><span>22:00</span><span>22:30</span></div>
-                <div class="sched-row">
-                  <div class="blk" style="left:0;width:46%"><b>Skyline Protocol</b><span>Movie · 2h 03m</span></div>
-                  <div class="blk break" style="left:47%;width:9%"><span>Break</span></div>
-                  <div class="blk alt" style="left:57%;width:43%"><b>Night Chase</b><span>Movie · 1h 50m</span></div>
-                </div>
-                <div class="sched-row">
-                  <div class="blk alt" style="left:0;width:36%"><b>Orbit Nine</b><span>Series · S02E04</span></div>
-                  <div class="blk focus" style="left:37%;width:34%"><b>Signal Lost</b><span>Series · S02E05</span></div>
-                  <div class="blk break" style="left:72%;width:8%"><span>Ad</span></div>
-                  <div class="blk" style="left:81%;width:19%"><b>Deep Space</b><span>S01E12</span></div>
-                </div>
-                <div class="sched-row">
-                  <div class="blk" style="left:0;width:29%"><b>The Exchange</b><span>News · 30m</span></div>
-                  <div class="blk alt" style="left:30%;width:29%"><b>Corner Store</b><span>Sitcom · 30m</span></div>
-                  <div class="blk" style="left:60%;width:40%"><b>Late Set</b><span>Talk · 1h</span></div>
-                </div>
-                <div class="sched-row">
-                  <div class="blk alt" style="left:0;width:23%"><b>After Hours</b><span>S01E08</span></div>
-                  <div class="blk" style="left:24%;width:23%"><b>Midnight Mix</b><span>Music · 1h</span></div>
-                  <div class="blk alt" style="left:48%;width:25%"><b>Rewind</b><span>Movie · 1h 20m</span></div>
-                  <div class="blk break" style="left:74%;width:8%"><span>Ad</span></div>
-                  <div class="blk" style="left:83%;width:17%"><b>Deep Space</b><span>S01E12</span></div>
-                </div>
-              </div>
-            </div>
+            <img src="assets/admin-guide.png" alt="Playhead TV admin programming guide">
           </div>
-          <div class="cursor-tag">Drag block</div>
         </section>
 <section class="scene s5">
           <div class="rings"></div>
@@ -539,9 +507,9 @@
             <div class="sub">TV. Phone. Desktop. Same channels.</div>
           </div>
           <div class="s6-line"></div>
-          <div class="device dev-tv"><span class="label">TV</span><img src="../android-tv-mockups/thumbs/c-home.png" alt="Playhead TV on TV"></div>
+          <div class="device dev-tv"><span class="label">TV</span><img src="assets/tv-home.png" alt="Playhead TV on TV"></div>
           <div class="device dev-web"><span class="label">Web</span><img src="assets/desktop-web.png" alt="Playhead TV desktop web"></div>
-          <div class="device dev-phone"><span class="label">Phone</span><img src="../mobile-web-mockups/thumbs/e.png" alt="Playhead TV on phone"></div>
+          <div class="device dev-phone"><span class="label">Phone</span><img src="assets/phone-web.png" alt="Playhead TV on phone"></div>
           <div class="s6-rail"><span class="chip">Android TV</span><span class="chip">Phone</span><span class="chip">Desktop web</span><span class="chip">One library</span></div>
         </section>
 <section class="scene s7">
@@ -580,7 +548,7 @@
             </div>
             <div class="mem-foot"><b>Low memory.</b> Built for small devices.</div>
           </div>
-          <div class="s8-phone"><img src="../mobile-web-mockups/thumbs/e.png" alt="Playhead TV mobile UI"></div>
+          <div class="s8-phone"><img src="assets/phone-web.png" alt="Playhead TV mobile UI"></div>
           <div class="s8-rail"><span class="chip">Fast start</span><span class="chip">Light footprint</span><span class="chip">No bloat</span></div>
         </section>
 <section class="scene s9">
@@ -594,7 +562,11 @@
             <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .3a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2.2c-3.3.7-4-1.4-4-1.4-.6-1.4-1.4-1.8-1.4-1.8-1.1-.8.1-.8.1-.8 1.2.1 1.9 1.2 1.9 1.2 1.1 1.9 2.9 1.3 3.6 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.5.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0c2.3-1.5 3.3-1.2 3.3-1.2.6 1.7.2 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .3z"/></svg>
             <span><b>github.com/</b>rafaelvieiras/playheadtv</span>
           </div>
-          <div class="s9-foot">Free &amp; open source · Self-hosted · Built for Jellyfin</div>
+          <div class="s9-providers">
+            <span class="provider"><img class="provider-mark" src="assets/jellyfin-logo.svg" alt="Jellyfin"><b>Jellyfin</b><em>available now</em></span>
+            <span class="provider soon"><img class="provider-word" src="assets/plex-logo.svg" alt="Plex"><em>coming soon</em></span>
+          </div>
+          <div class="s9-foot">Free &amp; open source · Self-hosted · Plex and more providers coming soon</div>
         </section>
 <div id="flash"></div>
 </div>
@@ -629,12 +601,6 @@ const s5 = sceneEls[4];
 const fillCells = qa(s5, '.fill-cell.fill');
 const s5Empties = qa(s5, '.fill-cell.empty');
 const fillRows = qa(s5, '.s5-head, .fill-board');
-const s4 = sceneEls[3];
-const schedBlocks = qa(s4, '.sched-row .blk');
-const schedSide = qa(s4, '.adm-ch');
-const schedRows = qa(s4, '.sched-row');
-const schedFocus = q(s4, '.blk.focus');
-const schedCursor = q(s4, '.cursor-tag');
 const s6 = sceneEls[5];
 const s7 = sceneEls[6];
 const s8 = sceneEls[7];
@@ -703,40 +669,16 @@ function animS4(t) {
   set(q(root, '.s4-head'), { opacity: String(head), transform: `translateY(${(1 - head) * 34}px)` });
   const ad = easeOut(seg(t, 0.14, 0.55));
   set(q(root, '.admin'), { opacity: String(ad), transform: `translateY(${(1 - ad) * 44}px) scale(${lerp(0.965, 1, ad)})` });
-  setAll(schedSide, (el, i) => {
-    const x = easeOut(seg(t, 0.35 + i * 0.055, 0.3));
-    return { opacity: String(x), transform: `translateX(${(1 - x) * -16}px)` };
-  });
-  setAll(schedRows, (el, i) => {
-    const x = easeOut(seg(t, 0.34 + i * 0.09, 0.4));
-    return { opacity: String(x), transform: `translateY(${(1 - x) * 18}px)` };
-  });
-  setAll(schedBlocks, (el, i) => {
-    const x = easeOut(seg(t, 0.55 + i * 0.045, 0.36));
-    let tr = `translateY(${(1 - x) * 12}px) scale(${lerp(0.96, 1, x)})`;
-    if (el === schedFocus) {
-      const pulse = 1 + 0.018 * Math.sin((t - 2.0) * 7.5) * clamp(seg(t, 2.0, 0.2));
-      tr += ` scale(${pulse})`;
-    }
-    return { opacity: String(x), transform: tr };
-  });
-  const btn = q(root, '.admin-btn.hot');
-  if (btn) {
-    const p = 1 + 0.05 * Math.sin(t * 8) * clamp(seg(t, 1.4, 0.3));
-    btn.style.transform = `scale(${p})`;
-    btn.style.boxShadow = `0 0 ${12 + 8 * Math.sin(t * 8)}px rgba(159,208,230,.28)`;
+  const img = q(root, '.admin img');
+  const p = clamp(t / 5);
+  if (img) {
+    const drift = Math.sin(t * 1.5) * 1.5;
+    img.style.transform = `translate(${lerp(-2, 3, p)}px, ${drift}px) scale(${lerp(1.004, 1.032, p)})`;
   }
-  const cur = schedCursor;
-  if (cur) {
-    const appear = easeOut(seg(t, 1.55, 0.35));
-    const move = easeInOut(seg(t, 1.75, 0.85));
-    const l = lerp(780, 604, move);
-    const top = lerp(470, 602, move);
-    set(cur, { opacity: String(appear), left: `${l}px`, top: `${top}px`, transform: `rotate(${lerp(-6, 0, appear)}deg) scale(${lerp(0.9, 1, appear)})` });
-  }
-  if (schedFocus) {
-    const glow = clamp(seg(t, 2.0, 0.35));
-    schedFocus.style.boxShadow = `0 0 0 ${4 + 2 * Math.sin(t * 7.5) * glow}px rgba(159,208,230,.15), 0 0 ${20 + 12 * glow}px rgba(159,208,230,.22)`;
+  const sheen = q(root, '.admin');
+  if (sheen) {
+    const glow = 0.5 + 0.5 * Math.sin(t * 2.1);
+    sheen.style.boxShadow = `0 30px 80px rgba(0,0,0,.50), 0 0 ${18 + 10 * glow}px rgba(159,208,230,.12)`;
   }
 }
 
@@ -878,7 +820,9 @@ function animS9(t) {
   const url = easeOut(seg(t, 1.25, 0.55));
   const pulse = 0.5 + 0.5 * Math.sin(t * 3);
   set(q(root, '.s9-url'), { opacity: String(url), transform: `translateY(${(1 - url) * 26}px) scale(${lerp(0.9, 1, url)})`, boxShadow: `0 16px 40px rgba(0,0,0,.32), 0 0 ${18 + 12 * pulse}px rgba(159,208,230,.14)` });
-  const foot = easeOut(seg(t, 1.6, 0.5));
+  const prov = easeOut(seg(t, 1.5, 0.5));
+  set(q(root, '.s9-providers'), { opacity: String(prov), transform: `translateY(${(1 - prov) * 16}px)` });
+  const foot = easeOut(seg(t, 1.75, 0.5));
   set(q(root, '.s9-foot'), { opacity: String(foot), transform: `translateY(${(1 - foot) * 16}px)` });
   const rings = q(root, '.rings');
   if (rings) rings.style.transform = `scale(${1 + 0.015 * Math.sin(t * 0.5)}) rotate(${t * 0.8}deg)`;
