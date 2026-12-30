@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Render the 45 s square film deterministically from film.html via Playwright + ffmpeg."""
+"""Render the 49 s square film deterministically from film.html via Playwright + ffmpeg."""
 import argparse
 import shutil
 import subprocess
@@ -8,14 +8,14 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 HERE = Path(__file__).resolve().parent
-DURATION = 45.0
+DURATION = 49.0
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--fps', type=int, default=30)
     ap.add_argument('--size', type=int, default=1080)
     ap.add_argument('--frames', default='/tmp/ptv-film/frames')
-    ap.add_argument('--out', default=str(HERE / 'playheadtv-launch-45s.mp4'))
+    ap.add_argument('--out', default=str(HERE / 'playheadtv-launch-49s.mp4'))
     ap.add_argument('--audio', default=str(HERE / 'assets/music.wav'))
     ap.add_argument('--skip-frames', action='store_true')
     ap.add_argument('--skip-encode', action='store_true')

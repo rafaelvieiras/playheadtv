@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Playhead TV — 45s launch film</title>
+<title>Playhead TV — 49s launch film</title>
 <style>
 
   @font-face {
@@ -163,31 +163,42 @@
   .feature-top .kicker { font-size: 16px; }
 
   /* ── 01 hook ─────────────────────────────────────────────────────────── */
-  .s1 .bgimg { position: absolute; inset: 0; width: 1080px; height: 1080px; object-fit: cover; filter: saturate(.65) contrast(1.08) brightness(.72); transform: scale(1.04); }
-  .s1-shade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(3,8,15,.12) 0%, rgba(3,8,15,.28) 40%, rgba(3,8,15,.96) 86%); }
-  .s1-glitch { position: absolute; inset: 0; background: repeating-linear-gradient(180deg, transparent 0 74px, rgba(255, 91, 82, .10) 74px 77px, transparent 77px 132px, rgba(159, 208, 230, .08) 132px 135px, transparent 135px 240px); mix-blend-mode: screen; }
-  .s1-copy { position: absolute; left: 60px; right: 60px; bottom: 64px; z-index: 45; }
-  .s1-copy .kicker { color: #ffb8b2; margin-bottom: 18px; }
+  .s1 { background: linear-gradient(160deg, #0a0d13 0%, #03080f 68%, #190907 100%); }
+  .s1-screen { position: absolute; left: 70px; top: 176px; width: 940px; height: 529px; z-index: 40; transform: rotate(-1.1deg); }
+  .s1-screen .shot-frame { width: 100%; height: 100%; border-color: rgba(255, 91, 82, .32); box-shadow: 0 30px 90px rgba(0,0,0,.62), 0 0 0 1px rgba(255,91,82,.10) inset; }
+  .s1-screen .shot-frame img { filter: saturate(.92) contrast(1.04) brightness(.96); }
+  .s1-screen .scan { opacity: .18; }
+  .s1-glitch { position: absolute; inset: 0; z-index: 21; pointer-events: none; background: repeating-linear-gradient(180deg, transparent 0 74px, rgba(255, 91, 82, .10) 74px 77px, transparent 77px 132px, rgba(159, 208, 230, .08) 132px 135px, transparent 135px 240px); mix-blend-mode: screen; }
+  .s1-screen-tag { position: absolute; left: 88px; top: 728px; z-index: 46; display: inline-flex; gap: 8px; align-items: center; padding: 8px 12px; border-radius: 8px; background: rgba(3,8,15,.84); border: 1px solid rgba(255,91,82,.38); color: #ffd6d2; font: 750 12px/1 var(--mono); letter-spacing: .11em; text-transform: uppercase; }
+  .s1-screen-tag b { color: var(--danger); }
+  .s1-copy { position: absolute; left: 60px; right: 60px; bottom: 62px; z-index: 45; }
+  .s1-copy .kicker { color: #ffb8b2; margin-bottom: 16px; }
   .s1-copy h1 { font-size: 106px; max-width: 960px; text-shadow: 0 10px 44px rgba(0,0,0,.8); }
-  .s1-copy .sub { margin-top: 20px; color: #c7d2dc; font-size: 29px; }
+  .s1-copy .sub { margin-top: 18px; color: #c7d2dc; font-size: 29px; }
   .s1-meta { position: absolute; left: 60px; top: 56px; z-index: 45; display: flex; align-items: center; gap: 10px; }
   .s1-meta .tag { position: static; }
   .s1-meta .chip { color: #ffd1cc; border-color: rgba(255, 91, 82, .32); background: rgba(63, 14, 11, .72); }
-  .s1-before { position: absolute; right: 56px; bottom: 68px; z-index: 46; text-align: right; color: rgba(255,255,255,.52); font: 700 14px/1.4 var(--mono); letter-spacing: .08em; text-transform: uppercase; }
-  .s1-before b { display: block; color: #ffb8b2; font-size: 17px; }
+  .s1-old-badge { position: absolute; right: 60px; top: 56px; z-index: 45; color: rgba(255,255,255,.55); font: 750 13px/1.35 var(--mono); letter-spacing: .1em; text-transform: uppercase; text-align: right; }
+  .s1-old-badge b { display: block; color: #ffb8b2; font-size: 15px; }
 
   /* ── 02 reveal ───────────────────────────────────────────────────────── */
   .s2 { background: radial-gradient(circle at 50% 34%, #102239 0%, #07111d 48%, #03080f 100%); }
   .s2 .brand-corner { top: 52px; }
   .s2-screen { position: absolute; left: 70px; top: 205px; width: 940px; height: 529px; transform: rotate(-1.4deg); }
-  .s2-screen .shot-frame { width: 100%; height: 100%; }
+  .s2-screen .shot-frame { width: 100%; height: 100%; position: relative; }
+  .s2-screen .shot-frame > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .s2-old { filter: saturate(.9) brightness(.94); }
+  .s2-new { clip-path: inset(0 100% 0 0); }
+  .s2-wipe { position: absolute; top: 0; bottom: 0; width: 5px; left: 0; z-index: 8; background: #c9ecff; box-shadow: 0 0 32px 7px rgba(159,208,230,.75), 0 0 0 1px rgba(255,255,255,.5); opacity: 0; pointer-events: none; }
+  .s2-tags { position: absolute; left: 84px; top: 160px; z-index: 46; display: flex; gap: 8px; }
+  .s2-tag { display: inline-flex; align-items: center; gap: 7px; padding: 8px 12px; border-radius: 8px; font: 800 12px/1 var(--mono); letter-spacing: .11em; text-transform: uppercase; background: rgba(3,8,15,.86); border: 1px solid rgba(159,208,230,.32); color: var(--accent); }
+  .s2-tag.before { color: #ffd6d2; border-color: rgba(255,91,82,.42); }
+  .s2-tag.after { position: absolute; left: 0; top: 0; color: #cfefdd; border-color: rgba(105,201,145,.45); opacity: 0; }
   .s2-copy { position: absolute; left: 64px; right: 64px; top: 704px; z-index: 45; }
   .s2-copy h1 { font-size: 108px; letter-spacing: -.07em; }
   .s2-copy .sub { margin-top: 18px; font-size: 30px; color: #c5d2de; }
   .s2-pills { position: absolute; right: 64px; bottom: 64px; z-index: 45; display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; max-width: 590px; }
   .s2-pills .chip { font-size: 13px; padding: 7px 10px; }
-  .s2-live { position: absolute; left: 88px; top: 222px; z-index: 46; display: inline-flex; align-items: center; gap: 8px; padding: 7px 11px; border-radius: 8px; background: rgba(5,11,20,.82); border: 1px solid rgba(159,208,230,.28); font: 750 13px/1 var(--mono); color: var(--accent); letter-spacing: .07em; text-transform: uppercase; }
-  .s2-live i { width: 8px; height: 8px; border-radius: 50%; background: var(--danger); box-shadow: 0 0 12px rgba(255,91,82,.9); }
 
   /* ── 03 90s tv ───────────────────────────────────────────────────────── */
   .s3 { background: linear-gradient(160deg, #07111d 0%, #03080f 65%, #071a2b 100%); }
@@ -397,11 +408,11 @@
 <body>
 <div id="filmStage">
 <section class="scene s1">
-          <img class="bgimg" src="assets/before-old-app.png" alt="Previous Playhead TV interface">
-          <div class="s1-shade"></div>
-          <div class="s1-glitch"></div>
-          <div class="scan"></div>
-          <div class="s1-meta"><span class="tag red">Before</span><span class="chip">JUST A GRID</span></div>
+          <div class="rings"></div>
+          <div class="s1-meta"><span class="tag red">Before</span><span class="chip">OLD APP UI</span></div>
+          <div class="s1-old-badge"><b>Previous app</b>channel grid capture</div>
+          <div class="s1-screen"><div class="shot-frame"><img src="assets/before-old-app.png" alt="Previous Playhead TV interface"><div class="s1-glitch"></div><div class="scan"></div></div></div>
+          <div class="s1-screen-tag"><b>Old app</b> grid view</div>
           <div class="s1-copy">
             <div class="kicker">The old way</div>
             <h1>Your library <em>isn't TV.</em></h1>
@@ -411,7 +422,14 @@
 <section class="scene s2">
           <div class="rings"></div>
           <div class="brand-corner"><img src="assets/logo.png" alt=""><span>Playhead TV</span></div>
-          <div class="s2-screen"><div class="shot-frame"><img src="assets/tv-home.png" alt="Playhead TV home"></div></div>
+          <div class="s2-tags"><span class="s2-tag before">Before · old app</span><span class="s2-tag after">After · new UI</span></div>
+          <div class="s2-screen">
+            <div class="shot-frame">
+              <img class="s2-old" src="assets/before-old-app.png" alt="Previous Playhead TV interface">
+              <img class="s2-new" src="assets/tv-home.png" alt="Playhead TV home">
+              <div class="s2-wipe"></div>
+            </div>
+          </div>
           <div class="s2-copy">
             <h1>Meet Playhead TV.</h1>
             <div class="sub">Your Jellyfin library, turned into live TV channels.</div>
@@ -571,17 +589,17 @@
 <div id="flash"></div>
 </div>
 <script>
-const DURATION = 45;
+const DURATION = 49;
 const CHAPTERS = [
-  { start: 0, dur: 3 },
-  { start: 3, dur: 3 },
-  { start: 6, dur: 5 },
-  { start: 11, dur: 5 },
-  { start: 16, dur: 5 },
-  { start: 21, dur: 6 },
-  { start: 27, dur: 5 },
-  { start: 32, dur: 5 },
-  { start: 37, dur: 8 },
+  { start: 0, dur: 5 },
+  { start: 5, dur: 5 },
+  { start: 10, dur: 5 },
+  { start: 15, dur: 5 },
+  { start: 20, dur: 5 },
+  { start: 25, dur: 6 },
+  { start: 31, dur: 5 },
+  { start: 36, dur: 5 },
+  { start: 41, dur: 8 },
 ];
 const sceneEls = [...document.querySelectorAll('#filmStage > .scene')];
 const flash = document.getElementById('flash');
@@ -609,33 +627,45 @@ const s9 = sceneEls[8];
 
 function animS1(t) {
   const root = sceneEls[0];
-  const p = t / 3;
+  const p = t / 5;
   const hit = t < 0.55 ? (1 - t / 0.55) : 0;
-  const jx = Math.sin(t * 97) * 11 * hit + Math.sin(t * 31) * 2.5;
-  const jy = Math.cos(t * 73) * 5 * hit;
-  set(q(root, '.bgimg'), { transform: `scale(${1.06 + 0.10 * p}) translate(${jx}px, ${jy}px)` });
-  set(q(root, '.s1-glitch'), { opacity: String(0.32 + hit * 0.45 + 0.12 * Math.sin(t * 19)) });
-  const enter = easeOut(seg(t, 0.35, 0.42));
-  const off = (1 - enter) * 55;
+  const jx = Math.sin(t * 97) * 6 * hit + Math.sin(t * 31) * 1.2;
+  const jy = Math.cos(t * 73) * 3 * hit;
+  const screenIn = easeOut(seg(t, 0, 0.55));
+  set(q(root, '.s1-screen'), { opacity: String(easeOut(seg(t, 0, 0.35))), transform: `translateY(${lerp(26, 0, screenIn)}px) scale(${lerp(0.96, 1, screenIn)}) rotate(-1.1deg)` });
+  set(q(root, '.s1-screen .shot-frame img'), { transform: `scale(${1.015 + 0.03 * p}) translate(${jx}px, ${jy}px)` });
+  set(q(root, '.s1-glitch'), { opacity: String(0.12 + hit * 0.55 + 0.05 * Math.sin(t * 19)) });
+  const enter = easeOut(seg(t, 0.45, 0.55));
+  const off = (1 - enter) * 48;
   const txt = q(root, '.s1-copy');
-  set(txt, { opacity: String(enter), transform: `translateY(${off}px) scale(${lerp(1.07, 1, enter)})` });
-  const sub = easeOut(seg(t, 0.78, 0.32));
+  set(txt, { opacity: String(enter), transform: `translateY(${off}px) scale(${lerp(1.04, 1, enter)})` });
+  const sub = easeOut(seg(t, 0.95, 0.45));
   set(q(root, '.s1-copy .sub'), { opacity: String(sub), transform: `translateY(${(1 - sub) * 18}px)` });
-  set(q(root, '.s1-meta'), { opacity: String(easeOut(seg(t, 0.15, 0.3))), transform: `translateY(${(1 - easeOut(seg(t, 0.15, 0.3))) * -14}px)` });
+  set(q(root, '.s1-meta'), { opacity: String(easeOut(seg(t, 0.12, 0.3))), transform: `translateY(${(1 - easeOut(seg(t, 0.12, 0.3))) * -14}px)` });
+  set(q(root, '.s1-old-badge'), { opacity: String(easeOut(seg(t, 0.22, 0.35))) });
+  set(q(root, '.s1-screen-tag'), { opacity: String(easeOut(seg(t, 0.35, 0.35))) });
 }
 
 function animS2(t) {
   const root = sceneEls[1];
-  const e = easeOut(seg(t, 0, 0.62));
-  const slow = t / 3;
-  set(q(root, '.brand-corner'), { opacity: String(easeOut(seg(t, 0.08, 0.4))), transform: `translateY(${(1 - easeOut(seg(t, 0.08, 0.4))) * -16}px)` });
-  set(q(root, '.s2-screen'), { transform: `translateY(${lerp(28, 0, e)}px) scale(${lerp(1.09, 1, e) + 0.022 * slow}) rotate(${lerp(-2.1, -1.4, e)}deg)` });
-  const h = easeOut(seg(t, 0.32, 0.52));
+  const e = easeOut(seg(t, 0, 0.55));
+  const slow = t / 5;
+  const wipe = easeInOut(seg(t, 0.8, 1.0));
+  const wipePct = wipe * 100;
+  const brandIn = easeOut(seg(t, 1.55, 0.4));
+  set(q(root, '.brand-corner'), { opacity: String(brandIn), transform: `translateY(${(1 - brandIn) * -16}px)` });
+  set(q(root, '.s2-screen'), { transform: `translateY(${lerp(18, 0, e)}px) scale(${lerp(0.985, 1, e) + 0.018 * slow}) rotate(${lerp(-1.8, -1.4, e)}deg)` });
+  set(q(root, '.s2-new'), { clipPath: `inset(0 ${100 - wipePct}% 0 0)` });
+  const line = q(root, '.s2-wipe');
+  set(line, { left: `${wipePct}%`, opacity: String(wipe > 0 && wipe < 1 ? 1 : 0) });
+  set(q(root, '.s2-tag.before'), { opacity: String(1 - easeOut(seg(t, 0.72, 0.25))) });
+  set(q(root, '.s2-tag.after'), { opacity: String(easeOut(seg(t, 1.45, 0.25))) });
+  const h = easeOut(seg(t, 1.8, 0.5));
   set(q(root, '.s2-copy h1'), { opacity: String(h), transform: `translateY(${(1 - h) * 46}px) scale(${lerp(1.04, 1, h)})` });
-  const s = easeOut(seg(t, 0.62, 0.4));
+  const s = easeOut(seg(t, 2.15, 0.4));
   set(q(root, '.s2-copy .sub'), { opacity: String(s), transform: `translateY(${(1 - s) * 22}px)` });
   setAll(qa(root, '.s2-pills .chip'), (el, i) => {
-    const p = easeOut(seg(t, 0.9 + i * 0.1, 0.35));
+    const p = easeOut(seg(t, 2.55 + i * 0.1, 0.35));
     return { opacity: String(p), transform: `translateY(${(1 - p) * 18}px)` };
   });
 }
@@ -842,12 +872,12 @@ function setTime(time) {
   });
   const local = t - CHAPTERS[idx].start;
   animators[idx](local, t);
-  // subtle flash on the main reveal cut (at 3s)
+  // subtle flash on the old-app → reveal cut (at 5s)
   let fl = 0;
-  if (t > 2.88 && t < 3.18) {
-    const mid = 3.03;
+  if (t > 4.88 && t < 5.18) {
+    const mid = 5.03;
     const d = Math.abs(t - mid);
-    fl = clamp(1 - d / 0.15) * 0.9;
+    fl = clamp(1 - d / 0.15) * 0.75;
   }
   flash.style.opacity = String(fl);
 }

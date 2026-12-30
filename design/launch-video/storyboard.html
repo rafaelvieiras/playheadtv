@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Playhead TV — 45s launch film storyboard</title>
+<title>Playhead TV — 49s launch film storyboard</title>
 <style>
   @font-face {
     font-family: 'Geist';
@@ -163,31 +163,42 @@
   .feature-top .kicker { font-size: 16px; }
 
   /* ── 01 hook ─────────────────────────────────────────────────────────── */
-  .s1 .bgimg { position: absolute; inset: 0; width: 1080px; height: 1080px; object-fit: cover; filter: saturate(.65) contrast(1.08) brightness(.72); transform: scale(1.04); }
-  .s1-shade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(3,8,15,.12) 0%, rgba(3,8,15,.28) 40%, rgba(3,8,15,.96) 86%); }
-  .s1-glitch { position: absolute; inset: 0; background: repeating-linear-gradient(180deg, transparent 0 74px, rgba(255, 91, 82, .10) 74px 77px, transparent 77px 132px, rgba(159, 208, 230, .08) 132px 135px, transparent 135px 240px); mix-blend-mode: screen; }
-  .s1-copy { position: absolute; left: 60px; right: 60px; bottom: 64px; z-index: 45; }
-  .s1-copy .kicker { color: #ffb8b2; margin-bottom: 18px; }
+  .s1 { background: linear-gradient(160deg, #0a0d13 0%, #03080f 68%, #190907 100%); }
+  .s1-screen { position: absolute; left: 70px; top: 176px; width: 940px; height: 529px; z-index: 40; transform: rotate(-1.1deg); }
+  .s1-screen .shot-frame { width: 100%; height: 100%; border-color: rgba(255, 91, 82, .32); box-shadow: 0 30px 90px rgba(0,0,0,.62), 0 0 0 1px rgba(255,91,82,.10) inset; }
+  .s1-screen .shot-frame img { filter: saturate(.92) contrast(1.04) brightness(.96); }
+  .s1-screen .scan { opacity: .18; }
+  .s1-glitch { position: absolute; inset: 0; z-index: 21; pointer-events: none; background: repeating-linear-gradient(180deg, transparent 0 74px, rgba(255, 91, 82, .10) 74px 77px, transparent 77px 132px, rgba(159, 208, 230, .08) 132px 135px, transparent 135px 240px); mix-blend-mode: screen; }
+  .s1-screen-tag { position: absolute; left: 88px; top: 728px; z-index: 46; display: inline-flex; gap: 8px; align-items: center; padding: 8px 12px; border-radius: 8px; background: rgba(3,8,15,.84); border: 1px solid rgba(255,91,82,.38); color: #ffd6d2; font: 750 12px/1 var(--mono); letter-spacing: .11em; text-transform: uppercase; }
+  .s1-screen-tag b { color: var(--danger); }
+  .s1-copy { position: absolute; left: 60px; right: 60px; bottom: 62px; z-index: 45; }
+  .s1-copy .kicker { color: #ffb8b2; margin-bottom: 16px; }
   .s1-copy h1 { font-size: 106px; max-width: 960px; text-shadow: 0 10px 44px rgba(0,0,0,.8); }
-  .s1-copy .sub { margin-top: 20px; color: #c7d2dc; font-size: 29px; }
+  .s1-copy .sub { margin-top: 18px; color: #c7d2dc; font-size: 29px; }
   .s1-meta { position: absolute; left: 60px; top: 56px; z-index: 45; display: flex; align-items: center; gap: 10px; }
   .s1-meta .tag { position: static; }
   .s1-meta .chip { color: #ffd1cc; border-color: rgba(255, 91, 82, .32); background: rgba(63, 14, 11, .72); }
-  .s1-before { position: absolute; right: 56px; bottom: 68px; z-index: 46; text-align: right; color: rgba(255,255,255,.52); font: 700 14px/1.4 var(--mono); letter-spacing: .08em; text-transform: uppercase; }
-  .s1-before b { display: block; color: #ffb8b2; font-size: 17px; }
+  .s1-old-badge { position: absolute; right: 60px; top: 56px; z-index: 45; color: rgba(255,255,255,.55); font: 750 13px/1.35 var(--mono); letter-spacing: .1em; text-transform: uppercase; text-align: right; }
+  .s1-old-badge b { display: block; color: #ffb8b2; font-size: 15px; }
 
   /* ── 02 reveal ───────────────────────────────────────────────────────── */
   .s2 { background: radial-gradient(circle at 50% 34%, #102239 0%, #07111d 48%, #03080f 100%); }
   .s2 .brand-corner { top: 52px; }
   .s2-screen { position: absolute; left: 70px; top: 205px; width: 940px; height: 529px; transform: rotate(-1.4deg); }
-  .s2-screen .shot-frame { width: 100%; height: 100%; }
+  .s2-screen .shot-frame { width: 100%; height: 100%; position: relative; }
+  .s2-screen .shot-frame > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .s2-old { filter: saturate(.9) brightness(.94); }
+  .s2-new { clip-path: inset(0 100% 0 0); }
+  .s2-wipe { position: absolute; top: 0; bottom: 0; width: 5px; left: 0; z-index: 8; background: #c9ecff; box-shadow: 0 0 32px 7px rgba(159,208,230,.75), 0 0 0 1px rgba(255,255,255,.5); opacity: 0; pointer-events: none; }
+  .s2-tags { position: absolute; left: 84px; top: 160px; z-index: 46; display: flex; gap: 8px; }
+  .s2-tag { display: inline-flex; align-items: center; gap: 7px; padding: 8px 12px; border-radius: 8px; font: 800 12px/1 var(--mono); letter-spacing: .11em; text-transform: uppercase; background: rgba(3,8,15,.86); border: 1px solid rgba(159,208,230,.32); color: var(--accent); }
+  .s2-tag.before { color: #ffd6d2; border-color: rgba(255,91,82,.42); }
+  .s2-tag.after { position: absolute; left: 0; top: 0; color: #cfefdd; border-color: rgba(105,201,145,.45); opacity: 0; }
   .s2-copy { position: absolute; left: 64px; right: 64px; top: 704px; z-index: 45; }
   .s2-copy h1 { font-size: 108px; letter-spacing: -.07em; }
   .s2-copy .sub { margin-top: 18px; font-size: 30px; color: #c5d2de; }
   .s2-pills { position: absolute; right: 64px; bottom: 64px; z-index: 45; display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; max-width: 590px; }
   .s2-pills .chip { font-size: 13px; padding: 7px 10px; }
-  .s2-live { position: absolute; left: 88px; top: 222px; z-index: 46; display: inline-flex; align-items: center; gap: 8px; padding: 7px 11px; border-radius: 8px; background: rgba(5,11,20,.82); border: 1px solid rgba(159,208,230,.28); font: 750 13px/1 var(--mono); color: var(--accent); letter-spacing: .07em; text-transform: uppercase; }
-  .s2-live i { width: 8px; height: 8px; border-radius: 50%; background: var(--danger); box-shadow: 0 0 12px rgba(255,91,82,.9); }
 
   /* ── 03 90s tv ───────────────────────────────────────────────────────── */
   .s3 { background: linear-gradient(160deg, #07111d 0%, #03080f 65%, #071a2b 100%); }
@@ -394,13 +405,13 @@
       <img src="assets/logo.png" alt="Playhead TV">
       <div>
         <div class="eyebrow">Launch film · pre-production</div>
-        <h1 class="page-title">Playhead TV — 45s storyboard</h1>
-        <p class="page-sub">English, no voice, music-driven. Square 1:1 master for LinkedIn and Twitter. A launch film to introduce Playhead TV to new users: problem, product, invite to try it.</p>
+        <h1 class="page-title">Playhead TV — 49s storyboard</h1>
+        <p class="page-sub">English, no voice, music-driven. Square 1:1 master for LinkedIn and Twitter. Slower opening: 5 s on the real old app grid, then a wipe to the new UI, the product, and an invite to try it.</p>
       </div>
     </div>
     <div class="spec">
       <span class="pill accent"><b>1080 × 1080</b> · 1:1</span>
-      <span class="pill"><b>45 s</b> · no voice</span>
+      <span class="pill"><b>49 s</b> · no voice</span>
       <span class="pill"><b>English</b> · captions on screen</span>
       <span class="pill">CTA <b>github.com/rafaelvieiras/playheadtv</b></span>
     </div>
@@ -413,18 +424,18 @@
         <span style="color:var(--muted);font:650 11px/1 var(--mono)">HOOK → REVEAL → WHAT YOU GET → CTA</span>
       </div>
       <div class="timeline-strip" aria-hidden="true">
-        <i style="flex:3"></i><i style="flex:3"></i><i style="flex:5"></i><i style="flex:5"></i>
+        <i style="flex:5"></i><i style="flex:5"></i><i style="flex:5"></i><i style="flex:5"></i>
         <i style="flex:5"></i><i style="flex:6"></i><i style="flex:5"></i><i style="flex:5"></i><i style="flex:8"></i>
       </div>
       <div class="timeline-legend">
-        <span>00:00 Hook</span><span>00:03 Reveal</span><span>00:06 90s TV</span><span>00:11 Your channel</span>
-        <span>00:16 No dead air</span><span>00:21 Every screen</span><span>00:27 Your server</span><span>00:32 Fast &amp; light</span><span>00:37 Try it</span>
+        <span>00:00 Hook</span><span>00:05 Reveal</span><span>00:10 90s TV</span><span>00:15 Your channel</span>
+        <span>00:20 No dead air</span><span>00:25 Every screen</span><span>00:31 Your server</span><span>00:36 Fast &amp; light</span><span>00:41 Try it</span>
       </div>
     </div>
     <div class="toolbar-actions">
       <button class="btn primary" id="playBtn">
         <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
-        Play animatic · 45s
+        Play animatic · 49s
       </button>
     </div>
   </section>
@@ -432,44 +443,50 @@
   <main class="boards" id="boards">
 
     <!-- 01 -->
-    <article class="board" data-start="0" data-dur="3" data-title="Hook — the old way" data-copy="Your library isn't TV. / A grid of files. Still nothing to watch.">
+    <article class="board" data-start="0" data-dur="5" data-title="Hook — the old app" data-copy="Your library isn't TV. / A grid of files. Still nothing to watch.">
       <div class="board-head">
-        <div style="display:flex;align-items:center;gap:10px"><span class="num">01</span><h2>Hook — the old way</h2></div>
-        <span class="time">00:00 — 00:03</span>
+        <div style="display:flex;align-items:center;gap:10px"><span class="num">01</span><h2>Hook — the old app UI</h2></div>
+        <span class="time">00:00 — 00:05</span>
       </div>
       <div class="frame">
         <section class="scene s1">
-          <img class="bgimg" src="assets/before-old-app.png" alt="Previous Playhead TV interface">
-          <div class="s1-shade"></div>
-          <div class="s1-glitch"></div>
-          <div class="scan"></div>
-          <div class="s1-meta"><span class="tag red">Before</span><span class="chip">JUST A GRID</span></div>
+          <div class="rings"></div>
+          <div class="s1-meta"><span class="tag red">Before</span><span class="chip">OLD APP UI</span></div>
+          <div class="s1-old-badge"><b>Previous app</b>channel grid capture</div>
+          <div class="s1-screen"><div class="shot-frame"><img src="assets/before-old-app.png" alt="Previous Playhead TV interface"><div class="s1-glitch"></div><div class="scan"></div></div></div>
+          <div class="s1-screen-tag"><b>Old app</b> grid view</div>
           <div class="s1-copy">
             <div class="kicker">The old way</div>
             <h1>Your library <em>isn't TV.</em></h1>
             <div class="sub">A grid of files. Still nothing to watch.</div>
           </div>
-          <div class="s1-before"><b>Previous app UI</b>real capture in the final cut</div>
         </section>
       </div>
       <div class="board-notes">
-        <div class="note"><b>Motion</b><span>0.0 s glitch/RGB hit on the old grid · 0.6 s headline slams in · 2.6 s hard whip cut to white flash.</span></div>
+        <div class="note"><b>Motion</b><span>0.0 s old app grid frame settles · 0.5 s headline rises · 0.9 s subline · slow push-in holds old capture until 5.0 s.</span></div>
         <div class="note"><b>Text</b><span>“Your library isn't TV.” / “A grid of files. Still nothing to watch.”</span></div>
-        <div class="note"><b>Audio</b><span>Single low synth hit + CRT buzz; cut on the hit.</span></div>
+        <div class="note"><b>Audio</b><span>Low synth drone + CRT ticks; riser at 4.3 s leads into the 5.0 s impact.</span></div>
       </div>
     </article>
 
     <!-- 02 -->
-    <article class="board" data-start="3" data-dur="3" data-title="Reveal — Meet Playhead TV" data-copy="Meet Playhead TV. / Your Jellyfin library, turned into live TV channels.">
+    <article class="board" data-start="5" data-dur="5" data-title="Reveal — old UI to new UI" data-copy="Meet Playhead TV. / Your Jellyfin library, turned into live TV channels.">
       <div class="board-head">
-        <div style="display:flex;align-items:center;gap:10px"><span class="num">02</span><h2>Reveal — Meet Playhead TV</h2></div>
-        <span class="time">00:03 — 00:06</span>
+        <div style="display:flex;align-items:center;gap:10px"><span class="num">02</span><h2>Reveal — old UI to new UI</h2></div>
+        <span class="time">00:05 — 00:10</span>
       </div>
       <div class="frame">
         <section class="scene s2">
           <div class="rings"></div>
           <div class="brand-corner"><img src="assets/logo.png" alt=""><span>Playhead TV</span></div>
-          <div class="s2-screen"><div class="shot-frame"><img src="assets/tv-home.png" alt="Playhead TV home"></div></div>
+          <div class="s2-tags"><span class="s2-tag before">Before · old app</span><span class="s2-tag after" style="position:static;opacity:1">After · new UI</span></div>
+          <div class="s2-screen">
+            <div class="shot-frame">
+              <img class="s2-old" src="assets/before-old-app.png" alt="Previous Playhead TV interface">
+              <img class="s2-new" src="assets/tv-home.png" alt="Playhead TV home" style="clip-path: inset(0 50% 0 0)">
+              <div class="s2-wipe" style="left:50%;opacity:1"></div>
+            </div>
+          </div>
           <div class="s2-copy">
             <h1>Meet Playhead TV.</h1>
             <div class="sub">Your Jellyfin library, turned into live TV channels.</div>
@@ -480,17 +497,17 @@
         </section>
       </div>
       <div class="board-notes">
-        <div class="note"><b>Motion</b><span>White flash resolves into new UI · 0.2 s UI scale lands · logo rises · 1.2 s copy reveals word by word.</span></div>
+        <div class="note"><b>Motion</b><span>0.0 s old capture holds with “Before” tag · 0.8–1.8 s horizontal wipe swaps old grid to new UI · “After” tag · 1.8 s “Meet Playhead TV.” lands · 2.6 s pills.</span></div>
         <div class="note"><b>Text</b><span>“Meet Playhead TV.” / “Your Jellyfin library, turned into live TV channels.”</span></div>
-        <div class="note"><b>Audio</b><span>Synth stab + first beat drop; warm 90s arpeggio enters.</span></div>
+        <div class="note"><b>Audio</b><span>Impact at 5.0 s + first beat drop; warm 90s arpeggio enters under the wipe.</span></div>
       </div>
     </article>
 
     <!-- 03 -->
-    <article class="board" data-start="6" data-dur="5" data-title="Feature 1 — your own TV channel" data-copy="Your library, as a 90s TV channel. / A guide. Channel numbers. Bumpers between shows.">
+    <article class="board" data-start="10" data-dur="5" data-title="Feature 1 — your own TV channel" data-copy="Your library, as a 90s TV channel. / A guide. Channel numbers. Bumpers between shows.">
       <div class="board-head">
         <div style="display:flex;align-items:center;gap:10px"><span class="num">03</span><h2>Feature 1 — your own TV channel</h2></div>
-        <span class="time">00:06 — 00:11</span>
+        <span class="time">00:10 — 00:15</span>
       </div>
       <div class="frame">
         <section class="scene s3">
@@ -514,10 +531,10 @@
     </article>
 
     <!-- 04 -->
-    <article class="board" data-start="11" data-dur="5" data-title="Feature 2 — make your own channel" data-copy="Make your own channel. / Pick the shows. Add breaks. Let it run.">
+    <article class="board" data-start="15" data-dur="5" data-title="Feature 2 — make your own channel" data-copy="Make your own channel. / Pick the shows. Add breaks. Let it run.">
       <div class="board-head">
         <div style="display:flex;align-items:center;gap:10px"><span class="num">04</span><h2>Feature 2 — make your own channel</h2></div>
-        <span class="time">00:11 — 00:16</span>
+        <span class="time">00:15 — 00:20</span>
       </div>
       <div class="frame">
         <section class="scene s4">
@@ -540,10 +557,10 @@
     </article>
 
     <!-- 05 -->
-    <article class="board" data-start="16" data-dur="5" data-title="Feature 3 — no dead air" data-copy="No dead air. / Empty hours fill in automatically with bumpers and shows.">
+    <article class="board" data-start="20" data-dur="5" data-title="Feature 3 — no dead air" data-copy="No dead air. / Empty hours fill in automatically with bumpers and shows.">
       <div class="board-head">
         <div style="display:flex;align-items:center;gap:10px"><span class="num">05</span><h2>Feature 3 — no dead air</h2></div>
-        <span class="time">00:16 — 00:21</span>
+        <span class="time">00:20 — 00:25</span>
       </div>
       <div class="frame">
         <section class="scene s5">
@@ -611,10 +628,10 @@
     </article>
 
     <!-- 06 -->
-    <article class="board" data-start="21" data-dur="6" data-title="Feature 4 — every screen" data-copy="One library. Every screen. / TV. Phone. Desktop. Same channels.">
+    <article class="board" data-start="25" data-dur="6" data-title="Feature 4 — every screen" data-copy="One library. Every screen. / TV. Phone. Desktop. Same channels.">
       <div class="board-head">
         <div style="display:flex;align-items:center;gap:10px"><span class="num">06</span><h2>Feature 4 — every screen</h2></div>
-        <span class="time">00:21 — 00:27</span>
+        <span class="time">00:25 — 00:31</span>
       </div>
       <div class="frame">
         <section class="scene s6">
@@ -639,10 +656,10 @@
     </article>
 
     <!-- 07 -->
-    <article class="board" data-start="27" data-dur="5" data-title="Feature 5 — easy on your server" data-copy="Your server can relax. / The channel is built on your device, not on your server.">
+    <article class="board" data-start="31" data-dur="5" data-title="Feature 5 — easy on your server" data-copy="Your server can relax. / The channel is built on your device, not on your server.">
       <div class="board-head">
         <div style="display:flex;align-items:center;gap:10px"><span class="num">07</span><h2>Feature 5 — easy on your server</h2></div>
-        <span class="time">00:27 — 00:32</span>
+        <span class="time">00:31 — 00:36</span>
       </div>
       <div class="frame">
         <section class="scene s7">
@@ -675,10 +692,10 @@
     </article>
 
     <!-- 08 -->
-    <article class="board" data-start="32" data-dur="5" data-title="Feature 6 — fast and light" data-copy="Starts fast. Stays light. / Low memory use. Smooth on modest hardware.">
+    <article class="board" data-start="36" data-dur="5" data-title="Feature 6 — fast and light" data-copy="Starts fast. Stays light. / Low memory use. Smooth on modest hardware.">
       <div class="board-head">
         <div style="display:flex;align-items:center;gap:10px"><span class="num">08</span><h2>Feature 6 — fast and light</h2></div>
-        <span class="time">00:32 — 00:37</span>
+        <span class="time">00:36 — 00:41</span>
       </div>
       <div class="frame">
         <section class="scene s8">
@@ -708,10 +725,10 @@
     </article>
 
     <!-- 09 -->
-    <article class="board" data-start="37" data-dur="8" data-title="CTA — try it now" data-copy="Playhead TV. / Turn your Jellyfin library into live TV. / Try it free. Self-host it today. / Jellyfin available now. Plex and more providers coming soon. / github.com/rafaelvieiras/playheadtv">
+    <article class="board" data-start="41" data-dur="8" data-title="CTA — try it now" data-copy="Playhead TV. / Turn your Jellyfin library into live TV. / Try it free. Self-host it today. / Jellyfin available now. Plex and more providers coming soon. / github.com/rafaelvieiras/playheadtv">
       <div class="board-head">
         <div style="display:flex;align-items:center;gap:10px"><span class="num">09</span><h2>CTA — try it now</h2></div>
-        <span class="time">00:37 — 00:45</span>
+        <span class="time">00:41 — 00:49</span>
       </div>
       <div class="frame">
         <section class="scene s9">
@@ -747,7 +764,7 @@
   <div class="player-head">
     <div class="title">
       <img src="assets/logo.png" alt="" style="width:28px;height:28px;border-radius:7px;object-fit:cover">
-      <span>Playhead TV — 45s animatic</span>
+      <span>Playhead TV — 49s animatic</span>
       <span>silent · timing preview</span>
     </div>
     <button class="btn" id="closePlayer">Close</button>
@@ -763,7 +780,7 @@
         <button class="btn primary" id="togglePlay">Pause</button>
         <button class="btn" id="nextBoard">Next →</button>
         <button class="btn" id="restartPlay">Restart</button>
-        <span class="player-time" id="playerTime">00:00 / 00:45</span>
+        <span class="player-time" id="playerTime">00:00 / 00:49</span>
       </div>
       <div class="player-story" id="playerStory"></div>
     </div>
