@@ -54,6 +54,10 @@ class GuideMetrics {
   /// Gap between the panel's text and the preview.
   final double detailsPreviewGap;
 
+  /// Width of the details panel when it sits beside the grid (television and
+  /// native desktop); unused by the phone layout, which places it above.
+  final double detailsPanelWidth;
+
   const GuideMetrics({
     required this.visibleSpan,
     required this.channelColumnWidth,
@@ -66,18 +70,26 @@ class GuideMetrics {
     this.detailsPaddingV = 14,
     this.detailsPreviewHeight = 170,
     this.detailsPreviewGap = 18,
+    this.detailsPanelWidth = 380,
   });
 
-  /// What the overlay used before the phone existed, except for the synopsis:
-  /// the panel sat on three lines of description, which on a television cost the
-  /// grid a full row of programs. Two lines name the plot; the rest is one press
-  /// of Details away.
+  /// Television and native desktop: the redesign's three-column guide. A 280 px
+  /// channel column and a 56 px header match the mockup; the details panel is a
+  /// 380 px column beside the grid with a 16:9 preview at the top and three
+  /// lines of synopsis.
   static const tv = GuideMetrics(
     visibleSpan: Duration(hours: 3),
-    channelColumnWidth: 260,
+    channelColumnWidth: 280,
     rowHeight: 84,
-    headerHeight: 44,
-    detailsSynopsisLines: 2,
+    headerHeight: 56,
+    detailsSynopsisLines: 3,
+    detailsScale: 1.0,
+    channelName: true,
+    detailsPaddingH: 18,
+    detailsPaddingV: 18,
+    detailsPreviewHeight: 160,
+    detailsPreviewGap: 14,
+    detailsPanelWidth: 380,
   );
 
   /// 90 minutes on screen at once, a 72 px channel column (number and logo), the

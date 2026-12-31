@@ -137,6 +137,11 @@ class EpgOverlayState extends State<EpgOverlay>
     ClientFormFactorState.notifier.value,
   );
 
+  // Whether the three-column redesign layout applies: television and native
+  // desktop only. Desktop web and phone keep the details panel above the grid.
+  late final bool _isTvLayout =
+      ClientFormFactorState.notifier.value == ClientFormFactor.tv;
+
   bool _loading = true;
   String? _error;
 
@@ -975,7 +980,15 @@ class EpgOverlayState extends State<EpgOverlay>
         final row = Container(
           key: Key('epg-row-${channelObj.id}'),
           height: _u(_m.rowHeight),
-          color: focusedRow ? _p.rowFocusBackground : null,
+          color: _isTvLayout ? null : (focusedRow ? _p.rowFocusBackground : null),
+          decoration: _isTvLayout
+              ? BoxDecoration(
+                  color: focusedRow ? _p.rowFocusBackground : null,
+                  border: Border(
+                    bottom: BorderSide(color: _p.divider),
+                  ),
+                )
+              : null,
           child: Row(
             children: [
               SizedBox(
@@ -1179,9 +1192,14 @@ class EpgOverlayState extends State<EpgOverlay>
             color: playing ? _p.activeChannelEdge : _p.transparent,
             width: _u(_p.activeChannelEdgeWidth),
           ),
+          right: _isTvLayout
+              ? BorderSide(color: _p.divider)
+              : BorderSide.none,
         ),
       ),
-      padding: EdgeInsets.only(left: _u(8), right: _u(8)),
+      padding: EdgeInsets.symmetric(
+        horizontal: _u(_isTvLayout ? 16 : 8),
+      ),
       alignment: Alignment.centerLeft,
       child: _channelLabel(channel, highlighted: focused || playing),
     );
@@ -1194,14 +1212,14 @@ class EpgOverlayState extends State<EpgOverlay>
   Widget _channelLabel(PlayheadChannel channel, {required bool highlighted}) {
     final numberStyle = TextStyle(
       color: highlighted ? _p.textPrimary : _p.textMuted,
-      fontSize: _u(_m.channelName ? 13 : 16),
+      fontSize: _u(_isTvLayout ? 15 : (_m.channelName ? 13 : 16)),
       fontWeight: FontWeight.w700,
       letterSpacing: 0.5,
       fontFeatures: const [FontFeature.tabularFigures()],
     );
     final style = TextStyle(
       color: highlighted ? _p.textPrimary : _p.textSecondary,
-      fontSize: _u(15),
+      fontSize: _u(_isTvLayout ? 20 : 15),
       fontWeight: FontWeight.bold,
     );
     final number = Text(
@@ -1251,18 +1269,18 @@ class EpgOverlayState extends State<EpgOverlay>
           // a wide one then take the same room, so the number and the name start
           // at the same x on every row and the column reads as a column.
           SizedBox(
-            width: _u(96),
-            height: _u(48),
+            width: _u(_isTvLayout ? 56 : 96),
+            height: _u(_isTvLayout ? 56 : 48),
             child: Center(
               child: ChannelLogo(
                 logoUrl,
-                height: _u(44),
+                height: _u(_isTvLayout ? 46 : 44),
                 imageKey: Key('epg-channel-logo-${channel.id}'),
                 fallback: (_) => const SizedBox.shrink(),
               ),
             ),
           ),
-          SizedBox(width: _u(10)),
+          SizedBox(width: _u(_isTvLayout ? 12 : 10)),
         ],
         Expanded(
           child: Column(
@@ -1320,29 +1338,71 @@ class EpgOverlayState extends State<EpgOverlay>
           bottom: 0,
           child: Container(
             key: Key('epg-tick-${tickTime.millisecondsSinceEpoch}'),
-            padding: EdgeInsets.only(left: _u(6)),
+            padding: EdgeInsets.only(left: _u(_isTvLayout ? 12 : 6)),
             decoration: BoxDecoration(
               border: Border(left: BorderSide(color: _p.divider)),
             ),
             alignment: Alignment.centerLeft,
             child: Text(
               _fmtHHmm(tickTime),
-              style: TextStyle(color: _p.textSecondary, fontSize: _u(16)),
+              style: _isTvLayout
+                  ? TextStyle(
+                      color: _p.textSecondary,
+                      fontSize: _u(15),
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    )
+                  : TextStyle(color: _p.textSecondary, fontSize: _u(16)),
             ),
           ),
         ),
       );
     }
-    return SizedBox(
-      key: const Key('epg-time-header'),
-      height: _u(_m.headerHeight),
-      child: ColoredBox(
-        color: _p.headerBackground,
-        child: Row(
-          children: [
-          SizedBox(
-            width: _u(_m.channelColumnWidth),
-            child: Text(
+    final channelHeader = SizedBox(
+      width: _u(_m.channelColumnWidth),
+      child: _isTvLayout
+          ? Container(
+              padding: EdgeInsets.symmetric(horizontal: _u(16)),
+              decoration: BoxDecoration(
+                border: Border(right: BorderSide(color: _p.divider)),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    AppIcons.calendarDays,
+                    size: _u(15),
+                    color: _p.muted,
+                  ),
+                  SizedBox(width: _u(6)),
+                  Expanded(
+                    child: Text(
+                      key: const Key('epg-date-label'),
+                      _fmtDate(visibleLeft),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: _p.textSecondary,
+                        fontSize: _u(15),
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  SizedBox(width: _u(8)),
+                  Icon(AppIcons.clock, size: _u(15), color: _p.muted),
+                  SizedBox(width: _u(6)),
+                  Text(
+                    _fmtHHmm(_now),
+                    style: TextStyle(
+                      color: _p.accent,
+                      fontSize: _u(15),
+                      fontWeight: FontWeight.w700,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+              ),
+            )
+          : Text(
               key: const Key('epg-date-label'),
               '${_fmtDate(visibleLeft)}  ${_fmtHHmm(_now)}',
               maxLines: 1,
@@ -1353,7 +1413,15 @@ class EpgOverlayState extends State<EpgOverlay>
                 fontWeight: FontWeight.bold,
               ),
             ),
-          ),
+    );
+    return SizedBox(
+      key: const Key('epg-time-header'),
+      height: _u(_m.headerHeight),
+      child: ColoredBox(
+        color: _p.headerBackground,
+        child: Row(
+          children: [
+          channelHeader,
           Expanded(
             child: ClipRect(child: Stack(children: ticks)),
           ),
@@ -1849,11 +1917,569 @@ class EpgOverlayState extends State<EpgOverlay>
     );
   }
 
-  Widget _buildGrid() {
+  GuideCell? _cellAfter(int offset) {
+    if (_entriesByChannel.isEmpty || _focusedRow >= _entriesByChannel.length) {
+      return null;
+    }
+    final row = _entriesByChannel[_focusedRow];
+    final index = _focusedCol + offset;
+    if (index < 0 || index >= row.length) return null;
+    return row[index];
+  }
+
+  double get _holeRadius => _isTvLayout ? _u(_p.previewRadius) : 6;
+
+  Widget _tvChannelBadge(
+    PlayheadChannel channel,
+    String? logoUrl, {
+    required double maxWidth,
+  }) {
+    final style = TextStyle(
+      color: _p.text,
+      fontSize: _u(13),
+      fontWeight: FontWeight.w700,
+      letterSpacing: _u(0.5),
+    );
+    final fallback = Text(
+      channel.name.toUpperCase(),
+      key: const Key('epg-details-channel-name'),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: style,
+    );
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: maxWidth),
+      child: Container(
+        padding: EdgeInsets.symmetric(horizontal: _u(10), vertical: _u(5)),
+        decoration: BoxDecoration(
+          color: const Color(0x9E050B14),
+          border: Border.all(color: const Color(0x24EEF1F3)),
+          borderRadius: BorderRadius.circular(_u(9)),
+        ),
+        child: logoUrl == null
+            ? fallback
+            : LogoBox(
+                maxHeight: _u(24),
+                maxWidth: math.max(0.0, maxWidth - _u(20)),
+                child: ChannelLogo(
+                  logoUrl,
+                  height: _u(24),
+                  imageKey: Key('epg-details-channel-logo-${channel.id}'),
+                  fallback: (_) => fallback,
+                ),
+              ),
+      ),
+    );
+  }
+
+  Widget _tvPreviewChip() => Container(
+    padding: EdgeInsets.symmetric(horizontal: _u(9), vertical: _u(5)),
+    decoration: BoxDecoration(
+      color: const Color(0xB8050B14),
+      border: Border.all(color: _p.previewBorder),
+      borderRadius: BorderRadius.circular(_u(8)),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(AppIcons.epgThumbnail, size: _u(13), color: _p.accent),
+        SizedBox(width: _u(5)),
+        Text(
+          'Live preview',
+          style: TextStyle(
+            color: _p.text,
+            fontSize: _u(11.5),
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget _tvNextRow(String label, GuideCell cell, {Key? key}) {
+    return Container(
+      key: key,
+      margin: EdgeInsets.only(top: _u(10)),
+      padding: EdgeInsets.symmetric(horizontal: _u(12), vertical: _u(10)),
+      decoration: BoxDecoration(
+        color: _p.surface2.withValues(alpha: 0.72),
+        border: Border.all(color: _p.line),
+        borderRadius: BorderRadius.circular(_u(10)),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            label == 'Next up' ? AppIcons.skipNext : AppIcons.fastForward,
+            size: _u(18),
+            color: _p.accent,
+          ),
+          SizedBox(width: _u(10)),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: TextStyle(
+                    color: _p.muted,
+                    fontSize: _u(11.5),
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: _u(0.7),
+                  ),
+                ),
+                SizedBox(height: _u(2)),
+                Text(
+                  cell.displayTitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: _p.textPrimary,
+                    fontSize: _u(15),
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          SizedBox(width: _u(8)),
+          Icon(AppIcons.clock, size: _u(13), color: _p.muted),
+          SizedBox(width: _u(4)),
+          Text(
+            _fmtHHmm(cell.displayStart),
+            style: TextStyle(
+              color: _p.muted,
+              fontSize: _u(13),
+              fontWeight: FontWeight.w600,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _tvGuideTip(PlayheadChannel channel, double ds) => Container(
+    padding: EdgeInsets.symmetric(horizontal: _u(12), vertical: _u(11)),
+    decoration: BoxDecoration(
+      color: const Color(0x0F9FD0E6),
+      border: Border.all(color: const Color(0x2B9FD0E6)),
+      borderRadius: BorderRadius.circular(_u(10)),
+    ),
+    child: Row(
+      children: [
+        Icon(Icons.info_outline_rounded, size: _u(18), color: _p.accent),
+        SizedBox(width: _u(9)),
+        Expanded(
+          child: Text(
+            'OK watches CH ${channel.number} live \u00b7 hold OK for program details',
+            style: TextStyle(
+              color: _p.muted,
+              fontSize: _u(12.5 * ds),
+              height: 1.35,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+
+  /// The right-hand details column of the television guide: a surface card with
+  /// the live preview (or programme art) on top, then the focused programme's
+  /// identity, facts, progress, synopsis, what follows and the control tip.
+  Widget _buildTvDetailsPanel() {
+    final cell = _focusedEntry;
+    if (cell == null) return const SizedBox.shrink();
+    final entry = cell.entry;
+    final channel = widget.channels[_focusedRow];
+    final expanded = _detailsExpanded;
+    final nowUtc = _now.toUtc();
+    final total = cell.displayEnd.difference(cell.displayStart);
+    final live = _isLive(cell, nowUtc);
+    final ended = !nowUtc.isBefore(cell.displayEnd);
+    final String stateText;
+    if (live) {
+      stateText =
+          '${_minutesLabel(cell.displayEnd.difference(nowUtc))} left of ${humanDuration(total)}';
+    } else if (ended) {
+      stateText = 'Ended \u00b7 ${humanDuration(total)}';
+    } else {
+      stateText = humanDuration(total);
+    }
+    final progress = live
+        ? nowUtc.difference(cell.displayStart).inMilliseconds /
+              total.inMilliseconds
+        : 0.0;
+
+    final ds = _m.detailsScale;
+    final titleSize = (expanded ? 34.0 : 30.0) * ds;
+    final metaSize = 14.0 * ds;
+    final chipSize = 12.0 * ds;
+    final synopsisSize = 15.0 * ds;
+    final synopsisLines = expanded ? 6 : _m.detailsSynopsisLines;
+    final synopsisHeight = _u(synopsisSize * 1.4 * synopsisLines);
+    final eyebrowSize = 12.5 * ds;
+
+    final chips = <Widget>[
+      if (!cell.noProgramming && entry.productionYear != null)
+        _detailChip(
+          '${entry.productionYear}',
+          fontSize: chipSize,
+          key: const Key('epg-details-year'),
+          icon: AppIcons.calendarDays,
+        ),
+      if (!cell.noProgramming &&
+          entry.contentRating != null &&
+          entry.contentRating!.isNotEmpty)
+        _detailChip(
+          entry.contentRating!,
+          fontSize: chipSize,
+          key: const Key('epg-details-rating'),
+        ),
+      if (!cell.noProgramming &&
+          videoLabel(entry.videoCodec, entry.height) != null)
+        _detailChip(
+          videoLabel(entry.videoCodec, entry.height)!,
+          fontSize: chipSize,
+          key: const Key('epg-details-video'),
+          icon: AppIcons.monitorPlay,
+        ),
+      if (!cell.noProgramming &&
+          audioLabel(entry.audioCodec, entry.audioChannels) != null)
+        _detailChip(
+          audioLabel(entry.audioCodec, entry.audioChannels)!,
+          fontSize: chipSize,
+          key: const Key('epg-details-audio'),
+          icon: AppIcons.audioLines,
+        ),
+      _detailChip(
+        humanDuration(total),
+        fontSize: chipSize,
+        key: const Key('epg-details-duration'),
+        icon: AppIcons.timer,
+      ),
+      if (!cell.noProgramming &&
+          entry.communityRating != null &&
+          entry.communityRating! > 0)
+        _detailChip(
+          '\u2605 ${entry.communityRating!.toStringAsFixed(1)}',
+          fontSize: chipSize,
+          key: const Key('epg-details-score'),
+        ),
+    ];
+
+    final genre = (entry.genres ?? '')
+        .split(',')
+        .map((g) => g.trim())
+        .firstWhere((g) => g.isNotEmpty, orElse: () => '');
+    final eyebrow = [
+      'CH ${channel.number}',
+      genre.isNotEmpty ? genre : channel.name,
+      '${_fmtHHmm(cell.displayStart)} \u2013 ${_fmtHHmm(cell.displayEnd)}',
+    ].join(' \u00b7 ');
+
+    final showPreview =
+        widget.previewRect != null && _m.detailsPreviewHeight > 0;
+    final thumbDesignH = _m.detailsPreviewHeight * ds;
+    final thumbDesignW = thumbDesignH * 16 / 9;
+    final thumbPxH = _u(thumbDesignH);
+    final thumbPxW = _u(thumbDesignW);
+    final padH = _u(_m.detailsPaddingH * ds);
+    final padV = _u(_m.detailsPaddingV * ds);
+    final backdrop = cell.noProgramming ? null : entry.backdropArt;
+    final channelLogo = channelLogoUrl(channel);
+    final badge = _tvChannelBadge(
+      channel,
+      channelLogo,
+      maxWidth: thumbPxW * 0.55,
+    );
+
+    final Widget thumb;
+    if (showPreview) {
+      thumb = SizedBox(
+        width: thumbPxW,
+        height: thumbPxH,
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: Center(
+                child: _previewSlot(
+                  width: thumbDesignW,
+                  height: thumbDesignH,
+                ),
+              ),
+            ),
+            Positioned(left: _u(10), top: _u(10), child: badge),
+            Positioned(right: _u(10), top: _u(10), child: _tvPreviewChip()),
+          ],
+        ),
+      );
+    } else {
+      thumb = Container(
+        width: thumbPxW,
+        height: thumbPxH,
+        foregroundDecoration: BoxDecoration(
+          border: Border.all(color: _p.previewBorder),
+          borderRadius: BorderRadius.circular(_u(_p.previewRadius)),
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(_u(_p.previewRadius)),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              DecoratedBox(
+                decoration: BoxDecoration(color: _p.surface2),
+              ),
+              if (backdrop != null)
+                ArtImage(
+                  jellyfinBackdropUrl(
+                    backdrop.itemId,
+                    tag: backdrop.tag,
+                    maxWidth: 640,
+                  ),
+                  imageKey: Key('epg-details-art-${entry.id}'),
+                  fit: BoxFit.cover,
+                  fallback: (_) => const SizedBox.shrink(),
+                )
+              else
+                Center(
+                  child: Text(
+                    'CH ${channel.number}',
+                    style: TextStyle(
+                      color: _p.muted.withValues(alpha: 0.35),
+                      fontSize: _u(30),
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+              if (backdrop != null)
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            _p.detailsGradientEnd,
+                            _p.detailsGradientStart,
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              Positioned(left: _u(10), top: _u(10), child: badge),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final metaStyle = TextStyle(
+      color: _p.textSecondary,
+      fontSize: _u(metaSize),
+    );
+    final synopsis = cell.noProgramming
+        ? ''
+        : (entry.overview == null || entry.overview!.isEmpty)
+        ? (entry.genres ?? '')
+        : entry.overview!;
+    final nextCell = _cellAfter(1);
+    final afterCell = _cellAfter(2);
+
+    final content = Padding(
+      padding: EdgeInsets.fromLTRB(padH, padV, padH, padV),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Align(alignment: Alignment.topCenter, child: thumb),
+                  SizedBox(height: _u(12)),
+                  Text(
+                    eyebrow,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: _p.accent,
+                      fontSize: _u(eyebrowSize),
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: _u(0.9),
+                    ),
+                  ),
+                  SizedBox(height: _u(6)),
+                  Text(
+                    cell.displayTitle,
+                    key: const Key('epg-details-title'),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: _p.textPrimary,
+                      fontSize: _u(titleSize),
+                      fontWeight: FontWeight.bold,
+                      height: 1.06,
+                    ),
+                  ),
+                  SizedBox(height: _u(8)),
+                  Row(
+                    key: const Key('epg-details-meta-row'),
+                    children: [
+                      Text(_fmtHHmm(cell.displayStart), style: metaStyle),
+                      SizedBox(width: _u(6)),
+                      _detailTimeBar(
+                        key: const Key('epg-details-time-bar'),
+                        live: live,
+                        progress: progress,
+                        width: metaSize * 1.2,
+                        height: metaSize * 0.3 < 3 ? 3.0 : metaSize * 0.3,
+                      ),
+                      SizedBox(width: _u(6)),
+                      Text(_fmtHHmm(cell.displayEnd), style: metaStyle),
+                      SizedBox(width: _u(10)),
+                      Expanded(
+                        child: Text(
+                          '\u00b7  ${channel.number} ${channel.name}  \u00b7  $stateText',
+                          key: const Key('epg-details-meta'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: metaStyle,
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (chips.isNotEmpty) ...[
+                    SizedBox(height: _u(9)),
+                    Wrap(
+                      spacing: _u(7),
+                      runSpacing: _u(6),
+                      children: chips,
+                    ),
+                  ],
+                  SizedBox(height: _u(10)),
+                  SizedBox(
+                    height: synopsisHeight,
+                    width: double.infinity,
+                    child: Text(
+                      synopsis,
+                      key: const Key('epg-details-overview'),
+                      maxLines: synopsisLines,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: _p.textSecondary,
+                        fontSize: _u(synopsisSize),
+                        height: 1.4,
+                      ),
+                    ),
+                  ),
+                  if (nextCell != null)
+                    _tvNextRow(
+                      'Next up',
+                      nextCell,
+                      key: const Key('epg-details-next-up'),
+                    ),
+                  if (afterCell != null)
+                    _tvNextRow(
+                      'After that',
+                      afterCell,
+                      key: const Key('epg-details-after-that'),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          SizedBox(height: _u(10)),
+          _tvGuideTip(channel, ds),
+        ],
+      ),
+    );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final contentW = constraints.maxWidth - 2 * padH;
+        final hole = showPreview
+            ? Rect.fromLTWH(
+                padH + math.max(0.0, (contentW - thumbPxW) / 2),
+                padV,
+                thumbPxW,
+                thumbPxH,
+              ).inflate(1)
+            : null;
+        return SizedBox(
+          key: Key(
+            expanded ? 'epg-details-panel-expanded' : 'epg-details-panel',
+          ),
+          width: double.infinity,
+          height: constraints.maxHeight,
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(_u(14)),
+                  clipBehavior: Clip.hardEdge,
+                  child: ClipPath(
+                    clipper: HoleClipper(hole, radius: _holeRadius),
+                    child: ColoredBox(color: _p.detailsPanelFill),
+                  ),
+                ),
+              ),
+              Positioned.fill(child: content),
+              if (_p.detailsPanelBorderWidth > 0)
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        border: Border.all(
+                          color: _p.detailsPanelBorder,
+                          width: _p.detailsPanelBorderWidth,
+                        ),
+                        borderRadius: BorderRadius.circular(_u(14)),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildTvBody() {
+    final panel = ListenableBuilder(
+      listenable: Listenable.merge([
+        _focus,
+        _detailsExpandedNotifier,
+        _nowNotifier,
+      ]),
+      builder: (context, _) {
+        final watch = Stopwatch()..start();
+        final panel = _buildTvDetailsPanel();
+        _panelBuildMs += watch.elapsedMicroseconds / 1000;
+        return panel;
+      },
+    );
     return Padding(
-      padding: EdgeInsets.symmetric(horizontal: _u(16)),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
+      padding: EdgeInsets.fromLTRB(_u(64), _u(20), _u(64), _u(12)),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(child: _buildGrid()),
+          SizedBox(width: _u(18)),
+          SizedBox(
+            width: _u(_m.detailsPanelWidth),
+            child: panel,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildGrid() {
+    final grid = LayoutBuilder(
+      builder: (context, constraints) {
           final channelColumn = _u(_m.channelColumnWidth);
           final viewportWidth = (constraints.maxWidth - channelColumn).clamp(
             1.0,
@@ -1938,7 +2564,20 @@ class EpgOverlayState extends State<EpgOverlay>
             ),
           );
         },
+      );
+    if (!_isTvLayout) {
+      return Padding(
+        padding: EdgeInsets.symmetric(horizontal: _u(16)),
+        child: grid,
+      );
+    }
+    return Container(
+      decoration: BoxDecoration(
+        color: _p.surface,
+        border: Border.all(color: _p.line),
+        borderRadius: BorderRadius.circular(_u(14)),
       ),
+      child: grid,
     );
   }
 
@@ -1954,6 +2593,7 @@ class EpgOverlayState extends State<EpgOverlay>
         ),
       );
     }
+    if (_isTvLayout) return _buildTvBody();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -2053,7 +2693,7 @@ class EpgOverlayState extends State<EpgOverlay>
           child: ValueListenableBuilder<Rect?>(
             valueListenable: _hole,
             builder: (context, hole, _) => ClipPath(
-              clipper: HoleClipper(hole),
+              clipper: HoleClipper(hole, radius: _holeRadius),
               child: ColoredBox(color: _p.scrim),
             ),
           ),
@@ -2068,7 +2708,8 @@ class EpgOverlayState extends State<EpgOverlay>
 /// guide lets the picture through instead of covering it.
 class HoleClipper extends CustomClipper<Path> {
   final Rect? hole;
-  const HoleClipper(this.hole);
+  final double radius;
+  const HoleClipper(this.hole, {this.radius = 6});
 
   @override
   Path getClip(Size size) {
@@ -2078,12 +2719,13 @@ class HoleClipper extends CustomClipper<Path> {
     return Path.combine(
       PathOperation.difference,
       all,
-      Path()..addRRect(RRect.fromRectAndRadius(cut, const Radius.circular(6))),
+      Path()..addRRect(RRect.fromRectAndRadius(cut, Radius.circular(radius))),
     );
   }
 
   @override
-  bool shouldReclip(HoleClipper oldClipper) => oldClipper.hole != hole;
+  bool shouldReclip(HoleClipper oldClipper) =>
+      oldClipper.hole != hole || oldClipper.radius != radius;
 }
 
 typedef _Pos = ({int row, int col});

@@ -1,14 +1,17 @@
 // The guide's visual palette, one const object per layout family.
 //
 // Same seam as `GuideMetrics`: the overlay asks for a palette instead of
-// holding colour and stroke literals, and `GuidePalette.tv` is exactly what the
-// overlay and row painter used before, so television goldens stay byte-identical.
+// holding colour and stroke literals. Television (and native desktop) draws the
+// redesign ink/ice language from `tv_theme.dart`: deep background, surface
+// cards with hairline borders, ice accent and a 3 px accent focus frame.
 //
 // Desktop web draws the admin language the phone layout already uses
 // (`phone_theme.dart`): ink background, surface cards with a hairline border,
-// ice-blue accent, and a 2 px accent focus frame.
+// ice-blue accent, and a 2 px accent focus frame. The phone keeps the palette
+// it has always drawn with.
 import 'package:flutter/material.dart';
 
+import '../tv/tv_theme.dart';
 import 'form_factor.dart';
 import 'phone_theme.dart';
 
@@ -163,9 +166,72 @@ class GuidePalette {
     required this.nowLineWidth,
   });
 
-  /// Everything the overlay and row painter used before the palette seam, as
-  /// the exact same colours and strokes.
+  /// Television and native desktop: the redesign ink/ice palette (Variant C of
+  /// the mockups, reusing Variant B's Guide). Flat dark cells with a hairline
+  /// line border and an ice accent focus frame, surface-style details panel and
+  /// a danger-red now line.
   static const tv = GuidePalette(
+    background: TvColors.deep,
+    surface: TvColors.surface,
+    surface2: TvColors.surface2,
+    surface3: TvColors.surface3,
+    line: TvColors.line,
+    lineStrong: TvColors.lineStrong,
+    text: TvColors.text,
+    muted: TvColors.muted,
+    accent: TvColors.accent,
+    accentStrong: TvColors.accentStrong,
+    primary: TvColors.primary,
+    onPrimary: TvColors.onPrimary,
+    danger: TvColors.danger,
+    livePillBackground: TvColors.livePillBg,
+    livePillBorder: TvColors.livePillLine,
+    liveText: TvColors.liveText,
+    warnPillBackground: TvColors.warnPillBg,
+    warnPillBorder: TvColors.warnPillLine,
+    warnText: TvColors.warnText,
+    scrim: Color(0xE603080F),
+    ink: TvColors.deep,
+    transparent: Color(0x00000000),
+    headerBackground: TvColors.surface,
+    divider: TvColors.line,
+    cellBackground: TvColors.surface2,
+    cellBorder: TvColors.line,
+    cellBorderWidth: 1,
+    cellRadius: 8,
+    focusBorder: TvColors.accent,
+    focusBorderWidth: 3,
+    focusRadius: 8,
+    cellProgress: Color(0x339FD0E6),
+    endedWash: Color(0x9903080F),
+    rowFocusBackground: TvColors.surface3,
+    channelPlayingBackground: Color(0x129FD0E6),
+    channelFocusedBackground: Color(0x00000000),
+    activeChannelEdge: TvColors.accent,
+    activeChannelEdgeWidth: 4,
+    textPrimary: TvColors.text,
+    textSecondary: TvColors.muted,
+    textMuted: TvColors.muted,
+    noProgrammingText: TvColors.muted,
+    detailsPanelFill: TvColors.surface,
+    detailsPanelBorder: TvColors.line,
+    detailsPanelBorderWidth: 1,
+    detailsGradientStart: Color(0xE603080F),
+    detailsGradientEnd: Color(0x6603080F),
+    detailsChipBackground: TvColors.surface2,
+    detailsChipBorder: TvColors.lineStrong,
+    detailsChipText: TvColors.text,
+    detailsChipRadius: 8,
+    progressTrack: TvColors.line,
+    progressFill: TvColors.accent,
+    previewBorder: TvColors.lineStrong,
+    previewRadius: 10,
+    nowLine: TvColors.danger,
+    nowLineWidth: 2,
+  );
+
+  /// Phone: the palette the handheld guide has always drawn with, unchanged.
+  static const phone = GuidePalette(
     background: Color(0xFF000000),
     surface: Color(0xFF212121),
     surface2: Color(0xFF212121),
@@ -287,8 +353,12 @@ class GuidePalette {
     nowLineWidth: 2,
   );
 
-  /// Desktop web gets the admin palette; television and phone keep the palette
-  /// the guide has always drawn with.
-  static GuidePalette of(ClientFormFactor formFactor) =>
-      formFactor == ClientFormFactor.desktopWeb ? desktopWeb : tv;
+  /// Each layout family gets its own palette: the redesign ink/ice one on
+  /// television and native desktop, the admin one on desktop web, and the
+  /// unchanged legacy one on phone.
+  static GuidePalette of(ClientFormFactor formFactor) => switch (formFactor) {
+    ClientFormFactor.desktopWeb => desktopWeb,
+    ClientFormFactor.phone => phone,
+    ClientFormFactor.tv => tv,
+  };
 }
