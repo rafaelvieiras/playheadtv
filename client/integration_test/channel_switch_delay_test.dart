@@ -100,6 +100,12 @@ void main() {
 
     bool bannerShown() => find.byKey(const Key('channel-banner')).evaluate().isNotEmpty;
 
+    bool osdVisible(WidgetTester tester) {
+      final finder = find.byKey(const Key('osd-clock-fade'));
+      if (finder.evaluate().isEmpty) return false;
+      return tester.widget<AnimatedOpacity>(finder).opacity == 1;
+    }
+
     // A request for the stream of one of channel `number`'s items.
     bool requestedChannel(int number) => video.videoRequests.any((path) => path.contains('delay-$number-'));
 
@@ -118,6 +124,20 @@ void main() {
       await tester.pumpWidget(const PlayheadSpikeApp());
       await pumpUntil(tester, () => requestedChannel(1), failMessage: 'channel 1 never started');
       await pumpUntil(tester, () => bannerNumber(tester) == '1', failMessage: 'the banner never announced channel 1 at boot');
+    }
+
+    Future<void> openEpg(WidgetTester tester) async {
+      expect(osdVisible(tester), isFalse, reason: 'boot starts with the OSD hidden');
+      await pressKey(tester, LogicalKeyboardKey.enter);
+      await tester.pump();
+      await pumpUntil(tester, () => osdVisible(tester), failMessage: 'Enter did not show the OSD');
+      await pressKey(tester, LogicalKeyboardKey.enter);
+      await tester.pump();
+      await pumpUntil(
+        tester,
+        () => find.byKey(const Key('epg-details-panel')).evaluate().isNotEmpty,
+        failMessage: 'EPG never finished loading',
+      );
     }
 
     testWidgets('the banner announces the target at once and the picture only changes after the delay', (tester) async {
@@ -165,6 +185,96 @@ void main() {
       await pressKey(tester, LogicalKeyboardKey.arrowUp);
       await pumpUntil(tester, () => requestedChannel(5), timeout: const Duration(seconds: 3),
           failMessage: 'a zero delay must open the next channel immediately');
+    });
+
+    testWidgets('a channel picked in the EPG tunes at once, without the delay', (tester) async {
+      await boot(tester, delaySeconds: 10);
+      await openEpg(tester);
+      final since = video.videoRequests.length;
+
+      await pressKey(tester, LogicalKeyboardKey.arrowDown);
+      await tester.pump();
+      await pressKey(tester, LogicalKeyboardKey.enter);
+      await tester.pump();
+
+      await pumpUntil(
+        tester,
+        () => requestedSince(since, 5),
+        timeout: const Duration(seconds: 4),
+        failMessage: 'channel 5 was not opened at once by the EPG pick; the delay was applied',
+      );
+    });
+
+    testWidgets('Select confirms an announced channel at once instead of opening the OSD', (tester) async {
+      await boot(tester, delaySeconds: 10);
+      final since = video.videoRequests.length;
+
+      await pressKey(tester, LogicalKeyboardKey.arrowUp);
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(bannerNumber(tester), '5');
+
+      await pressKey(tester, LogicalKeyboardKey.enter);
+      await tester.pump();
+
+      await pumpUntil(
+        tester,
+        () => requestedSince(since, 5),
+        timeout: const Duration(seconds: 4),
+        failMessage: 'Select did not skip the delay for the announced channel',
+      );
+    });
+
+    testWidgets('returning to the channel still playing cancels the delay without reloading it', (tester) async {
+      await boot(tester, delaySeconds: 3);
+      final since = video.videoRequests.length;
+
+      await pressKey(tester, LogicalKeyboardKey.arrowUp);
+      await tester.pump(const Duration(milliseconds: 100));
+      await pressKey(tester, LogicalKeyboardKey.arrowUp);
+      await tester.pump(const Duration(milliseconds: 100));
+      await pressKey(tester, LogicalKeyboardKey.arrowDown);
+      await tester.pump(const Duration(milliseconds: 100));
+      await pressKey(tester, LogicalKeyboardKey.arrowDown);
+      await tester.pump();
+
+      expect(bannerShown(), isFalse, reason: 'returning to the playing channel must cancel the announcement');
+      await tester.pump(const Duration(seconds: 4));
+      expect(
+        video.videoRequests.length,
+        since,
+        reason: 'returning to the playing channel must not reload it or any channel passed through',
+      );
+
+      await pressKey(tester, LogicalKeyboardKey.enter);
+      await tester.pump();
+      await pumpUntil(tester, () => osdVisible(tester), failMessage: 'Enter did not show the OSD');
+      expect(tester.widget<Text>(find.byKey(const Key('osd-channel-number'))).data, 'CH 1');
+    });
+
+    testWidgets('opening the OSD while a channel loads keeps the banner out of it', (tester) async {
+      video.slowOpen('delay-1-a', const Duration(seconds: 3));
+      addTearDown(() => video.slowOpen('delay-1-a', Duration.zero));
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setInt('channel_switch_delay_seconds', 3);
+      await tester.pumpWidget(const PlayheadSpikeApp());
+
+      await pumpUntil(
+        tester,
+        () => find.byKey(const Key('loading-osd')).evaluate().isNotEmpty,
+        failMessage: 'the loading OSD was never built for channel 1',
+      );
+      await pressKey(tester, LogicalKeyboardKey.enter);
+      await tester.pump();
+      await pumpUntil(tester, () => osdVisible(tester), failMessage: 'Enter did not show the OSD while channel 1 loaded');
+      await pumpUntil(
+        tester,
+        () => find.byKey(const Key('loading-indicator')).evaluate().isEmpty,
+        timeout: const Duration(seconds: 15),
+        failMessage: 'channel 1 never came on air',
+      );
+
+      expect(osdVisible(tester), isTrue);
+      expect(bannerShown(), isFalse, reason: 'the channel banner must not be drawn while the OSD is open');
     });
 
     testWidgets('the banner goes away on its own', (tester) async {

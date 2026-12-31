@@ -67,8 +67,6 @@ void main() {
     _expectKeys([
       'settings-preload-lead-tile',
       'settings-switch-delay-tile',
-      'settings-zap-confirm-tile',
-      'settings-guide-pick-tile',
     ]);
   });
 

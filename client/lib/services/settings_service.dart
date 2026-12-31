@@ -210,8 +210,6 @@ class SettingsService implements UpdateNoticeStore {
   // sits in. Null means "not chosen here" (the installation default applies).
   static const _channelSwitchDelayKey = 'channel_switch_delay_seconds';
   static const _channelBannerSecondsKey = 'channel_banner_seconds';
-  static const _zapConfirmSkipsDelayKey = 'zap_confirm_skips_delay';
-  static const _guidePickSkipsDelayKey = 'guide_pick_skips_delay';
   static const _animationsAllowedKey = 'animations_allowed';
   static const _guideScrollAnimationKey = 'guide_scroll_animation';
   static const _fadeChannelChangeKey = 'fade_channel_change';
@@ -224,20 +222,6 @@ class SettingsService implements UpdateNoticeStore {
 
   Future<void> setChannelSwitchDelaySeconds(int seconds) =>
       _prefs.setInt(_channelSwitchDelayKey, seconds);
-
-  /// Whether Select, pressed while a channel change is still waiting out its
-  /// delay, commits it now instead of showing the OSD. On by default: the
-  /// viewer who surfs with the channel buttons and then presses Select means
-  /// "tune this one".
-  bool get zapConfirmSkipsDelay => _prefs.getBool(_zapConfirmSkipsDelayKey) ?? true;
-
-  Future<void> setZapConfirmSkipsDelay(bool value) => _prefs.setBool(_zapConfirmSkipsDelayKey, value);
-
-  /// Whether a channel picked in the guide skips the delay. On by default: a
-  /// choice made in a list of programs is a choice, not a surf.
-  bool get guidePickSkipsDelay => _prefs.getBool(_guidePickSkipsDelayKey) ?? true;
-
-  Future<void> setGuidePickSkipsDelay(bool value) => _prefs.setBool(_guidePickSkipsDelayKey, value);
 
   /// The master animation switch. On by default: a viewer who never opens
   /// Settings keeps what the app always did.

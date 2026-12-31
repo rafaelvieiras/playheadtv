@@ -49,30 +49,6 @@ class _PlaybackSettingsPageState extends State<PlaybackSettingsPage>
     );
   }
 
-  // Select flips whether an announced channel change commits on Select.
-  void _toggleZapConfirm() {
-    final settings = this.settings;
-    if (settings == null) return;
-    final next = !settings.zapConfirmSkipsDelay;
-    unawaited(
-      settings.setZapConfirmSkipsDelay(next).then((_) {
-        if (mounted) setState(() {});
-      }),
-    );
-  }
-
-  // Select flips whether a channel picked in the guide skips the delay.
-  void _toggleGuidePick() {
-    final settings = this.settings;
-    if (settings == null) return;
-    final next = !settings.guidePickSkipsDelay;
-    unawaited(
-      settings.setGuidePickSkipsDelay(next).then((_) {
-        if (mounted) setState(() {});
-      }),
-    );
-  }
-
   void _toggleTranscodeUnsupported() {
     final settings = this.settings;
     if (settings == null) return;
@@ -172,26 +148,6 @@ class _PlaybackSettingsPageState extends State<PlaybackSettingsPage>
             key: const Key('settings-switch-delay-value'),
           ),
           onTap: _cycleChannelSwitchDelay,
-        ),
-        ListTile(
-          key: const Key('settings-zap-confirm-tile'),
-          leading: const Icon(AppIcons.zapConfirm),
-          title: const Text('Select tunes at once'),
-          subtitle: Text(
-            settings.zapConfirmSkipsDelay ? 'On' : 'Off',
-            key: const Key('settings-zap-confirm-value'),
-          ),
-          onTap: _toggleZapConfirm,
-        ),
-        ListTile(
-          key: const Key('settings-guide-pick-tile'),
-          leading: const Icon(AppIcons.guidePick),
-          title: const Text('Guide picks at once'),
-          subtitle: Text(
-            settings.guidePickSkipsDelay ? 'On' : 'Off',
-            key: const Key('settings-guide-pick-value'),
-          ),
-          onTap: _toggleGuidePick,
         ),
         if (transcodeChoiceAvailable.value)
           ListTile(

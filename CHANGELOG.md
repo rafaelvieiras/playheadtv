@@ -11,7 +11,12 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+### Fixed
+- **Opening the OSD while a channel loads no longer leaves the channel banner drawn over it.** The OSD and the banner are mutually exclusive: opening the OSD hides the banner, and a channel change finishing while the OSD is open updates the OSD without showing the translucent banner card behind/over it.
+- **Returning to the channel still playing before the switch delay ends no longer reloads it.** Surfing up/down and landing back on the current channel cancels the pending announcement and keeps the stream on air instead of tearing it down and reopening it.
+
 ### Changed
+- **The channel switch delay now applies only to UP/DOWN surfing.** Channels picked in the EPG, channel lists, OSD recent-channel cards, typed numbers or watch links tune at once. Select pressed while a change is waiting commits it immediately instead of opening the OSD. The two Settings toggles for those shortcuts were removed; the behavior is always on.
 - **Android TV and the native desktop window now draw the approved Variant C redesign.** The television shell uses the ink/ice palette and Geist type with a top bar (brand, Home/Guide/Channels/Settings tabs, channel count, clock) and a bottom hint bar. Home shows a 4x4 channel ring around a picture-only featured tile, with no Settings tile in the ring. Guide becomes a three-column layout with a 380 px details panel, Channels gets a paged 5x3 wall, and Settings groups its entries in three cards. The player OSD is restyled with a compact timeline, focus-expanded transport, quiet actions, a right-side quick settings modal (subtitles, audio, dimmer, OSD timeout and debug overlay), and matching track-picker and debug panels. Desktop web and phone layouts are unchanged.
 
 ## [0.11.17] - 2026-12-30 (client)

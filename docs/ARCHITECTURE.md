@@ -3394,12 +3394,20 @@ announcement. A hard cap (`bannerHardLifetime`) still removes the card when a
 channel never comes up at all, and the spinner says the rest.
 
 **2. The delay** (`lib/channel_switch.dart`, Settings -> `Channel switch delay`,
-3 s by default, `Off` available). Between the key press and the picture there is
-a window in which the previous channel keeps playing. Nothing is opened, nothing
-is torn down, and a second press simply restarts the window with a new target:
-a viewer surfing five channels in three seconds contacts the media server zero
-times, and the banner walks through the channels while the picture stays on the
-one they were watching.
+3 s by default, `Off` available). It applies only to channel surfing with the
+UP/DOWN keys (and the equivalent swipe): between the key press and the picture
+there is a window in which the previous channel keeps playing. Nothing is
+opened, nothing is torn down, and a second press simply restarts the window with
+a new target: a viewer surfing five channels in three seconds contacts the media
+server zero times, and the banner walks through the channels while the picture
+stays on the one they were watching.
+
+A channel picked from the EPG, the channel lists, a typed number, a watch link or
+the OSD's recent-channel cards is a choice, not a surf, and tunes at once. Select
+pressed while a change is still waiting out its delay also commits the announced
+channel at once instead of opening the OSD. Surfing away and back to the channel
+still on air before the delay ends cancels the announcement without tearing down
+or reopening the stream that never stopped.
 
 **3. No head start, and that is deliberate.** The delay hides the *decision*, not
 the load: the real load starts when the delay ends, and the picture of the channel
@@ -4634,8 +4642,8 @@ into the tabbed player instead of the mosaic. On the phone:
   the old mosaic. The top bar badge reads `WEB` on the browser and `APP` on
   native mobile. Back on the TV tab opens the exit confirmation on native
   instead of navigating to the legacy mosaic; the browser has no exit action,
-  so Back does nothing there. `_tuneFromPhoneList` jumps to TV and tunes a
-  channel with the guide-pick policy.
+  so Back does nothing there. `_tuneFromPhoneList` jumps to TV and tunes the
+  picked channel at once.
 - **Geometry.** `PhoneGeometry` (`lib/ui/phone_layout.dart`) is pure: a centred
   column capped at 480 dp, safe-area offsets, top bar / tab bar heights, the
   16:9 `videoRect`, the transport bar row under it, and a landscape height cap

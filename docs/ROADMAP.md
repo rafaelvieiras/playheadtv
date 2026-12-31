@@ -1376,6 +1376,15 @@ behind ports (rationale: `ARCHITECTURE.md` "Client platform ports").
       unchanged. Tests: `tv_redesign_test.dart`, updated guide/mosaic/OSD tests
       and goldens; VM 1090 passed / 8 skipped, Chrome 45 + boot, Node 2/2.
 
+- [x] Channel switching fixes (2026-12-30, client 0.11.19): the switch delay
+      applies only to UP/DOWN surfing; EPG, channel lists, recent-channel cards,
+      typed numbers and watch links tune at once; Select commits an announced
+      channel immediately; returning to the playing channel cancels the pending
+      switch without reloading it; the OSD and channel banner are mutually
+      exclusive (no ghost banner card while the OSD is open during a load).
+      Tests: `channel_switch_delay_test.dart` cases for EPG pick, Select commit,
+      return-to-current and OSD/banner exclusion.
+
 ## Codec support and transcode fallback (2026-12-25)
 
 - [x] Client capability abstraction (`ClientCapabilities`) reported to the

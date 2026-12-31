@@ -38,8 +38,6 @@ abstract final class AppIcons {
   static const IconData cutChange = Symbols.flash_on;
   static const IconData bannerCorner = Symbols.label;
   static const IconData bannerTime = Symbols.schedule;
-  static const IconData zapConfirm = Symbols.touch_app;
-  static const IconData guidePick = Symbols.event_available;
   static const IconData animations = Symbols.animation;
   static const IconData guideScroll = Symbols.swipe;
   static const IconData tv = Symbols.tv;

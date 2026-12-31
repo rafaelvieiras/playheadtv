@@ -1713,11 +1713,6 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
   Duration _switchDelay = const Duration(
     seconds: defaultChannelSwitchDelaySeconds,
   );
-  // Two escapes from that delay, both on by default and both switchable in
-  // Settings (they are the difference between surfing and choosing).
-  bool _zapConfirmSkipsDelay = true; // Select commits an announced change
-  bool _guidePickSkipsDelay =
-      true; // picking a channel in the guide tunes at once
   Duration _bannerDuration = const Duration(
     seconds: defaultChannelBannerSeconds,
   );
@@ -1876,8 +1871,6 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
       _switchDelay = _settings.channelSwitchDelaySeconds == null
           ? AppConfig.channelSwitchDelayDefault
           : Duration(seconds: _settings.channelSwitchDelaySeconds!);
-      _zapConfirmSkipsDelay = _settings.zapConfirmSkipsDelay;
-      _guidePickSkipsDelay = _settings.guidePickSkipsDelay;
       _bannerDuration = Duration(
         seconds: _settings.channelBannerSeconds ?? defaultChannelBannerSeconds,
       );
@@ -2052,8 +2045,24 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     bool load = true,
     bool immediate = false,
     bool preserveTimeshift = false,
+    bool reload = false,
   }) async {
     final target = _channels[targetIndex];
+    // Selecting the channel that is already playing is not a change. In
+    // particular, surfing up to another channel and back before the delay ends
+    // used to arm a pending switch to the current index and tear down/reopen
+    // the stream that never stopped; cancel the announcement and keep it on
+    // air. Explicit reloads (watchdog, reconcile, resume, timeline) pass
+    // `reload: true` and still reload.
+    if (load &&
+        !reload &&
+        targetIndex == _channelIndex &&
+        _currentIndex >= 0 &&
+        _currentIndex < channel.length &&
+        _activePlayback != null) {
+      if (_pendingSwitchIndex != null) _cancelPendingSwitch();
+      return;
+    }
     // A channel change with a delay: announce it now, move the picture later.
     // Nothing is torn down and nothing is fetched while the delay runs — that is
     // the debounce, and it is why surfing five channels costs the media server
@@ -2432,6 +2441,19 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     );
   }
 
+  /// Cancels an announced change whose target is the channel still playing:
+  /// no stream is torn down, no timer fires, and the banner/OSD return to the
+  /// channel on air.
+  void _cancelPendingSwitch() {
+    _switchTimer?.cancel();
+    _switchTimer = null;
+    _pendingSwitchIndex = null;
+    _pendingChannel = null;
+    _pendingSubject = null;
+    _hideBanner();
+    _announceNotifier.value++;
+  }
+
   /// The delay is over: the load starts now, and the picture of the channel being
   /// left gives way to the spinner (the banner keeps announcing the target).
   ///
@@ -2452,6 +2474,13 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
   void _showBanner(ChannelBannerData data) {
     _bannerHideTimer?.cancel();
     _bannerHardTimer?.cancel();
+    // The OSD replaces the banner on screen (Select, touch, or the OSD opened
+    // while a channel loads). Never draw both: the translucent banner over the
+    // translucent OSD bug produced a ghost card in the corner.
+    if (_osdVisibleNotifier.value) {
+      if (_bannerNotifier.value != null) _bannerNotifier.value = null;
+      return;
+    }
     _bannerNotifier.value = data;
     // A channel that never comes up still loses the banner, and the spinner says
     // the rest; without this a stuck source would leave the card up forever.
@@ -2483,6 +2512,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     final channelOnAir = _channels[_channelIndex];
     _showBanner(_bannerData(channelOnAir, _osdSubjectAt(_currentIndex)));
     _armBannerHide();
+    _announceNotifier.value++;
   }
 
   Future<void> _loadAndPlayChannel(
@@ -3419,7 +3449,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
               'unit $_currentIndex of ${channel.length}); reopening the channel '
               '(attempt $_pictureLostReopens of $playbackPictureLostReopensBeforeGivingUp)',
         );
-        unawaited(_switchToChannelIndex(_channelIndex));
+        unawaited(_switchToChannelIndex(_channelIndex, reload: true));
         return;
       }
       if (!healthy) {
@@ -3486,7 +3516,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
             'playing ${state.isPlaying}, buffering ${state.isBuffering}); reopening the channel '
             '(attempt $_stallResyncs of $playbackStallResyncsBeforeGivingUp)',
       );
-      unawaited(_switchToChannelIndex(_channelIndex));
+      unawaited(_switchToChannelIndex(_channelIndex, reload: true));
     });
   }
 
@@ -3573,7 +3603,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
         'player',
         'the program after ${entry.label} is due; resuming channel',
       );
-      unawaited(_switchToChannelIndex(_channelIndex));
+      unawaited(_switchToChannelIndex(_channelIndex, reload: true));
     });
   }
 
@@ -5100,7 +5130,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
             return;
           }
           setState(() => _channels = fresh);
-          unawaited(_switchToChannelIndex(0));
+          unawaited(_switchToChannelIndex(0, reload: true));
           return;
         }
       }
@@ -5156,7 +5186,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
           'cache',
           'reconcile: real programming is back; leaving the fallback',
         );
-        unawaited(_switchToChannelIndex(_channelIndex));
+        unawaited(_switchToChannelIndex(_channelIndex, reload: true));
       }
       return;
     }
@@ -5172,7 +5202,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
         'reconcile: what is on air changed; reloading the channel',
       );
       // What is on air changed: switch to the new schedule, as a reset would.
-      unawaited(_switchToChannelIndex(_channelIndex));
+      unawaited(_switchToChannelIndex(_channelIndex, reload: true));
       return;
     }
     if (playing == null) return;
@@ -5489,6 +5519,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
       _channelIndex,
       immediate: true,
       preserveTimeshift: true,
+      reload: true,
     );
     if (mounted && !isPhoneUi(context) && _timeshift.value.isOffLive) {
       _showOsd();
@@ -5650,6 +5681,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
   }
 
   void _showOsd() {
+    _hideBanner();
     _osdHideTimer?.cancel();
     if (!_osdVisibleNotifier.value) {
       // Perf window (lib/services/perf_trace.dart): the frames between the key
@@ -5707,8 +5739,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
       return;
     }
     setState(() => _channelInputBuffer = null);
-    if (index == (_pendingSwitchIndex ?? _channelIndex)) return;
-    unawaited(_switchToChannelIndex(index));
+    unawaited(_switchToChannelIndex(index, immediate: true));
   }
 
   // Human-readable label for a track option in the picker/toast; the shared
@@ -6249,8 +6280,8 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
   }
 
   /// A channel picked from the phone guide, channels list or channel strip:
-  /// jump to the picture tab and tune it at once when the guide-pick setting
-  /// says so, exactly like the OSD's recent-channel cards.
+  /// jump to the picture tab and tune it at once, exactly like the OSD's
+  /// recent-channel cards.
   void _tuneFromPhoneList(int index) {
     if (index < 0 || index >= _channels.length) return;
     if (_phoneTab.value != 0) _setPhoneTab(0);
@@ -6259,15 +6290,12 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     _osdVisibleNotifier.value = false;
     _osdFocusNotifier.value = false;
     _osdArmed = false;
-    if (index == (_pendingSwitchIndex ?? _channelIndex)) return;
-    unawaited(
-      _switchToChannelIndex(index, immediate: _guidePickSkipsDelay),
-    );
+    unawaited(_switchToChannelIndex(index, immediate: true));
   }
 
   /// A channel picked from the desktop-web rail, strip or channels list:
-  /// return to Watch and tune it with the same guide-pick policy as the
-  /// phone and the OSD's recent-channel cards.
+  /// return to Watch and tune it at once, like the phone and the OSD's
+  /// recent-channel cards.
   void _tuneFromDesktopList(int index) {
     if (index < 0 || index >= _channels.length) return;
     if (_desktopSection.value != DesktopWebSection.watch) {
@@ -6278,10 +6306,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     _osdVisibleNotifier.value = false;
     _osdFocusNotifier.value = false;
     _osdArmed = false;
-    if (index == (_pendingSwitchIndex ?? _channelIndex)) return;
-    unawaited(
-      _switchToChannelIndex(index, immediate: _guidePickSkipsDelay),
-    );
+    unawaited(_switchToChannelIndex(index, immediate: true));
   }
 
   void _onPendingAppLink() {
@@ -6300,7 +6325,6 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     }
     _setPhoneTab(0);
     if (_isDesktopWeb) _setDesktopSection(DesktopWebSection.watch);
-    if (index == (_pendingSwitchIndex ?? _channelIndex)) return;
     await _switchToChannelIndex(index, immediate: true);
   }
 
@@ -6465,7 +6489,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
       'player',
       'app visible again: resuming channel ${_channels[_channelIndex].number}',
     );
-    unawaited(_switchToChannelIndex(_channelIndex));
+    unawaited(_switchToChannelIndex(_channelIndex, reload: true));
   }
 
   /// Android sends Back twice: as a key event, which the handler below consumes,
@@ -6880,6 +6904,21 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
           _onDimmerSelect(event);
           return;
         }
+        // Select while a channel change is announced but still waiting out its
+        // delay commits the announced channel now, instead of opening the OSD.
+        // This has to run before the early "OSD hidden -> show OSD" block below,
+        // which otherwise swallowed the press before the switch dispatch saw it.
+        if (action == InputAction.select &&
+            event is KeyDownEvent &&
+            _pendingSwitchIndex != null &&
+            !_osdFocusNotifier.value &&
+            !_epgOpenNotifier.value &&
+            !_trackPickerOpenNotifier.value) {
+          _selectHoldTimer?.cancel();
+          _selectHoldTimer = null;
+          unawaited(_commitPendingSwitch(_pendingSwitchIndex!));
+          return;
+        }
         // Select with the OSD out of the way: the press opens it, as it always
         // did, and holding it (>[selectHoldToGuide]) opens the guide instead —
         // the 6-button path to the guide from a playing channel. The OSD is shown
@@ -6986,15 +7025,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
           case InputAction.channelPrevious:
             _switchChannel(-1);
           case InputAction.select:
-            // A change that is announced but still waiting out its delay comes
-            // first: Select is the viewer confirming the channel the banner
-            // names, so it tunes now (Settings -> Skip the delay on Select).
-            final pending = _pendingSwitchIndex;
-            if (pending != null && _zapConfirmSkipsDelay) {
-              unawaited(_commitPendingSwitch(pending));
-              break;
-            }
-            // Otherwise two stages: with the OSD hidden, Select shows it
+            // Two stages: with the OSD hidden, Select shows it
             // (armed: an arrow next enters focus mode); with it already
             // displayed and no arrow in between, Select opens the full EPG.
             if (_osdVisibleNotifier.value) {
@@ -7562,15 +7593,11 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
                           final targetIndex = _channels.indexWhere(
                             (c) => c.id == channelId,
                           );
-                          if (targetIndex >= 0 &&
-                              targetIndex != _channelIndex) {
-                            // A channel picked in the guide is chosen, not surfed:
-                            // it skips the delay when the setting says so.
+                          if (targetIndex >= 0) {
+                            // A channel picked in the guide is chosen, not
+                            // surfed: it tunes at once.
                             unawaited(
-                              _switchToChannelIndex(
-                                targetIndex,
-                                immediate: _guidePickSkipsDelay,
-                              ),
+                              _switchToChannelIndex(targetIndex, immediate: true),
                             );
                           }
                         },
@@ -7716,8 +7743,10 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
                     final targetIndex = _channels.indexWhere(
                       (c) => c.id == channelId,
                     );
-                    if (targetIndex >= 0 && targetIndex != _channelIndex) {
-                      unawaited(_switchToChannelIndex(targetIndex));
+                    if (targetIndex >= 0) {
+                      unawaited(
+                        _switchToChannelIndex(targetIndex, immediate: true),
+                      );
                     }
                   },
                   onClose: () {
