@@ -11,6 +11,9 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../tv/tv_theme.dart';
+import '../ui/form_factor.dart';
+import '../ui/ui_scale.dart';
 import '../video/playback_capability.dart';
 import '../video/video_engine.dart';
 
@@ -72,6 +75,10 @@ class _DebugOverlayState extends State<DebugOverlay> {
     final video = tracks.video.isNotEmpty ? tracks.video.first : null;
     final audioStreams = tracks.audio;
     final value = widget.controller?.state;
+
+    if (context.formFactor == ClientFormFactor.tv) {
+      return _buildTv(context, video, audioStreams, value);
+    }
 
     return Align(
       alignment: Alignment.topRight,
@@ -169,6 +176,176 @@ class _DebugOverlayState extends State<DebugOverlay> {
                   ],
                 ),
               ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTv(
+    BuildContext context,
+    VideoTrackInfo? video,
+    List<AudioTrackInfo> audioStreams,
+    PlaybackState? value,
+  ) {
+    double u(double px) => context.ui(px);
+    final screen = MediaQuery.sizeOf(context);
+    final top = u(124);
+    Widget section(String title) => Padding(
+          padding: EdgeInsets.only(top: u(4), bottom: u(2)),
+          child: Text(
+            title.toUpperCase(),
+            style: TextStyle(
+              color: TvColors.accent,
+              fontWeight: FontWeight.w700,
+              fontSize: u(11),
+              letterSpacing: u(1.0),
+            ),
+          ),
+        );
+    Widget row(String label, String value) => Padding(
+          padding: EdgeInsets.only(bottom: u(1)),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                flex: 5,
+                child: Text(label, style: const TextStyle(color: TvColors.muted)),
+              ),
+              SizedBox(width: u(12)),
+              Expanded(
+                flex: 6,
+                child: Text(
+                  value,
+                  textAlign: TextAlign.right,
+                  style: const TextStyle(color: TvColors.text, fontWeight: FontWeight.w600),
+                ),
+              ),
+            ],
+          ),
+        );
+
+    return Align(
+      alignment: Alignment.topRight,
+      child: Padding(
+        padding: EdgeInsets.only(top: top, right: u(64)),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: u(386),
+            maxHeight: screen.height - top - u(8),
+          ),
+          child: SingleChildScrollView(
+            physics: const NeverScrollableScrollPhysics(),
+            child: Container(
+              key: const Key('debug-overlay'),
+              width: u(386),
+              padding: EdgeInsets.symmetric(horizontal: u(17), vertical: u(12)),
+              decoration: BoxDecoration(
+                color: const Color(0xCC050B14),
+                borderRadius: BorderRadius.circular(u(14)),
+                border: Border.all(color: const Color(0xE61C2B3D)),
+              ),
+              child: DefaultTextStyle(
+                style: TextStyle(
+                  color: TvColors.muted,
+                  fontFamily: 'monospace',
+                  fontSize: u(13),
+                  height: 1.25,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'DEBUG OVERLAY',
+                      style: TextStyle(
+                        color: TvColors.accent,
+                        fontSize: u(14),
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: u(1.54),
+                      ),
+                    ),
+                    SizedBox(height: u(4)),
+                    section('Playback'),
+                    row('Player', widget.engineName),
+                    row('Decoder preference', widget.decoderPreference),
+                    row('Players at once', '${playbackCapability.maxConcurrentDecoders}'),
+                    row('Paired audio', videoEngine.supportsPairedAudio ? 'yes' : 'no'),
+                    row('Protocol', 'http'),
+                    row('Stream type', 'Direct (no transcoding)'),
+                    section('Performance (Flutter, ${_perf.sampleCount} frames)'),
+                    row('FPS', _perf.fps.toStringAsFixed(1)),
+                    row('Jank frames', '${_perf.jankCount}'),
+                    row('Avg build', '${_perf.avgBuildMs.toStringAsFixed(1)} ms'),
+                    row('Avg raster', '${_perf.avgRasterMs.toStringAsFixed(1)} ms'),
+                    row('Worst frame', '${_perf.worstFrameMs.toStringAsFixed(1)} ms'),
+                    section('System (process)'),
+                    if (_processAvailable) ...[
+                      row('CPU', '${_cpuPercent.toStringAsFixed(0)}%'),
+                      row('Memory (RSS)', '${(_rssKb / 1024).toStringAsFixed(0)} MB'),
+                    ] else
+                      row('Process metrics', 'not available here'),
+                    if (video != null) ...[
+                      section('Video'),
+                      row('Codec', '${video.codec} (profile ${video.profile}, level ${video.level})'),
+                      row('Resolution', '${video.width}x${video.height}'),
+                      row('Frame rate', '${video.frameRate.toStringAsFixed(2)} fps'),
+                      row('Declared bitrate', '${(video.bitRate / 1000).toStringAsFixed(0)} kbps'),
+                    ],
+                    if (audioStreams.isNotEmpty) ...[
+                      section('Audio'),
+                      for (final a in audioStreams)
+                        row(
+                          '${a.codec} ${a.channels}ch @${a.sampleRate}Hz',
+                          '${(a.bitRate / 1000).toStringAsFixed(0)} kbps',
+                        ),
+                    ],
+                    if (value != null) ...[
+                      section('Buffer'),
+                      row('Position', '${_fmt(value.position)} / ${_fmt(value.duration)}'),
+                      row('Buffered up to', _bufferedLabel(value)),
+                      row('Buffering', value.isBuffering ? 'yes' : 'no'),
+                    ],
+                    section('Video freezes'),
+                    row('Detected', '${VideoStallTracker.instance.stallCount}'),
+                    row('Last', VideoStallTracker.instance.lastStallLabel),
+                    section('Log'),
+                    Padding(
+                      padding: EdgeInsets.only(bottom: u(1)),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text('Level', style: TextStyle(color: TvColors.muted)),
+                          Text(
+                            Log.level.title,
+                            key: const Key('debug-overlay-log-level'),
+                            style: const TextStyle(color: TvColors.text, fontWeight: FontWeight.w600),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Column(
+                      key: const Key('debug-overlay-log-tail'),
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        for (final line in Log.tail(10))
+                          Text(
+                            _shortLine(line),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: const Color(0xB390A4B8),
+                              fontSize: u(11),
+                              height: 1.2,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
         ),

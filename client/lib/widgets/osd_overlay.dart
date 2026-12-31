@@ -29,6 +29,7 @@ import '../dimmer.dart';
 import '../log/diag.dart';
 import '../osd_subject.dart';
 import '../services/timeshift.dart';
+import '../tv/tv_theme.dart';
 import '../ui/form_factor.dart';
 import '../ui/osd_metrics.dart';
 import '../ui/ui_scale.dart';
@@ -65,6 +66,16 @@ const _nextProgram = 'next-program';
 const _rewind = 'rewind';
 const _fastForward = 'fast-forward';
 const _goLive = 'go-live';
+// Quiet actions of the Variant C player deck.
+const _channelsAction = 'channels';
+const _settingsAction = 'settings';
+// Quick settings modal rows (opened by the Settings action).
+const _qsSubtitles = 'qs:subtitles';
+const _qsAudio = 'qs:audio';
+const _qsDimmer = 'qs:dimmer';
+const _qsTimeout = 'qs:timeout';
+const _qsDebug = 'qs:debug';
+const _qsAllSettings = 'qs:all-settings';
 
 class ChannelOsd extends StatefulWidget {
   final int channelNumber;
@@ -105,6 +116,21 @@ class ChannelOsd extends StatefulWidget {
   final VoidCallback onOpenAudio;
   final VoidCallback onToggleDimmer;
   final VoidCallback onOpenDimmerLevel;
+  // Variant C player additions. All optional so existing callers compile
+  // unchanged; main.dart wires them once its OSD/Back handling is updated.
+  final VoidCallback? onOpenChannels;
+  // The quick settings modal's "All settings" row (and a hook for a parent
+  // that wants to know the full settings screen was requested).
+  final VoidCallback? onOpenSettings;
+  // Current OSD timeout label (e.g. '5 s') and the callback that cycles it
+  // through 5/10/30 seconds.
+  final String? osdTimeoutLabel;
+  final VoidCallback? onCycleOsdTimeout;
+  final VoidCallback? onToggleDebugOverlay;
+  // Whether the debug overlay is currently on. A listenable, like
+  // `debugLogVisible`, so a D-key toggle reaches the switch without the
+  // player page rebuilding around the video surface.
+  final ValueListenable<bool>? debugOverlayVisible;
   // The on-screen log toggle (log peek builds only): whether to draw it at
   // all, whether it is currently on, and what a Select does. A null visibility
   // means "no such build", and the control is skipped.
@@ -155,6 +181,12 @@ class ChannelOsd extends StatefulWidget {
     required this.onOpenAudio,
     required this.onToggleDimmer,
     required this.onOpenDimmerLevel,
+    this.onOpenChannels,
+    this.onOpenSettings,
+    this.osdTimeoutLabel,
+    this.onCycleOsdTimeout,
+    this.onToggleDebugOverlay,
+    this.debugOverlayVisible,
     this.visible,
     this.guideOpen,
     this.showDebugLogButton = false,
@@ -200,6 +232,11 @@ class ChannelOsdState extends State<ChannelOsd> {
 
   Timer? _tickTimer;
   String? _focused;
+  ClientFormFactor _formFactor = ClientFormFactor.tv;
+  bool _quickPanelOpen = false;
+  String? _focusedBeforeQuickPanel;
+
+  bool get _isTv => _formFactor == ClientFormFactor.tv;
 
   // The clock, progress and status are the only things that change every tick.
   // They listen to this counter, so a 2 Hz tick does not rebuild the header,
@@ -213,10 +250,17 @@ class ChannelOsdState extends State<ChannelOsd> {
     super.initState();
     widget.focusMode.addListener(_onFocusModeChanged);
     widget.timeshift?.addListener(_onTimeshiftChanged);
+    widget.debugOverlayVisible?.addListener(_onDebugOverlayChanged);
     Dimmer.active.addListener(_onDimmerChanged);
     Dimmer.level.addListener(_onDimmerChanged);
     widget.visible?.addListener(_onVisibilityChanged);
     if (widget.visible?.value ?? true) _startTicker();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _formFactor = ClientFormFactorScope.of(context);
   }
 
   void _startTicker() {
@@ -263,6 +307,10 @@ class ChannelOsdState extends State<ChannelOsd> {
     if (mounted) setState(() {});
   }
 
+  void _onDebugOverlayChanged() {
+    if (mounted) setState(() {});
+  }
+
   void _onTimeshiftChanged() {
     if (mounted) setState(() {});
   }
@@ -277,6 +325,10 @@ class ChannelOsdState extends State<ChannelOsd> {
     if (oldWidget.timeshift != widget.timeshift) {
       oldWidget.timeshift?.removeListener(_onTimeshiftChanged);
       widget.timeshift?.addListener(_onTimeshiftChanged);
+    }
+    if (oldWidget.debugOverlayVisible != widget.debugOverlayVisible) {
+      oldWidget.debugOverlayVisible?.removeListener(_onDebugOverlayChanged);
+      widget.debugOverlayVisible?.addListener(_onDebugOverlayChanged);
     }
     if (oldWidget.visible != widget.visible) {
       oldWidget.visible?.removeListener(_onVisibilityChanged);
@@ -294,6 +346,7 @@ class ChannelOsdState extends State<ChannelOsd> {
   void dispose() {
     widget.focusMode.removeListener(_onFocusModeChanged);
     widget.timeshift?.removeListener(_onTimeshiftChanged);
+    widget.debugOverlayVisible?.removeListener(_onDebugOverlayChanged);
     Dimmer.active.removeListener(_onDimmerChanged);
     Dimmer.level.removeListener(_onDimmerChanged);
     widget.visible?.removeListener(_onVisibilityChanged);
@@ -302,29 +355,51 @@ class ChannelOsdState extends State<ChannelOsd> {
     super.dispose();
   }
 
-  // Entering focus mode starts on the first available control; leaving it
-  // clears the outline.
+  // Entering focus mode starts on the primary control of the Variant C
+  // transport (Play/Pause) when it is wired; otherwise the first row.
+  // Leaving it clears the outline.
   void _onFocusModeChanged() {
-    setState(() => _focused = widget.focusMode.value ? _rows().firstOrNull?.firstOrNull : null);
+    final rows = _rows();
+    String? next;
+    if (widget.focusMode.value) {
+      if (_isTv && !_quickPanelOpen && rows.any((r) => r.contains(_playPause))) {
+        next = _playPause;
+      } else {
+        next = rows.firstOrNull?.firstOrNull;
+      }
+    }
+    setState(() => _focused = next);
   }
 
   bool get _offLive => widget.timeshift?.value.isOffLive ?? false;
 
   List<String> _transportItems() {
     if (!_m.transportRow) return const [];
+    // Visual order of the Variant C transport (Play/Pause starts focused when
+    // entering focus mode, see _onFocusModeChanged).
     return [
-      if (widget.onTogglePlayPause != null) _playPause,
       if (widget.onPreviousProgram != null) _previousProgram,
       if (widget.onRewind != null) _rewind,
+      if (widget.onTogglePlayPause != null) _playPause,
       if (widget.onFastForward != null) _fastForward,
       if (widget.onNextProgram != null) _nextProgram,
       if (_offLive && widget.onGoLive != null) _goLive,
     ];
   }
 
-  // Focusable rows, top to bottom: transport (when wired), [CC, audio], then
-  // the recent channels. CC needs a real subtitle track and audio needs a
-  // real choice (>1 track).
+  List<String> _quickPanelItems() => const [
+        _qsSubtitles,
+        _qsAudio,
+        _qsDimmer,
+        _qsTimeout,
+        _qsDebug,
+        _qsAllSettings,
+      ];
+
+  // Focusable rows, top to bottom. On the television the Variant C deck has a
+  // transport row (only while focus mode expands it), a quiet action row and
+  // the recent channel cards; while the quick settings modal is open its rows
+  // are the only focus targets. The phone keeps its original rows unchanged.
   List<List<String>> _rows() {
     final tracks = widget.controller == null
         ? MediaTracks.none
@@ -332,6 +407,25 @@ class ChannelOsdState extends State<ChannelOsd> {
     final hasSubtitles = tracks.subtitle.isNotEmpty;
     final hasAudioChoice = tracks.audio.length > 1;
     final transport = _transportItems();
+    if (_isTv && _quickPanelOpen) {
+      return [for (final item in _quickPanelItems()) [item]];
+    }
+    if (_isTv) {
+      final quiet = [
+        if (widget.onOpenChannels != null) _channelsAction,
+        if (hasSubtitles) _captions,
+        if (hasAudioChoice) _audio,
+        _dimmer,
+        if (Dimmer.active.value) _dimmerLevel,
+        _settingsAction,
+        if (widget.showDebugLogButton && widget.debugLogVisible != null) _debugLog,
+      ];
+      return [
+        if (widget.focusMode.value && transport.isNotEmpty) transport,
+        if (quiet.isNotEmpty) quiet,
+        [for (final c in widget.recentChannels) '$_channelPrefix${c.id}'],
+      ].where((r) => r.isNotEmpty).toList();
+    }
     return [
       if (transport.isNotEmpty) transport,
       [
@@ -366,9 +460,46 @@ class ChannelOsdState extends State<ChannelOsd> {
   /// gesture, handled by the parent).
   bool get dimmerFocused => widget.focusMode.value && _focused == _dimmer;
 
+  /// Whether the quick settings modal is open. Exposed so main.dart can make
+  /// Back close the modal first.
+  bool get modalOpen => _quickPanelOpen;
+
+  /// Closes the quick settings modal and restores the previous focus.
+  void closeModal() {
+    if (!_quickPanelOpen) return;
+    _quickPanelOpen = false;
+    final rows = _rows();
+    final restore = _focusedBeforeQuickPanel;
+    final next = widget.focusMode.value
+        ? ((restore != null && rows.any((r) => r.contains(restore)))
+            ? restore
+            : rows.firstOrNull?.firstOrNull)
+        : null;
+    setState(() => _focused = next);
+  }
+
+  void _openQuickPanel() {
+    if (_quickPanelOpen) return;
+    _focusedBeforeQuickPanel = _focused;
+    setState(() {
+      _quickPanelOpen = true;
+      _focused = _quickPanelItems().first;
+    });
+  }
+
+  void _tapQuickItem(String item) {
+    if (!mounted) return;
+    setState(() => _focused = item);
+    _activateItem(item);
+  }
+
   /// Relayed by the parent on Select while in focus mode.
   void activateFocused() {
     final focused = _focused;
+    if (focused != null) _activateItem(focused);
+  }
+
+  void _activateItem(String focused) {
     if (focused == _playPause) {
       widget.onTogglePlayPause?.call();
     } else if (focused == _previousProgram) {
@@ -391,7 +522,26 @@ class ChannelOsdState extends State<ChannelOsd> {
       widget.onOpenAudio();
     } else if (focused == _debugLog) {
       widget.onToggleDebugLog?.call();
-    } else if (focused != null && focused.startsWith(_channelPrefix)) {
+    } else if (focused == _channelsAction) {
+      widget.onOpenChannels?.call();
+    } else if (focused == _settingsAction) {
+      _openQuickPanel();
+    } else if (focused == _qsSubtitles) {
+      closeModal();
+      widget.onOpenSubtitles();
+    } else if (focused == _qsAudio) {
+      closeModal();
+      widget.onOpenAudio();
+    } else if (focused == _qsDimmer) {
+      widget.onToggleDimmer();
+    } else if (focused == _qsTimeout) {
+      widget.onCycleOsdTimeout?.call();
+    } else if (focused == _qsDebug) {
+      widget.onToggleDebugOverlay?.call();
+    } else if (focused == _qsAllSettings) {
+      closeModal();
+      widget.onOpenSettings?.call();
+    } else if (focused.startsWith(_channelPrefix)) {
       widget.onSelectChannel(focused.substring(_channelPrefix.length));
     }
   }
@@ -637,6 +787,1176 @@ class ChannelOsdState extends State<ChannelOsd> {
 
   Widget _build(BuildContext context) {
     _buildCount++;
+    if (_isTv) return _buildTv(context);
+    return _buildLegacy(context);
+  }
+
+  static String _tvSpan(Duration d) {
+    if (d <= Duration.zero) return '0m';
+    final h = d.inHours;
+    final m = d.inMinutes.remainder(60);
+    if (h > 0) return m > 0 ? '${h}h ${m}m' : '${h}h';
+    if (m > 0) return '${m}m';
+    return '${d.inSeconds}s';
+  }
+
+  static String _elapsedLabel(Duration position, Duration duration) => duration > Duration.zero
+      ? '${_fmtDuration(position)} / ${_fmtDuration(duration)}'
+      : _fmtDuration(position);
+
+  Widget _tvProgressBar({required double progress, required double buffered, required double height}) {
+    final p = progress.clamp(0.0, 1.0);
+    final b = buffered.clamp(0.0, 1.0);
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(_u(height)),
+      child: SizedBox(
+        height: _u(height),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            const ColoredBox(color: Color(0x30EEF1F3)),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: FractionallySizedBox(
+                widthFactor: b,
+                heightFactor: 1,
+                child: const ColoredBox(key: Key('osd-buffered'), color: Color(0x33EEF1F3)),
+              ),
+            ),
+            LinearProgressIndicator(
+              key: const Key('osd-progress'),
+              value: p,
+              minHeight: _u(height),
+              backgroundColor: Colors.transparent,
+              valueColor: const AlwaysStoppedAnimation<Color>(TvColors.accent),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _tvMetaChip(String text) => Container(
+        padding: EdgeInsets.symmetric(horizontal: _u(10), vertical: _u(3)),
+        decoration: BoxDecoration(
+          color: const Color(0x0F9FD0E6),
+          borderRadius: BorderRadius.circular(_u(999)),
+          border: Border.all(color: TvColors.line),
+        ),
+        child: Text(
+          text,
+          style: TextStyle(
+            color: TvColors.text,
+            fontFamily: 'monospace',
+            fontSize: _u(16),
+            fontWeight: FontWeight.w800,
+            letterSpacing: _u(0.96),
+          ),
+        ),
+      );
+
+  Widget _tvTransportButton(
+    Key key,
+    IconData icon,
+    String label, {
+    bool enabled = true,
+    bool focused = false,
+    bool primary = false,
+    bool warn = false,
+    VoidCallback? onTap,
+  }) {
+    final fg = primary ? TvColors.onPrimary : (warn ? TvColors.warn : TvColors.text);
+    final iconColor = primary ? TvColors.onPrimary : (warn ? TvColors.warn : TvColors.accent);
+    final borderColor = focused ? TvColors.focus : (warn ? const Color(0x73FFB454) : TvColors.line);
+    final bg = primary ? TvColors.primary : const Color(0xB808111D);
+    Widget box = Container(
+      key: key,
+      height: _u(48),
+      padding: EdgeInsets.symmetric(horizontal: _u(focused ? 12 : 14)),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(_u(12)),
+        border: Border.all(color: borderColor, width: _u(focused ? 3 : 1)),
+        boxShadow: focused
+            ? [
+                BoxShadow(color: const Color(0x299FD0E6), spreadRadius: _u(4)),
+                BoxShadow(color: const Color(0x3D9FD0E6), blurRadius: _u(28)),
+              ]
+            : null,
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: _u(20), color: iconColor),
+          SizedBox(width: _u(8)),
+          Text(label, style: TextStyle(color: fg, fontSize: _u(18), fontWeight: FontWeight.w700)),
+        ],
+      ),
+    );
+    if (!enabled) box = Opacity(opacity: 0.3, child: box);
+    if (onTap == null || !enabled) return box;
+    return GestureDetector(onTap: onTap, child: box);
+  }
+
+  Widget _tvQuietAction(
+    Key key,
+    IconData icon,
+    String label, {
+    required bool focused,
+    VoidCallback? onTap,
+    VoidCallback? onLongPress,
+  }) {
+    final color = focused ? TvColors.text : const Color(0x7AEEF1F3);
+    final box = Container(
+      key: key,
+      padding: EdgeInsets.symmetric(horizontal: _u(10), vertical: _u(8)),
+      decoration: BoxDecoration(
+        color: focused ? TvColors.surface3 : Colors.transparent,
+        borderRadius: BorderRadius.circular(_u(10)),
+        border: Border.all(color: focused ? TvColors.focus : Colors.transparent, width: _u(3)),
+        boxShadow: focused
+            ? [
+                BoxShadow(color: const Color(0x1F9FD0E6), spreadRadius: _u(4)),
+                BoxShadow(color: const Color(0x299FD0E6), blurRadius: _u(24)),
+              ]
+            : null,
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: _u(18), color: focused ? TvColors.accent : const Color(0x7AEEF1F3)),
+          SizedBox(width: _u(8)),
+          Text(
+            label,
+            style: TextStyle(
+              color: color,
+              fontSize: _u(17),
+              fontWeight: FontWeight.w600,
+              letterSpacing: _u(0.17),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (onTap == null && onLongPress == null) return box;
+    return GestureDetector(onTap: onTap, onLongPress: onLongPress, child: box);
+  }
+
+  Widget _tvChannelCard(OsdChannelShortcut c, {required bool focused}) {
+    final url = c.artUrl;
+    Widget fallback() => Icon(AppIcons.channels, color: TvColors.muted, size: _u(20));
+    final card = Container(
+      key: Key('osd-recent-${c.id}'),
+      width: _u(170),
+      margin: EdgeInsets.only(right: _u(12)),
+      padding: EdgeInsets.all(_u(focused ? 6 : 8)),
+      decoration: BoxDecoration(
+        color: focused ? TvColors.surface3 : const Color(0x8C101C2B),
+        borderRadius: BorderRadius.circular(_u(10)),
+        border: Border.all(color: focused ? TvColors.focus : TvColors.line, width: _u(focused ? 3 : 1)),
+        boxShadow: focused
+            ? [
+                BoxShadow(color: const Color(0x1F9FD0E6), spreadRadius: _u(4)),
+                BoxShadow(color: const Color(0x299FD0E6), blurRadius: _u(24)),
+              ]
+            : null,
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: _u(36),
+            height: _u(36),
+            decoration: const BoxDecoration(color: Color(0x1F9FD0E6), shape: BoxShape.circle),
+            clipBehavior: Clip.antiAlias,
+            alignment: Alignment.center,
+            child: url == null ? fallback() : ArtImage(url, fallback: (_) => fallback()),
+          ),
+          SizedBox(width: _u(8)),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  '${c.number}',
+                  style: TextStyle(
+                    color: TvColors.accent,
+                    fontFamily: 'monospace',
+                    fontSize: _u(14),
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                SizedBox(height: _u(2)),
+                Text(
+                  c.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: TvColors.text, fontSize: _u(14), fontWeight: FontWeight.w600),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+    return GestureDetector(onTap: () => widget.onSelectChannel(c.id), child: card);
+  }
+
+  Widget _tvChevron() => Icon(AppIcons.chevronRight, color: TvColors.muted, size: _u(19));
+
+  Widget _tvDimMeter(double fraction) => SizedBox(
+        width: _u(122),
+        height: _u(6),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(_u(99)),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              const ColoredBox(color: Color(0x24EEF1F3)),
+              FractionallySizedBox(
+                alignment: Alignment.centerLeft,
+                widthFactor: fraction.clamp(0.0, 1.0),
+                heightFactor: 1,
+                child: const DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(colors: [TvColors.accentStrong, TvColors.accent]),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+
+  Widget _tvSwitch({required bool on}) => Container(
+        width: _u(44),
+        height: _u(26),
+        padding: EdgeInsets.all(_u(3)),
+        decoration: BoxDecoration(
+          color: on ? const Color(0x429FD0E6) : const Color(0x14EEF1F3),
+          borderRadius: BorderRadius.circular(_u(99)),
+          border: Border.all(color: on ? const Color(0x859FD0E6) : TvColors.lineStrong),
+        ),
+        alignment: on ? Alignment.centerRight : Alignment.centerLeft,
+        child: Container(
+          width: _u(18),
+          height: _u(18),
+          decoration: BoxDecoration(shape: BoxShape.circle, color: on ? TvColors.accent : TvColors.muted),
+        ),
+      );
+
+  Widget _tvQuickRow({
+    required Key key,
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required bool focused,
+    required VoidCallback onTap,
+    Widget? trailing,
+  }) {
+    final row = Container(
+      key: key,
+      constraints: BoxConstraints(minHeight: _u(72)),
+      padding: EdgeInsets.symmetric(
+        horizontal: _u(focused ? 15 : 16),
+        vertical: _u(focused ? 11 : 12),
+      ),
+      decoration: BoxDecoration(
+        color: focused ? TvColors.surface3 : const Color(0x94101C2B),
+        borderRadius: BorderRadius.circular(_u(12)),
+        border: Border.all(color: focused ? TvColors.focus : TvColors.line, width: _u(focused ? 3 : 2)),
+        boxShadow: focused
+            ? [
+                BoxShadow(color: const Color(0x1F9FD0E6), spreadRadius: _u(4)),
+                BoxShadow(color: const Color(0x299FD0E6), blurRadius: _u(24)),
+              ]
+            : null,
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: _u(42),
+            height: _u(42),
+            decoration: BoxDecoration(
+              color: const Color(0x149FD0E6),
+              borderRadius: BorderRadius.circular(_u(10)),
+              border: Border.all(color: const Color(0x2B9FD0E6)),
+            ),
+            alignment: Alignment.center,
+            child: Icon(icon, color: TvColors.accent, size: _u(21)),
+          ),
+          SizedBox(width: _u(14)),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  title,
+                  style: TextStyle(
+                    color: TvColors.text,
+                    fontSize: _u(22),
+                    fontWeight: FontWeight.w700,
+                    height: 1.15,
+                    letterSpacing: _u(-0.22),
+                  ),
+                ),
+                SizedBox(height: _u(4)),
+                Text(subtitle, style: TextStyle(color: TvColors.muted, fontSize: _u(15), height: 1.3)),
+              ],
+            ),
+          ),
+          if (trailing != null) ...[
+            SizedBox(width: _u(14)),
+            trailing,
+          ],
+        ],
+      ),
+    );
+    return GestureDetector(behavior: HitTestBehavior.opaque, onTap: onTap, child: row);
+  }
+
+  Widget _tvQuickAllRow() {
+    final focused = _focused == _qsAllSettings;
+    final row = Container(
+      key: const Key('osd-qs-row-all-settings'),
+      padding: EdgeInsets.symmetric(
+        horizontal: _u(focused ? 12 : 14),
+        vertical: _u(focused ? 10 : 12),
+      ),
+      decoration: BoxDecoration(
+        color: focused ? TvColors.surface3 : const Color(0x129FD0E6),
+        borderRadius: BorderRadius.circular(_u(12)),
+        border: Border.all(
+          color: focused ? TvColors.focus : const Color(0x389FD0E6),
+          width: _u(focused ? 3 : 1),
+        ),
+        boxShadow: focused
+            ? [
+                BoxShadow(color: const Color(0x1F9FD0E6), spreadRadius: _u(4)),
+                BoxShadow(color: const Color(0x299FD0E6), blurRadius: _u(24)),
+              ]
+            : null,
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: _u(40),
+            height: _u(40),
+            decoration: BoxDecoration(
+              color: const Color(0x1A9FD0E6),
+              borderRadius: BorderRadius.circular(_u(10)),
+              border: Border.all(color: const Color(0x339FD0E6)),
+            ),
+            alignment: Alignment.center,
+            child: Icon(AppIcons.settings, color: TvColors.accent, size: _u(21)),
+          ),
+          SizedBox(width: _u(14)),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'All settings',
+                  style: TextStyle(
+                    color: TvColors.accent,
+                    fontSize: _u(21),
+                    fontWeight: FontWeight.w700,
+                    height: 1.15,
+                  ),
+                ),
+                SizedBox(height: _u(4)),
+                Text(
+                  'Connection, playback, picture, sound and device',
+                  style: TextStyle(color: TvColors.muted, fontSize: _u(15), height: 1.3),
+                ),
+              ],
+            ),
+          ),
+          SizedBox(width: _u(12)),
+          _tvChevron(),
+        ],
+      ),
+    );
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => _tapQuickItem(_qsAllSettings),
+      child: row,
+    );
+  }
+
+  Widget _tvQuickPanel(BuildContext context) {
+    final screen = MediaQuery.sizeOf(context);
+    final top = _u(140);
+    final maxWidth = _u(600);
+    final available = screen.width - _u(128);
+    final panelWidth = available > 0 && available < maxWidth ? available : maxWidth;
+    final debugOn = widget.debugOverlayVisible?.value ?? false;
+    final dimActive = Dimmer.active.value;
+    final dimFraction = dimActive ? Dimmer.level.value / 100.0 : 0.0;
+    final dimLabel = dimActive ? dimLevelLabel(Dimmer.level.value) : 'Off';
+    final timeoutLabel = widget.osdTimeoutLabel ?? '5 s';
+    final valueStyle = TextStyle(
+      color: TvColors.text,
+      fontSize: _u(19),
+      fontWeight: FontWeight.w700,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+    final rows = <Widget>[
+      _tvQuickRow(
+        key: const Key('osd-qs-row-subtitles'),
+        icon: AppIcons.captions,
+        title: 'Subtitles',
+        subtitle: 'Default subtitle track',
+        focused: _focused == _qsSubtitles,
+        onTap: () => _tapQuickItem(_qsSubtitles),
+        trailing: _tvChevron(),
+      ),
+      _tvQuickRow(
+        key: const Key('osd-qs-row-audio'),
+        icon: AppIcons.volume,
+        title: 'Audio',
+        subtitle: 'Track for this channel',
+        focused: _focused == _qsAudio,
+        onTap: () => _tapQuickItem(_qsAudio),
+        trailing: _tvChevron(),
+      ),
+      _tvQuickRow(
+        key: const Key('osd-qs-row-dimmer'),
+        icon: AppIcons.dimmer,
+        title: 'Dim screen',
+        subtitle: 'Darken the video only',
+        focused: _focused == _qsDimmer,
+        onTap: () => _tapQuickItem(_qsDimmer),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _tvDimMeter(dimFraction),
+            SizedBox(width: _u(14)),
+            Text(dimLabel, style: valueStyle),
+          ],
+        ),
+      ),
+      _tvQuickRow(
+        key: const Key('osd-qs-row-timeout'),
+        icon: AppIcons.timer,
+        title: 'OSD timeout',
+        subtitle: 'Hide controls after idle',
+        focused: _focused == _qsTimeout,
+        onTap: () => _tapQuickItem(_qsTimeout),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(timeoutLabel, style: valueStyle),
+            SizedBox(width: _u(12)),
+            _tvChevron(),
+          ],
+        ),
+      ),
+      _tvQuickRow(
+        key: const Key('osd-qs-row-debug'),
+        icon: AppIcons.diagnostics,
+        title: 'Debug overlay',
+        subtitle: 'Player stats on screen',
+        focused: _focused == _qsDebug,
+        onTap: () => _tapQuickItem(_qsDebug),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _tvSwitch(on: debugOn),
+            SizedBox(width: _u(14)),
+            Text(debugOn ? 'On' : 'Off', style: valueStyle),
+          ],
+        ),
+      ),
+    ];
+    final panel = Container(
+      key: const Key('osd-quick-settings'),
+      width: panelWidth,
+      padding: EdgeInsets.all(_u(24)),
+      decoration: BoxDecoration(
+        color: const Color(0xF508111D),
+        borderRadius: BorderRadius.circular(_u(18)),
+        border: Border.all(color: TvColors.lineStrong),
+        boxShadow: [
+          BoxShadow(color: const Color(0x9E000000), blurRadius: _u(90), offset: Offset(0, _u(30))),
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'Player controls',
+                      style: TextStyle(
+                        color: TvColors.accent,
+                        fontSize: _u(16),
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: _u(1.44),
+                      ),
+                    ),
+                    SizedBox(height: _u(7)),
+                    Text(
+                      'Quick settings',
+                      style: TextStyle(
+                        color: TvColors.text,
+                        fontSize: _u(40),
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: _u(-1.6),
+                        height: 1,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              GestureDetector(
+                onTap: closeModal,
+                child: Container(
+                  key: const Key('osd-quick-settings-close'),
+                  height: _u(40),
+                  padding: EdgeInsets.symmetric(horizontal: _u(15)),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(_u(999)),
+                    border: Border.all(color: TvColors.line),
+                  ),
+                  child: Text(
+                    'Close',
+                    style: TextStyle(color: TvColors.muted, fontSize: _u(16), fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          SizedBox(height: _u(14)),
+          Flexible(
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (var i = 0; i < rows.length; i++) ...[
+                    if (i > 0) SizedBox(height: _u(8)),
+                    rows[i],
+                  ],
+                  SizedBox(height: _u(10)),
+                  _tvQuickAllRow(),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: closeModal,
+            child: const ColoredBox(key: Key('osd-quick-settings-scrim'), color: Color(0x5202040A)),
+          ),
+        ),
+        Positioned(
+          top: top,
+          right: _u(64),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: screen.height - top - _u(56)),
+            child: panel,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildTv(BuildContext context) {
+    final logoUrl = _logoUrl;
+    final timeshiftState = widget.timeshift?.value ?? TimeshiftState.live;
+    final offLive = timeshiftState.isOffLive;
+    final subject = widget.resolveSubject?.call();
+    final channelOnly = subject?.channelOnly ?? false;
+    final itemLabel = channelOnly ? widget.channelName : (subject?.program.displayTitle ?? widget.itemLabel);
+    final nextItemLabel = subject != null ? subject.next?.displayTitle : widget.nextItemLabel;
+    final startAt = subject?.start ?? widget.startAt;
+    final endAt = subject?.end ?? widget.endAt;
+    final progressByClock = subject != null || widget.progressByClock;
+    final chips = _chips();
+    final tracks = widget.controller == null ? MediaTracks.none : effectiveTracksOf(widget.controller!);
+    final hasSubtitles = tracks.subtitle.isNotEmpty;
+    final hasAudioChoice = tracks.audio.length > 1;
+    final focusMode = widget.focusMode.value;
+    _stateSignature = _signatureOf(subject, _rows(), chips);
+    final insets = MediaQuery.viewPaddingOf(context);
+
+    final clock = RepaintBoundary(
+      child: ValueListenableBuilder<int>(
+        valueListenable: _tick,
+        builder: (context, _, _) => Container(
+          padding: EdgeInsets.symmetric(horizontal: _u(18), vertical: _u(11)),
+          decoration: BoxDecoration(
+            color: const Color(0xC20A1421),
+            borderRadius: BorderRadius.circular(_u(999)),
+            border: Border.all(color: TvColors.lineStrong),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(AppIcons.clock, color: TvColors.accent, size: _u(18)),
+              SizedBox(width: _u(10)),
+              Text(
+                _hhmm(widget.now()),
+                key: const Key('osd-clock'),
+                style: TextStyle(
+                  color: TvColors.text,
+                  fontSize: _u(21),
+                  fontWeight: FontWeight.w700,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+              if (!channelOnly) ...[
+                Container(
+                  margin: EdgeInsets.only(left: _u(14)),
+                  padding: EdgeInsets.only(left: _u(12)),
+                  decoration: const BoxDecoration(
+                    border: Border(left: BorderSide(color: TvColors.lineStrong)),
+                  ),
+                  child: Text(
+                    'Ends ${_hhmm(endAt)}',
+                    key: const Key('osd-ends-at'),
+                    style: TextStyle(
+                      color: TvColors.muted,
+                      fontSize: _u(17),
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+
+    final sceneBug = Container(
+      padding: EdgeInsets.fromLTRB(_u(12), _u(10), _u(16), _u(10)),
+      decoration: BoxDecoration(
+        color: const Color(0xAD050B14),
+        borderRadius: BorderRadius.circular(_u(14)),
+        border: Border.all(color: const Color(0x24EEF1F3)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(
+            key: const Key('osd-channel-logo'),
+            height: _u(40),
+            child: Center(
+              child: TvChannelMark(
+                logoUrl: logoUrl,
+                name: widget.channelName,
+                number: widget.channelNumber,
+                height: _u(40),
+                width: _u(120),
+                fallbackFontSize: 22,
+              ),
+            ),
+          ),
+          SizedBox(width: _u(12)),
+          Text(
+            'CH ${widget.channelNumber}',
+            key: const Key('osd-channel-number'),
+            style: TextStyle(
+              color: TvColors.muted,
+              fontFamily: 'monospace',
+              fontSize: _u(15),
+              fontWeight: FontWeight.w600,
+              letterSpacing: _u(0.3),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    final metaStyle = TextStyle(
+      color: const Color(0xC2EEF1F3),
+      fontSize: _u(20),
+      fontWeight: FontWeight.w500,
+    );
+    Widget metaItem(IconData icon, Widget text) => Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: _u(17), color: TvColors.accent.withValues(alpha: 0.82)),
+            SizedBox(width: _u(7)),
+            text,
+          ],
+        );
+    final meta = Wrap(
+      spacing: _u(14),
+      runSpacing: _u(6),
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        if (!channelOnly)
+          metaItem(
+            AppIcons.clock,
+            Text(
+              '${_hhmm(startAt)} – ${_hhmm(endAt)}',
+              key: const Key('osd-program-times'),
+              style: metaStyle.copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
+            ),
+          ),
+        if (widget.channelName.isNotEmpty)
+          metaItem(
+            AppIcons.videoEngine,
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: _u(340)),
+              child: Text(widget.channelName, maxLines: 1, overflow: TextOverflow.ellipsis, style: metaStyle),
+            ),
+          ),
+        if (!channelOnly)
+          metaItem(
+            AppIcons.timer,
+            Text(
+              _tvSpan(endAt.difference(startAt)),
+              style: metaStyle.copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
+            ),
+          ),
+        for (final c in chips) _tvMetaChip(c),
+        if (nextItemLabel != null)
+          metaItem(
+            AppIcons.skipNext,
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: _u(360)),
+              child: Text(
+                'Up next: $nextItemLabel',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: metaStyle.copyWith(color: const Color(0xA6EEF1F3)),
+              ),
+            ),
+          ),
+      ],
+    );
+
+    final compactTimeline = Align(
+      alignment: Alignment.centerLeft,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: _u(760)),
+        child: Container(
+          height: _u(52),
+          padding: EdgeInsets.fromLTRB(_u(7), 0, _u(16), 0),
+          decoration: BoxDecoration(
+            color: const Color(0x8C08111D),
+            borderRadius: BorderRadius.circular(_u(999)),
+            border: Border.all(color: const Color(0xD91C2B3D)),
+          ),
+          child: ValueListenableBuilder<int>(
+            valueListenable: _tick,
+            builder: (context, _, _) {
+              final parts = _progressParts(
+                channelOnly: channelOnly,
+                progressByClock: progressByClock,
+                startAt: startAt,
+                endAt: endAt,
+              );
+              final playEnabled = widget.onTogglePlayPause != null;
+              Widget play = Container(
+                key: const Key('osd-btn-play-pause'),
+                width: _u(38),
+                height: _u(38),
+                decoration: const BoxDecoration(color: Color(0x14EEF1F3), shape: BoxShape.circle),
+                alignment: Alignment.center,
+                child: Icon(
+                  timeshiftState.paused ? AppIcons.play : AppIcons.pause,
+                  color: TvColors.accent,
+                  size: _u(18),
+                ),
+              );
+              if (!playEnabled) {
+                play = Opacity(opacity: 0.3, child: play);
+              } else {
+                play = GestureDetector(onTap: widget.onTogglePlayPause, child: play);
+              }
+              return Row(
+                children: [
+                  play,
+                  SizedBox(width: _u(14)),
+                  Expanded(
+                    child: _tvProgressBar(
+                      progress: parts.progress,
+                      buffered: parts.bufferedFraction,
+                      height: 6,
+                    ),
+                  ),
+                  SizedBox(width: _u(14)),
+                  Text(
+                    _elapsedLabel(parts.position, parts.duration),
+                    key: const Key('osd-elapsed'),
+                    style: TextStyle(
+                      color: const Color(0xADEEF1F3),
+                      fontSize: _u(15),
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
+
+    final timesStyle = TextStyle(
+      color: const Color(0xADEEF1F3),
+      fontSize: _u(17),
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+    final expandedTimeline = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Wrap(
+          spacing: _u(8),
+          runSpacing: _u(8),
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            _tvTransportButton(
+              const Key('osd-btn-previous'),
+              AppIcons.skipPrevious,
+              'Prev',
+              enabled: widget.onPreviousProgram != null,
+              focused: _focused == _previousProgram,
+              onTap: widget.onPreviousProgram,
+            ),
+            _tvTransportButton(
+              const Key('osd-btn-rewind'),
+              AppIcons.rewind,
+              '10s',
+              enabled: widget.onRewind != null,
+              focused: _focused == _rewind,
+              onTap: widget.onRewind,
+            ),
+            _tvTransportButton(
+              const Key('osd-btn-play-pause'),
+              timeshiftState.paused ? AppIcons.play : AppIcons.pause,
+              timeshiftState.paused ? 'Play' : 'Pause',
+              primary: true,
+              enabled: widget.onTogglePlayPause != null,
+              focused: _focused == _playPause,
+              onTap: widget.onTogglePlayPause,
+            ),
+            _tvTransportButton(
+              const Key('osd-btn-fast-forward'),
+              AppIcons.fastForward,
+              '10s',
+              enabled: widget.onFastForward != null,
+              focused: _focused == _fastForward,
+              onTap: widget.onFastForward,
+            ),
+            _tvTransportButton(
+              const Key('osd-btn-next'),
+              AppIcons.skipNext,
+              'Next',
+              enabled: widget.onNextProgram != null,
+              focused: _focused == _nextProgram,
+              onTap: widget.onNextProgram,
+            ),
+            if (offLive && widget.timeshift != null)
+              ValueListenableBuilder<int>(
+                valueListenable: _tick,
+                builder: (context, _, _) => Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: _u(8),
+                      height: _u(8),
+                      decoration: const BoxDecoration(color: TvColors.warn, shape: BoxShape.circle),
+                    ),
+                    SizedBox(width: _u(8)),
+                    Text(
+                      timeshiftStatusLabel(timeshiftState, widget.now().toUtc()),
+                      key: const Key('osd-timeshift-status'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: TvColors.warn,
+                        fontSize: _u(16),
+                        fontWeight: FontWeight.w700,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            if (offLive && widget.timeshift != null && widget.onGoLive != null)
+              _tvTransportButton(
+                const Key('osd-btn-go-live'),
+                AppIcons.goLive,
+                'Go live',
+                warn: true,
+                focused: _focused == _goLive,
+                onTap: widget.onGoLive,
+              ),
+          ],
+        ),
+        SizedBox(height: _u(14)),
+        ValueListenableBuilder<int>(
+          valueListenable: _tick,
+          builder: (context, _, _) {
+            final parts = _progressParts(
+              channelOnly: channelOnly,
+              progressByClock: progressByClock,
+              startAt: startAt,
+              endAt: endAt,
+            );
+            final pct = (parts.progress * 100).round();
+            final remaining = parts.duration - parts.position;
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _tvProgressBar(
+                  progress: parts.progress,
+                  buffered: parts.bufferedFraction,
+                  height: 6,
+                ),
+                SizedBox(height: _u(8)),
+                Row(
+                  children: [
+                    Text(_hhmm(startAt), style: timesStyle),
+                    SizedBox(width: _u(12)),
+                    Text(
+                      _elapsedLabel(parts.position, parts.duration),
+                      key: const Key('osd-elapsed'),
+                      style: timesStyle,
+                    ),
+                    SizedBox(width: _u(12)),
+                    Expanded(
+                      child: Text(
+                        '$pct% · ${remaining > Duration.zero ? _tvSpan(remaining) : '0m'} left',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                        style: timesStyle.copyWith(color: TvColors.muted),
+                      ),
+                    ),
+                    SizedBox(width: _u(12)),
+                    Text(_hhmm(endAt), style: timesStyle),
+                  ],
+                ),
+              ],
+            );
+          },
+        ),
+      ],
+    );
+
+    final quietActions = <Widget>[
+      _tvQuietAction(
+        const Key('osd-btn-channels'),
+        AppIcons.channels,
+        'Channels',
+        focused: _focused == _channelsAction,
+        onTap: widget.onOpenChannels,
+      ),
+      if (hasSubtitles)
+        _tvQuietAction(
+          const Key('osd-btn-captions'),
+          AppIcons.captions,
+          'Subtitles',
+          focused: _focused == _captions,
+          onTap: widget.onOpenSubtitles,
+        ),
+      if (hasAudioChoice)
+        _tvQuietAction(
+          const Key('osd-btn-audio'),
+          AppIcons.volume,
+          'Audio',
+          focused: _focused == _audio,
+          onTap: widget.onOpenAudio,
+        ),
+      _tvQuietAction(
+        const Key('osd-btn-dimmer'),
+        AppIcons.dimmer,
+        'Dimmer',
+        focused: _focused == _dimmer,
+        onTap: widget.onToggleDimmer,
+        onLongPress: widget.onOpenDimmerLevel,
+      ),
+      if (Dimmer.active.value)
+        _tvQuietAction(
+          const Key('osd-btn-dimmer-level'),
+          AppIcons.dimmer,
+          dimLevelLabel(Dimmer.level.value),
+          focused: _focused == _dimmerLevel,
+          onTap: widget.onOpenDimmerLevel,
+        ),
+      _tvQuietAction(
+        const Key('osd-btn-settings'),
+        AppIcons.settings,
+        'Settings',
+        focused: _focused == _settingsAction,
+        onTap: _openQuickPanel,
+      ),
+      if (widget.showDebugLogButton && widget.debugLogVisible != null)
+        _tvQuietAction(
+          const Key('osd-btn-debug-log'),
+          AppIcons.debugLog,
+          widget.debugLogVisible!.value ? 'Logs on' : 'Logs off',
+          focused: _focused == _debugLog,
+          onTap: widget.onToggleDebugLog,
+        ),
+    ];
+
+    final bottomDeck = Container(
+      padding: EdgeInsets.fromLTRB(
+        _u(64) + insets.left,
+        0,
+        _u(64) + insets.right,
+        _u(40) + insets.bottom,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: _u(950)),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  itemLabel,
+                  key: const Key('osd-item-title'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: TvColors.text,
+                    fontSize: _u(52),
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: _u(-2.3),
+                    height: 1,
+                    shadows: [
+                      Shadow(color: const Color(0x80000000), blurRadius: _u(26), offset: Offset(0, _u(4))),
+                    ],
+                  ),
+                ),
+                SizedBox(height: _u(10)),
+                meta,
+              ],
+            ),
+          ),
+          SizedBox(height: _u(18)),
+          if (focusMode) expandedTimeline else compactTimeline,
+          if (widget.recentChannels.isNotEmpty) ...[
+            SizedBox(height: _u(16)),
+            Row(
+              children: [
+                Text(
+                  'Channels',
+                  key: const Key('osd-channels-title'),
+                  style: TextStyle(color: TvColors.text, fontSize: _u(16), fontWeight: FontWeight.w700),
+                ),
+                SizedBox(width: _u(14)),
+                Expanded(
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        for (final c in widget.recentChannels)
+                          _tvChannelCard(c, focused: _focused == '$_channelPrefix${c.id}'),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+          SizedBox(height: _u(10)),
+          Align(
+            alignment: Alignment.centerRight,
+            child: Wrap(
+              spacing: _u(8),
+              runSpacing: _u(4),
+              crossAxisAlignment: WrapCrossAlignment.center,
+              alignment: WrapAlignment.end,
+              children: quietActions,
+            ),
+          ),
+        ],
+      ),
+    );
+
+    Widget fade(Widget child, [Key? key]) {
+      final visible = widget.visible;
+      if (visible == null) return child;
+      final guide = widget.guideOpen;
+      final listenable = guide == null ? visible : Listenable.merge([visible, guide]);
+      return ListenableBuilder(
+        listenable: listenable,
+        builder: (context, fadeChild) {
+          final instant = guide?.value ?? false;
+          return AnimatedOpacity(
+            key: key,
+            opacity: visible.value ? 1 : 0,
+            duration: instant ? Duration.zero : const Duration(milliseconds: 300),
+            child: fadeChild,
+          );
+        },
+        child: child,
+      );
+    }
+
+    return Stack(
+      key: const Key('channel-osd'),
+      children: [
+        Positioned.fill(
+          child: IgnorePointer(
+            child: fade(
+              Container(
+                decoration: const BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Color(0x1402040A), Color(0x9E02040A), Color(0xF002040A)],
+                    stops: [0.24, 0.62, 1.0],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        Positioned(
+          top: _u(56) + insets.top,
+          left: _u(64) + insets.left,
+          child: fade(sceneBug),
+        ),
+        Positioned(
+          top: _u(56) + insets.top,
+          right: _u(64) + insets.right,
+          child: fade(clock, const Key('osd-clock-fade')),
+        ),
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          child: fade(bottomDeck, const Key('osd-panel-fade')),
+        ),
+        if (_quickPanelOpen)
+          Positioned.fill(child: fade(_tvQuickPanel(context))),
+      ],
+    );
+  }
+
+  Widget _buildLegacy(BuildContext context) {
     final logoUrl = _logoUrl;
     final timeshiftState = widget.timeshift?.value ?? TimeshiftState.live;
     final offLive = timeshiftState.isOffLive;
