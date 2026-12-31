@@ -41,6 +41,8 @@ import '../ui/app_routes.dart';
 import '../ui/ui_scale.dart';
 import '../mosaic_nav.dart';
 import '../mosaic_tiles.dart';
+import '../tv/tv_nav.dart';
+import '../tv/tv_theme.dart';
 import '../widgets/exit_dialog.dart';
 import '../widgets/channel_logo.dart';
 import '../widgets/mosaic_frame.dart';
@@ -72,6 +74,11 @@ class _MosaicPageState extends State<MosaicPage> with WidgetsBindingObserver {
   late SettingsService _settings;
   KeyBindingsService? _keyBindings;
   bool _exitDialogOpen = false;
+  // True while focus is inside the top bar: the page's key handler then leaves
+  // arrows to Flutter's directional traversal so Left/Right walk the tabs and
+  // Down returns to the mosaic.
+  bool _topBarFocused = false;
+  int _tileFocusBeforeTopBar = 0;
 
   bool _loading = true;
   String? _error;
@@ -133,7 +140,10 @@ class _MosaicPageState extends State<MosaicPage> with WidgetsBindingObserver {
     _layoutMode = mode;
     if (_allChannels.isEmpty) return;
     setState(_resolveTiles);
-    if (_focusNodes.isNotEmpty) _focusNodes[_focus.value.clamp(0, _focusNodes.length - 1)].requestFocus();
+    if (_focusNodes.isNotEmpty) {
+      final index = (_focus.value < 0 ? 0 : _focus.value).clamp(0, _focusNodes.length - 1);
+      _focusNodes[index].requestFocus();
+    }
   }
 
   // The preview plays with audio, so it must stop when the app is hidden or
@@ -262,6 +272,7 @@ class _MosaicPageState extends State<MosaicPage> with WidgetsBindingObserver {
       _allChannels = channels;
       _resolveTiles();
       setState(() => _loading = false);
+      _ensureRingFocus();
       unawaited(_startPreview());
     } catch (e) {
       if (!mounted) return;
@@ -286,8 +297,53 @@ class _MosaicPageState extends State<MosaicPage> with WidgetsBindingObserver {
     );
     _featured = built.tiles.isEmpty ? null : built.tiles[0].channel;
     _tiles = built.tiles;
-    _focusNodes = List.generate(_tiles.length, (_) => FocusNode());
-    if (_focus.value != 0) _focus.value = 0;
+    _focusNodes = List.generate(_tiles.length, (i) {
+      final node = FocusNode(debugLabel: 'mosaic-tile-$i');
+      // Directional traversal (top bar <-> mosaic) moves focus without going
+      // through _focusIndex, so keep the ring's live focus in step with it.
+      node.addListener(() {
+        if (!mounted) return;
+        if (node.hasPrimaryFocus && _focus.value != i) {
+          // Focus arrived through directional traversal, not an arrow move.
+          _lastMove = null;
+          _focus.value = i;
+        }
+      });
+      return node;
+    });
+    final nextFocus = _topBarFocused ? -1 : 0;
+    if (_focus.value != nextFocus) _focus.value = nextFocus;
+  }
+
+  // The television page has no focusable wrapper of its own (it would become a
+  // traversal target); put the initial focus on the featured cell once the
+  // frame is laid out.
+  void _ensureRingFocus() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _layoutMode != MosaicLayoutMode.ring || _focusNodes.isEmpty) return;
+      final primary = FocusManager.instance.primaryFocus;
+      if (primary != null && primary != FocusManager.instance.rootScope && primary.hasFocus) return;
+      final index = (_focus.value < 0 ? 0 : _focus.value).clamp(0, _focusNodes.length - 1);
+      _focusNodes[index].requestFocus();
+    });
+  }
+
+  void _onTopBarFocusChanged(bool focused) {
+    if (!mounted) return;
+    _topBarFocused = focused;
+    if (focused) {
+      if (_focus.value >= 0) {
+        _tileFocusBeforeTopBar = _focus.value;
+        _focus.value = -1;
+      }
+    } else if (_focus.value < 0) {
+      _focus.value = _tileFocusBeforeTopBar.clamp(0, _focusNodes.isEmpty ? 0 : _focusNodes.length - 1);
+    }
+  }
+
+  bool _isOnTopRow(int index) {
+    if (index <= 0 || index - 1 >= mosaicRingSlots.length) return false;
+    return mosaicRingSlots[index - 1].row == 0;
   }
 
   // Decorative preview of the featured tile: a single VideoPlayerController
@@ -626,25 +682,41 @@ class _MosaicPageState extends State<MosaicPage> with WidgetsBindingObserver {
   }
 
   void _handleKeyEvent(KeyEvent event) {
-    if (event is! KeyDownEvent) return;
+    _processKeyEvent(event);
+  }
+
+  KeyEventResult _processKeyEvent(KeyEvent event) {
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
     final key = event.logicalKey;
     final action = _keyBindings?.resolve(key);
     if (action == InputAction.back) {
       unawaited(_confirmExit());
-      return;
+      return KeyEventResult.handled;
     }
-    if (_tiles.isEmpty) return;
+    if (_topBarFocused) return KeyEventResult.ignored;
+    if (_tiles.isEmpty) return KeyEventResult.ignored;
     if (key == LogicalKeyboardKey.arrowLeft) {
       _move(MosaicDirection.left);
+      return KeyEventResult.handled;
     } else if (key == LogicalKeyboardKey.arrowRight) {
       _move(MosaicDirection.right);
+      return KeyEventResult.handled;
     } else if (key == LogicalKeyboardKey.arrowUp) {
+      // Up from the top row leaves the grid to the top bar through Flutter's
+      // directional traversal; every other cell moves inside the mosaic.
+      if (_layoutMode == MosaicLayoutMode.ring && _isOnTopRow(_focus.value)) {
+        return KeyEventResult.ignored;
+      }
       _move(MosaicDirection.up);
+      return KeyEventResult.handled;
     } else if (key == LogicalKeyboardKey.arrowDown) {
       _move(MosaicDirection.down);
+      return KeyEventResult.handled;
     } else if (action == InputAction.select) {
       unawaited(_activateFocused());
+      return KeyEventResult.handled;
     }
+    return KeyEventResult.ignored;
   }
 
   @override
@@ -666,6 +738,7 @@ class _MosaicPageState extends State<MosaicPage> with WidgetsBindingObserver {
   MosaicTileSpec _specFor(MosaicTile tile) {
     if (tile.isSettings) return const MosaicTileSpec.settings();
     final c = tile.channel!;
+    final now = _nowInfo(c.id);
     return MosaicTileSpec.channel(
       key: Key('mosaic-tile-${c.id}'),
       number: c.number,
@@ -675,18 +748,21 @@ class _MosaicPageState extends State<MosaicPage> with WidgetsBindingObserver {
       // would be; one without keeps the text.
       logoUrl: channelLogoUrl(c),
       logoKey: Key('mosaic-logo-${c.id}'),
-      // Only the phone's column shows it, and only when the cache knows.
-      nowTitle: _layoutMode == MosaicLayoutMode.list ? _nowTitle(c.id) : null,
+      // The ring tile and the phone column both show what is on air, from the
+      // offline cache; the ring also prints its end time.
+      nowTitle: now.title,
+      nowEndAt: now.endAt,
     );
   }
 
-  /// What [channelId] is showing right now, from the offline cache: the row's
-  /// subtitle on a phone. Null when the guide has nothing for it.
-  String? _nowTitle(String channelId) {
+  /// What [channelId] is showing right now and when it ends, from the offline
+  /// cache. Null when the guide has nothing for it.
+  ({String? title, DateTime? endAt}) _nowInfo(String channelId) {
     final now = DateTime.now().toUtc();
     final entries = _runtime.cache.entriesInRange(channelId, now, now.add(const Duration(minutes: 1)));
-    if (entries.isEmpty) return null;
-    return entries.first.displayTitle;
+    if (entries.isEmpty) return (title: null, endAt: null);
+    final entry = entries.first;
+    return (title: entry.displayTitle, endAt: entry.endAt);
   }
 
   // The featured tile's picture: the preview video once it is playing, else
@@ -721,8 +797,14 @@ class _MosaicPageState extends State<MosaicPage> with WidgetsBindingObserver {
     if (_loading) {
       return const Scaffold(
         key: Key('mosaic-page'),
-        backgroundColor: Colors.black,
-        body: Center(child: CircularProgressIndicator()),
+        backgroundColor: TvColors.bg,
+        body: Stack(
+          fit: StackFit.expand,
+          children: [
+            Positioned.fill(child: TvBackdrop()),
+            SafeArea(child: Center(child: CircularProgressIndicator())),
+          ],
+        ),
       );
     }
     if (_error != null) {
@@ -733,42 +815,101 @@ class _MosaicPageState extends State<MosaicPage> with WidgetsBindingObserver {
         onKeyEvent: _handleKeyEvent,
         child: Scaffold(
           key: const Key('mosaic-page'),
-          backgroundColor: Colors.black,
-          body: Center(
-            child: Builder(
-                builder: (context) => Text(_error!, style: TextStyle(color: Colors.white, fontSize: context.ui(20)))),
+          backgroundColor: TvColors.bg,
+          body: Stack(
+            fit: StackFit.expand,
+            children: [
+              const Positioned.fill(child: TvBackdrop()),
+              SafeArea(
+                child: Center(
+                  child: Builder(
+                    builder: (context) => Padding(
+                      padding: EdgeInsets.symmetric(horizontal: context.ui(64)),
+                      child: Text(
+                        _error!,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: TvColors.text, fontSize: context.ui(20)),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       );
     }
-    return KeyboardListener(
+    // The phone keeps its own column and black canvas untouched.
+    if (_layoutMode == MosaicLayoutMode.list) {
+      return KeyboardListener(
+        focusNode: _pageFocusNode,
+        autofocus: true,
+        onKeyEvent: _handleKeyEvent,
+        child: Scaffold(
+          key: const Key('mosaic-page'),
+          backgroundColor: Colors.black,
+          // The mosaic is the one full-bleed screen with no AppBar: it draws its
+          // own black background, so the insets are its job.
+          body: SafeArea(
+            child: PhoneMosaicView(
+              tiles: [for (final t in _tiles) _specFor(t)],
+              focusNodes: _focusNodes,
+              focusedIndex: _focus.value < 0 ? 0 : _focus.value,
+              focus: _focus,
+              featuredBackground: _featuredBackground(),
+              onSelect: _tapTile,
+            ),
+          ),
+        ),
+      );
+    }
+    return Focus(
       focusNode: _pageFocusNode,
-      autofocus: true,
-      onKeyEvent: _handleKeyEvent,
+      canRequestFocus: false,
+      skipTraversal: true,
+      onKeyEvent: (node, event) => _processKeyEvent(event),
       child: Scaffold(
         key: const Key('mosaic-page'),
-        backgroundColor: Colors.black,
-        // The mosaic is the one full-bleed screen with no AppBar: it draws its
-        // own black background, so the insets are its job. Zero on a television
-        // and on the desktop, so not a pixel of the mosaic goldens moves.
-        body: SafeArea(
-          child: _layoutMode == MosaicLayoutMode.list
-              ? PhoneMosaicView(
-                  tiles: [for (final t in _tiles) _specFor(t)],
-                  focusNodes: _focusNodes,
-                  focusedIndex: _focus.value,
-                  focus: _focus,
-                  featuredBackground: _featuredBackground(),
-                  onSelect: _tapTile,
-                )
-              : MosaicFrameView(
-                  tiles: [for (final t in _tiles) _specFor(t)],
-                  focusNodes: _focusNodes,
-                  focusedIndex: _focus.value,
-                  focus: _focus,
-                  featuredBackground: _featuredBackground(),
-                  safeMargin: AppConfig.mosaicSafeMargin,
-                ),
+        backgroundColor: TvColors.bg,
+        body: Stack(
+          fit: StackFit.expand,
+          children: [
+            const Positioned.fill(child: TvBackdrop()),
+            SafeArea(
+              child: Column(
+                children: [
+                  TvTopBar(
+                    active: TvTab.home,
+                    meta: _tiles.isEmpty ? null : '${_tiles.length} of ${_allChannels.length} channels',
+                    onSelect: (tab) => openTvTab(
+                      context,
+                      tab,
+                      currentChannelId: _featured?.id,
+                      active: TvTab.home,
+                      replace: false,
+                    ),
+                    onFocusChange: _onTopBarFocusChanged,
+                  ),
+                  Expanded(
+                    child: MosaicFrameView(
+                      tiles: [for (final t in _tiles) _specFor(t)],
+                      focusNodes: _focusNodes,
+                      focusedIndex: _focus.value < 0 ? 0 : _focus.value,
+                      focus: _focus,
+                      featuredBackground: _featuredBackground(),
+                      safeMargin: AppConfig.mosaicSafeMargin,
+                      autofocusFeatured: true,
+                    ),
+                  ),
+                  const TvHintBar(items: [
+                    ('OK', 'Watch channel'),
+                    ('D-pad', 'Move'),
+                    ('Back', 'Exit…'),
+                  ]),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );

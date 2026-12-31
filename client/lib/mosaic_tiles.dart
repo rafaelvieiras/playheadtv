@@ -4,16 +4,18 @@
 // inputs, so the choice lives here and the page only picks a view:
 //
 //  - [MosaicLayoutMode.ring] (television, `widgets/mosaic_frame.dart`): the
-//    featured channel plus up to 11 surrounding ones, the most recently watched
-//    first and then a random fill, which is what the frame has always done. The
-//    cap is the frame itself: 12 cells and one of them is Settings.
+//    featured channel plus the twelve surrounding ones, the most recently
+//    watched first and then a random fill. The frame holds thirteen channel
+//    tiles (the featured block plus the twelve cells); Settings lives in the
+//    top bar on a television, not in the ring.
 //  - [MosaicLayoutMode.list] (phone, `widgets/phone_mosaic_view.dart`): every
 //    channel, no cap, because a column has no cells to run out of. The same
 //    "recent first" order tells a viewer something there — the channels they
 //    were just watching are the top of the list — so the ring's order is kept
 //    and only the truncation goes away.
 //
-// Index 0 is the featured tile in both, and the Settings tile is always last.
+// Index 0 is the featured tile in both. The Settings tile is only part of the
+// phone's list, where it is always last.
 import 'dart:math';
 
 import 'mosaic_nav.dart';
@@ -58,7 +60,7 @@ class MosaicTile {
 
   final shown = <String>{featured.id};
   final surrounding = <PlayheadChannel>[];
-  final limit = mode == MosaicLayoutMode.ring ? mosaicRingSlots.length - 1 : channels.length;
+  final limit = mode == MosaicLayoutMode.ring ? mosaicRingSlots.length : channels.length;
   for (final id in recentRest) {
     if (surrounding.length >= limit) break;
     final candidate = byId[id];
@@ -86,7 +88,7 @@ class MosaicTile {
     tiles: [
       MosaicTile.forChannel(featured),
       for (final c in surrounding) MosaicTile.forChannel(c),
-      const MosaicTile.forSettings(),
+      if (mode == MosaicLayoutMode.list) const MosaicTile.forSettings(),
     ],
     featured: 0,
   );

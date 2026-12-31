@@ -8,11 +8,16 @@
 // app-wide UiScale. Nothing here calls setState, and the featured background
 // keeps its place in the tree across resizes, so the preview's texture is only
 // ever re-laid-out, never recreated (AGENTS.md, GL-texture gotcha).
+//
+// Variant C (design/android-tv-mockups): the featured block is just its picture
+// with a focus border, and the outer cells are compact cards with the channel
+// logo (or initials), the end of the current programme and its title.
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../mosaic_layout.dart';
 import '../mosaic_nav.dart';
+import '../tv/tv_theme.dart';
 import '../ui/ui_scale.dart';
 import 'app_icons.dart';
 import 'art_image.dart';
@@ -37,12 +42,16 @@ class MosaicTileSpec {
   /// leaves the label instead, so the key disappears with it).
   final Key? logoKey;
 
-  /// What the channel is showing now, when the caller knows it: the phone's
-  /// column shows it under the name (the frame has no room and no need).
+  /// What the channel is showing now, when the caller knows it: the ring tile
+  /// prints it under the logo and the phone's column under the name.
   final String? nowTitle;
 
+  /// When the current programme ends, for the ring tile's end time. Null when
+  /// the cache has nothing on air for the channel.
+  final DateTime? nowEndAt;
+
   const MosaicTileSpec.channel({required this.key, required this.number, required this.name, this.artUrl,
-      this.logoUrl, this.logoKey, this.nowTitle})
+      this.logoUrl, this.logoKey, this.nowTitle, this.nowEndAt})
       : isSettings = false;
   const MosaicTileSpec.settings()
       : key = const Key('mosaic-tile-settings'),
@@ -52,7 +61,8 @@ class MosaicTileSpec {
         artUrl = null,
         logoUrl = null,
         logoKey = null,
-        nowTitle = null;
+        nowTitle = null,
+        nowEndAt = null;
 
   /// `number — name`, the way a channel is named when it has no logo.
   String get label => '$number — $name';
@@ -72,6 +82,10 @@ class MosaicFrameView extends StatelessWidget {
   final Widget featuredBackground;
   final double safeMargin;
 
+  /// Gives the featured tile the initial focus when the frame mounts (the
+  /// television page has no focusable wrapper of its own).
+  final bool autofocusFeatured;
+
   const MosaicFrameView({
     super.key,
     required this.tiles,
@@ -80,6 +94,7 @@ class MosaicFrameView extends StatelessWidget {
     this.focus,
     required this.featuredBackground,
     this.safeMargin = defaultMosaicSafeMargin,
+    this.autofocusFeatured = false,
   });
 
   static const Key frameKey = Key('mosaic-frame');
@@ -128,6 +143,9 @@ class MosaicFrameView extends StatelessWidget {
       );
   Widget _featuredTile(BuildContext context) {
     final t = tiles[0];
+    // Variant C: the centre cell is only the picture (or the channel's art /
+    // placeholder) with a focus border; no name plate or progress labels sit
+    // over the preview.
     final content = Stack(
       fit: StackFit.expand,
       children: [
@@ -136,20 +154,11 @@ class MosaicFrameView extends StatelessWidget {
         // GPU/driver combinations — see the comment on the EPG's
         // ValueListenableBuilder in main.dart.
         Positioned.fill(child: featuredBackground),
-        Positioned(
-          left: context.ui(14),
-          right: context.ui(14),
-          bottom: context.ui(14),
-          child: Row(
-            children: [
-              Flexible(child: featuredLabel(context, t)),
-            ],
-          ),
-        ),
       ],
     );
     return Focus(
       focusNode: focusNodes[0],
+      autofocus: autofocusFeatured,
       child: MosaicTileFocus(
         focus: focus,
         index: 0,
@@ -160,7 +169,16 @@ class MosaicFrameView extends StatelessWidget {
           width: double.infinity,
           height: double.infinity,
           clipBehavior: Clip.antiAlias,
-          decoration: _decoration(context, focused),
+          decoration: tvFocusDecoration(
+            context,
+            focused: focused,
+            radius: 16,
+            color: TvColors.deep,
+            border: Border.all(
+              color: focused ? TvColors.focus : const Color(0x599FD0E6),
+              width: context.ui(focused ? 3 : 2),
+            ),
+          ),
           child: child,
         ),
       ),
@@ -210,17 +228,173 @@ class MosaicFrameView extends StatelessWidget {
           focus: focus,
           index: idx,
           focusedIndex: focusedIndex,
-          child: MosaicTileArt(spec: t),
+          child: _channelTileContent(context, t),
           builder: (context, focused, child) => Container(
             key: t.key,
             width: double.infinity,
             height: double.infinity,
             clipBehavior: Clip.antiAlias,
-            decoration: _decoration(context, focused),
+            decoration: tvFocusDecoration(
+              context,
+              focused: focused,
+              radius: 14,
+              gradient: const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color(0xFF14283D), Color(0xFF07121F)],
+              ),
+            ),
             child: child,
           ),
         ),
       ),
+    );
+  }
+
+  /// The outer cell of Variant C: logo/wordmark (or an initials badge), the
+  /// end time, and the current programme; the channel name is only printed
+  /// when the channel has no uploaded logo. A giant, faint initials watermark
+  /// sits behind the copy.
+  Widget _channelTileContent(BuildContext context, MosaicTileSpec t) {
+    final hasLogo = t.logoUrl != null;
+    final now = t.nowTitle;
+    final endAt = t.nowEndAt;
+    return LayoutBuilder(builder: (context, constraints) {
+      // Tiny previews/goldens would overflow fixed copy; leave the card blank.
+      if (constraints.maxWidth < context.ui(120) || constraints.maxHeight < context.ui(80)) {
+        return const SizedBox.expand();
+      }
+      final mark = _channelMark(
+        context,
+        t,
+        logoHeight: context.ui(34),
+        logoWidth: context.ui(200),
+        fallbackFontSize: 18,
+        badgeHeight: context.ui(30),
+        badgeMinWidth: context.ui(46),
+        badgeFontSize: 16,
+      );
+      return Stack(
+        children: [
+          Positioned(
+            right: context.ui(-10),
+            bottom: context.ui(-28),
+            child: ExcludeSemantics(
+              child: Text(
+                tvInitials(t.name, t.number),
+                style: TextStyle(
+                  color: const Color(0x13EEF1F3),
+                  fontSize: context.ui(128),
+                  fontWeight: FontWeight.w800,
+                  height: 1,
+                  letterSpacing: context.ui(-8),
+                ),
+              ),
+            ),
+          ),
+          Positioned.fill(
+            child: Padding(
+              padding: EdgeInsets.symmetric(horizontal: context.ui(16), vertical: context.ui(15)),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(child: Align(alignment: Alignment.centerLeft, child: mark)),
+                      if (endAt != null) ...[
+                        SizedBox(width: context.ui(8)),
+                        Text(
+                          tvClockLabel(endAt),
+                          style: TextStyle(
+                            color: TvColors.muted,
+                            fontSize: context.ui(16),
+                            fontWeight: FontWeight.w500,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (!hasLogo)
+                        Text(
+                          t.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: TvColors.text,
+                            fontSize: context.ui(23),
+                            fontWeight: FontWeight.w700,
+                            height: 1.05,
+                          ),
+                        ),
+                      if (now != null)
+                        Padding(
+                          padding: EdgeInsets.only(top: hasLogo ? 0 : context.ui(4)),
+                          child: Text(
+                            now,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: hasLogo
+                                ? TextStyle(
+                                    color: const Color(0xD1EEF1F3),
+                                    fontSize: context.ui(17),
+                                    fontWeight: FontWeight.w500,
+                                  )
+                                : TextStyle(
+                                    color: TvColors.muted,
+                                    fontSize: context.ui(16),
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      );
+    });
+  }
+
+  /// The channel's uploaded logo when it has one, else its initials inside a
+  /// small badge (the redesign's fallback mark).
+  Widget _channelMark(
+    BuildContext context,
+    MosaicTileSpec t, {
+    required double logoHeight,
+    required double logoWidth,
+    required double fallbackFontSize,
+    required double badgeHeight,
+    required double badgeMinWidth,
+    required double badgeFontSize,
+  }) {
+    final mark = TvChannelMark(
+      logoUrl: t.logoUrl,
+      name: t.name,
+      number: t.number,
+      height: logoHeight,
+      width: t.logoUrl != null ? logoWidth : null,
+      fallbackFontSize: t.logoUrl != null ? fallbackFontSize : badgeFontSize,
+      imageKey: t.logoKey,
+    );
+    if (t.logoUrl != null) return mark;
+    return Container(
+      constraints: BoxConstraints(minWidth: badgeMinWidth, minHeight: badgeHeight),
+      padding: EdgeInsets.symmetric(horizontal: context.ui(8)),
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: const Color(0x149FD0E6),
+        borderRadius: BorderRadius.circular(context.ui(8)),
+        border: Border.all(color: TvColors.lineStrong),
+      ),
+      child: mark,
     );
   }
 }
