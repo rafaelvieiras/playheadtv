@@ -149,7 +149,8 @@
     position: relative; overflow: hidden; border-radius: 22px; border: 1px solid rgba(159, 208, 230, .22);
     background: var(--deep); box-shadow: 0 30px 80px rgba(0,0,0,.55), 0 0 0 1px rgba(255,255,255,.03) inset;
   }
-  .shot-frame img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .shot-frame img, .shot-frame video { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .shot-frame video { background: #000; }
   .shot-frame::after {
     content: ''; position: absolute; inset: 0; pointer-events: none;
     background: linear-gradient(180deg, rgba(255,255,255,.05), transparent 22%, transparent 78%, rgba(0,0,0,.26));
@@ -166,7 +167,7 @@
   .s1 { background: linear-gradient(160deg, #0a0d13 0%, #03080f 68%, #190907 100%); }
   .s1-screen { position: absolute; left: 70px; top: 176px; width: 940px; height: 529px; z-index: 40; transform: rotate(-1.1deg); }
   .s1-screen .shot-frame { width: 100%; height: 100%; border-color: rgba(255, 91, 82, .32); box-shadow: 0 30px 90px rgba(0,0,0,.62), 0 0 0 1px rgba(255,91,82,.10) inset; }
-  .s1-screen .shot-frame img { filter: saturate(.92) contrast(1.04) brightness(.96); }
+  .s1-screen .shot-frame img, .s1-screen .shot-frame video { filter: saturate(.92) contrast(1.04) brightness(.96); }
   .s1-screen .scan { opacity: .18; }
   .s1-glitch { position: absolute; inset: 0; z-index: 21; pointer-events: none; background: repeating-linear-gradient(180deg, transparent 0 74px, rgba(255, 91, 82, .10) 74px 77px, transparent 77px 132px, rgba(159, 208, 230, .08) 132px 135px, transparent 135px 240px); mix-blend-mode: screen; }
   .s1-screen-tag { position: absolute; left: 88px; top: 728px; z-index: 46; display: inline-flex; gap: 8px; align-items: center; padding: 8px 12px; border-radius: 8px; background: rgba(3,8,15,.84); border: 1px solid rgba(255,91,82,.38); color: #ffd6d2; font: 750 12px/1 var(--mono); letter-spacing: .11em; text-transform: uppercase; }
@@ -186,7 +187,7 @@
   .s2 .brand-corner { top: 52px; }
   .s2-screen { position: absolute; left: 70px; top: 205px; width: 940px; height: 529px; transform: rotate(-1.4deg); }
   .s2-screen .shot-frame { width: 100%; height: 100%; position: relative; }
-  .s2-screen .shot-frame > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .s2-screen .shot-frame > img, .s2-screen .shot-frame > video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
   .s2-old { filter: saturate(.9) brightness(.94); }
   .s2-new { clip-path: inset(0 100% 0 0); }
   .s2-wipe { position: absolute; top: 0; bottom: 0; width: 5px; left: 0; z-index: 8; background: #c9ecff; box-shadow: 0 0 32px 7px rgba(159,208,230,.75), 0 0 0 1px rgba(255,255,255,.5); opacity: 0; pointer-events: none; }
@@ -207,9 +208,9 @@
   .s3-head .sub { margin-top: 16px; }
   .s3-tv { position: absolute; left: 64px; top: 452px; width: 952px; height: 536px; border-radius: 28px; }
   .s3-tv .shot-frame { width: 100%; height: 100%; border-color: rgba(159, 208, 230, .34); }
-  .s3-tv .shot-frame img { object-position: center 45%; }
-  .s3-tv .shot-frame img.s3-shot { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; }
-  .s3-tv .shot-frame img.s3-shot.on { opacity: 1; }
+  .s3-tv .shot-frame img, .s3-tv .shot-frame video { object-position: center 45%; }
+  .s3-tv .shot-frame img.s3-shot, .s3-tv .shot-frame video.s3-shot { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; }
+  .s3-tv .shot-frame img.s3-shot.on, .s3-tv .shot-frame video.s3-shot.on { opacity: 1; }
   .s3-zap { position: absolute; inset: 0; border-radius: 28px; background: #c9ecff; opacity: 0; pointer-events: none; z-index: 9; }
   .s3-tv .scan { opacity: .36; }
   .s3-channel { position: absolute; left: 96px; top: 480px; z-index: 46; display: flex; align-items: baseline; gap: 12px; padding: 12px 16px; border-radius: 12px; background: rgba(3,8,15,.78); border: 1px solid rgba(159,208,230,.32); backdrop-filter: blur(8px); }
@@ -225,7 +226,7 @@
   .s4-head { position: absolute; left: 64px; top: 138px; right: 64px; z-index: 45; }
   .s4-head h1 { font-size: 84px; }
   .s4-head .sub { margin-top: 15px; }
-  .admin img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center; transform-origin: 52% 50%; }
+  .admin img, .admin video { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center; transform-origin: 52% 50%; }
   .admin {
     position: absolute; left: 64px; top: 426px; width: 952px; height: 588px; z-index: 40;
     border-radius: 18px; border: 1px solid rgba(159, 208, 230, .22); background: #08131f; overflow: hidden;
@@ -370,14 +371,14 @@
   .epg-row { position: relative; display: grid; grid-template-columns: 40fr 10fr 5fr 5fr 40fr; height: 100%; background: #050b14; }
   .epg-cell { position: relative; overflow: hidden; border-right: 1px solid rgba(28, 43, 61, .9); background: #050b14; }
   .epg-cell:last-of-type { border-right: 0; }
-  .epg-cell img { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .epg-cell.prog1 img { object-position: center 46%; }
-  .epg-cell.next img { filter: hue-rotate(145deg) saturate(1.35) brightness(.92); }
+  .epg-cell img, .epg-cell video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .epg-cell.prog1 img, .epg-cell.prog1 video { object-position: center 46%; }
+  .epg-cell.next video { filter: saturate(1.05) brightness(.98); }
   .epg-cell.fill.ad { background: linear-gradient(135deg, #6b2c18 0%, #b5541e 48%, #2a120b 100%); }
   .epg-cell.fill.ad .ad-art { width: 100%; height: 100%; background: radial-gradient(circle at 78% 22%, rgba(255, 217, 168, .55) 0%, rgba(255, 217, 168, 0) 36%), repeating-linear-gradient(135deg, rgba(255, 255, 255, .08) 0 9px, rgba(255, 255, 255, 0) 9px 18px); }
   .epg-cell.fill.ident { background: radial-gradient(circle at 50% 46%, #123a55 0%, #07131f 64%, #03080f 100%); display: flex; align-items: center; justify-content: center; }
-  .epg-cell.fill.ident img { width: 72%; height: auto; object-fit: contain; filter: drop-shadow(0 0 10px rgba(159, 208, 230, .4)); }
-  .epg-cell.fill.promo img { object-position: 84% 42%; filter: brightness(1.1) saturate(1.25); }
+  .epg-cell.fill.ident video { width: 100%; height: 100%; object-fit: cover; }
+  .epg-cell.fill.promo video { object-position: 80% 45%; filter: brightness(1.05) saturate(1.15); }
   .epg-cell .dur { position: absolute; right: 4px; bottom: 5px; font: 800 7px/1 var(--mono); letter-spacing: .02em; padding: 3px 4px; border-radius: 3px; background: rgba(3, 8, 15, .78); border: 1px solid rgba(159, 208, 230, .18); color: #eef1f3; white-space: nowrap; }
   .epg-cell.fill.ident .dur, .epg-cell.fill.promo .dur { right: 50%; transform: translateX(50%); bottom: 6px; }
   .epg-cut { position: absolute; left: 40%; top: 0; bottom: 0; width: 1px; background: rgba(255, 91, 82, .9); box-shadow: 0 0 8px rgba(255, 91, 82, .5); z-index: 6; pointer-events: none; opacity: 0; }
@@ -392,14 +393,14 @@
   .s6-head h1 { font-size: 86px; }
   .s6-head .sub { margin-top: 14px; }
   .device { position: absolute; z-index: 40; border-radius: 18px; border: 1px solid rgba(159, 208, 230, .32); background: #050b14; box-shadow: 0 26px 60px rgba(0,0,0,.55); overflow: hidden; }
-  .device img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .device img, .device video { display: block; width: 100%; height: 100%; object-fit: cover; }
   .device .label { position: absolute; left: 12px; top: 10px; z-index: 4; padding: 5px 8px; border-radius: 6px; background: rgba(3,8,15,.8); border: 1px solid rgba(159,208,230,.3); color: var(--accent); font: 750 11px/1 var(--mono); letter-spacing: .09em; text-transform: uppercase; }
   .dev-tv { left: 64px; top: 388px; width: 616px; height: 347px; border-radius: 22px; }
-  .dev-tv img { object-position: center; }
+  .dev-tv img, .dev-tv video { object-position: center; }
   .dev-web { right: 64px; top: 330px; width: 388px; height: 219px; }
-  .dev-web img { object-position: top left; }
+  .dev-web img, .dev-web video { object-position: top left; }
   .dev-phone { right: 172px; top: 592px; width: 188px; height: 407px; border-radius: 28px; border-width: 5px; border-color: #0e1c2b; background: #0b1622; }
-  .dev-phone img { object-position: top center; }
+  .dev-phone img, .dev-phone video { object-position: top center; }
   .dev-phone .label { left: 10px; top: 10px; }
   .s6-rail { position: absolute; left: 64px; bottom: 42px; z-index: 45; display: flex; gap: 9px; flex-wrap: wrap; }
   .s6-rail .chip { font-size: 13px; padding: 7px 10px; }
@@ -414,7 +415,7 @@
   .browser-bar { height: 36px; display: flex; align-items: center; gap: 7px; padding: 0 13px; border-bottom: 1px solid var(--line); background: #0a1421; }
   .browser-bar i { width: 8px; height: 8px; border-radius: 50%; background: #294158; }
   .browser-bar span { margin-left: 7px; font: 650 11px/1 var(--mono); color: var(--muted); }
-  .browser-shot img { display: block; width: 100%; height: calc(100% - 36px); object-fit: cover; object-position: top left; }
+  .browser-shot img, .browser-shot video { display: block; width: 100%; height: calc(100% - 36px); object-fit: cover; object-position: top left; }
   .s7-badge { position: absolute; right: 64px; top: 384px; z-index: 46; display: inline-flex; align-items: center; gap: 9px; padding: 11px 15px; border-radius: 12px; background: var(--accent); color: #041019; font: 820 14px/1 var(--mono); letter-spacing: .08em; }
   .s7-badge svg { width: 16px; height: 16px; }
   .s7-flow { position: absolute; left: 64px; right: 64px; bottom: 46px; z-index: 46; display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
@@ -437,7 +438,7 @@
   .mem-foot { margin-top: 12px; color: var(--muted); font-size: 17px; line-height: 1.3; }
   .mem-foot b { color: var(--text); font-weight: 650; }
   .s8-phone { position: absolute; right: 96px; top: 300px; width: 300px; height: 648px; z-index: 40; border-radius: 38px; border: 6px solid #0e1c2b; overflow: hidden; background: #07111d; box-shadow: 0 38px 90px rgba(0,0,0,.65); }
-  .s8-phone img { width: 100%; height: 100%; object-fit: cover; object-position: top center; }
+  .s8-phone img, .s8-phone video { width: 100%; height: 100%; object-fit: cover; object-position: top center; }
   .s8-phone::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(255,255,255,.06), transparent 16%, transparent 74%, rgba(0,0,0,.5)); pointer-events: none; }
   .s8-chip { position: absolute; right: 80px; top: 240px; z-index: 46; }
   .s8-chip .chip { font-size: 13px; padding: 7px 10px; }
@@ -505,7 +506,7 @@
       <div>
         <div class="eyebrow">Launch film · pre-production</div>
         <h1 class="page-title">Playhead TV — 49s storyboard</h1>
-        <p class="page-sub">English, no voice, music-driven. Square 1:1 master for LinkedIn and Twitter. Slower opening: 5 s on the real Jellyfin library grid, then a wipe to Playhead TV, the product, and an invite to try it.</p>
+        <p class="page-sub">English, no voice, music-driven. Square 1:1 master for LinkedIn and Twitter. Slower opening: 5 s on the real Jellyfin library recording, then a wipe to Playhead TV, the product, and an invite to try it.</p>
       </div>
     </div>
     <div class="spec">
@@ -551,9 +552,9 @@
         <section class="scene s1">
           <div class="rings"></div>
           <div class="s1-meta"><span class="tag red">Before</span><span class="chip">JELLYFIN LIBRARY</span></div>
-          <div class="s1-old-badge"><b>Jellyfin</b>library grid capture</div>
-          <div class="s1-screen"><div class="shot-frame"><img src="assets/jellyfin-library.png" alt="Jellyfin library grid"><div class="s1-glitch"></div><div class="scan"></div></div></div>
-          <div class="s1-screen-tag"><b>Jellyfin</b> movie grid</div>
+          <div class="s1-old-badge"><b>Jellyfin</b>library recording</div>
+          <div class="s1-screen"><div class="shot-frame"><video src="assets/clips/ui-jellyfin.mp4" poster="assets/clips/poster-ui-jellyfin.jpg" muted playsinline preload="auto" aria-label="Jellyfin library"></video><div class="s1-glitch"></div><div class="scan"></div></div></div>
+          <div class="s1-screen-tag"><b>Jellyfin</b> library scroll</div>
           <div class="s1-copy">
             <div class="kicker">The old way</div>
             <h1>Your library <em>isn't TV.</em></h1>
@@ -562,7 +563,7 @@
         </section>
       </div>
       <div class="board-notes">
-        <div class="note"><b>Motion</b><span>0.0 s Jellyfin library frame settles · 0.5 s headline rises · 0.9 s subline · slow push-in holds the Jellyfin grid until 5.0 s.</span></div>
+        <div class="note"><b>Motion</b><span>0.0 s real Jellyfin library screen recording settles · 0.5 s headline rises · 0.9 s subline · slow push-in holds the real scrolling Jellyfin recording until 5.0 s.</span></div>
         <div class="note"><b>Text</b><span>“Your library isn't TV.” / “A grid of files. Still nothing to watch.”</span></div>
         <div class="note"><b>Audio</b><span>Low synth drone + CRT ticks; riser at 4.3 s leads into the 5.0 s impact.</span></div>
       </div>
@@ -581,8 +582,8 @@
           <div class="s2-tags"><span class="s2-tag before">Before · Jellyfin</span><span class="s2-tag after" style="position:static;opacity:1">After · Playhead TV</span></div>
           <div class="s2-screen">
             <div class="shot-frame">
-              <img class="s2-old" src="assets/jellyfin-library.png" alt="Jellyfin library grid">
-              <img class="s2-new" src="assets/tv-home.png" alt="Playhead TV home" style="clip-path: inset(0 50% 0 0)">
+              <video class="s2-old" src="assets/clips/ui-jellyfin.mp4" poster="assets/clips/poster-ui-jellyfin.jpg" muted playsinline preload="auto" aria-label="Jellyfin library"></video>
+              <video class="s2-new" src="assets/clips/ui-tv-home.mp4" poster="assets/clips/poster-ui-tv-home.jpg" muted playsinline preload="auto" style="clip-path: inset(0 50% 0 0)" aria-label="Playhead TV home"></video>
               <div class="s2-wipe" style="left:50%;opacity:1"></div>
             </div>
           </div>
@@ -596,7 +597,7 @@
         </section>
       </div>
       <div class="board-notes">
-        <div class="note"><b>Motion</b><span>0.0 s Jellyfin grid holds with “Before · Jellyfin” tag · 0.8–1.8 s horizontal wipe swaps to Playhead TV · “After · Playhead TV” tag · 1.8 s “Meet Playhead TV.” lands · 2.6 s pills.</span></div>
+        <div class="note"><b>Motion</b><span>0.0 s Jellyfin screen recording holds with “Before · Jellyfin” tag · 0.8–1.8 s horizontal wipe swaps to the real Playhead TV home recording (Disney Channel live preview playing) · “After · Playhead TV” tag · 1.8 s “Meet Playhead TV.” lands · 2.6 s pills.</span></div>
         <div class="note"><b>Text</b><span>“Meet Playhead TV.” / “Your Jellyfin library, turned into live TV channels.”</span></div>
         <div class="note"><b>Audio</b><span>Impact at 5.0 s + first beat drop; warm 90s arpeggio enters under the wipe.</span></div>
       </div>
@@ -616,14 +617,14 @@
             <h1>Your library, as a <span>90s TV channel.</span></h1>
             <div class="sub">Instant switching. Channel numbers. Bumpers between shows.</div>
           </div>
-          <div class="s3-tv"><div class="shot-frame"><img class="s3-shot on" src="assets/tv-player-200.jpg" alt="Playhead TV player — Action 24"><img class="s3-shot" src="assets/tv-player-4.jpg" alt="Playhead TV player — Broadcast"><img class="s3-shot" src="assets/tv-player-304.jpg" alt="Playhead TV player — Sci-Fi"><img class="s3-shot" src="assets/tv-player-42.jpg" alt="Playhead TV player — Sports"><img class="s3-shot" src="assets/tv-player-209.jpg" alt="Playhead TV player — Comedy"><img class="s3-shot" src="assets/tv-player-103.jpg" alt="Playhead TV player — Kids"><img class="s3-shot" src="assets/tv-player-990.jpg" alt="Playhead TV player — Music"><img class="s3-shot" src="assets/tv-player-68.jpg" alt="Playhead TV player — Nature"><img class="s3-shot" src="assets/tv-player-12.jpg" alt="Playhead TV player — Newsroom"><img class="s3-shot" src="assets/tv-player-55.jpg" alt="Playhead TV player — Docs"></div><div class="s3-zap"></div><div class="scan"></div></div>
-          <div class="s3-channel"><b>200</b><span>Action 24</span></div>
+          <div class="s3-tv"><div class="shot-frame"><video class="s3-shot on" src="assets/clips/s3-101.mp4" poster="assets/clips/poster-s3-101.jpg" muted playsinline preload="auto" aria-label="101 Nickelodeon" data-offset="1.2"></video><video class="s3-shot " src="assets/clips/s3-102.mp4" poster="assets/clips/poster-s3-102.jpg" muted playsinline preload="auto" aria-label="102 Cartoon Network" data-offset="-0.3"></video><video class="s3-shot " src="assets/clips/s3-103.mp4" poster="assets/clips/poster-s3-103.jpg" muted playsinline preload="auto" aria-label="103 Fox Kids" data-offset="0.2"></video><video class="s3-shot " src="assets/clips/s3-104.mp4" poster="assets/clips/poster-s3-104.jpg" muted playsinline preload="auto" aria-label="104 Disney Channel" data-offset="-0.3"></video><video class="s3-shot " src="assets/clips/s3-106.mp4" poster="assets/clips/poster-s3-106.jpg" muted playsinline preload="auto" aria-label="106 Tooncast" data-offset="-0.8"></video><video class="s3-shot " src="assets/clips/s3-108.mp4" poster="assets/clips/poster-s3-108.jpg" muted playsinline preload="auto" aria-label="108 BabyTv" data-offset="-1.3"></video><video class="s3-shot " src="assets/clips/s3-32.mp4" poster="assets/clips/poster-s3-32.jpg" muted playsinline preload="auto" aria-label="32 Comedy Central" data-offset="-1.8"></video><video class="s3-shot " src="assets/clips/s3-34.mp4" poster="assets/clips/poster-s3-34.jpg" muted playsinline preload="auto" aria-label="34 Fox" data-offset="-2.3"></video><video class="s3-shot " src="assets/clips/s3-50.mp4" poster="assets/clips/poster-s3-50.jpg" muted playsinline preload="auto" aria-label="50 Discovery Channel" data-offset="-2.8"></video><video class="s3-shot " src="assets/clips/s3-55.mp4" poster="assets/clips/poster-s3-55.jpg" muted playsinline preload="auto" aria-label="55 History Channel" data-offset="-3.3"></video></div><div class="s3-zap"></div><div class="scan"></div></div>
+          <div class="s3-channel"><b>101</b><span>Nickelodeon</span></div>
           <div class="s3-badge"><span class="chip">YOUR OWN CHANNELS</span></div>
           <div class="s3-strip"><span class="chip">Instant switching</span><span class="chip">Channel numbers</span><span class="chip">Logos</span><span class="chip">Bumpers</span></div>
         </section>
       </div>
       <div class="board-notes">
-        <div class="note"><b>Motion</b><span>Hard cut every 0.5 s on the beat through 10 channels: Action 24 → Broadcast → Sci-Fi → Sports → Comedy → Kids → Music → Nature → Newsroom → Docs. No fade, no spinner, no loading. Channel badge snaps with the picture; a 0.075 s flash marks the switch.</span></div>
+        <div class="note"><b>Motion</b><span>Hard cut every 0.5 s on the beat through 10 real channels, each with a moving video clip: Nickelodeon → Cartoon Network → Fox Kids → Disney Channel → Tooncast → BabyTv → Comedy Central → Fox → Discovery Channel → History Channel. No fade, no spinner, no loading. Channel badge snaps with the picture; a 0.075 s flash marks the switch.</span></div>
         <div class="note"><b>Text</b><span>“Your library, as a 90s TV channel.” / “Instant switching. Channel numbers. Bumpers between shows.”</span></div>
         <div class="note"><b>Audio</b><span>Beat continues; no silence or delay between channels.</span></div>
       </div>
@@ -644,12 +645,12 @@
             <div class="sub">Pick the shows. Add breaks. Let it run.</div>
           </div>
           <div class="admin">
-            <img src="assets/admin-guide.png" alt="Playhead TV admin programming guide">
+            <video src="assets/clips/ui-admin.mp4" poster="assets/clips/poster-ui-admin.jpg" muted playsinline preload="auto" aria-label="Playhead TV admin programming guide"></video>
           </div>
         </section>
       </div>
       <div class="board-notes">
-        <div class="note"><b>Motion</b><span>Real admin programming guide capture slides in; slow camera push across the grid; focus follows the live schedule.</span></div>
+        <div class="note"><b>Motion</b><span>Real admin programming guide screen recording slides in and scrolls down to the kids channels; slow camera push across the live grid.</span></div>
         <div class="note"><b>Text</b><span>“Make your own channel.” / “Pick the shows. Add breaks. Let it run.”</span></div>
         <div class="note"><b>Audio</b><span>UI clicks, soft magnetic snap, beat keeps driving.</span></div>
       </div>
@@ -670,15 +671,15 @@
             <div class="sub">A video ends at 20:28. Commercials and idents fill to 20:30.</div>
           </div>
           <div class="epg-board">
-            <div class="epg-corner"><b>200</b><span>Action 24</span></div>
+            <div class="epg-corner"><b>101</b><span>Nickelodeon</span></div>
             <div class="epg-ruler"><span class="t0">20:24</span><span class="t28">20:28</span><span class="t30">20:30</span><span class="t34">20:34</span></div>
-            <div class="epg-gutter"><img src="assets/logo.png" alt=""><span>CH 200</span></div>
+            <div class="epg-gutter"><img src="assets/clips/nick-logo.png" alt="Nickelodeon"><span>CH 101</span></div>
             <div class="epg-row">
-              <div class="epg-cell prog1"><img src="assets/video-skyline.jpg" alt=""></div>
-              <div class="epg-cell fill ad"><div class="ad-art"></div><span class="dur">1:00</span></div>
-              <div class="epg-cell fill ident"><img src="assets/logo.png" alt=""><span class="dur">0:30</span></div>
-              <div class="epg-cell fill promo"><img src="assets/video-promo.jpg" alt=""><span class="dur">0:30</span></div>
-              <div class="epg-cell next"><img src="assets/video-nightchase.jpg" alt=""></div>
+              <div class="epg-cell prog1"><video src="assets/clips/epg-prog.mp4" poster="assets/clips/poster-epg-prog.jpg" muted playsinline preload="auto" aria-label="Running video"></video></div>
+              <div class="epg-cell fill ad"><video src="assets/clips/epg-ad.mp4" poster="assets/clips/poster-epg-ad.jpg" muted playsinline preload="auto" aria-label="Commercial"></video><span class="dur">1:00</span></div>
+              <div class="epg-cell fill ident"><video src="assets/clips/epg-ident.mp4" poster="assets/clips/poster-epg-ident.jpg" muted playsinline preload="auto" aria-label="Station ident"></video><span class="dur">0:30</span></div>
+              <div class="epg-cell fill promo"><video src="assets/clips/epg-promo.mp4" poster="assets/clips/poster-epg-promo.jpg" muted playsinline preload="auto" aria-label="Channel promo"></video><span class="dur">0:30</span></div>
+              <div class="epg-cell next"><video src="assets/clips/epg-next.mp4" poster="assets/clips/poster-epg-next.jpg" muted playsinline preload="auto" aria-label="Next video"></video></div>
               <div class="epg-cut" style="opacity:1"></div>
               <div class="epg-fill-glow" style="opacity:1"></div>
             </div>
@@ -707,14 +708,14 @@
             <div class="sub">TV. Phone. Desktop. Same channels.</div>
           </div>
           <div class="s6-line"></div>
-          <div class="device dev-tv"><span class="label">TV</span><img src="assets/tv-home.png" alt="Playhead TV on TV"></div>
-          <div class="device dev-web"><span class="label">Web</span><img src="assets/desktop-web.png" alt="Playhead TV desktop web"></div>
-          <div class="device dev-phone"><span class="label">Phone</span><img src="assets/phone-web.png" alt="Playhead TV on phone"></div>
+          <div class="device dev-tv"><span class="label">TV</span><video src="assets/clips/ui-tv-home.mp4" poster="assets/clips/poster-ui-tv-home.jpg" muted playsinline preload="auto" aria-label="Playhead TV on TV"></video></div>
+          <div class="device dev-web"><span class="label">Web</span><video src="assets/clips/ui-desktop.mp4" poster="assets/clips/poster-ui-desktop.jpg" muted playsinline preload="auto" aria-label="Playhead TV desktop web"></video></div>
+          <div class="device dev-phone"><span class="label">Phone</span><video src="assets/clips/ui-phone.mp4" poster="assets/clips/poster-ui-phone.jpg" muted playsinline preload="auto" aria-label="Playhead TV on phone"></video></div>
           <div class="s6-rail"><span class="chip">Android TV</span><span class="chip">Phone</span><span class="chip">Desktop web</span><span class="chip">One library</span></div>
         </section>
       </div>
       <div class="board-notes">
-        <div class="note"><b>Motion</b><span>TV screen lands · web window slides in · phone pops up on beat · labels track each device.</span></div>
+        <div class="note"><b>Motion</b><span>TV lands with its real home recording playing a live Disney Channel preview · real desktop web recording slides in playing Cartoon Network · real phone recording pops up playing Cartoon Network · labels track each device.</span></div>
         <div class="note"><b>Text</b><span>“One library. Every screen.” / “TV. Phone. Desktop. Same channels.”</span></div>
         <div class="note"><b>Audio</b><span>Three rising plucks, one per device; beat opens up.</span></div>
       </div>
@@ -740,7 +741,7 @@
           </div>
           <div class="browser-shot">
             <div class="browser-bar"><i></i><i></i><i></i><span>Playhead TV — playing in the browser</span></div>
-            <img src="assets/desktop-web.png" alt="Playhead TV desktop web player">
+            <video src="assets/clips/ui-desktop.mp4" poster="assets/clips/poster-ui-desktop.jpg" muted playsinline preload="auto" aria-label="Playhead TV desktop web player"></video>
           </div>
           <div class="s7-flow">
             <span class="chip">Library</span><span class="arr">→</span>
@@ -750,7 +751,7 @@
         </section>
       </div>
       <div class="board-notes">
-        <div class="note"><b>Motion</b><span>Pulse travels along Library → Your device → Picture; chip locks in; subtle CPU ring pulses behind the browser frame.</span></div>
+        <div class="note"><b>Motion</b><span>Real desktop web screen recording plays Cartoon Network in the browser frame; pulse travels along Library → Your device → Picture; chip locks in.</span></div>
         <div class="note"><b>Text</b><span>“Your server can relax.” / “The channel is built on your device, not on your server.”</span></div>
         <div class="note"><b>Audio</b><span>Digital shimmer, clean click on the “On-device” lock.</span></div>
       </div>
@@ -778,12 +779,12 @@
             </div>
             <div class="mem-foot"><b>Low memory.</b> Built for small devices.</div>
           </div>
-          <div class="s8-phone"><img src="assets/phone-web.png" alt="Playhead TV mobile UI"></div>
+          <div class="s8-phone"><video src="assets/clips/ui-phone.mp4" poster="assets/clips/poster-ui-phone.jpg" muted playsinline preload="auto" aria-label="Playhead TV mobile UI"></video></div>
           <div class="s8-rail"><span class="chip">Fast start</span><span class="chip">Light footprint</span><span class="chip">No bloat</span></div>
         </section>
       </div>
       <div class="board-notes">
-        <div class="note"><b>Motion</b><span>Memory bar stays low; three bars light up and hold; phone tilts in; text ticks in word by word.</span></div>
+        <div class="note"><b>Motion</b><span>Memory bar stays low; three bars light up and hold; real phone screen recording plays Cartoon Network as the phone tilts in; text ticks in word by word.</span></div>
         <div class="note"><b>Text</b><span>“Starts fast. Stays light.” / “Low memory use. Smooth on modest hardware.” Final number comes from a real profile measurement.</span></div>
         <div class="note"><b>Audio</b><span>Minimal pulse, short clean tick on each lit bar.</span></div>
       </div>

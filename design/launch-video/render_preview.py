@@ -30,7 +30,7 @@ def main():
         t0 = time.time()
         with sync_playwright() as p:
             browser = p.chromium.launch(executable_path='/usr/bin/google-chrome', headless=True,
-                                        args=['--no-sandbox', '--disable-gpu', '--hide-scrollbars'])
+                                        args=['--no-sandbox', '--disable-gpu', '--hide-scrollbars', '--autoplay-policy=no-user-gesture-required'])
             page = browser.new_page(viewport={'width': args.size, 'height': args.size}, device_scale_factor=1)
             errors = []
             page.on('pageerror', lambda e: errors.append(str(e)))
@@ -39,7 +39,7 @@ def main():
             page.wait_for_timeout(150)
             for i in range(total):
                 t = i / args.fps
-                page.evaluate('t => window.__film.setTime(t)', t)
+                page.evaluate('t => window.__film.seek(t)', t)
                 page.screenshot(path=str(frames / f'f_{i:05d}.jpg'), type='jpeg', quality=92)
                 if i % 150 == 0:
                     print(f'frame {i}/{total} ({time.time()-t0:.1f}s)', flush=True)
