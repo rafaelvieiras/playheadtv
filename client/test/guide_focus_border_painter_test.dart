@@ -59,7 +59,9 @@ void main() {
     final ih = result.$3;
     bool white(int x, int y) {
       final i = (y * iw + x) * 4;
-      return data[i] > 235 && data[i + 1] > 235 && data[i + 2] > 235;
+      final r = data[i], g = data[i + 1], b = data[i + 2];
+      // The redesign focus frame uses the ice accent (#9FD0E6), not white.
+      return r >= 130 && r <= 190 && g >= 180 && g <= 235 && b >= 205 && b <= 255;
     }
 
     return (white: white, width: iw, height: ih);

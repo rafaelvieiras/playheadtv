@@ -112,7 +112,9 @@ void main() {
     bool whiteAt(int x, int y) {
       if (x < 0 || x >= w || y < 0 || y >= h) return false;
       final i = (y * w + x) * 4;
-      return data[i] > 235 && data[i + 1] > 235 && data[i + 2] > 235;
+      final r = data[i], g = data[i + 1], b = data[i + 2];
+      // The redesign focus frame is the ice accent (#9FD0E6), not white.
+      return r >= 130 && r <= 190 && g >= 180 && g <= 235 && b >= 205 && b <= 255;
     }
 
     // The frame is found in the image, not from the rect the cell reports: the
@@ -143,16 +145,18 @@ void main() {
       orElse: () => top,
     );
     final midY = (top.$1 + bottom.$1) ~/ 2;
-    bool whiteNear(int x, int y) => [for (var d = -3; d <= 3; d++) whiteAt(x + d, y)].any(
-      (v) => v,
-    );
+    // The focus frame has an 8 px corner radius: the long horizontal strokes
+    // start/end inside the rounded corners, and the vertical strokes sit at the
+    // cell's left/right edges, up to ~12 px outside their ends.
+    bool strokeNear(int fromX, int toX, int y) =>
+        [for (var x = fromX; x <= toX; x++) whiteAt(x, y)].any((v) => v);
     expect(
-      whiteNear(top.$2 + 1, midY),
+      strokeNear(top.$2 - 14, top.$2, midY),
       isTrue,
       reason: 'left side of the frame missing (${cell.title})',
     );
     expect(
-      whiteNear(top.$3 - 1, midY),
+      strokeNear(top.$3, top.$3 + 14, midY),
       isTrue,
       reason:
           'right side of the frame missing (${cell.title}); horizontal strokes '
@@ -239,7 +243,9 @@ void main() {
     bool whiteAt(int x, int y) {
       if (x < 0 || x >= w || y < 0 || y >= h) return false;
       final i = (y * w + x) * 4;
-      return data[i] > 235 && data[i + 1] > 235 && data[i + 2] > 235;
+      final r = data[i], g = data[i + 1], b = data[i + 2];
+      // The redesign focus frame is the ice accent (#9FD0E6), not white.
+      return r >= 130 && r <= 190 && g >= 180 && g <= 235 && b >= 205 && b <= 255;
     }
 
     final rowTop = rowRect.top.floor();

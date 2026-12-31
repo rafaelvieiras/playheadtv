@@ -64,6 +64,7 @@ class SettingsService implements UpdateNoticeStore {
   static const _clockOpacityKey = 'clock_opacity_percent';
   static const _clockScaleKey = 'clock_scale';
   static const _debugLogKey = 'debug_log_visible';
+  static const _osdTimeoutSecondsKey = 'osd_timeout_seconds';
   static const _userVolumeKey = 'user_volume';
   static const _userMutedKey = 'user_muted';
   static const _connectionPrefix = 'connection_'; // + a connection_settings.dart key
@@ -71,6 +72,9 @@ class SettingsService implements UpdateNoticeStore {
 
   /// Choices offered for the cache window limit (hours).
   static const cacheWindowLimitChoicesHours = [6, 12, 24, 48, 72, 168];
+
+  /// Choices offered for the OSD auto-hide timeout (seconds).
+  static const osdTimeoutChoicesSeconds = [5, 10, 30];
 
   final SharedPreferences _prefs;
 
@@ -123,6 +127,16 @@ class SettingsService implements UpdateNoticeStore {
   bool get epgThumbnail => _prefs.getBool(_epgThumbnailKey) ?? false;
 
   Future<void> setEpgThumbnail(bool value) => _prefs.setBool(_epgThumbnailKey, value);
+
+  /// How long the player OSD stays up after the last key press. One of
+  /// [osdTimeoutChoicesSeconds]; 5 s when never chosen.
+  int get osdTimeoutSeconds {
+    final stored = _prefs.getInt(_osdTimeoutSecondsKey);
+    return stored != null && osdTimeoutChoicesSeconds.contains(stored) ? stored : 5;
+  }
+
+  Future<void> setOsdTimeoutSeconds(int seconds) =>
+      _prefs.setInt(_osdTimeoutSecondsKey, osdTimeoutChoicesSeconds.contains(seconds) ? seconds : 5);
 
   /// Whether the player always draws the clock in its top-right corner, even
   /// with the OSD closed (see clock.dart). Off until chosen.

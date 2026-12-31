@@ -125,6 +125,9 @@ class ChannelOsd extends StatefulWidget {
   // Current OSD timeout label (e.g. '5 s') and the callback that cycles it
   // through 5/10/30 seconds.
   final String? osdTimeoutLabel;
+  /// Optional live label for the quick settings timeout row, so cycling the
+  /// timeout updates the value without rebuilding the player page.
+  final ValueListenable<String>? osdTimeoutLabelListenable;
   final VoidCallback? onCycleOsdTimeout;
   final VoidCallback? onToggleDebugOverlay;
   // Whether the debug overlay is currently on. A listenable, like
@@ -184,6 +187,7 @@ class ChannelOsd extends StatefulWidget {
     this.onOpenChannels,
     this.onOpenSettings,
     this.osdTimeoutLabel,
+    this.osdTimeoutLabelListenable,
     this.onCycleOsdTimeout,
     this.onToggleDebugOverlay,
     this.debugOverlayVisible,
@@ -1248,7 +1252,13 @@ class ChannelOsdState extends State<ChannelOsd> {
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(timeoutLabel, style: valueStyle),
+            if (widget.osdTimeoutLabelListenable != null)
+              ValueListenableBuilder<String>(
+                valueListenable: widget.osdTimeoutLabelListenable!,
+                builder: (context, label, _) => Text(label, style: valueStyle),
+              )
+            else
+              Text(timeoutLabel, style: valueStyle),
             SizedBox(width: _u(12)),
             _tvChevron(),
           ],

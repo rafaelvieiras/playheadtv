@@ -11,6 +11,9 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+### Changed
+- **Android TV and the native desktop window now draw the approved Variant C redesign.** The television shell uses the ink/ice palette and Geist type with a top bar (brand, Home/Guide/Channels/Settings tabs, channel count, clock) and a bottom hint bar. Home shows a 4x4 channel ring around a picture-only featured tile, with no Settings tile in the ring. Guide becomes a three-column layout with a 380 px details panel, Channels gets a paged 5x3 wall, and Settings groups its entries in three cards. The player OSD is restyled with a compact timeline, focus-expanded transport, quiet actions, a right-side quick settings modal (subtitles, audio, dimmer, OSD timeout and debug overlay), and matching track-picker and debug panels. Desktop web and phone layouts are unchanged.
+
 ## [0.11.17] - 2026-12-30 (client)
 
 ### Changed

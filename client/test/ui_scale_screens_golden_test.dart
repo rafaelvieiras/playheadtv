@@ -166,8 +166,9 @@ void main() {
         );
         final first = tester.getTopLeft(ticks.at(1)).dx - tester.getTopLeft(ticks.at(0)).dx;
         await tester.pumpWidget(const SizedBox());
-        // The time viewport is the rows' width minus the scaled channel column.
-        return (row, first * 6, rows.width - 260 * k);
+        // The time viewport is the rows' width minus the scaled channel column
+        // (the redesign's 280 px television column).
+        return (row, first * 6, rows.width - 280 * k);
       }
 
       final small = await measure(const Size(1280, 720));
@@ -361,7 +362,7 @@ void main() {
       await tester.pumpWidget(app(osd()));
       await tester.pump();
       // The panel anchored at the bottom grows from there; the clock is at the top.
-      final panelTop = tester.getTopLeft(find.byKey(const Key('osd-channel-logo'))).dy;
+      final panelTop = tester.getTopLeft(find.byKey(const Key('osd-progress'))).dy;
       final clockBottom = tester.getBottomLeft(find.byKey(const Key('osd-ends-at'))).dy;
       expect(1080 - panelTop, lessThan(uiScaleFitHeight - clockBottom), reason: 'panel and clock fit uiScaleFitHeight');
       final cards = tester.getTopRight(find.byKey(const Key('osd-recent-c'))).dx;
@@ -390,7 +391,7 @@ void main() {
           expect(UiScale.of(context), lessThanOrEqualTo(maxFitUiScale(size)));
           expect(UiScale.of(context), resolveUiScale(size, override: step));
           // The whole panel stays on screen.
-          final top = tester.getTopLeft(find.byKey(const Key('osd-channel-logo'))).dy;
+          final top = tester.getTopLeft(find.byKey(const Key('osd-progress'))).dy;
           expect(top, greaterThanOrEqualTo(0), reason: 'step $step at $label');
           final clock = tester.getRect(find.byKey(const Key('osd-clock')));
           expect(clock.top, greaterThanOrEqualTo(0));

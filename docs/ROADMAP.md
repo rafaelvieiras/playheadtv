@@ -1367,6 +1367,14 @@ behind ports (rationale: `ARCHITECTURE.md` "Client platform ports").
       raster p95 252.5 -> 13.6 ms, `settings_toggle` jank 4 -> 0. Tests:
       `osd_hidden_tick_test.dart`, `art_image_decode_test.dart`, golden suites;
       VM 1087 passed / 8 skipped, Chrome 45 + boot, Node 2/2.
+- [x] Android TV Variant C redesign (2026-12-30, client 0.11.18): television and
+      native desktop use the approved ink/ice shell with top bar and hint bar,
+      a 4x4 channel ring around a picture-only featured tile, a three-column
+      guide with a 380 px details panel, a 5x3 paged Channels wall, grouped
+      Settings cards, a restyled player OSD with quick settings modal, and
+      matching track-picker and debug panels. Desktop web and phone layouts are
+      unchanged. Tests: `tv_redesign_test.dart`, updated guide/mosaic/OSD tests
+      and goldens; VM 1090 passed / 8 skipped, Chrome 45 + boot, Node 2/2.
 
 ## Codec support and transcode fallback (2026-12-25)
 

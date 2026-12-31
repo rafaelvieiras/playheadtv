@@ -123,14 +123,17 @@ void main() {
     expect(find.byKey(withoutLogo), findsNothing);
   });
 
-  testWidgets('a tile with no art shows the logo where the number and name were', (tester) async {
+  testWidgets('a ring tile without a logo shows its fallback mark and channel name', (tester) async {
     await pumpFrame(tester, specs());
+    // Variant C ring cells draw their gradient card, never program art.
     expect(
       find.descendant(of: find.byKey(const Key('mosaic-tile-c2')), matching: find.byType(MosaicTileArt)),
-      findsOneWidget,
+      findsNothing,
     );
-    // Channel 2 has no logo: the placeholder is the text it always was.
     expect(find.byKey(withoutLogo), findsNothing);
+    final plain = find.byKey(const Key('mosaic-tile-c2'));
+    expect(find.descendant(of: plain, matching: find.text('Cartoon Network')), findsOneWidget);
+    expect(find.descendant(of: plain, matching: find.text('CN')), findsWidgets);
 
     await pumpFrame(tester, [
       const MosaicTileSpec.channel(key: Key('mosaic-tile-c1'), number: 1, name: 'Nickelodeon'),
@@ -143,42 +146,36 @@ void main() {
       ),
       const MosaicTileSpec.settings(),
     ]);
-    expect(
-      find.descendant(of: find.byKey(const Key('mosaic-tile-c2')), matching: find.byKey(withoutLogo)),
-      findsOneWidget,
-      reason: 'the placeholder of a logo channel draws the logo',
-    );
+    final logo = find.byKey(const Key('mosaic-tile-c2'));
+    expect(find.descendant(of: logo, matching: find.byKey(withoutLogo)), findsOneWidget);
+    expect(find.descendant(of: logo, matching: find.text('Cartoon Network')), findsNothing,
+        reason: 'a channel with a logo uses the logo instead of the name');
   });
 
-  testWidgets('art is never replaced by the logo', (tester) async {
+  testWidgets('a ring tile ignores program art in favour of its logo or fallback', (tester) async {
     await pumpFrame(tester, specs(rowArt: 'http://media.test/Items/2/Images/Primary'));
-    // Tile 2 has art *and* the caller could give it a logo; the tile still asks
-    // for the art, because a logo stands in for text, not for a picture.
     expect(
       find.descendant(of: find.byKey(const Key('mosaic-tile-c2')), matching: find.byType(MosaicTileArt)),
-      findsOneWidget,
+      findsNothing,
     );
   });
 
-  testWidgets('the featured tile names its channel in text, never with a logo', (tester) async {
+  testWidgets('the featured tile is picture-only, with no label plate or logo', (tester) async {
     Finder plateIn(Key tile) => find.descendant(
           of: find.byKey(tile),
           matching: find.byWidgetPredicate((w) => w is Container && w.color == Colors.black54),
         );
 
-    // Channel 1 has a logo and is the featured tile, and that is the surface
-    // that does not draw one: its picture is what the cell is for.
+    // Channel 1 has a logo and is the featured tile: its picture is the whole
+    // cell, so neither the logo nor a label plate is drawn over it.
     await pumpFrame(tester, specs());
-    expect(find.byKey(withLogo), findsNothing,
-        reason: 'the featured tile plays a picture under its label; a logo is not drawn over it');
-    expect(plateIn(const Key('mosaic-tile-c1')), findsOneWidget,
-        reason: 'the name sits on its plate, as it always did');
+    expect(find.byKey(withLogo), findsNothing);
+    expect(plateIn(const Key('mosaic-tile-c1')), findsNothing);
     expect(
-        find.descendant(of: find.byKey(const Key('mosaic-tile-c1')), matching: find.text('1 — Nickelodeon')),
-        findsOneWidget);
+      find.descendant(of: find.byKey(const Key('mosaic-tile-c1')), matching: find.text('1 — Nickelodeon')),
+      findsNothing,
+    );
 
-    // The ring still trades the name for the logo: the rule is about the one
-    // cell with a picture in it, not about logos.
     await pumpFrame(tester, [
       MosaicTileSpec.channel(
         key: const Key('mosaic-tile-c1'),

@@ -41,7 +41,7 @@ void main() {
       expect(built.tiles[1].channel!.id, 'c3');
     });
 
-    test('it caps at the frame and ends with Settings', () {
+    test('it caps at the frame with channels only (Settings lives in the top bar)', () {
       final built = buildMosaicTiles(
         channels: channels(40),
         recentIds: const [],
@@ -49,8 +49,8 @@ void main() {
         random: seeded(),
       );
       expect(built.tiles.length, mosaicMaxTiles);
-      expect(built.tiles.last.isSettings, isTrue);
-      expect(built.tiles.where((t) => !t.isSettings).length, mosaicRingSlots.length);
+      expect(built.tiles.any((t) => t.isSettings), isFalse);
+      expect(built.tiles.where((t) => !t.isSettings).length, mosaicMaxTiles);
       // Never the same channel twice: the frame is a set, not a list.
       expect(idsOf(built.tiles).toSet().length, built.tiles.length);
     });

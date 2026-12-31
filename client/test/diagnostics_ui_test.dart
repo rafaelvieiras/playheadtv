@@ -36,19 +36,32 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  // The focused settings row's key, whether it is a plain ListTile (subpages)
+  // or a TvFocusable card (the television Settings root).
+  Key? focusedSettingsKey() {
+    Key? found;
+    FocusManager.instance.primaryFocus?.context?.visitAncestorElements((e) {
+      final k = e.widget.key;
+      if (k is ValueKey<String> &&
+          k.value.startsWith('settings-') &&
+          k.value.endsWith('-tile')) {
+        found = k;
+        return false;
+      }
+      return true;
+    });
+    return found;
+  }
+
   // Settings root -> System, using only the six baseline buttons.
   Future<void> openSystem(WidgetTester tester) async {
     await pumpSettings(tester);
     for (var i = 0; i < 20; i++) {
-      final focused = FocusManager.instance.primaryFocus?.context;
-      final key = focused?.findAncestorWidgetOfExactType<ListTile>()?.key;
-      if (key == const Key('settings-system-tile')) break;
+      if (focusedSettingsKey() == const Key('settings-system-tile')) break;
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
       await tester.pump();
     }
-    final focused = FocusManager.instance.primaryFocus?.context;
-    final key = focused?.findAncestorWidgetOfExactType<ListTile>()?.key;
-    expect(key, const Key('settings-system-tile'), reason: 'Down never reached the System tile');
+    expect(focusedSettingsKey(), const Key('settings-system-tile'), reason: 'Down never reached the System tile');
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('settings-system-page')), findsOneWidget);
@@ -61,9 +74,7 @@ void main() {
   // that adding a row does not turn this into a test of the row count.
   Future<void> downTo(WidgetTester tester, String key, {int max = 30}) async {
     for (var i = 0; i < max; i++) {
-      final focused = FocusManager.instance.primaryFocus?.context;
-      final within = focused?.findAncestorWidgetOfExactType<ListTile>()?.key == Key(key);
-      if (within) return;
+      if (focusedSettingsKey() == Key(key)) return;
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
       await tester.pump();
     }

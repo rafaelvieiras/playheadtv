@@ -37,18 +37,22 @@ void main() {
   tearDown(() => ClientFormFactorState.notifier.value = ClientFormFactor.tv);
 
   group('GuideMetrics', () {
-    test('the television keeps the numbers the overlay always had', () {
+    test('the television uses the redesign three-column guide metrics', () {
       const m = GuideMetrics.tv;
       expect(m.visibleSpan, const Duration(hours: 3));
-      expect(m.channelColumnWidth, 260);
+      expect(m.channelColumnWidth, 280);
       expect(m.rowHeight, 84);
-      expect(m.headerHeight, 44);
+      expect(m.headerHeight, 56);
       expect(m.channelName, isTrue, reason: 'a television has room for the name');
+      expect(m.detailsSynopsisLines, 3);
+      expect(m.detailsScale, 1.0);
       // The details panel's own geometry: the preview slot is measured from
       // these, so they are part of the family's numbers, not literals in the panel.
-      expect(m.detailsPaddingH, 22);
-      expect(m.detailsPaddingV, 14);
-      expect(m.detailsPreviewHeight, greaterThan(0), reason: 'a television shows the live preview in the panel');
+      expect(m.detailsPaddingH, 18);
+      expect(m.detailsPaddingV, 18);
+      expect(m.detailsPreviewHeight, 160);
+      expect(m.detailsPreviewGap, 14);
+      expect(m.detailsPanelWidth, 380);
       // And it is what the overlay gets by default.
       expect(GuideMetrics.of(ClientFormFactor.tv), same(GuideMetrics.tv));
     });

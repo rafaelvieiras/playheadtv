@@ -219,10 +219,10 @@ void main() {
       await tester.pump();
       expect(find.byKey(const Key('osd-btn-play-pause')), findsOneWidget);
       expect(find.byKey(const Key('osd-channels-title')), findsOneWidget);
-      // Exactly today's button box at scale 1: 2 px of border, 8 px of padding
-      // and a 28 px icon.
+      // The Variant C quiet action box at scale 1: 2 px of border, 8 px of
+      // padding and a 26 px icon.
       final dimmer = tester.getSize(find.byKey(const Key('osd-btn-dimmer')));
-      expect(dimmer.height, 2 * (2 + 8) + 28);
+      expect(dimmer.height, 2 * (2 + 8) + 26);
       await tester.pumpWidget(const SizedBox());
     });
   });

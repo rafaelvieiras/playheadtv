@@ -53,16 +53,29 @@ void main() {
       home: const SettingsPage(),
     ));
     await tester.pumpAndSettle();
-    // The Interface size row lives in Picture & overlays, the first row of the
-    // subpage; open it with the six-button navigation (Down to the group, Select).
+    // The Interface size row lives in Picture & overlays; open it with the
+    // six-button navigation (Down to the TvFocusable card, Select).
+    Key? focusedTile() {
+      Key? found;
+      FocusManager.instance.primaryFocus?.context?.visitAncestorElements((e) {
+        final k = e.widget.key;
+        if (k is ValueKey<String> &&
+            k.value.startsWith('settings-') &&
+            k.value.endsWith('-tile')) {
+          found = k;
+          return false;
+        }
+        return true;
+      });
+      return found;
+    }
+
     for (var i = 0; i < 8; i++) {
-      final focused = FocusManager.instance.primaryFocus?.context;
-      final within = focused?.findAncestorWidgetOfExactType<ListTile>()?.key ==
-          const Key('settings-picture-tile');
-      if (within) break;
+      if (focusedTile() == const Key('settings-picture-tile')) break;
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
       await tester.pump();
     }
+    expect(focusedTile(), const Key('settings-picture-tile'));
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('settings-picture-page')), findsOneWidget);

@@ -2,7 +2,10 @@
 // the picture, with the redesign's top bar and no video behind it.
 import 'package:flutter/material.dart';
 
+import 'package:flutter/services.dart';
+
 import '../cache/offline_runtime.dart';
+import '../input/input_action.dart';
 import '../playhead_api.dart';
 import '../plugin/channel_filter.dart';
 import '../tv/tv_nav.dart';
@@ -23,8 +26,45 @@ class _TvGuidePageState extends State<TvGuidePage> {
   bool _loading = true;
   String? _error;
   OfflineRuntime? _runtime;
+  KeyBindingsService? _keyBindings;
   List<PlayheadChannel> _channels = const [];
   String? _currentId;
+  final GlobalKey<EpgOverlayState> _epgKey = GlobalKey<EpgOverlayState>();
+  final FocusNode _pageFocus = FocusNode(debugLabel: 'tv-guide');
+
+  @override
+  void dispose() {
+    _pageFocus.dispose();
+    super.dispose();
+  }
+
+  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    final action = _keyBindings?.resolve(event.logicalKey);
+    if (action == InputAction.back) {
+      if (event is KeyDownEvent) Navigator.of(context).maybePop();
+      return KeyEventResult.handled;
+    }
+    if (action == InputAction.select) {
+      _epgKey.currentState?.handleSelectKeyEvent(event);
+      return KeyEventResult.handled;
+    }
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
+      return KeyEventResult.ignored;
+    }
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.arrowDown) {
+      _epgKey.currentState?.moveRow(1);
+    } else if (key == LogicalKeyboardKey.arrowUp) {
+      _epgKey.currentState?.moveRow(-1);
+    } else if (key == LogicalKeyboardKey.arrowLeft) {
+      _epgKey.currentState?.moveColumn(-1);
+    } else if (key == LogicalKeyboardKey.arrowRight) {
+      _epgKey.currentState?.moveColumn(1);
+    } else {
+      return KeyEventResult.ignored;
+    }
+    return KeyEventResult.handled;
+  }
 
   @override
   void initState() {
@@ -40,11 +80,15 @@ class _TvGuidePageState extends State<TvGuidePage> {
       if (!mounted) return;
       setState(() {
         _runtime = runtime;
+        _keyBindings = KeyBindingsService(runtime.settings);
         _channels = playable.visible;
         _currentId = widget.currentChannelId ??
             (_channels.isEmpty ? null : _channels.first.id);
         _loading = false;
         _error = _channels.isEmpty ? 'No channels available.' : null;
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _pageFocus.requestFocus();
       });
     } catch (e) {
       if (!mounted) return;
@@ -61,7 +105,12 @@ class _TvGuidePageState extends State<TvGuidePage> {
     return Scaffold(
       key: const Key('tv-guide-page'),
       backgroundColor: TvColors.bg,
-      body: Stack(
+      body: Focus(
+        focusNode: _pageFocus,
+        autofocus: true,
+        skipTraversal: true,
+        onKeyEvent: _onKey,
+        child: Stack(
         fit: StackFit.expand,
         children: [
           const Positioned.fill(child: TvBackdrop()),
@@ -88,19 +137,22 @@ class _TvGuidePageState extends State<TvGuidePage> {
                                 style: const TextStyle(color: TvColors.muted),
                               ),
                             )
-                          : EpgOverlay(
+                          : KeyedSubtree(
                               key: const Key('epg-overlay'),
-                              channels: _channels,
-                              cache: runtime.cache,
-                              currentChannelId: _currentId!,
-                              onSelectLiveChannel: (channelId) {
-                                Navigator.of(context).pushReplacement(
-                                  playheadRoute(
-                                    builder: (_) => ChannelPlayerPage(initialChannelId: channelId),
-                                  ),
-                                );
-                              },
-                              onClose: () => Navigator.of(context).maybePop(),
+                              child: EpgOverlay(
+                                key: _epgKey,
+                                channels: _channels,
+                                cache: runtime.cache,
+                                currentChannelId: _currentId!,
+                                onSelectLiveChannel: (channelId) {
+                                  Navigator.of(context).pushReplacement(
+                                    playheadRoute(
+                                      builder: (_) => ChannelPlayerPage(initialChannelId: channelId),
+                                    ),
+                                  );
+                                },
+                                onClose: () => Navigator.of(context).maybePop(),
+                              ),
                             ),
                 ),
                 if (!_loading && _error == null)
@@ -113,6 +165,7 @@ class _TvGuidePageState extends State<TvGuidePage> {
             ),
           ),
         ],
+      ),
       ),
     );
   }

@@ -27,36 +27,80 @@ void main() {
   tearDown(() => ClientFormFactorState.notifier.value = ClientFormFactor.tv);
 
   group('GuidePalette.tv', () {
-    test('reproduces every television literal the overlay used', () {
+    test('uses the redesign ink/ice palette', () {
       const p = GuidePalette.tv;
+      expect(p.background, const Color(0xFF03080F));
+      expect(p.scrim, const Color(0xE603080F));
+      expect(p.ink, const Color(0xFF03080F));
+      expect(p.headerBackground, const Color(0xFF0A1421));
+      expect(p.divider, const Color(0xFF1C2B3D));
+
+      expect(p.cellBackground, const Color(0xFF101C2B));
+      expect(p.cellBorder, const Color(0xFF1C2B3D));
+      expect(p.cellBorderWidth, 1);
+      expect(p.cellRadius, 8);
+      expect(p.cellProgress, const Color(0x339FD0E6));
+      expect(p.endedWash, const Color(0x9903080F));
+
+      expect(p.focusBorder, const Color(0xFF9FD0E6));
+      expect(p.focusBorderWidth, 3);
+      expect(p.focusRadius, 8);
+
+      expect(p.rowFocusBackground, const Color(0xFF14202F));
+      expect(p.channelPlayingBackground, const Color(0x129FD0E6));
+      expect(p.channelFocusedBackground, const Color(0x00000000));
+      expect(p.activeChannelEdge, const Color(0xFF9FD0E6));
+      expect(p.activeChannelEdgeWidth, 4);
+
+      expect(p.textPrimary, const Color(0xFFEEF1F3));
+      expect(p.textSecondary, const Color(0xFF90A4B8));
+      expect(p.textMuted, const Color(0xFF90A4B8));
+      expect(p.noProgrammingText, const Color(0xFF90A4B8));
+
+      expect(p.detailsPanelFill, const Color(0xFF0A1421));
+      expect(p.detailsPanelBorderWidth, 1);
+      expect(p.detailsGradientStart, const Color(0xE603080F));
+      expect(p.detailsGradientEnd, const Color(0x6603080F));
+      expect(p.detailsChipBackground, const Color(0xFF101C2B));
+      expect(p.detailsChipBorder, const Color(0xFF24374D));
+      expect(p.detailsChipText, const Color(0xFFEEF1F3));
+      expect(p.detailsChipRadius, 8);
+
+      expect(p.progressTrack, const Color(0xFF1C2B3D));
+      expect(p.progressFill, const Color(0xFF9FD0E6));
+      expect(p.previewBorder, const Color(0xFF24374D));
+      expect(p.previewRadius, 10);
+      expect(p.nowLine, const Color(0xFFFF5B52));
+      expect(p.nowLineWidth, 2);
+
+      expect(GuidePalette.of(ClientFormFactor.tv), same(GuidePalette.tv));
+    });
+
+    test('phone keeps the legacy guide palette', () {
+      const p = GuidePalette.phone;
       expect(p.background, const Color(0xFF000000));
       expect(p.scrim, const Color(0xE6000000));
       expect(p.ink, const Color(0xFF000000));
       expect(p.headerBackground, const Color(0x00000000));
       expect(p.divider, const Color(0x3DFFFFFF));
-
       expect(p.cellBackground, const Color(0xFF212121));
       expect(p.cellBorder, const Color(0x3DFFFFFF));
       expect(p.cellBorderWidth, 1);
       expect(p.cellRadius, 4);
       expect(p.cellProgress, const Color(0x1FFFFFFF));
       expect(p.endedWash, const Color(0x1AFFFFFF));
-
       expect(p.focusBorder, const Color(0xFFFFFFFF));
       expect(p.focusBorderWidth, 3);
       expect(p.focusRadius, 4);
-
       expect(p.rowFocusBackground, Colors.white.withValues(alpha: 0.08));
       expect(p.channelPlayingBackground, Colors.white.withValues(alpha: 0.10));
       expect(p.channelFocusedBackground, Colors.white.withValues(alpha: 0.06));
       expect(p.activeChannelEdge, const Color(0xFF4FC3F7));
       expect(p.activeChannelEdgeWidth, 4);
-
       expect(p.textPrimary, const Color(0xFFFFFFFF));
       expect(p.textSecondary, const Color(0xB3FFFFFF));
       expect(p.textMuted, const Color(0x62FFFFFF));
       expect(p.noProgrammingText, const Color(0xFFFFFFFF));
-
       expect(p.detailsPanelFill, const Color(0x73000000));
       expect(p.detailsPanelBorderWidth, 0);
       expect(p.detailsGradientStart, Colors.black.withValues(alpha: 0.93));
@@ -65,15 +109,13 @@ void main() {
       expect(p.detailsChipBorder, const Color(0x62FFFFFF));
       expect(p.detailsChipText, const Color(0xFFFFFFFF));
       expect(p.detailsChipRadius, 3);
-
       expect(p.progressTrack, const Color(0x3DFFFFFF));
       expect(p.progressFill, const Color(0xFFFFFFFF));
       expect(p.previewBorder, const Color(0x3DFFFFFF));
       expect(p.previewRadius, 6);
       expect(p.nowLine, const Color(0xFFFF5252));
       expect(p.nowLineWidth, 2);
-
-      expect(GuidePalette.of(ClientFormFactor.tv), same(GuidePalette.tv));
+      expect(GuidePalette.of(ClientFormFactor.phone), same(GuidePalette.phone));
     });
   });
 

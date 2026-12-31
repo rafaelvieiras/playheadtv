@@ -97,13 +97,18 @@ void main() {
     return tester.state<EpgOverlayState>(find.byKey(const Key('epg')));
   }
 
-  // A cell's width is its length in minutes times the row's pixels per minute, so
-  // the ratio between two cells is the ratio between their lengths. The half-hour
+  // A cell's painted width is its length in minutes times the row's pixels per
+  // minute minus the two 2 px horizontal cell margins (the gap between
+  // neighbours). Add the margins back before taking the ratio, or the narrower
+  // television timeline makes the long film read a few minutes long. The half-hour
   // program is wholly inside the built range: it never overflows the row, so its
   // width is the honest scale.
-  double minutesOf(WidgetTester tester, String id) => paintedRect(tester, 'epg-cell-$films-$id').width /
-      paintedRect(tester, 'epg-cell-$films-short').width *
-      30;
+  double minutesOf(WidgetTester tester, String id) {
+    const gap = 4.0; // 2 px margin on each side, at UI scale 1.0 (1920x1080)
+    final width = paintedRect(tester, 'epg-cell-$films-$id').width + gap;
+    final shortWidth = paintedRect(tester, 'epg-cell-$films-short').width + gap;
+    return width / shortWidth * 30;
+  }
 
   testWidgets('the film is 203 minutes long while another cell is focused', (tester) async {
     await pumpGuide(tester);

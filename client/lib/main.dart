@@ -59,6 +59,8 @@ import 'ui/desktop_web_theme.dart';
 import 'ui/phone_layout.dart';
 import 'ui/phone_theme.dart';
 import 'ui/ui_scale.dart';
+import 'tv/tv_nav.dart';
+import 'tv/tv_theme.dart';
 import 'phone/phone_player_osd.dart';
 import 'phone/phone_shell.dart';
 import 'desktop_web/desktop_web_player_osd.dart';
@@ -84,6 +86,7 @@ import 'epg_navigation.dart';
 import 'input/back_key_guard.dart';
 import 'input/input_action.dart';
 import 'pages/mosaic_page.dart';
+import 'pages/settings_page.dart';
 import 'pages/pairing_page.dart';
 import 'pages/server_url_page.dart';
 import 'services/device_identity.dart';
@@ -1105,6 +1108,9 @@ class PlayheadSpikeApp extends StatelessWidget {
             if (context.isDesktopWeb) {
               return Theme(data: buildDesktopWebTheme(), child: body);
             }
+            if (context.formFactor == ClientFormFactor.tv) {
+              return Theme(data: buildTvTheme(), child: body);
+            }
             return body;
           },
         ),
@@ -1486,6 +1492,8 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
   // involved.
   final ValueNotifier<bool> _osdVisibleNotifier = ValueNotifier(false);
   Timer? _osdHideTimer;
+  int _osdTimeoutSeconds = 5;
+  final ValueNotifier<String> _osdTimeoutLabelNotifier = ValueNotifier('5 s');
 
   // Keeps the display awake while a channel plays. Toggled from
   // _startChannel/lifecycle/dispose only, never via setState.
@@ -1888,6 +1896,8 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
       ClockOverlaySettings.scale.value = _settings.clockScale;
       _debugLogVisibleNotifier.value =
           _settings.debugLogVisible ?? logPeekEnabled;
+      _osdTimeoutSeconds = _settings.osdTimeoutSeconds;
+      _osdTimeoutLabelNotifier.value = '$_osdTimeoutSeconds s';
       _runtime = await OfflineRuntime.ensure();
       _runtimeReady = true;
       BootTrace.mark('runtime_open');
@@ -5409,12 +5419,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
       return;
     }
     if (_osdVisibleNotifier.value && !_osdFocusNotifier.value) {
-      _osdHideTimer?.cancel();
-      _osdHideTimer = Timer(const Duration(seconds: 5), () {
-        if (mounted && !_timeshift.value.isOffLive) {
-          _osdVisibleNotifier.value = false;
-        }
-      });
+      _scheduleOsdHide();
     }
   }
 
@@ -5628,6 +5633,22 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
   // visibility/auto-hide. Called at channel start (_startChannel) and at the
   // end of each crossfade (_crossfadeTo) — never at the start of the
   // crossfade, only once the new item is officially the current one.
+  void _scheduleOsdHide() {
+    _osdHideTimer?.cancel();
+    _osdHideTimer = Timer(Duration(seconds: _osdTimeoutSeconds), () {
+      if (!mounted) return;
+      // The quick settings panel is a modal over the OSD: idle time must not
+      // close the OSD underneath it while the viewer is reading it.
+      if (_osdVisibleNotifier.value && (_osdKey.currentState?.modalOpen ?? false)) {
+        _scheduleOsdHide();
+        return;
+      }
+      if (!_timeshift.value.isOffLive) {
+        _osdVisibleNotifier.value = false;
+      }
+    });
+  }
+
   void _showOsd() {
     _osdHideTimer?.cancel();
     if (!_osdVisibleNotifier.value) {
@@ -5637,11 +5658,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
       PerfTrace.endIn(const Duration(milliseconds: 400));
     }
     _osdVisibleNotifier.value = true;
-    _osdHideTimer = Timer(const Duration(seconds: 5), () {
-      if (mounted && !_timeshift.value.isOffLive) {
-        _osdVisibleNotifier.value = false;
-      }
-    });
+    _scheduleOsdHide();
   }
 
   // Keys `0`-`9`: accumulate into the channel typing buffer. Each new digit
@@ -5920,6 +5937,68 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     Dimmer.active.value = !Dimmer.active.value;
     unawaited(_settings.setDimActive(Dimmer.active.value));
     _showOsd();
+  }
+
+  void _cycleOsdTimeout() {
+    const choices = SettingsService.osdTimeoutChoicesSeconds;
+    final current = choices.indexOf(_osdTimeoutSeconds);
+    final next = choices[(current + 1) % choices.length];
+    _osdTimeoutSeconds = next;
+    _osdTimeoutLabelNotifier.value = '$next s';
+    unawaited(_settings.setOsdTimeoutSeconds(next));
+    _showOsd();
+  }
+
+  void _toggleDebugOverlay() {
+    _debugOverlayVisibleNotifier.value =
+        !_debugOverlayVisibleNotifier.value;
+    _showOsd();
+  }
+
+  void _closeTvPlayerOverlays() {
+    _osdHideTimer?.cancel();
+    _osdKey.currentState?.closeModal();
+    _osdVisibleNotifier.value = false;
+    _osdFocusNotifier.value = false;
+    _osdArmed = false;
+    _epgOpenNotifier.value = false;
+  }
+
+  void _openTvSettingsFromPlayer() {
+    _closeTvPlayerOverlays();
+    unawaited(
+      Navigator.of(context)
+          .push(playheadRoute(builder: (_) => const SettingsPage()))
+          .then((_) {
+            if (!mounted) return;
+            _osdTimeoutSeconds = _settings.osdTimeoutSeconds;
+            _osdTimeoutLabelNotifier.value = '$_osdTimeoutSeconds s';
+            _focusNode.requestFocus();
+          }),
+    );
+  }
+
+  void _openTvChannelsFromPlayer() {
+    final currentId = _currentChannelId;
+    _closeTvPlayerOverlays();
+    openTvTab(context, TvTab.channels, currentChannelId: currentId);
+  }
+
+  void _onPlayerGuideTab(TvTab tab) {
+    if (tab == TvTab.guide) return;
+    final currentId = _currentChannelId;
+    if (tab == TvTab.home) {
+      _closeTvPlayerOverlays();
+      openTvTab(context, TvTab.home, currentChannelId: currentId);
+      return;
+    }
+    if (tab == TvTab.channels) {
+      _openTvChannelsFromPlayer();
+      return;
+    }
+    if (tab == TvTab.settings) {
+      _openTvSettingsFromPlayer();
+    }
   }
 
   // User volume/mute: persisted, applied to whichever playbacks are alive now
@@ -6414,6 +6493,12 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
       _closeTrackPicker();
       return true;
     }
+    if (_osdVisibleNotifier.value &&
+        (_osdKey.currentState?.modalOpen ?? false)) {
+      _osdKey.currentState?.closeModal();
+      _showOsd();
+      return true;
+    }
     if (ClientFormFactorState.notifier.value == ClientFormFactor.desktopWeb) {
       if (_desktopSection.value != DesktopWebSection.watch) {
         _setDesktopSection(DesktopWebSection.watch);
@@ -6555,6 +6640,7 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     _epgPreviewRect.dispose();
     _debugOverlayVisibleNotifier.dispose();
     _debugLogVisibleNotifier.dispose();
+    _osdTimeoutLabelNotifier.dispose();
     _trackPickerOpenNotifier.dispose();
     _phoneTab.dispose();
     _desktopSection.dispose();
@@ -6873,6 +6959,11 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
           } else if (action == InputAction.select) {
             _osdKey.currentState?.activateFocused();
           } else if (action == InputAction.back) {
+            if (_osdKey.currentState?.modalOpen ?? false) {
+              _osdKey.currentState?.closeModal();
+              _showOsd();
+              return;
+            }
             _osdHideTimer?.cancel();
             _osdVisibleNotifier.value = false;
             return;
@@ -7454,6 +7545,13 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
                         ),
                         onToggleDimmer: _toggleDimmer,
                         onOpenDimmerLevel: () => unawaited(_openDimmerLevel()),
+                        onOpenChannels: _openTvChannelsFromPlayer,
+                        onOpenSettings: _openTvSettingsFromPlayer,
+                        osdTimeoutLabel: '$_osdTimeoutSeconds s',
+                        osdTimeoutLabelListenable: _osdTimeoutLabelNotifier,
+                        onCycleOsdTimeout: _cycleOsdTimeout,
+                        onToggleDebugOverlay: _toggleDebugOverlay,
+                        debugOverlayVisible: _debugOverlayVisibleNotifier,
                         showDebugLogButton: logPeekEnabled,
                         debugLogVisible: _debugLogVisibleNotifier,
                         onToggleDebugLog: _toggleDebugLog,
@@ -7600,6 +7698,15 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
                   previewRect: EpgThumbnailSetting.enabled.value
                       ? _epgPreviewRect
                       : null,
+                  header: phoneUi || desktopWeb
+                      ? null
+                      : TvTopBar(
+                          active: TvTab.guide,
+                          meta: _channels.isEmpty
+                              ? null
+                              : '${_channels.length} channels',
+                          onSelect: _onPlayerGuideTab,
+                        ),
                   onSelectLiveChannel: (channelId) {
                     if (desktopWeb) {
                       _setDesktopSection(DesktopWebSection.watch);

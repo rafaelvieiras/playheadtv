@@ -694,3 +694,53 @@ class TvLivePill extends StatelessWidget {
 /// Expands a child with `context.ui`, so fixed 1080p design pixels follow the
 /// app-wide UI scale on every television screen.
 double tvScale(BuildContext context) => UiScale.of(context);
+
+/// Theme used below the Navigator when the television layout is active
+/// (Android TV and the native desktop window). Desktop web and phone keep
+/// their own themes.
+ThemeData buildTvTheme() {
+  const scheme = ColorScheme.dark(
+    primary: TvColors.accent,
+    onPrimary: TvColors.onPrimary,
+    secondary: TvColors.primary,
+    onSecondary: TvColors.onPrimary,
+    error: TvColors.danger,
+    onError: TvColors.onPrimary,
+    surface: TvColors.surface,
+    onSurface: TvColors.text,
+    outline: TvColors.line,
+  );
+  return ThemeData(
+    brightness: Brightness.dark,
+    useMaterial3: true,
+    colorScheme: scheme,
+    fontFamily: 'Geist',
+    scaffoldBackgroundColor: TvColors.bg,
+    canvasColor: TvColors.bg,
+    dividerColor: TvColors.line,
+    appBarTheme: const AppBarTheme(
+      backgroundColor: TvColors.bg,
+      foregroundColor: TvColors.text,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      scrolledUnderElevation: 0,
+      centerTitle: false,
+    ),
+    listTileTheme: const ListTileThemeData(
+      iconColor: TvColors.accent,
+      textColor: TvColors.text,
+      subtitleTextStyle: TextStyle(fontFamily: 'Geist', color: TvColors.muted),
+    ),
+    dialogTheme: DialogThemeData(
+      backgroundColor: TvColors.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: const BorderSide(color: TvColors.line),
+      ),
+    ),
+    snackBarTheme: const SnackBarThemeData(
+      backgroundColor: TvColors.surface2,
+      contentTextStyle: TextStyle(color: TvColors.text),
+    ),
+  );
+}

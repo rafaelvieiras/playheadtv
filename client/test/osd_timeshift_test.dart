@@ -32,7 +32,7 @@ void main() {
     final timeshift = ValueNotifier<TimeshiftState>(TimeshiftState.live);
     addTearDown(timeshift.dispose);
     final calls = <String>[];
-    final focus = ValueNotifier<bool>(false);
+    final focus = ValueNotifier<bool>(true);
     addTearDown(focus.dispose);
     await tester.pumpWidget(_app(
       Stack(children: [
