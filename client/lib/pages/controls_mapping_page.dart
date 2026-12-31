@@ -13,8 +13,10 @@ import 'package:flutter/services.dart';
 
 import '../input/input_action.dart';
 import '../services/settings_service.dart';
+import '../ui/form_factor.dart';
 import '../ui/ui_scale.dart';
 import '../widgets/focus_reveal.dart';
+import 'settings_common.dart';
 
 class _ActionGroup {
   final String title;
@@ -168,7 +170,12 @@ class _ControlsMappingPageState extends State<ControlsMappingPage> {
   }
 
   @override
-  Widget build(BuildContext context) => UiScaled(child: _buildPage(context));
+  Widget build(BuildContext context) {
+    if (context.formFactor == ClientFormFactor.tv) {
+      return _buildPage(context);
+    }
+    return UiScaled(child: _buildPage(context));
+  }
 
   Widget _buildPage(BuildContext context) {
     if (_settings == null || _keyBindings == null) {
@@ -178,42 +185,55 @@ class _ControlsMappingPageState extends State<ControlsMappingPage> {
       );
     }
 
+    final children = <Widget>[
+      for (final group in _groups) ...[
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+          child: Text(group.title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+        ),
+        for (final action in group.actions) _buildActionTile(action),
+      ],
+    ];
     return KeyboardListener(
       focusNode: _pageFocusNode,
       onKeyEvent: (event) {
         unawaited(_handleKeyEvent(event));
       },
-      child: Scaffold(
-        key: const Key('controls-mapping-page'),
-        appBar: AppBar(
-          title: const Text('Remap controls'),
-          toolbarHeight: context.ui(kToolbarHeight),
-          actions: [
-            TextButton(
-              key: const Key('restore-defaults-button'),
-              onPressed: _restoreDefaults,
-              child: const Text('Restore defaults', style: TextStyle(color: Colors.white)),
-            ),
-          ],
-        ),
-        body: FocusReveal(
-          child: SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (final group in _groups) ...[
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-                    child: Text(group.title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                  ),
-                  for (final action in group.actions) _buildActionTile(action),
-                ],
-            
+      child: context.formFactor == ClientFormFactor.tv
+          ? TvSettingsSubpage(
+              pageKey: 'controls-mapping-page',
+              title: 'Remap controls',
+              actions: [
+                TextButton(
+                  key: const Key('restore-defaults-button'),
+                  onPressed: _restoreDefaults,
+                  child: const Text('Restore defaults'),
+                ),
               ],
+              body: TvSettingsListBody(children: children),
+            )
+          : Scaffold(
+              key: const Key('controls-mapping-page'),
+              appBar: AppBar(
+                title: const Text('Remap controls'),
+                toolbarHeight: context.ui(kToolbarHeight),
+                actions: [
+                  TextButton(
+                    key: const Key('restore-defaults-button'),
+                    onPressed: _restoreDefaults,
+                    child: const Text('Restore defaults', style: TextStyle(color: Colors.white)),
+                  ),
+                ],
+              ),
+              body: FocusReveal(
+                child: SingleChildScrollView(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: children,
+                  ),
+                ),
+              ),
             ),
-          ),
-        ),
-      ),
     );
   }
 }

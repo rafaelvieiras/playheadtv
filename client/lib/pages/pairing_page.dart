@@ -39,6 +39,7 @@ import '../widgets/web_credentials_form.dart';
 import 'mosaic_page.dart';
 import 'server_url_page.dart';
 import 'setup_page.dart';
+import 'settings_common.dart';
 
 /// The two connection methods offered by the first-run screen.
 enum ConnectMode { credentials, code }
@@ -371,7 +372,12 @@ class _PairingPageState extends State<PairingPage> {
   }
 
   @override
-  Widget build(BuildContext context) => UiScaled(child: _buildPage(context));
+  Widget build(BuildContext context) {
+    if (context.formFactor == ClientFormFactor.tv) {
+      return _buildPage(context);
+    }
+    return UiScaled(child: _buildPage(context));
+  }
 
   Widget _modeSelector(BuildContext context) {
     Widget modeButton(String key, ConnectMode mode, String label) {
@@ -708,6 +714,34 @@ class _PairingPageState extends State<PairingPage> {
   }
 
   Widget _buildPage(BuildContext context) {
+    final body = FocusTraversalGroup(
+      policy: OrderedTraversalPolicy(),
+      child: FocusReveal(
+        child: SingleChildScrollView(
+          padding: EdgeInsets.symmetric(vertical: context.ui(12)),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _modeSelector(context),
+              if (_loading)
+                Padding(
+                  padding: EdgeInsets.all(context.ui(24)),
+                  child: const Center(child: CircularProgressIndicator()),
+                )
+              else if (_mode == ConnectMode.credentials)
+                _credentialsBody(context)
+              else
+                _codeBody(context),
+              SizedBox(height: context.ui(12)),
+              Padding(
+                padding: EdgeInsets.symmetric(horizontal: context.ui(24)),
+                child: _secondaryActions(context),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
     return Focus(
       canRequestFocus: false,
       skipTraversal: true,
@@ -718,41 +752,25 @@ class _PairingPageState extends State<PairingPage> {
         }
         return KeyEventResult.ignored;
       },
-      child: Scaffold(
-        key: const Key('pairing-page'),
-        appBar: AppBar(
-          title: const Text('Connect this device'),
-          toolbarHeight: context.ui(kToolbarHeight),
-        ),
-        body: FocusTraversalGroup(
-          policy: OrderedTraversalPolicy(),
-          child: FocusReveal(
-            child: SingleChildScrollView(
-              padding: EdgeInsets.symmetric(vertical: context.ui(12)),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _modeSelector(context),
-                  if (_loading)
-                    Padding(
-                      padding: EdgeInsets.all(context.ui(24)),
-                      child: const Center(child: CircularProgressIndicator()),
-                    )
-                  else if (_mode == ConnectMode.credentials)
-                    _credentialsBody(context)
-                  else
-                    _codeBody(context),
-                  SizedBox(height: context.ui(12)),
-                  Padding(
-                    padding: EdgeInsets.symmetric(horizontal: context.ui(24)),
-                    child: _secondaryActions(context),
-                  ),
-                ],
+      child: context.formFactor == ClientFormFactor.tv
+          ? TvSettingsSubpage(
+              pageKey: 'pairing-page',
+              title: 'Connect this device',
+              body: Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: 40 * context.ui(1),
+                ),
+                child: body,
               ),
+            )
+          : Scaffold(
+              key: const Key('pairing-page'),
+              appBar: AppBar(
+                title: const Text('Connect this device'),
+                toolbarHeight: context.ui(kToolbarHeight),
+              ),
+              body: body,
             ),
-          ),
-        ),
-      ),
     );
   }
 }

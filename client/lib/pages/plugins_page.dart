@@ -27,10 +27,12 @@ import 'package:flutter/services.dart';
 import '../cache/offline_runtime.dart';
 import '../input/input_action.dart';
 import '../plugin/plugin_manifest.dart';
+import '../ui/form_factor.dart';
 import '../ui/ui_scale.dart';
 import '../widgets/focus_reveal.dart';
 import '../widgets/app_icons.dart';
 import '../widgets/plugin_source_settings_dialog.dart';
+import 'settings_common.dart';
 
 /// The one line a plugin row shows under its name.
 ///
@@ -269,7 +271,12 @@ class _PluginsPageState extends State<PluginsPage> {
   }
 
   @override
-  Widget build(BuildContext context) => UiScaled(child: _buildPage(context));
+  Widget build(BuildContext context) {
+    if (context.formFactor == ClientFormFactor.tv) {
+      return _buildPage(context);
+    }
+    return UiScaled(child: _buildPage(context));
+  }
 
   Widget _buildPage(BuildContext context) {
     final runtime = _runtime;
@@ -319,6 +326,48 @@ class _PluginsPageState extends State<PluginsPage> {
       ));
     }
 
+    final children = <Widget>[
+      if (_registryError != null)
+        ListTile(
+          key: const Key('plugins-registry-error'),
+          leading: const Icon(AppIcons.pluginMissing),
+          title: const Text('The backend cannot be reached'),
+          subtitle: Text(_registryError!),
+        ),
+      if (registry != null && !registry.registryConfigured)
+        ListTile(
+          key: const Key('plugins-no-registry'),
+          leading: const Icon(AppIcons.pluginMissing),
+          title: const Text('This backend has no plugin registry'),
+          subtitle: const Text(
+            'Channels whose content comes from a plugin cannot be installed until the backend is given one.',
+          ),
+        ),
+      if (rows.isEmpty && _registryError == null)
+        ListTile(
+          key: const Key('plugins-empty'),
+          leading: const Icon(AppIcons.plugin),
+          title: const Text('No plugins'),
+          subtitle: const Text(
+            'A plugin is needed only for a channel whose content comes from outside the media server. '
+            'Such a channel appears once its plugin is installed here.',
+          ),
+        ),
+      ...rows,
+      if (_sourcesError != null)
+        ListTile(
+          key: const Key('plugin-sources-error'),
+          leading: const Icon(AppIcons.pluginMissing),
+          title: Text(_sourcesError!),
+        ),
+      if (_sourceRows(installed).isNotEmpty) ...[
+        ListTile(
+          dense: true,
+          title: Text('Source settings', style: Theme.of(context).textTheme.labelLarge),
+        ),
+        ..._sourceRows(installed),
+      ],
+    ];
     return Focus(
       canRequestFocus: false,
       skipTraversal: true,
@@ -329,60 +378,24 @@ class _PluginsPageState extends State<PluginsPage> {
         }
         return KeyEventResult.ignored;
       },
-      child: Scaffold(
-        key: const Key('plugins-page'),
-        appBar: AppBar(title: const Text('Plugins'), toolbarHeight: context.ui(kToolbarHeight)),
-        body: FocusReveal(
-          child: SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (_registryError != null)
-                  ListTile(
-                    key: const Key('plugins-registry-error'),
-                    leading: const Icon(AppIcons.pluginMissing),
-                    title: const Text('The backend cannot be reached'),
-                    subtitle: Text(_registryError!),
+      child: context.formFactor == ClientFormFactor.tv
+          ? TvSettingsSubpage(
+              pageKey: 'plugins-page',
+              title: 'Plugins',
+              body: TvSettingsListBody(children: children),
+            )
+          : Scaffold(
+              key: const Key('plugins-page'),
+              appBar: AppBar(title: const Text('Plugins'), toolbarHeight: context.ui(kToolbarHeight)),
+              body: FocusReveal(
+                child: SingleChildScrollView(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: children,
                   ),
-                if (registry != null && !registry.registryConfigured)
-                  ListTile(
-                    key: const Key('plugins-no-registry'),
-                    leading: const Icon(AppIcons.pluginMissing),
-                    title: const Text('This backend has no plugin registry'),
-                    subtitle: const Text(
-                      'Channels whose content comes from a plugin cannot be installed until the backend is given one.',
-                    ),
-                  ),
-                if (rows.isEmpty && _registryError == null)
-                  ListTile(
-                    key: const Key('plugins-empty'),
-                    leading: const Icon(AppIcons.plugin),
-                    title: const Text('No plugins'),
-                    subtitle: const Text(
-                      'A plugin is needed only for a channel whose content comes from outside the media server. '
-                      'Such a channel appears once its plugin is installed here.',
-                    ),
-                  ),
-                ...rows,
-                if (_sourcesError != null)
-                  ListTile(
-                    key: const Key('plugin-sources-error'),
-                    leading: const Icon(AppIcons.pluginMissing),
-                    title: Text(_sourcesError!),
-                  ),
-                if (_sourceRows(installed).isNotEmpty) ...[
-                  ListTile(
-                    dense: true,
-                    title: Text('Source settings', style: Theme.of(context).textTheme.labelLarge),
-                  ),
-                  ..._sourceRows(installed),
-                ],
-            
-              ],
+                ),
+              ),
             ),
-          ),
-        ),
-      ),
     );
   }
 }

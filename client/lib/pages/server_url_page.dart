@@ -25,6 +25,7 @@ import '../ui/ui_scale.dart';
 import '../widgets/first_run_action.dart';
 import '../widgets/focus_reveal.dart';
 import 'pairing_page.dart';
+import 'settings_common.dart';
 
 class ServerUrlPage extends StatefulWidget {
   /// Replaced by tests (the version probe uses it).
@@ -153,29 +154,16 @@ class _ServerUrlPageState extends State<ServerUrlPage> {
   }
 
   @override
-  Widget build(BuildContext context) => UiScaled(child: _buildPage(context));
+  Widget build(BuildContext context) {
+    if (context.formFactor == ClientFormFactor.tv) {
+      return _buildPage(context);
+    }
+    return UiScaled(child: _buildPage(context));
+  }
 
   Widget _buildPage(BuildContext context) {
     final ready = _settings != null;
-    return Focus(
-      // Only catches Back bubbling up from the field or buttons: never a
-      // traversal target itself.
-      canRequestFocus: false,
-      skipTraversal: true,
-      onKeyEvent: (node, event) {
-        if (event is KeyDownEvent && _keyBindings?.resolve(event.logicalKey) == InputAction.back) {
-          Navigator.of(context).maybePop();
-          return KeyEventResult.handled;
-        }
-        return KeyEventResult.ignored;
-      },
-      child: Scaffold(
-        key: const Key('server-url-page'),
-        appBar: AppBar(
-          title: const Text('Server address'),
-          toolbarHeight: context.ui(kToolbarHeight),
-        ),
-        body: !ready
+    final body = !ready
             ? const Center(child: CircularProgressIndicator())
             : FocusTraversalGroup(
                 policy: OrderedTraversalPolicy(),
@@ -261,8 +249,36 @@ class _ServerUrlPageState extends State<ServerUrlPage> {
                     ),
                   ),
                 ),
+              );
+    return Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      onKeyEvent: (node, event) {
+        if (event is KeyDownEvent && _keyBindings?.resolve(event.logicalKey) == InputAction.back) {
+          Navigator.of(context).maybePop();
+          return KeyEventResult.handled;
+        }
+        return KeyEventResult.ignored;
+      },
+      child: context.formFactor == ClientFormFactor.tv
+          ? TvSettingsSubpage(
+              pageKey: 'server-url-page',
+              title: 'Server address',
+              body: Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: 40 * context.ui(1),
+                ),
+                child: body,
               ),
-      ),
+            )
+          : Scaffold(
+              key: const Key('server-url-page'),
+              appBar: AppBar(
+                title: const Text('Server address'),
+                toolbarHeight: context.ui(kToolbarHeight),
+              ),
+              body: body,
+            ),
     );
   }
 }

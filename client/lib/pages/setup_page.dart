@@ -27,6 +27,7 @@ import '../ui/form_factor.dart';
 import '../ui/ui_scale.dart';
 import '../widgets/first_run_action.dart';
 import '../widgets/focus_reveal.dart';
+import 'settings_common.dart';
 
 /// Called after a successful save with the setup page's own context. The first
 /// run uses it to move on to the home page; a Settings visit leaves it null and
@@ -173,7 +174,12 @@ class _SetupPageState extends State<SetupPage> {
   }
 
   @override
-  Widget build(BuildContext context) => UiScaled(child: _buildPage(context));
+  Widget build(BuildContext context) {
+    if (context.formFactor == ClientFormFactor.tv) {
+      return _buildPage(context);
+    }
+    return UiScaled(child: _buildPage(context));
+  }
 
   Widget _field(int index, String key, TextEditingController controller, String label,
       {String? hint, bool autofocus = false, bool last = false}) {
@@ -252,37 +258,17 @@ class _SetupPageState extends State<SetupPage> {
 
   Widget _buildPage(BuildContext context) {
     final ready = _settings != null;
-    return Focus(
-      // Only catches Back bubbling up from a field or button: never a traversal
-      // target itself (it would take focus past the last row).
-      canRequestFocus: false,
-      skipTraversal: true,
-      onKeyEvent: (node, event) {
-        if (!widget.firstRun &&
-            event is KeyDownEvent &&
-            _keyBindings?.resolve(event.logicalKey) == InputAction.back) {
-          Navigator.of(context).maybePop();
-          return KeyEventResult.handled;
-        }
-        return KeyEventResult.ignored;
-      },
-      child: Scaffold(
-        key: const Key('setup-page'),
-        appBar: AppBar(
-          title: Text(widget.firstRun ? 'Welcome to Playhead TV' : 'Connection'),
-          toolbarHeight: context.ui(kToolbarHeight),
-          automaticallyImplyLeading: !widget.firstRun,
-        ),
-        body: !ready
-            ? const Center(child: CircularProgressIndicator())
-            : FocusTraversalGroup(
-                policy: OrderedTraversalPolicy(),
-                child: FocusReveal(
-                  child: SingleChildScrollView(
-                    padding: EdgeInsets.symmetric(vertical: context.ui(12)),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
+    final title = widget.firstRun ? 'Welcome to Playhead TV' : 'Connection';
+    final body = !ready
+        ? const Center(child: CircularProgressIndicator())
+        : FocusTraversalGroup(
+            policy: OrderedTraversalPolicy(),
+            child: FocusReveal(
+              child: SingleChildScrollView(
+                padding: EdgeInsets.symmetric(vertical: context.ui(12)),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
                     Padding(
                       padding: EdgeInsets.symmetric(horizontal: context.ui(24), vertical: context.ui(8)),
                       child: Text(
@@ -315,12 +301,46 @@ class _SetupPageState extends State<SetupPage> {
                       padding: EdgeInsets.symmetric(horizontal: context.ui(24)),
                       child: _actions(context),
                     ),
-                      ],
-                    ),
-                  ),
+                  ],
                 ),
               ),
-      ),
+            ),
+          );
+    return Focus(
+      // Only catches Back bubbling up from a field or button: never a traversal
+      // target itself (it would take focus past the last row).
+      canRequestFocus: false,
+      skipTraversal: true,
+      onKeyEvent: (node, event) {
+        if (!widget.firstRun &&
+            event is KeyDownEvent &&
+            _keyBindings?.resolve(event.logicalKey) == InputAction.back) {
+          Navigator.of(context).maybePop();
+          return KeyEventResult.handled;
+        }
+        return KeyEventResult.ignored;
+      },
+      child: context.formFactor == ClientFormFactor.tv
+          ? TvSettingsSubpage(
+              pageKey: 'setup-page',
+              title: title,
+              showBack: !widget.firstRun,
+              body: Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: 40 * context.ui(1),
+                ),
+                child: body,
+              ),
+            )
+          : Scaffold(
+              key: const Key('setup-page'),
+              appBar: AppBar(
+                title: Text(title),
+                toolbarHeight: context.ui(kToolbarHeight),
+                automaticallyImplyLeading: !widget.firstRun,
+              ),
+              body: body,
+            ),
     );
   }
 }

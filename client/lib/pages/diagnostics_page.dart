@@ -12,12 +12,14 @@ import '../input/input_action.dart';
 import '../log/log.dart';
 import '../platform/platform.dart';
 import '../services/settings_service.dart';
+import '../ui/form_factor.dart';
 import '../ui/ui_scale.dart';
 import '../widgets/focus_reveal.dart';
 import '../version.dart';
 import '../video/playback_capability.dart';
 import '../video/video_engine.dart';
 import '../widgets/app_icons.dart';
+import 'settings_common.dart';
 
 /// One line for the engine's capabilities: what the player can do on this
 /// device, read from the same seams the player reads (not a browser check).
@@ -104,7 +106,12 @@ class _DiagnosticsPageState extends State<DiagnosticsPage> {
   }
 
   @override
-  Widget build(BuildContext context) => UiScaled(child: _buildPage(context));
+  Widget build(BuildContext context) {
+    if (context.formFactor == ClientFormFactor.tv) {
+      return _buildPage(context);
+    }
+    return UiScaled(child: _buildPage(context));
+  }
 
   Widget _buildPage(BuildContext context) {
     final file = Log.filePath;
@@ -112,6 +119,63 @@ class _DiagnosticsPageState extends State<DiagnosticsPage> {
     final pathLabel = ring != null
         ? 'Kept in memory (browser console; no log file here)'
         : (file ?? 'Not written to a file in this setup');
+    final children = <Widget>[
+      ListTile(
+        key: const Key('diagnostics-path-tile'),
+        leading: const Icon(AppIcons.diagnostics),
+        title: const Text('Log file'),
+        subtitle: Text(pathLabel, key: const Key('diagnostics-path-value')),
+      ),
+      ListTile(
+        key: const Key('diagnostics-engine-tile'),
+        leading: const Icon(AppIcons.videoEngine),
+        title: const Text('Video engine'),
+        subtitle: Text(
+          '${videoEngine.name} · ${videoEngine.decoderSummary}',
+          key: const Key('diagnostics-engine-value'),
+        ),
+      ),
+      ListTile(
+        key: const Key('diagnostics-capabilities-tile'),
+        leading: const Icon(AppIcons.videoEngine),
+        title: const Text('Player capabilities'),
+        subtitle: Text(
+          engineCapabilitiesLabel(
+            maxConcurrentDecoders: playbackCapability.maxConcurrentDecoders,
+            supportsPairedAudio: videoEngine.supportsPairedAudio,
+            opensAtPosition: videoEngine.opensAtPosition,
+          ),
+          key: const Key('diagnostics-capabilities-value'),
+        ),
+      ),
+      ListTile(
+        key: const Key('diagnostics-level-tile'),
+        autofocus: true,
+        onTap: _cycleLogLevel,
+        leading: const Icon(AppIcons.logLevel),
+        title: const Text('Log level'),
+        subtitle: Text(logLevelLabel(Log.level, Log.configuredLevel), key: const Key('diagnostics-level-value')),
+      ),
+      if (ring != null)
+        ListTile(
+          key: const Key('diagnostics-ring-tile'),
+          leading: const Icon(AppIcons.diagnostics),
+          title: const Text('Recent log'),
+          subtitle: const Text('Shows the lines kept in memory (secrets are redacted)'),
+          onTap: () => unawaited(_showRecentLog()),
+        )
+      else
+        ListTile(
+          key: const Key('diagnostics-bundle-tile'),
+          leading: const Icon(AppIcons.diagnostics),
+          title: const Text('Create log bundle'),
+          subtitle: const Text(
+            'Gathers the log files into one .txt next to the log. Secrets are redacted; '
+            'review it before sharing it with a bug report.',
+          ),
+          onTap: () => unawaited(_createBundle()),
+        ),
+    ];
     return Focus(
       // Only catches Back bubbling up from a row: it must never be a traversal
       // target itself (it would take focus past the last row).
@@ -124,74 +188,24 @@ class _DiagnosticsPageState extends State<DiagnosticsPage> {
         }
         return KeyEventResult.ignored;
       },
-      child: Scaffold(
-        key: const Key('diagnostics-page'),
-        appBar: AppBar(title: const Text('Diagnostics'), toolbarHeight: context.ui(kToolbarHeight)),
-        body: FocusReveal(
-          child: SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                ListTile(
-                  key: const Key('diagnostics-path-tile'),
-                  leading: const Icon(AppIcons.diagnostics),
-                  title: const Text('Log file'),
-                  subtitle: Text(pathLabel, key: const Key('diagnostics-path-value')),
-                ),
-                ListTile(
-                  key: const Key('diagnostics-engine-tile'),
-                  leading: const Icon(AppIcons.videoEngine),
-                  title: const Text('Video engine'),
-                  subtitle: Text(
-                    '${videoEngine.name} · ${videoEngine.decoderSummary}',
-                    key: const Key('diagnostics-engine-value'),
+      child: context.formFactor == ClientFormFactor.tv
+          ? TvSettingsSubpage(
+              pageKey: 'diagnostics-page',
+              title: 'Diagnostics',
+              body: TvSettingsListBody(children: children),
+            )
+          : Scaffold(
+              key: const Key('diagnostics-page'),
+              appBar: AppBar(title: const Text('Diagnostics'), toolbarHeight: context.ui(kToolbarHeight)),
+              body: FocusReveal(
+                child: SingleChildScrollView(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: children,
                   ),
                 ),
-                ListTile(
-                  key: const Key('diagnostics-capabilities-tile'),
-                  leading: const Icon(AppIcons.videoEngine),
-                  title: const Text('Player capabilities'),
-                  subtitle: Text(
-                    engineCapabilitiesLabel(
-                      maxConcurrentDecoders: playbackCapability.maxConcurrentDecoders,
-                      supportsPairedAudio: videoEngine.supportsPairedAudio,
-                      opensAtPosition: videoEngine.opensAtPosition,
-                    ),
-                    key: const Key('diagnostics-capabilities-value'),
-                  ),
-                ),
-                ListTile(
-                  key: const Key('diagnostics-level-tile'),
-                  autofocus: true,
-                  onTap: _cycleLogLevel,
-                  leading: const Icon(AppIcons.logLevel),
-                  title: const Text('Log level'),
-                  subtitle: Text(logLevelLabel(Log.level, Log.configuredLevel), key: const Key('diagnostics-level-value')),
-                ),
-                if (ring != null)
-                  ListTile(
-                    key: const Key('diagnostics-ring-tile'),
-                    leading: const Icon(AppIcons.diagnostics),
-                    title: const Text('Recent log'),
-                    subtitle: const Text('Shows the lines kept in memory (secrets are redacted)'),
-                    onTap: () => unawaited(_showRecentLog()),
-                  )
-                else
-                  ListTile(
-                    key: const Key('diagnostics-bundle-tile'),
-                    leading: const Icon(AppIcons.diagnostics),
-                    title: const Text('Create log bundle'),
-                    subtitle: const Text(
-                      'Gathers the log files into one .txt next to the log. Secrets are redacted; '
-                      'review it before sharing it with a bug report.',
-                    ),
-                    onTap: () => unawaited(_createBundle()),
-                  ),
-              ],
+              ),
             ),
-          ),
-        ),
-      ),
     );
   }
 }

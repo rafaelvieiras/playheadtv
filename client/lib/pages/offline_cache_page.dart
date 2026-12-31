@@ -21,8 +21,10 @@ import '../cache/offline_runtime.dart';
 import '../cache/schedule_sync.dart';
 import '../input/input_action.dart';
 import '../services/settings_service.dart';
+import '../ui/form_factor.dart';
 import '../ui/ui_scale.dart';
 import '../widgets/focus_reveal.dart';
+import 'settings_common.dart';
 
 String exhaustedBehaviorLabel(ExhaustedBehavior b) => switch (b) {
   ExhaustedBehavior.loopLast => 'Loop the last known programming',
@@ -159,7 +161,12 @@ class _OfflineCachePageState extends State<OfflineCachePage> {
   }
 
   @override
-  Widget build(BuildContext context) => UiScaled(child: _buildPage(context));
+  Widget build(BuildContext context) {
+    if (context.formFactor == ClientFormFactor.tv) {
+      return _buildPage(context);
+    }
+    return UiScaled(child: _buildPage(context));
+  }
 
   Widget _buildPage(BuildContext context) {
     final runtime = _runtime;
@@ -172,6 +179,43 @@ class _OfflineCachePageState extends State<OfflineCachePage> {
     final settings = runtime.settings;
     final window = runtime.cache.window;
     final backend = runtime.cache.backendWindow;
+    final children = <Widget>[
+      ListTile(
+        key: const Key('offline-exhausted-tile'),
+        autofocus: true,
+        title: const Text('When the schedule runs out'),
+        subtitle: Text(
+          exhaustedBehaviorLabel(settings.exhaustedBehavior),
+          key: const Key('offline-exhausted-value'),
+        ),
+        onTap: _cycleExhausted,
+      ),
+      ListTile(
+        key: const Key('offline-window-tile'),
+        title: const Text('Cache window limit'),
+        subtitle: Text(
+          '${hoursLabel(settings.cacheWindowLimit)}'
+          '${backend == null ? '' : ' (backend keeps ${hoursLabel(backend)}; in use: ${hoursLabel(window)})'}',
+          key: const Key('offline-window-value'),
+        ),
+        onTap: _cycleWindow,
+      ),
+      ValueListenableBuilder<SyncStatus>(
+        valueListenable: runtime.syncer.status,
+        builder: (context, status, _) => ListTile(
+          key: const Key('offline-sync-tile'),
+          title: const Text('Sync now'),
+          subtitle: Text(_syncSubtitle(runtime, status), key: const Key('offline-sync-value')),
+          onTap: () => unawaited(runtime.syncer.syncNow()),
+        ),
+      ),
+      ListTile(
+        key: const Key('offline-clear-tile'),
+        title: const Text('Clear cache'),
+        subtitle: const Text('Delete the saved schedule and images'),
+        onTap: () => unawaited(_confirmClear()),
+      ),
+    ];
     return Focus(
       canRequestFocus: false,
       skipTraversal: true,
@@ -184,54 +228,24 @@ class _OfflineCachePageState extends State<OfflineCachePage> {
         }
         return KeyEventResult.ignored;
       },
-      child: Scaffold(
-        key: const Key('offline-cache-page'),
-        appBar: AppBar(title: const Text('Offline cache'), toolbarHeight: context.ui(kToolbarHeight)),
-        body: FocusReveal(
-          child: SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                ListTile(
-                  key: const Key('offline-exhausted-tile'),
-                  autofocus: true,
-                  title: const Text('When the schedule runs out'),
-                  subtitle: Text(
-                    exhaustedBehaviorLabel(settings.exhaustedBehavior),
-                    key: const Key('offline-exhausted-value'),
-                  ),
-                  onTap: _cycleExhausted,
-                ),
-                ListTile(
-                  key: const Key('offline-window-tile'),
-                  title: const Text('Cache window limit'),
-                  subtitle: Text(
-                    '${hoursLabel(settings.cacheWindowLimit)}'
-                    '${backend == null ? '' : ' (backend keeps ${hoursLabel(backend)}; in use: ${hoursLabel(window)})'}',
-                    key: const Key('offline-window-value'),
-                  ),
-                  onTap: _cycleWindow,
-                ),
-                ValueListenableBuilder<SyncStatus>(
-                  valueListenable: runtime.syncer.status,
-                  builder: (context, status, _) => ListTile(
-                    key: const Key('offline-sync-tile'),
-                    title: const Text('Sync now'),
-                    subtitle: Text(_syncSubtitle(runtime, status), key: const Key('offline-sync-value')),
-                    onTap: () => unawaited(runtime.syncer.syncNow()),
+      child: context.formFactor == ClientFormFactor.tv
+          ? TvSettingsSubpage(
+              pageKey: 'offline-cache-page',
+              title: 'Offline cache',
+              body: TvSettingsListBody(children: children),
+            )
+          : Scaffold(
+              key: const Key('offline-cache-page'),
+              appBar: AppBar(title: const Text('Offline cache'), toolbarHeight: context.ui(kToolbarHeight)),
+              body: FocusReveal(
+                child: SingleChildScrollView(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: children,
                   ),
                 ),
-                ListTile(
-                  key: const Key('offline-clear-tile'),
-                  title: const Text('Clear cache'),
-                  subtitle: const Text('Delete the saved schedule and images'),
-                  onTap: () => unawaited(_confirmClear()),
-                ),
-              ],
+              ),
             ),
-          ),
-        ),
-      ),
     );
   }
 }
