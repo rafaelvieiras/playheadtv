@@ -104,6 +104,9 @@ class EpgOverlay extends StatefulWidget {
   /// The wall clock; tests substitute a fixed one (the golden tests).
   final DateTime Function() clock;
 
+  /// Optional shell header drawn above the guide body (the television top bar).
+  final Widget? header;
+
   const EpgOverlay({
     required Key key,
     required this.channels,
@@ -113,6 +116,7 @@ class EpgOverlay extends StatefulWidget {
     required this.onSelectLiveChannel,
     required this.onClose,
     this.clock = DateTime.now,
+    this.header,
   }) : super(key: key);
 
   @override
@@ -2016,6 +2020,14 @@ class EpgOverlayState extends State<EpgOverlay>
       ),
       child: _buildBody(),
     );
+    final content = widget.header == null
+        ? body
+        : Column(
+            children: [
+              widget.header!,
+              Expanded(child: body),
+            ],
+          );
     // Every frame, because the slot moves with the panel (it grows when the
     // details expand) and nothing else would notice.
     WidgetsBinding.instance.addPostFrameCallback((_) => _measurePreview());
@@ -2025,7 +2037,7 @@ class EpgOverlayState extends State<EpgOverlay>
         key: const Key('epg-overlay'),
         children: [
           Positioned.fill(
-            child: Container(color: _p.background, child: body),
+            child: Container(color: _p.background, child: content),
           ),
         ],
       );
@@ -2046,7 +2058,7 @@ class EpgOverlayState extends State<EpgOverlay>
             ),
           ),
         ),
-        Positioned.fill(child: body),
+        Positioned.fill(child: content),
       ],
     );
   }
