@@ -11,6 +11,8 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 
 ## [Unreleased]
 
+## [0.11.20] - 2027-01-01 (client)
+
 ### Fixed
 - **Media3 subtitles now appear on Android TV.** The host Media3 players forward text and bitmap (PGS/VobSub) cues to the client, which paints them over the video texture; selecting a subtitle track now shows captions instead of only recording the choice.
 - **The TV play/pause button keeps its light primary pill only while it has focus.** Moving focus to another transport or quiet action returns it to the normal dark button instead of leaving it looking active.
