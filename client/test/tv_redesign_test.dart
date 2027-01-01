@@ -89,6 +89,111 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('hiding the OSD closes the quick settings modal with it', (tester) async {
+    tester.view.physicalSize = const Size(1920, 1080);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final focus = ValueNotifier<bool>(true);
+    final visible = ValueNotifier<bool>(true);
+    addTearDown(focus.dispose);
+    addTearDown(visible.dispose);
+    final osdKey = GlobalKey<ChannelOsdState>();
+    await tester.pumpWidget(_app(Scaffold(
+      backgroundColor: Colors.black,
+      body: ChannelOsd(
+        key: osdKey,
+        visible: visible,
+        channelNumber: 7,
+        channelName: 'Movies',
+        channelArtUrl: null,
+        itemLabel: 'A Long Film Title',
+        nextItemLabel: null,
+        startAt: _now.subtract(const Duration(minutes: 10)),
+        endAt: _now.add(const Duration(minutes: 50)),
+        progressByClock: true,
+        controller: null,
+        focusMode: focus,
+        onOpenSubtitles: () {},
+        onOpenAudio: () {},
+        onToggleDimmer: () {},
+        onOpenDimmerLevel: () {},
+        onOpenChannels: () {},
+        onOpenSettings: () {},
+        recentChannels: const [],
+        onSelectChannel: (_) {},
+        now: () => _now,
+      ),
+    )));
+    await tester.pump();
+    osdKey.currentState!.move(0, 1);
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('osd-btn-settings')));
+    await tester.pump();
+    expect(osdKey.currentState!.modalOpen, isTrue);
+    expect(find.byKey(const Key('osd-quick-settings')), findsOneWidget);
+
+    visible.value = false;
+    await tester.pump();
+    expect(osdKey.currentState!.modalOpen, isFalse, reason: 'hidden OSD must not keep the modal open');
+    expect(find.byKey(const Key('osd-quick-settings')), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the expanded play button is primary only while it has focus', (tester) async {
+    tester.view.physicalSize = const Size(1920, 1080);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final focus = ValueNotifier<bool>(false);
+    addTearDown(focus.dispose);
+    final osdKey = GlobalKey<ChannelOsdState>();
+    await tester.pumpWidget(_app(Scaffold(
+      backgroundColor: Colors.black,
+      body: ChannelOsd(
+        key: osdKey,
+        channelNumber: 7,
+        channelName: 'Movies',
+        channelArtUrl: null,
+        itemLabel: 'A Long Film Title',
+        nextItemLabel: null,
+        startAt: _now.subtract(const Duration(minutes: 10)),
+        endAt: _now.add(const Duration(minutes: 50)),
+        progressByClock: true,
+        controller: null,
+        focusMode: focus,
+        onTogglePlayPause: () {},
+        onPreviousProgram: () {},
+        onRewind: () {},
+        onFastForward: () {},
+        onNextProgram: () {},
+        onOpenSubtitles: () {},
+        onOpenAudio: () {},
+        onToggleDimmer: () {},
+        onOpenDimmerLevel: () {},
+        onOpenChannels: () {},
+        onOpenSettings: () {},
+        recentChannels: const [],
+        onSelectChannel: (_) {},
+        now: () => _now,
+      ),
+    )));
+    await tester.pump();
+    focus.value = true;
+    await tester.pump();
+    Container playButton() => tester.widget<Container>(find.byKey(const Key('osd-btn-play-pause')));
+    bool isPrimary() => (playButton().decoration as BoxDecoration).color == TvColors.primary;
+
+    expect(isPrimary(), isTrue, reason: 'focus mode starts on Play/Pause');
+    // Move from the transport row down to the quiet actions.
+    osdKey.currentState!.move(0, 1);
+    await tester.pump();
+    expect(
+      isPrimary(),
+      isFalse,
+      reason: 'the play button must not keep its primary highlight once focus leaves it',
+    );
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('TV top bar tabs activate with select', (tester) async {
     tester.view.physicalSize = const Size(1920, 1080);
     tester.view.devicePixelRatio = 1;

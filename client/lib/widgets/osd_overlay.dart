@@ -279,6 +279,14 @@ class ChannelOsdState extends State<ChannelOsd> {
     } else {
       _tickTimer?.cancel();
       _tickTimer = null;
+      // A hidden OSD must not keep the quick settings modal (or its focus)
+      // alive: reopening the OSD starts from the compact state again.
+      if (_quickPanelOpen || _focused != null) {
+        setState(() {
+          _quickPanelOpen = false;
+          _focused = null;
+        });
+      }
     }
   }
 
@@ -869,10 +877,14 @@ class ChannelOsdState extends State<ChannelOsd> {
     bool warn = false,
     VoidCallback? onTap,
   }) {
-    final fg = primary ? TvColors.onPrimary : (warn ? TvColors.warn : TvColors.text);
-    final iconColor = primary ? TvColors.onPrimary : (warn ? TvColors.warn : TvColors.accent);
+    // Play/Pause is the primary control of the expanded transport, but the
+    // light pill is a focus state: once focus moves to another control the
+    // button must look like the rest of the transport again.
+    final highlighted = primary && focused;
+    final fg = highlighted ? TvColors.onPrimary : (warn ? TvColors.warn : TvColors.text);
+    final iconColor = highlighted ? TvColors.onPrimary : (warn ? TvColors.warn : TvColors.accent);
     final borderColor = focused ? TvColors.focus : (warn ? const Color(0x73FFB454) : TvColors.line);
-    final bg = primary ? TvColors.primary : const Color(0xB808111D);
+    final bg = highlighted ? TvColors.primary : const Color(0xB808111D);
     Widget box = Container(
       key: key,
       height: _u(48),
@@ -884,7 +896,6 @@ class ChannelOsdState extends State<ChannelOsd> {
         boxShadow: focused
             ? [
                 BoxShadow(color: const Color(0x299FD0E6), spreadRadius: _u(4)),
-                BoxShadow(color: const Color(0x3D9FD0E6), blurRadius: _u(28)),
               ]
             : null,
       ),
@@ -921,7 +932,6 @@ class ChannelOsdState extends State<ChannelOsd> {
         boxShadow: focused
             ? [
                 BoxShadow(color: const Color(0x1F9FD0E6), spreadRadius: _u(4)),
-                BoxShadow(color: const Color(0x299FD0E6), blurRadius: _u(24)),
               ]
             : null,
       ),
@@ -961,7 +971,6 @@ class ChannelOsdState extends State<ChannelOsd> {
         boxShadow: focused
             ? [
                 BoxShadow(color: const Color(0x1F9FD0E6), spreadRadius: _u(4)),
-                BoxShadow(color: const Color(0x299FD0E6), blurRadius: _u(24)),
               ]
             : null,
       ),
@@ -1072,7 +1081,6 @@ class ChannelOsdState extends State<ChannelOsd> {
         boxShadow: focused
             ? [
                 BoxShadow(color: const Color(0x1F9FD0E6), spreadRadius: _u(4)),
-                BoxShadow(color: const Color(0x299FD0E6), blurRadius: _u(24)),
               ]
             : null,
       ),
@@ -1138,7 +1146,6 @@ class ChannelOsdState extends State<ChannelOsd> {
         boxShadow: focused
             ? [
                 BoxShadow(color: const Color(0x1F9FD0E6), spreadRadius: _u(4)),
-                BoxShadow(color: const Color(0x299FD0E6), blurRadius: _u(24)),
               ]
             : null,
       ),
@@ -1289,9 +1296,6 @@ class ChannelOsdState extends State<ChannelOsd> {
         color: const Color(0xF508111D),
         borderRadius: BorderRadius.circular(_u(18)),
         border: Border.all(color: TvColors.lineStrong),
-        boxShadow: [
-          BoxShadow(color: const Color(0x9E000000), blurRadius: _u(90), offset: Offset(0, _u(30))),
-        ],
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -1718,10 +1722,11 @@ class ChannelOsdState extends State<ChannelOsd> {
           ],
         ),
         SizedBox(height: _u(14)),
-        ValueListenableBuilder<int>(
-          valueListenable: _tick,
-          builder: (context, _, _) {
-            final parts = _progressParts(
+        RepaintBoundary(
+          child: ValueListenableBuilder<int>(
+            valueListenable: _tick,
+            builder: (context, _, _) {
+              final parts = _progressParts(
               channelOnly: channelOnly,
               progressByClock: progressByClock,
               startAt: startAt,
@@ -1764,7 +1769,8 @@ class ChannelOsdState extends State<ChannelOsd> {
                 ),
               ],
             );
-          },
+            },
+          ),
         ),
       ],
     );
@@ -1947,7 +1953,7 @@ class ChannelOsdState extends State<ChannelOsd> {
         Positioned(
           top: _u(56) + insets.top,
           left: _u(64) + insets.left,
-          child: fade(sceneBug),
+          child: fade(RepaintBoundary(child: sceneBug)),
         ),
         Positioned(
           top: _u(56) + insets.top,
@@ -1961,7 +1967,9 @@ class ChannelOsdState extends State<ChannelOsd> {
           child: fade(bottomDeck, const Key('osd-panel-fade')),
         ),
         if (_quickPanelOpen)
-          Positioned.fill(child: fade(_tvQuickPanel(context))),
+          Positioned.fill(
+            child: fade(RepaintBoundary(child: _tvQuickPanel(context))),
+          ),
       ],
     );
   }

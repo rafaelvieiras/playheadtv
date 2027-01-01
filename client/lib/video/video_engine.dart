@@ -9,6 +9,8 @@
 // rendering widget, and `tune` for engine-specific knobs. A test
 // (`test/video_engine_boundary_test.dart`) fails if another file imports an
 // engine package.
+import 'package:flutter/foundation.dart';
+
 import 'package:flutter/widgets.dart';
 
 import 'engines_native.dart' if (dart.library.js_interop) 'engines_web.dart';
@@ -165,6 +167,58 @@ class SubtitleTrackInfo extends TrackInfo {
     super.isForced,
     this.codec = '',
   });
+}
+
+/// One caption cue painted by the app over the video. Media3 engines deliver
+/// text and bitmap cues through [SubtitleCueSource]; engines that draw their
+/// own subtitles (libmdk/fvp) do not expose cues this way.
+@immutable
+class SubtitleCue {
+  final String? text;
+  final Uint8List? imageBytes;
+  final int imageWidth;
+  final int imageHeight;
+
+  const SubtitleCue.text(String this.text)
+      : imageBytes = null,
+        imageWidth = 0,
+        imageHeight = 0;
+
+  const SubtitleCue.image(
+    Uint8List this.imageBytes, {
+    required this.imageWidth,
+    required this.imageHeight,
+  }) : text = null;
+}
+
+/// Parses the `cues` payload sent by the Android Media3 host players.
+List<SubtitleCue> parseSubtitleCues(Object? raw) {
+  if (raw is! List) return const [];
+  final cues = <SubtitleCue>[];
+  for (final item in raw) {
+    if (item is! Map) continue;
+    final text = item['text'];
+    if (text is String && text.trim().isNotEmpty) {
+      cues.add(SubtitleCue.text(text));
+    }
+    final image = item['image'];
+    final bytes = image is Uint8List
+        ? image
+        : (image is List<int> ? Uint8List.fromList(image) : null);
+    if (bytes != null && bytes.isNotEmpty) {
+      final width = (item['width'] as num?)?.toInt() ?? 0;
+      final height = (item['height'] as num?)?.toInt() ?? 0;
+      cues.add(SubtitleCue.image(bytes, imageWidth: width, imageHeight: height));
+    }
+  }
+  return cues;
+}
+
+/// A playback that reports timed caption cues for the app to paint over the
+/// video surface. Media3 cannot draw cues into its texture surface, so the
+/// Android host forwards them here and the player page renders them.
+abstract interface class SubtitleCueSource {
+  ValueListenable<List<SubtitleCue>> get subtitleCues;
 }
 
 /// The tracks of an opened media. [audio] and [subtitle] are in the order the

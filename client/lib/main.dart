@@ -112,6 +112,7 @@ import 'user_volume.dart';
 import 'epg_thumbnail.dart';
 import 'widgets/epg_overlay.dart';
 import 'widgets/osd_overlay.dart';
+import 'widgets/subtitle_cue_overlay.dart';
 import 'widgets/player_gestures.dart';
 import 'widgets/debug_overlay.dart';
 import 'widgets/track_selector_overlay.dart';
@@ -5436,8 +5437,6 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     if (!mounted) return;
     final offLive = _timeshift.value.isOffLive;
     if (offLive) {
-      _osdHideTimer?.cancel();
-      _osdHideTimer = null;
       final desktopAway =
           _isDesktopWeb && _desktopSection.value != DesktopWebSection.watch;
       if (!isPhoneUi(context) &&
@@ -5446,11 +5445,10 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
           !_trackPickerOpenNotifier.value) {
         _osdVisibleNotifier.value = true;
       }
+      if (_osdVisibleNotifier.value) _scheduleOsdHide();
       return;
     }
-    if (_osdVisibleNotifier.value && !_osdFocusNotifier.value) {
-      _scheduleOsdHide();
-    }
+    if (_osdVisibleNotifier.value) _scheduleOsdHide();
   }
 
   void _onPictureInPictureClosed() {
@@ -5668,15 +5666,14 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     _osdHideTimer?.cancel();
     _osdHideTimer = Timer(Duration(seconds: _osdTimeoutSeconds), () {
       if (!mounted) return;
-      // The quick settings panel is a modal over the OSD: idle time must not
-      // close the OSD underneath it while the viewer is reading it.
-      if (_osdVisibleNotifier.value && (_osdKey.currentState?.modalOpen ?? false)) {
-        _scheduleOsdHide();
-        return;
+      // Idle means the whole OSD goes away, including the quick settings modal
+      // and the off-live/timeshift state: the viewer can always bring it back
+      // with Select. The modal used to reschedule the timer forever, so an
+      // open panel kept the OSD on screen after the viewer stopped pressing.
+      if (_osdKey.currentState?.modalOpen ?? false) {
+        _osdKey.currentState?.closeModal();
       }
-      if (!_timeshift.value.isOffLive) {
-        _osdVisibleNotifier.value = false;
-      }
+      _osdVisibleNotifier.value = false;
     });
   }
 
@@ -6704,6 +6701,9 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
     if (controller == null || state == null || !state.isInitialized) {
       return const SizedBox.shrink();
     }
+    final cueSource = controller is SubtitleCueSource
+        ? controller as SubtitleCueSource
+        : null;
     return Opacity(
       opacity: opacity,
       // BoxFit.contain: shows the whole frame (with bars, if the aspect ratio
@@ -6714,7 +6714,13 @@ class _ChannelPlayerPageState extends State<ChannelPlayerPage>
         child: SizedBox(
           width: state.size.width,
           height: state.size.height,
-          child: VideoSurface(controller),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              VideoSurface(controller),
+              if (cueSource != null) SubtitleCueOverlay(source: cueSource),
+            ],
+          ),
         ),
       ),
     );

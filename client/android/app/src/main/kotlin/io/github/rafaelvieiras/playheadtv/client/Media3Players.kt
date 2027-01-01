@@ -12,6 +12,7 @@ import androidx.media3.common.TrackGroup
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
+import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
@@ -255,6 +256,10 @@ class Media3Players(
                 override fun onTracksChanged(tracks: Tracks) {
                     if (ready) sendTracks()
                 }
+
+                override fun onCues(cueGroup: CueGroup) {
+                    sendCues(cueGroup.cues)
+                }
             })
             player.addAnalyticsListener(object : AnalyticsListener {
                 override fun onDroppedVideoFrames(
@@ -472,12 +477,11 @@ class Media3Players(
         }
 
         /**
-         * Records which subtitle track the app wants and turns text rendering on
-         * or off with it. Nothing in this session draws the cues: the app paints
-         * its own overlays, and a caption renderer here would draw over the
-         * picture without the app knowing. Selecting a track therefore says what
-         * the app would show, and the app shows it. An empty list (or no text
-         * group at all) still disables the text track type.
+         * Records which subtitle track the app wants and turns text selection on
+         * or off with it. Nothing in this session draws the cues into the
+         * texture surface: the player listener forwards each CueGroup to Dart
+         * and the app paints it over the video. An empty list (or no text group
+         * at all) still disables the text track type.
          */
         private fun selectSubtitles(tracks: List<Number>) {
             refreshReportedTracks()
@@ -492,6 +496,16 @@ class Media3Players(
                 builder.setOverrideForType(TrackSelectionOverride(ref.group, ref.trackIndex))
             }
             player.trackSelectionParameters = builder.build()
+        }
+
+        private fun sendCues(cues: List<androidx.media3.common.text.Cue>) {
+            post(
+                "cues",
+                mapOf(
+                    "handle" to handle,
+                    "cues" to encodeSubtitleCues(cues),
+                ),
+            )
         }
 
         private fun sendTracks() {

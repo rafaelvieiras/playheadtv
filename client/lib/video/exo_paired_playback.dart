@@ -11,6 +11,8 @@
 // come back unusable cannot look like a stopped stream (see playhead_clock.dart).
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
+
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -41,6 +43,8 @@ void _installHandler() {
         playback._apply(call.arguments as Map);
       case 'tracks':
         playback._applyTracks(call.arguments as Map);
+      case 'cues':
+        playback._applyCues(call.arguments as Map);
     }
     return null;
   });
@@ -54,7 +58,7 @@ int? _handleOf(Object? arguments) {
 }
 
 class ExoPairedPlayback with CanonicalTracksMixin
-    implements VideoPlayback, UserVolumePlayback {
+    implements VideoPlayback, UserVolumePlayback, SubtitleCueSource {
   ExoPairedPlayback({required this.video, required this.audio});
 
   /// The two addresses of the pair, as the plugin answered them.
@@ -84,6 +88,11 @@ class ExoPairedPlayback with CanonicalTracksMixin
   String? _reportedError;
 
   MediaTracks _tracks = MediaTracks.none;
+  final ValueNotifier<List<SubtitleCue>> _subtitleCues =
+      ValueNotifier(const []);
+
+  @override
+  ValueListenable<List<SubtitleCue>> get subtitleCues => _subtitleCues;
 
   @override
   String get source => video.toString();
@@ -117,6 +126,7 @@ class ExoPairedPlayback with CanonicalTracksMixin
   @override
   Future<void> open({String label = 'initialize', Duration? startAt}) async {
     _installHandler();
+    _subtitleCues.value = const [];
     try {
       final created = await _channel.invokeMapMethod<String, Object?>('create', {
         'video': video.toString(),
@@ -224,6 +234,7 @@ class ExoPairedPlayback with CanonicalTracksMixin
   Future<void> dispose() {
     if (_disposed) return Future<void>.value();
     _disposed = true;
+    _subtitleCues.dispose();
     final handle = _handle;
     _handle = null;
     if (handle == null) return Future<void>.value();
@@ -264,6 +275,11 @@ class ExoPairedPlayback with CanonicalTracksMixin
       Log.error('controller', 'the video engine failed: $error (host ${video.host})');
     }
     _error = error is String ? error : null;
+  }
+
+  /// The current caption cues, pushed by the host on every cue change.
+  void _applyCues(Map<Object?, Object?> message) {
+    _subtitleCues.value = parseSubtitleCues(message['cues']);
   }
 
   /// The track list, once the merged timeline is ready: the audio list is the

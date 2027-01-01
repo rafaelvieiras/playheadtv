@@ -100,11 +100,15 @@ void main() {
       await pumpUntil(tester, () => osdVisible(tester), failMessage: 'Enter did not show the OSD');
 
       expect(tester.widget<Text>(find.byKey(const Key('osd-item-title'))).data, 'OSD PROGRAM 4 A');
-      expect(tester.widget<Text>(find.byKey(const Key('osd-channel-number'))).data, '4');
+      expect(tester.widget<Text>(find.byKey(const Key('osd-channel-number'))).data, 'CH 4');
       expect(find.byKey(const Key('osd-clock')), findsOneWidget);
       expect(tester.widget<Text>(find.byKey(const Key('osd-ends-at'))).data, startsWith('Ends '));
-      for (final k in ['play-pause', 'previous', 'rewind', 'fast-forward', 'next']) {
-        expect(find.byKey(Key('osd-btn-$k')), findsOneWidget, reason: 'transport control $k missing');
+      // Variant C: the compact OSD carries the play/pause shortcut; the rest
+      // of the transport row expands only in focus mode (next test).
+      expect(find.byKey(const Key('osd-btn-play-pause')), findsOneWidget);
+      for (final k in ['previous', 'rewind', 'fast-forward', 'next']) {
+        expect(find.byKey(Key('osd-btn-$k')), findsNothing,
+            reason: 'expanded transport control $k should stay out of the compact OSD');
       }
       // The fixture clip has 2 audio tracks and no subtitle track; media info
       // loads asynchronously, so wait for the audio button to appear.
@@ -115,7 +119,8 @@ void main() {
       );
       expect(find.byKey(const Key('osd-btn-audio')), findsOneWidget);
       expect(find.byKey(const Key('osd-btn-captions')), findsNothing);
-      expect(find.byKey(const Key('osd-btn-channels')), findsNothing, reason: 'there is no Channels button anymore');
+      expect(find.byKey(const Key('osd-btn-channels')), findsOneWidget,
+          reason: 'the Variant C OSD opens the Channels wall from its quiet actions');
       expect(find.byKey(const Key('osd-channels-title')), findsNothing, reason: 'no recent channels with a single channel');
     });
 
@@ -131,10 +136,15 @@ void main() {
       await tester.pump();
       await pressKey(tester, LogicalKeyboardKey.arrowUp);
       await tester.pump();
-      expect(tester.widget<Text>(find.byKey(const Key('osd-channel-number'))).data, '4',
+      expect(tester.widget<Text>(find.byKey(const Key('osd-channel-number'))).data, 'CH 4',
           reason: 'arrow keys in focus mode must not switch channel (only one channel exists, so also check the OSD stayed)');
+      for (final k in ['previous', 'rewind', 'play-pause', 'fast-forward', 'next']) {
+        expect(find.byKey(Key('osd-btn-$k')), findsOneWidget,
+            reason: 'expanded transport control $k missing in focus mode');
+      }
       expect(osdVisible(tester), isTrue);
-      expect(find.byKey(const Key('osd-btn-channels')), findsNothing, reason: 'there is no Channels button anymore');
+      expect(find.byKey(const Key('osd-btn-channels')), findsOneWidget,
+          reason: 'the Variant C OSD keeps the Channels quiet action in focus mode');
       expect(find.byKey(const Key('osd-channels-title')), findsNothing, reason: 'no recent channels with a single channel');
 
       await pressKey(tester, LogicalKeyboardKey.escape);

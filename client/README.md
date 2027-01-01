@@ -115,8 +115,9 @@ screen. The choice made in Settings is saved and wins over that default.
 variable, which wins) set to `exo` plays with ExoPlayer instead, which uses the
 platform's hardware decoders; Settings has a "Video player" row for the same
 choice (it applies at the next start, and the file or variable wins over it).
-ExoPlayer cannot show embedded subtitles. An unknown value or `exo` on another
-platform falls back to `fvp` and logs a warning.
+The `exo` plugin engine cannot show embedded subtitles; the default `media3`
+host player forwards subtitle cues to the app overlay. An unknown value or `exo`
+on another platform falls back to `fvp` and logs a warning.
 
 ### Logging
 

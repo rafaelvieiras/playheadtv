@@ -14,6 +14,8 @@
 // look like a stopped stream.
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
+
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -44,6 +46,8 @@ void _installHandler() {
         playback._apply(call.arguments as Map);
       case 'tracks':
         playback._applyTracks(call.arguments as Map);
+      case 'cues':
+        playback._applyCues(call.arguments as Map);
     }
     return null;
   });
@@ -57,7 +61,7 @@ int? _handleOf(Object? arguments) {
 }
 
 class Media3Playback with CanonicalTracksMixin
-    implements RepointablePlayback, UserVolumePlayback {
+    implements RepointablePlayback, UserVolumePlayback, SubtitleCueSource {
   /// One of the three shapes: [video] alone, [video] with [audio], or [asset].
   Media3Playback({this.video, this.audio, this.asset})
       : assert(video != null || asset != null, 'a playback needs a video or an asset');
@@ -96,6 +100,11 @@ class Media3Playback with CanonicalTracksMixin
   bool _reportedDrops = false;
 
   MediaTracks _tracks = MediaTracks.none;
+  final ValueNotifier<List<SubtitleCue>> _subtitleCues =
+      ValueNotifier(const []);
+
+  @override
+  ValueListenable<List<SubtitleCue>> get subtitleCues => _subtitleCues;
 
   /// The read-ahead the app asked for. It reaches the player at create time,
   /// which is where Media3 reads it: the app tunes before it opens.
@@ -159,6 +168,7 @@ class Media3Playback with CanonicalTracksMixin
     // The host sends the new list with its open answer; do not report the
     // previous item's list until then.
     _tracks = MediaTracks.none;
+    _subtitleCues.value = const [];
   }
 
   /// Pauses and silences the host player, keeping it (and its surface) alive.
@@ -170,6 +180,7 @@ class Media3Playback with CanonicalTracksMixin
       await media3Channel.invokeMethod<void>('pause', _arguments());
       await media3Channel.invokeMethod<void>('setVolume', _arguments({'volume': 0.0}));
       _parkedOnHost = true;
+      _subtitleCues.value = const [];
     } catch (e) {
       Log.debug('media3', 'could not park the host player: $e');
     }
@@ -179,6 +190,7 @@ class Media3Playback with CanonicalTracksMixin
   @override
   Future<void> open({String label = 'initialize', Duration? startAt}) async {
     _installHandler();
+    _subtitleCues.value = const [];
     final reusing = _handle != null;
     try {
       final created = await media3Channel.invokeMapMethod<String, Object?>(
@@ -310,6 +322,7 @@ class Media3Playback with CanonicalTracksMixin
   Future<void> dispose() {
     if (_disposed) return Future<void>.value();
     _disposed = true;
+    _subtitleCues.dispose();
     final handle = _handle;
     _handle = null;
     if (handle == null) return Future<void>.value();
@@ -367,6 +380,11 @@ class Media3Playback with CanonicalTracksMixin
       'the engine is not keeping up: dropped=$_droppedFrames audio_underruns=$_audioUnderruns '
       '(pos ${_position.inSeconds}s, buffered ${_buffered.inSeconds}s)',
     );
+  }
+
+  /// The current caption cues, pushed by the host on every cue change.
+  void _applyCues(Map<Object?, Object?> message) {
+    _subtitleCues.value = parseSubtitleCues(message['cues']);
   }
 
   /// The track list once the media is ready.

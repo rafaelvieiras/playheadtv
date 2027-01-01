@@ -1385,6 +1385,16 @@ behind ports (rationale: `ARCHITECTURE.md` "Client platform ports").
       Tests: `channel_switch_delay_test.dart` cases for EPG pick, Select commit,
       return-to-current and OSD/banner exclusion.
 
+- [x] Android TV OSD/subtitle fixes (2026-12-31, client 0.11.20): the expanded
+      play/pause pill is primary only while focused; the OSD and quick settings
+      modal auto-hide after idle in every state (including paused/off-live);
+      Media3 host players forward text and bitmap cues to a Flutter
+      `SubtitleCueOverlay` so selected subtitles actually show; TV OSD focus
+      glows and the 90 px modal blur are replaced by solid focus rings and
+      repaint boundaries around ticking/static regions to stop the box picture
+      stalling with the controls open. Tests: TV play/modal unit cases,
+      Media3 cue parsing/paint cases, `tv_osd_idle_test.dart` idle/modal case.
+
 ## Codec support and transcode fallback (2026-12-25)
 
 - [x] Client capability abstraction (`ClientCapabilities`) reported to the

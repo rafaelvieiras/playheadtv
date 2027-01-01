@@ -28,6 +28,7 @@ import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.TrackGroup
 import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
+import androidx.media3.common.text.CueGroup
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -188,6 +189,10 @@ class PairedVideos(
                 override fun onTracksChanged(tracks: Tracks) {
                     if (ready) sendTracks()
                 }
+
+                override fun onCues(cueGroup: CueGroup) {
+                    sendCues(cueGroup.cues)
+                }
             })
         }
 
@@ -319,6 +324,16 @@ class PairedVideos(
                 builder.setOverrideForType(TrackSelectionOverride(ref.group, ref.trackIndex))
             }
             player.trackSelectionParameters = builder.build()
+        }
+
+        private fun sendCues(cues: List<androidx.media3.common.text.Cue>) {
+            post(
+                "cues",
+                mapOf(
+                    "handle" to handle,
+                    "cues" to encodeSubtitleCues(cues),
+                ),
+            )
         }
 
         private fun sendTracks() {

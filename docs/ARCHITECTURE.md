@@ -3439,6 +3439,11 @@ is still what an internal program transition announces (`_showOsd` on a
 crossfade). Only the *automatic* announcement of a channel change moved to the
 corner.
 
+The OSD closes itself after the configured timeout (5, 10 or 30 s) in every
+state: live, paused/off-live, focus mode and with the quick settings modal open.
+The modal closes in the same step, so the next Select starts from the compact
+OSD again instead of reopening an orphaned panel.
+
 ## The guide's channel column and details panel
 
 The channel column identifies a row the way the reference guides do: the logo
@@ -4000,13 +4005,14 @@ leaves behind:
   app tunes before it opens, so it lands; a tuning after the open is kept for the
   next playback instead of being dropped silently (the plugin ignores it
   entirely).
-- **The subtitle track list.** `Media3Engine` lists `C.TRACK_TYPE_TEXT` groups
-  with their language and label, which is what a stream rule matching a subtitle
-  language and the OSD's track picker need. Nothing here draws the cues: the app
-  paints its own overlays, and a caption renderer inside the player would draw
-  over the picture without the app knowing. `selectSubtitles` therefore records
-  the choice (and enables text selection on the player) while the app shows what
-  it selects.
+- **The subtitle track list and cues.** `Media3Engine` lists `C.TRACK_TYPE_TEXT`
+  groups with their language and label, which is what a stream rule matching a
+  subtitle language and the OSD's track picker need. The host does not draw
+  captions into its texture surface; it forwards each `CueGroup` over the
+  channel (text plus PNG-encoded bitmap cues) and the client's
+  `SubtitleCueOverlay` paints them over the video, so a server transcode is not
+  needed for embedded subtitles. `selectSubtitles` records the choice and enables
+  text selection on the player.
 - **One player, every shape.** A single URL, a plugin's `pair` (merged with
   `MergingMediaSource`, as `PairedVideos.kt` already did) and an app asset go
   through the same session, so the pair path stops being a second implementation

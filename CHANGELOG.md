@@ -12,6 +12,10 @@ and a client tag is `client-vX.Y.Z`. Releases before 0.3.15 (backend) and
 ## [Unreleased]
 
 ### Fixed
+- **Media3 subtitles now appear on Android TV.** The host Media3 players forward text and bitmap (PGS/VobSub) cues to the client, which paints them over the video texture; selecting a subtitle track now shows captions instead of only recording the choice.
+- **The TV play/pause button keeps its light primary pill only while it has focus.** Moving focus to another transport or quiet action returns it to the normal dark button instead of leaving it looking active.
+- **The TV OSD closes after the configured idle timeout even while paused/off-live or with the quick settings modal open.** The modal closes with the OSD instead of keeping it on screen forever.
+- **Opening the OSD controls no longer stalls the picture on the TV box.** The TV OSD no longer paints blurred glow shadows or a 90 px modal blur, and the ticking progress/clock live in their own repaint boundaries, so focus changes and 500 ms ticks repaint only their own layer.
 - **Opening the OSD while a channel loads no longer leaves the channel banner drawn over it.** The OSD and the banner are mutually exclusive: opening the OSD hides the banner, and a channel change finishing while the OSD is open updates the OSD without showing the translucent banner card behind/over it.
 - **Returning to the channel still playing before the switch delay ends no longer reloads it.** Surfing up/down and landing back on the current channel cancels the pending announcement and keeps the stream on air instead of tearing it down and reopening it.
 

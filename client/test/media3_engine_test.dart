@@ -317,6 +317,45 @@ void main() {
       );
     });
   });
+
+  group('subtitle cues', () {
+    test('cues from the host reach the source and clear when the host sends none', () async {
+      answerCreate();
+      final playback = Media3Playback(video: Uri.parse('http://host.example/v.mp4'));
+      await playback.open();
+      await push('cues', {
+        'handle': 11,
+        'cues': [
+          {'text': 'Hello from the subtitle'},
+          {'image': Uint8List.fromList([137, 80, 78, 71]), 'width': 640, 'height': 120},
+        ],
+      });
+      expect(playback.subtitleCues.value.length, 2);
+      expect(playback.subtitleCues.value.first.text, 'Hello from the subtitle');
+      expect(playback.subtitleCues.value.last.imageBytes, [137, 80, 78, 71]);
+      expect(playback.subtitleCues.value.last.imageWidth, 640);
+
+      await push('cues', {'handle': 11, 'cues': []});
+      expect(playback.subtitleCues.value, isEmpty);
+      await playback.dispose();
+    });
+
+    test('repointing a pooled player clears the previous item caption', () async {
+      answerCreate();
+      final playback = Media3Playback(video: Uri.parse('http://host.example/v.mp4'));
+      await playback.open();
+      await push('cues', {
+        'handle': 11,
+        'cues': [
+          {'text': 'Old item'},
+        ],
+      });
+      expect(playback.subtitleCues.value, isNotEmpty);
+      await playback.repoint(uri: Uri.parse('http://host.example/next.mp4'));
+      expect(playback.subtitleCues.value, isEmpty);
+      await playback.dispose();
+    });
+  });
 }
 
 class _OtherEngine implements VideoEngine {
